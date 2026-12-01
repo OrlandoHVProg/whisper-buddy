@@ -18,7 +18,7 @@ use tauri::AppHandle;
 use tokio::sync::mpsc;
 
 use crate::audio::AudioChunk;
-use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
+use crate::stt::provider::{STTProvider, TranscriptResult};
 
 mod nemo;
 
@@ -38,7 +38,7 @@ const BLANK_ID: i64 = 0;
 
 /// Messages from feed_audio to the inference thread.
 enum AudioMessage {
-    Samples(Vec<i16>),
+    Samples(AudioChunk),
     Stop,
 }
 
@@ -77,14 +77,6 @@ impl OrtStreamingSTT {
 
 #[async_trait]
 impl STTProvider for OrtStreamingSTT {
-    fn provider_name(&self) -> &str {
-        "ORT Streaming"
-    }
-
-    fn provider_type(&self) -> STTProviderType {
-        STTProviderType::OrtStreaming
-    }
-
     async fn start_stream(
         &mut self,
         result_tx: mpsc::Sender<TranscriptResult>,
@@ -160,9 +152,9 @@ impl STTProvider for OrtStreamingSTT {
         }
 
         if let Some(ref tx) = self.audio_tx {
-            if tx.send(AudioMessage::Samples(chunk.pcm_data)).is_err() {
+            if tx.send(AudioMessage::Samples(chunk)).is_err() {
                 log::warn!("OrtStreamingSTT: Audio channel closed");
-                self.is_streaming = false;
+                return Err("Local transcription worker closed its audio input".into());
             }
         }
 
@@ -193,13 +185,6 @@ impl STTProvider for OrtStreamingSTT {
 
         log::info!("OrtStreamingSTT: Stream stopped");
         Ok(())
-    }
-
-    async fn test_connection(&self) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
-        match crate::stt::local_engines::model_discovery::discover_model_files(&self.model_dir) {
-            Ok(_) => Ok(true),
-            Err(e) => Err(format!("Model files not found: {}", e).into()),
-        }
     }
 
     fn set_language(&mut self, language: &str) {
@@ -763,7 +748,7 @@ fn inference_thread_main(
 
         // Receive audio with timeout
         match audio_rx.recv_timeout(std::time::Duration::from_millis(100)) {
-            Ok(AudioMessage::Samples(samples)) => {
+            Ok(AudioMessage::Samples(AudioChunk { pcm_data: samples, .. })) => {
                 total_samples_fed += samples.len() as u64;
                 for &s in &samples {
                     pcm_buffer.push(s as f32 / 32768.0);
@@ -871,8 +856,6 @@ fn inference_thread_main(
                             language: Some(language.clone()),
                             segment_id: Some(seg_id),
                             duration_ms: None,
-                            speaker_tag: None,
-                            turn: None,
                         });
                     }
                 } else {
@@ -893,8 +876,6 @@ fn inference_thread_main(
                                 language: Some(language.clone()),
                                 segment_id: Some(seg_id),
                                 duration_ms: None,
-                                speaker_tag: None,
-                                turn: None,
                             });
                         }
 
@@ -923,8 +904,6 @@ fn inference_thread_main(
                 language: Some(language),
                 segment_id: Some(seg_id),
                 duration_ms: None,
-                speaker_tag: None,
-                turn: None,
             });
         }
     }
@@ -1344,12 +1323,12 @@ mod live_tests {
     /// Streams a 16 kHz mono WAV through the provider in 100 ms chunks, like a
     /// meeting does, and prints what comes back. Needs a downloaded model:
     ///
-    /// `NEXQ_PARAKEET_DIR=<model dir> NEXQ_TEST_WAV=<wav> cargo test --lib transcribes_a_wav -- --ignored --nocapture`
+    /// `WB_PARAKEET_DIR=<model dir> WB_TEST_WAV=<wav> cargo test --lib transcribes_a_wav -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn transcribes_a_wav_like_a_meeting() {
-        let dir = std::env::var("NEXQ_PARAKEET_DIR").expect("set NEXQ_PARAKEET_DIR");
-        let wav = std::env::var("NEXQ_TEST_WAV").expect("set NEXQ_TEST_WAV");
+        let dir = std::env::var("WB_PARAKEET_DIR").expect("set WB_PARAKEET_DIR");
+        let wav = std::env::var("WB_TEST_WAV").expect("set WB_TEST_WAV");
         crate::ort_runtime::ensure_loaded().expect("ONNX Runtime");
         let samples: Vec<i16> = hound::WavReader::open(&wav)
             .expect("wav")
@@ -1362,7 +1341,7 @@ mod live_tests {
             let (tx, mut rx) = mpsc::channel(256);
             stt.start_stream(tx).await.expect("start");
             for chunk in samples.chunks(1600) {
-                let chunk = AudioChunk { pcm_data: chunk.to_vec(), source: AudioSource::System, timestamp_ms: 0, is_speech: true };
+                let chunk = AudioChunk { pcm_data: chunk.to_vec(), source: AudioSource::System, timestamp_ms: 0, is_speech: true, reopened: false };
                 stt.feed_audio(chunk).await.expect("feed");
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
@@ -1371,11 +1350,14 @@ mod live_tests {
             stt.stop_stream().await.expect("stop");
             let mut texts = Vec::new();
             while let Ok(result) = rx.try_recv() {
+                if result.is_final {
+                    println!("[final {} ms] {}", result.duration_ms.unwrap_or(0), result.text);
+                }
                 texts.push(result.text);
             }
             texts
         });
-        println!("{} results: {:#?}", texts.len(), texts);
+        println!("{} results", texts.len());
         assert!(texts.iter().any(|t| !t.trim().is_empty()), "no transcript");
     }
 }

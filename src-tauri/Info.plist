@@ -6,9 +6,13 @@
 	     input device). Without this key macOS terminates the app the first time it
 	     tries to access audio input. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>NexQ captures audio so it can transcribe and assist during your calls.</string>
+	<string>WhisperBuddy captures microphone audio to transcribe your side of the meeting.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>NexQ captures audio played by your selected output device to transcribe the other participants in your calls.</string>
+	<string>WhisperBuddy captures audio from the selected output device to transcribe the other participants.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>WhisperBuddy lee los títulos y horarios de los eventos para que puedas elegir una reunión.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>WhisperBuddy lee los títulos y horarios de los eventos para que puedas elegir una reunión.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

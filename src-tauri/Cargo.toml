@@ -1,103 +1,71 @@
 [package]
-name = "nexq"
-version = "2.37.0"
-description = "AI Meeting Assistant & Real-Time Interview Copilot"
-authors = ["NexQ"]
+name = "whisperbuddy"
+version = "0.1.37"
+description = "Local meeting copilot"
+authors = ["WhisperBuddy contributors"]
+license = "MIT"
 edition = "2021"
 
 [lib]
-name = "nexq_lib"
+name = "whisperbuddy_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api", "tray-icon", "protocol-asset"] }
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
-tauri-plugin-global-shortcut = "2"
-tauri-plugin-notification = "2"
-tauri-plugin-os = "2"
-tauri-plugin-process = "2"
-tauri-plugin-shell = "2"
-tauri-plugin-store = "2"
-tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-rusqlite = { version = "0.41", features = ["bundled"] }
-reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
+rusqlite = { version = "0.41", features = ["bundled", "hooks"] }
+reqwest = { version = "0.12", features = ["json", "stream"] }
 async-trait = "0.1"
 futures = "0.3"
-thiserror = "1"
 log = "0.4"
 hound = "3.5"
-pdf-extract = "0.12"
-lopdf = "0.46"
 tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 url = "2"
 whisper-rs = "0.16"
+base64 = "0.22"
+whatlang = "0.18"
+sha1 = "0.11"
 sha2 = "0.11"
-zip = { version = "9", default-features = false, features = ["deflate"] }
-# load-dynamic: onnxruntime.dll is bundled and loaded on first use (see src/ort_runtime.rs)
+zeroize = "1"
+argon2 = { version = "0.6", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.11", features = ["getrandom", "zeroize"] }
+getrandom = "0.4"
+# ONNX Runtime is bundled and loaded on first use (see src/ort_runtime.rs).
 ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "ndarray", "tracing", "api-24", "load-dynamic"] }
 ndarray = "0.17"  # Must match ort's ndarray version
 rustfft = "6"
-# WebRTC's echo canceller (AEC3), pure Rust: removes the other side's voice
-# that the microphone picks up from the speakers (src/audio/echo_cancel.rs).
-sonora = "0.2"
-tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+sonora-agc2 = "0.2"
+sonora-simd = "0.2"
 tar = "0.4"
 bzip2 = "0.6"
-ogg = "0.9"
-libopus_sys = { version = "0.4", features = ["static", "bundled"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
-encoding_rs = "0.8"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["fs"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 cpal = "0.16"
 
-# Windows-specific
-[target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
-    "Win32_Security_Credentials",
-    "Win32_Foundation",
-    "Win32_UI_WindowsAndMessaging",
-    "Media_SpeechRecognition",
-    "Media_Core",
-    "Foundation",
-    "Foundation_Collections",
-    "Storage_Streams",
-    "Globalization",
-    # SAPI 5.x for Windows Native STT (supports custom audio streams)
-    "Win32_Media_Speech",
-    # COM initialization for SAPI thread
-    "Win32_System_Com",
-    # Audio session enumeration + peak meters (IAudioMeterInformation)
-    "Win32_Media_Audio",
-    "Win32_Media_Audio_Endpoints",
-    # Process info for session monitor
-    "Win32_System_Threading",
-    # Device property store (friendly names)
-    "Win32_UI_Shell_PropertiesSystem",
-    # Window subclassing (stealth mode follows window visibility)
-    "Win32_UI_Shell",
-    "Win32_System_Com_StructuredStorage",
-    "Win32_System_Variant",
-    "Win32_System_LibraryLoader",
-] }
-
 # macOS-specific
 [target.'cfg(target_os = "macos")'.dependencies]
 cpal = "0.16"
-# Used by src/commands/stealth_commands.rs to set the overlay NSWindow's
-# `sharingType` to NSWindowSharingNone (equivalent of Windows' WDA_EXCLUDEFROMCAPTURE).
+# Objective-C interop for the native Core Audio tap.
 objc2 = "0.6"
 coreaudio-sys = "0.2"
 core-foundation = "0.10"
 # macOS Keychain credential backend (src/credentials/macos_keychain.rs).
 security-framework = "3"
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+whisper-rs = { version = "0.16", features = ["metal"] }
+
+[dev-dependencies]
+pdf-extract = "0.12"

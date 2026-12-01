@@ -1,2 +1,5 @@
 # Shell scripts run on macOS/Linux: always LF.
 *.sh text eol=lf
+
+# Preserve the acquired license text byte for byte.
+docs/licenses/upstream/selectors-0.38.0-MPL-2.0.txt whitespace=-blank-at-eol

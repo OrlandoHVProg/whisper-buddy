@@ -1,116 +1,64 @@
-# NexQ Architecture
+# Arquitectura de WhisperBuddy
 
-This document explains how NexQ is put together, for contributors who want to find their way around the code. For setup and day-to-day commands, see [DEVELOPMENT.md](DEVELOPMENT.md).
+WhisperBuddy corre en Apple Silicon con un proceso Rust y una interfaz React en WKWebView. Tauri expone el IPC del producto. [Procedencia y licencia](provenance.md) · [Entorno de desarrollo](DEVELOPMENT.md).
 
-## Overview
+## Entradas
 
-NexQ is a [Tauri 2](https://v2.tauri.app/) desktop app made of two processes:
+| Capa | Punto de entrada | Responsabilidad |
+| --- | --- | --- |
+| Interfaz | `src/main.tsx` → `src/whisperbuddy/Workspace.tsx` | Biblioteca, preparación, directo, historial, revisión y resumen. Una sola ventana `launcher` cambia a modo flotante durante la captura. |
+| IPC | `src/whisperbuddy/api.ts` y `src-tauri/src/lib.rs` | Tipos TypeScript, comandos registrados y eventos. Los comandos del producto tienen prefijo `wb_`. |
+| Arranque macOS | `src-tauri/src/lib.rs`, `build.rs`, `tauri.conf.json` | Recuperación de capturas y borrados, índice local, configuración de la ventana y compilación de los puentes Objective-C. Registra `single-instance` y `dialog`. |
+| Captura, modelos y credenciales reutilizados | `src-tauri/src/audio/`, `stt/`, `credentials/` | CPAL y Core Audio, Parakeet con ONNX Runtime, Whisper.cpp, instalación de modelos y acceso al Llavero. |
 
-- **Rust backend** (`src-tauri/src/`, tokio async runtime): audio capture, speech-to-text, LLM streaming, prompt assembly, RAG, translation, SQLite, credentials, tray and updater.
-- **React frontend** (`src/`, React 18 + TypeScript + Vite, rendered in WebView2 on Windows and WKWebView on macOS): all UI, state in Zustand stores, and the Web Speech engine.
+La interfaz usa CSS propio en `src/whisperbuddy/workspace.css`. El modo flotante, la exclusión de capturas y los atajos globales se implementan en `overlay.rs`, `overlay_macos.m`, `privacy.rs` y `answer_shortcut.rs`. [Diseño](../DESIGN.md).
 
-They talk over Tauri IPC: the frontend **invokes commands** and the backend **emits events**.
+## Captura y memoria
 
-```mermaid
-flowchart LR
-  subgraph Frontend["Frontend (React, one instance per window)"]
-    UI[Components] --> Stores[Zustand stores]
-    Hooks[Hooks] --> Stores
-    IPC[lib/ipc.ts]
-    EV[lib/events.ts]
-  end
-  subgraph Backend["Backend (Rust, tokio)"]
-    CMD[commands/*] --> STATE[AppState managers]
-    STATE --> AUDIO[audio] & STT[stt] & INTEL[intelligence] & LLM[llm] & RAG[rag] & DB[(SQLite)] & CRED[credentials]
-  end
-  UI --> IPC -- "invoke()" --> CMD
-  STATE -- "app_handle.emit()" --> EV --> Hooks
-```
+Con Whisper Turbo y un idioma fijo, `whisperbuddy/vocabulary.rs` elige en segundo plano un nombre de proyecto de las fuentes vigentes, con el título, la preparación y los adjuntos como señales de relevancia. Ambas pistas comparten la pista textual y verifican el permiso al confirmar. El detector de voz se ejecuta antes de aplicar el vocabulario. [Diseño y validación](local-context-design.md#graphify-y-comprobación-de-citas)
 
-## Windows
-
-Defined in `src-tauri/tauri.conf.json`, both loading the same frontend bundle:
-
-| Label | Size | Purpose |
-|---|---|---|
-| `launcher` | 900x650 | Main window: meeting list and details, settings, context, setup |
-| `overlay` | 500x700 | In-meeting window: always on top, transparent, transcript and AI panel |
-
-Each window runs its **own JavaScript context with its own store instances**. State that must be shared crosses windows through backend events (for example `meeting_started`, `nexq:meeting_ended`) and through settings persisted by the backend. A detached Dev Log window (`?view=devlog`) can also be opened from the overlay. A system tray (`src-tauri/src/tray/`) controls meetings and windows.
-
-## The meeting pipeline
+`transcript_context.rs` conserva grafías técnicas de hasta 16 intervenciones recientes de la misma reunión, compartidas entre micrófono y audio remoto con los dos motores. Solo aprende al guardar una intervención confirmada. Restituye mayúsculas y separaciones si coinciden letras y cifras. Una sustitución de una letra exige que el provisional del mismo turno también contenga el término y que el término técnico sea inequívoco. Las grafías restauradas no sirven como nueva evidencia. SQLite conserva el texto original para la revisión. Al reanudar, el contexto parte de los últimos turnos de esa reunión.
 
 ```mermaid
 flowchart LR
-  MIC[Mic: You] --> CAP[audio capture + VAD]
-  SYS[System audio: Them] --> CAP
-  CAP --> REC[recorder: WAV]
-  CAP --> STTR[STT router]
-  STTR --> ACC[segment accumulator]
-  ACC -- "transcript_update / transcript_final" --> FE[Frontend transcript]
-  ACC --> BUF[intelligence transcript buffer]
-  WS[Web Speech in WebView] -- "push_transcript" --> BUF
-  WS --> FE
-  BUF --> QD[question detector] -- "question_detected" --> FE
-  FE -- "generate_assist" --> PB[prompt assembly + context / RAG]
-  BUF --> PB
-  PB --> LLMR[LLM router] -- "llm_stream_*" --> FE
+    Mic[Micrófono CPAL] --> Cap[Captura por pista y VAD]
+    Remote[Audio remoto de Core Audio o entrada virtual] --> Cap
+    Cap --> STT[Parakeet Ultra o Whisper Turbo]
+    STT -->|Provisional| UI[Workspace]
+    STT -->|Confirmado| DB[(meetings.sqlite3)]
+    DB -->|wb-caption y consulta del historial| UI
+    DB --> Assist[Asistencia y resumen]
+    LC[(local-context.sqlite3)] --> Assist
+    Assist -->|Respuestas con citas| UI
 ```
 
-1. **Audio capture** (`src-tauri/src/audio/`). Two independent parties: the microphone ("You", `mic_capture.rs`) and system output ("Them", `system_capture.rs`, a cpal loopback stream; WASAPI on Windows). Audio is resampled (`resampler.rs`), gated by voice activity detection (`vad.rs`), optionally recorded to WAV (`recorder.rs`) and measured for level meters (`audio_level` events). Each party has its own mute flag in `AppState`; muting stops STT but not recording or levels.
-2. **Speech-to-text** (`src-tauri/src/stt/`). Providers implement the `STTProvider` trait (`provider.rs`) and are selected per party by the router in `stt/mod.rs`. Local engines (Whisper.cpp, Sherpa-ONNX, ORT Streaming, Parakeet TDT, Windows Speech) and cloud engines (Deepgram, Groq Whisper, Whisper API, Azure Speech, Cartesia) live here; model downloads are handled by `stt/local_engines/`. **Web Speech** is the exception: it runs in the frontend (`src/hooks/useSpeechRecognition.ts`) and sends results to the backend with the `push_transcript` command.
-3. **Segmentation.** `segment_accumulator.rs` merges partial results into paragraphs using the configurable pause threshold, then the backend emits `transcript_update` (interim) and `transcript_final` events and pushes final segments into the intelligence engine.
-4. **Intelligence** (`src-tauri/src/intelligence/`). `transcript_buffer.rs` keeps the rolling transcript; `question_detector.rs` emits `question_detected`; `context_scope.rs` resolves which part of the transcript an action uses; `context_builder.rs` and `prompt_templates.rs` assemble the prompt from the transcript, the active scenario (pushed by the frontend with `set_active_scenario`), loaded documents and RAG results. User actions (Assist, What to Say, Recap, Ask, summaries, action items and so on) all go through the `generate_assist` command.
-5. **LLM** (`src-tauri/src/llm/`). Providers implement a common streaming trait (`provider.rs`) behind a router (`llm/mod.rs`): OpenAI-compatible endpoints (`openai_compat.rs`, used for OpenAI, Groq, LM Studio and OpenRouter), Anthropic, Gemini (plus `gemini_cache.rs` for Gemini Context Cache), Ollama, and custom endpoints (`custom.rs`, SSE or NDJSON). Tokens stream to the UI as `llm_stream_start`, `llm_stream_token`, `llm_stream_thinking`, `llm_stream_sources`, `llm_stream_end` and `llm_stream_error`, scoped by request id so concurrent requests and cancellation (`cancel_generation`) stay separate.
-6. **Claude CLI provider** (`src-tauri/src/llm/cli_agent/`). Uses the user's own Claude subscription by running the local `claude` CLI as a persistent hidden child process speaking the stream-json protocol (`session.rs`, `protocol.rs`), with tools disabled (`command.rs`). `manager.rs` keeps warm per-meeting sessions and sends only transcript deltas; `detect.rs` finds the CLI and checks the login; `routing.rs` decides when to fall back. Status is reported through `agent_session_status` and `agent_fallback` events.
+1. `capture.rs` abre las fuentes y conserva el reloj de la sesión. Cada pista se remuestrea con fase continua y filtro antialias. Sonora delimita los turnos y Silero VAD comprueba que contengan voz antes de cada inferencia. El motor genera parciales sobre el audio acumulado y decodifica todo el turno al confirmarlo con el mismo identificador. Parakeet Ultra detecta el idioma en ambas pistas. Su pausa normal es de un segundo, con un límite de 20 s y una pausa de 450 ms a partir de los 14 s. Whisper Turbo puede fijar el idioma elegido en la reunión y usa Metal en Apple Silicon. Whisper verifica la evidencia del decodificador y retira el provisional si el final se descarta. Las fuentes se pueden cambiar durante la llamada. Si el formato o la frecuencia de la salida cambian, `macos_system_capture.rs` reabre el tap de Core Audio con el formato actual y marca el primer bloque recuperado. `capture_loop` mide el hueco entre bloques y el motor separa los turnos a ambos lados. Si el motor se detiene, `capture_loop` lo reinicia con identificadores nuevos. `echo.rs` descarta la voz del micrófono que repite la pista remota mientras se dice.
+2. `memory.rs` guarda cada intervención confirmada con su ID, minuto, pista y hablante disponible. Los puntos de control permiten cerrar huecos tras una interrupción. La persistencia y la captura funcionan aunque falle una respuesta.
+3. `memory/exports.rs` genera los cuatro Markdown con citas. `summary.rs` recorre toda la transcripción confirmada al generar un resumen y `summary_export.rs` guarda el borrador revisado fuera de la app en el destino que el usuario elija. El renderizador de PDF usa AppKit y Core Text.
 
-## Supporting subsystems
+El selector de transcripción usa el idioma para calcular la etiqueta de recomendación y resolver identificadores antiguos o desconocidos de las opciones guardadas. Conserva una elección válida al cambiar el idioma. Los pesos de motores retirados siguen en `models/` y las comparaciones de voz pueden cargarlos desde sus datos de prueba. [Selección de motor](interface.md).
 
-| Module | Responsibility |
-|---|---|
-| `rag/` | Local RAG: `chunker.rs`, embeddings through Ollama (`embedder.rs`), SQLite FTS5 keyword search (`fts_store.rs`), cosine-similarity vectors (`vector_store.rs`), hybrid `search.rs`, and live transcript indexing. Progress is reported with `rag_index_progress` and never blocks the UI. |
-| `context/` | Loading context documents (PDF with a fallback extractor, DOCX, TXT, MD) and token counting. |
-| `translation/` | Translation router: DeepL, Google, Microsoft, LLM-based, and offline OPUS-MT models. |
-| `db/` | SQLite via rusqlite (`nexq.db`), with versioned migrations in `migrations.rs`. Tables cover meetings, transcript segments, speakers, bookmarks, action items, topic sections, translations, meeting chat, context resources and RAG chunks/embeddings. |
-| `credentials/` | API keys in the OS credential store: Windows Credential Manager (`windows_cred.rs`); macOS Keychain (`macos_keychain.rs`). Keys never go into settings files or the database. |
-| `commands/` | One module per feature area exposing `#[command]` functions; all are registered in `lib.rs`. |
-| `tray/` | Tray icon, menu and tooltip state. |
-| `commands/updater_commands.rs` | Discord-style updater: background download, Ed25519-verified install on quit, never during a meeting. |
-| `commands/stealth_commands.rs` | Stealth mode: keeps every NexQ window out of screen capture (`WDA_EXCLUDEFROMCAPTURE` on Windows, `NSWindowSharingNone` on macOS). |
+## Asistencia y fuentes
 
-### AppState
+`providers.rs` combina búsqueda FTS5 en toda la sesión, contexto reciente y páginas de PDF. `local_context/` obtiene candidatos FTS5 por separado de las notas y repos autorizados y los ordena juntos por relevancia. En repos con un grafo Graphify vigente, aprovecha sus relaciones para localizar el código. Verifica la cita contra el archivo actual y usa FTS5 si el grafo falta o está desactualizado. [Diseño del contexto local](local-context-design.md).
 
-`src-tauri/src/state.rs` defines `AppState`, managed by Tauri and injected into commands as `State<'_, AppState>`. It holds one slot per subsystem (`database`, `audio`, `stt`, `llm`, `intelligence`, `context`, `credentials`, `rag`, `translation`, models and more), mostly as `Arc<Mutex<...>>`, plus lock-free atomics for hot paths such as per-party mute flags and the pause threshold. Managers are created during setup in `lib.rs`; most initialization failures are logged and leave the slot empty rather than crashing the app.
+Ollama recibe las consultas por loopback. Gemini Flash usa HTTPS con SSE y reutiliza el cliente HTTP de preguntas durante el proceso. Las métricas guardan la preparación local, los instantes de envío, llegada de cabeceras y primer texto por intento, y los recuentos de fragmentos y citas por tipo. El intervalo hasta cabeceras incluye el transporte y la espera del endpoint. Gemini Live abre un WebSocket por consulta. El envío de audio de Live, los extractos de fuentes locales y el resumen completo tienen autorizaciones propias. [Configuración y datos de cada proveedor](whisperbuddy.md#proveedores).
 
-## Frontend
+Para responder desde una línea, el contexto mantiene la intervención seleccionada como primera cita y toma hasta dos intervenciones previas cercanas en ambas pistas. El texto combinado orienta la búsqueda en la reunión, los PDF y las fuentes autorizadas. La preferencia de longitud modifica la instrucción para cada proveedor y el límite de salida en las respuestas de texto de Flash y Ollama.
 
-| Path | Contents |
-|---|---|
-| `src/lib/types.ts` | Every TypeScript type. **Must mirror the Rust structs**: a mismatch silently breaks serialization. |
-| `src/lib/ipc.ts` | Typed wrapper for every Tauri command. Components never call `invoke()` directly. |
-| `src/lib/events.ts` | Typed listeners for every backend event. |
-| `src/stores/` | Zustand stores, one per domain: config, meeting, transcript, stream, call log, context, RAG, speakers, bookmarks, action items, translation, updater and others. |
-| `src/hooks/` | `useXxx` hooks that own side effects and event subscriptions (transcript, speech recognition, STT status, updater, shortcuts, persistence). |
-| `src/launcher/`, `src/overlay/`, `src/settings/`, `src/calllog/`, `src/context/` | Feature UIs. |
-| `src/components/` | shadcn/ui primitives and shared components (status bar, toasts, audio player). |
-| `src/demo/` | Demo mode with scripted scenarios for screenshots and onboarding. |
+El asistente prepara intervenciones para la conversación. Una propuesta empieza con una posición que el usuario puede expresar y puede ampliar con un mecanismo técnico, sus riesgos y una comprobación. Las preguntas para los participantes se redactan cuando el usuario las pide. La misma instrucción se aplica a las consultas manuales, ancladas y automáticas de los tres proveedores.
 
-Styling is Tailwind CSS with shadcn/ui and CSS custom properties for theming.
+`autoAnswer.ts` espera el turno remoto definitivo y descarta preguntas narradas cuyo desenlace aparece en el mismo turno. Gemini Flash reintenta errores HTTP transitorios antes de empezar el texto, con el mismo modelo y los permisos de contexto comprobados de nuevo. `providers.rs` guarda cada respuesta final visible con sus citas verificadas, incluidas las referencias agrupadas en un corchete. `wb_answers` recupera el historial y comprueba los permisos vigentes de las citas.
 
-## Persistence at a glance
+`summary.rs` extrae puntos con evidencia y cruza todos los bloques. La síntesis conserva la prueba literal del compromiso y puede completar el objeto de una acción con una segunda cita cuando la referencia es inequívoca. Las clasificaciones propuestas forman parte del borrador. La revisión de las intervenciones se conserva en SQLite.
 
-| What | Where |
-|---|---|
-| Meetings, transcripts, AI history, RAG index | `nexq.db` in the app data directory |
-| Downloaded STT and translation models | `models/` in the app data directory |
-| Recordings | `recordings/` in the app data directory |
-| Settings and preferences | `nexq-settings.json` (Tauri store plugin) |
-| API keys | OS credential store |
+## Persistencia e integraciones
 
-The app data directory is `%APPDATA%\com.nexq.app` on Windows and `~/Library/Application Support/com.nexq.app` on macOS.
+Los datos locales están en `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`.
 
-## Adding things
+- `meetings.sqlite3` (esquema 8) guarda reuniones, el identificador de su grupo de sesiones, las opciones de preparación, turnos, huecos, PDFs, borradores de resumen, respuestas con referencias de citas e índices `segment_fts` y `page_fts`.
+- `local-context.sqlite3` (esquema 2) guarda los extractos y permisos de fuentes locales, con FTS5. Cada ruta se indexa una sola vez: los permisos de reunión o perfil de la misma ruta comparten `root_id`. Tras la primera pasada de cada arranque, el refresco salta los archivos cuyo tamaño y fechas no cambiaron, y el estado de Git se reutiliza hasta que cambian `HEAD`, el índice o la rama. Una misma instancia coordina las escrituras de vinculación y actualización del índice. El escaneo permanece fuera de las transacciones.
+- `models/` contiene los modelos descargados y `recordings/<id>/` las pistas WAV retenidas por elección del usuario.
+- Las claves y los tokens pueden guardarse cifrados en el Llavero. Gemini también admite un archivo local protegido con Argon2id y XChaCha20-Poly1305 que se desbloquea con una contraseña durante la ejecución. En la entrega de firma local, un auxiliar firmado estable custodia la clave de Gemini. El proceso principal y el auxiliar comprueban sus firmas entre sí y se comunican por tuberías privadas. Ajustes migra de forma explícita el elemento anterior. El auxiliar conserva su huella entre actualizaciones de la app para que el permiso del Llavero siga siendo válido.
 
-- **A new command:** see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-tauri-command).
-- **A new STT provider:** add a variant to `STTProviderType` in `stt/provider.rs` (and its string id), implement `STTProvider`, wire it in the router in `stt/mod.rs`, mirror the type in `src/lib/types.ts`, and add it to the STT settings UI.
-- **A new LLM provider:** add a variant in `llm/mod.rs`, implement the provider trait from `llm/provider.rs` (or reuse `openai_compat.rs` if the API is OpenAI-compatible), mirror the type in `types.ts`, and add settings UI.
+`integrations_macos.m` conecta PDFKit y Vision para PDFs y OCR, EventKit para la lectura del calendario y ScreenCaptureKit para el selector de pantalla. El archivo privado opcional de `deploy/` recibe únicamente reuniones que se publican desde la app. [Integraciones](integrations.md) · [Copia del Mac](whisperbuddy.md#datos-y-copia-del-mac) · [Archivo privado](self-hosted.md).

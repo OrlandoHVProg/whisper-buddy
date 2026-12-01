@@ -1,0 +1,2455 @@
+//! Durable, meeting-scoped transcript and evidence for the WhisperBuddy workspace.
+
+use chrono::Utc;
+use rusqlite::{
+    named_params, params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
+use uuid::Uuid;
+
+use super::local_context::{self, ContextHit, Kind, SearchScope};
+
+mod answers;
+mod exports;
+mod lifecycle;
+pub use answers::SavedAnswer;
+pub(super) use answers::{save_answer, unanswered_retry_origin};
+pub use exports::Exports;
+pub use lifecycle::resume_pending_deletions;
+pub(super) use lifecycle::{authorized_previous_meeting, with_meeting_write};
+use exports::{render, save_snapshot};
+
+const SCHEMA: &str = "
+CREATE TABLE meetings (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    profile TEXT NOT NULL CHECK(profile IN ('meeting', 'interview')),
+    created_at TEXT NOT NULL,
+    calendar_event TEXT,
+    brief TEXT,
+    ended_at TEXT,
+    capture_started_ms INTEGER
+);
+CREATE TABLE segments (
+    meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL,
+    channel TEXT NOT NULL CHECK(channel IN ('mic', 'system')),
+    speaker TEXT,
+    language TEXT,
+    text TEXT NOT NULL,
+    original_text TEXT NOT NULL,
+    original_speaker TEXT,
+    status TEXT NOT NULL DEFAULT 'unreviewed',
+    summary TEXT,
+    owner TEXT,
+    due TEXT,
+    supersedes_id TEXT,
+    reviewed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(meeting_id, id)
+);
+CREATE INDEX segments_timeline ON segments(meeting_id, start_ms, id);
+CREATE INDEX segments_status ON segments(meeting_id, status, start_ms);
+CREATE TABLE gaps (
+    meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER,
+    channel TEXT NOT NULL CHECK(channel IN ('mic', 'system')),
+    reason TEXT NOT NULL,
+    PRIMARY KEY(meeting_id, id)
+);
+CREATE TABLE capture_checkpoints (
+    meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL CHECK(channel IN ('mic', 'system')),
+    observed_ms INTEGER NOT NULL,
+    PRIMARY KEY(meeting_id, channel)
+);
+CREATE TABLE documents (
+    id TEXT PRIMARY KEY,
+    meeting_id TEXT REFERENCES meetings(id) ON DELETE CASCADE,
+    profile TEXT CHECK(profile IN ('meeting', 'interview')),
+    name TEXT NOT NULL,
+    CHECK((meeting_id IS NULL) <> (profile IS NULL))
+);
+CREATE INDEX documents_scope ON documents(meeting_id, profile);
+CREATE TABLE pages (
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL CHECK(page > 0),
+    text TEXT NOT NULL,
+    ocr INTEGER NOT NULL,
+    PRIMARY KEY(document_id, page)
+);
+CREATE VIRTUAL TABLE segment_fts USING fts5(
+    text, summary, speaker, content='segments', content_rowid='rowid',
+    tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER segments_insert AFTER INSERT ON segments BEGIN
+    INSERT INTO segment_fts(rowid, text, summary, speaker)
+    VALUES (new.rowid, new.text, new.summary, new.speaker);
+END;
+CREATE TRIGGER segments_update AFTER UPDATE OF text, summary, speaker ON segments BEGIN
+    INSERT INTO segment_fts(segment_fts, rowid, text, summary, speaker)
+    VALUES ('delete', old.rowid, old.text, old.summary, old.speaker);
+    INSERT INTO segment_fts(rowid, text, summary, speaker)
+    VALUES (new.rowid, new.text, new.summary, new.speaker);
+END;
+CREATE TRIGGER segments_delete AFTER DELETE ON segments BEGIN
+    INSERT INTO segment_fts(segment_fts, rowid, text, summary, speaker)
+    VALUES ('delete', old.rowid, old.text, old.summary, old.speaker);
+END;
+CREATE VIRTUAL TABLE page_fts USING fts5(
+    text, content='pages', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER pages_insert AFTER INSERT ON pages BEGIN
+    INSERT INTO page_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER pages_delete AFTER DELETE ON pages BEGIN
+    INSERT INTO page_fts(page_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+";
+
+const SCHEMA_VERSION: i64 = 8;
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    Meeting,
+    Interview,
+}
+
+impl Profile {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Meeting => "meeting",
+            Self::Interview => "interview",
+        }
+    }
+
+    fn from_db(value: &str) -> Self {
+        match value {
+            "interview" => Self::Interview,
+            _ => Self::Meeting,
+        }
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub enum TranscriptionLanguage {
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "es")]
+    Spanish,
+    #[serde(rename = "en")]
+    English,
+}
+
+impl TranscriptionLanguage {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Spanish => "es",
+            Self::English => "en",
+        }
+    }
+
+    fn from_db(value: &str) -> Self {
+        match value {
+            "es" => Self::Spanish,
+            "en" => Self::English,
+            _ => Self::Auto,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Channel {
+    Mic,
+    System,
+}
+
+impl Channel {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Mic => "mic",
+            Self::System => "system",
+        }
+    }
+
+    fn from_db(value: &str) -> Self {
+        match value {
+            "system" => Self::System,
+            _ => Self::Mic,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Unreviewed,
+    Requirement,
+    Agreed,
+    Proposed,
+    Superseded,
+    Action,
+    Question,
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Unreviewed => "unreviewed",
+            Self::Requirement => "requirement",
+            Self::Agreed => "agreed",
+            Self::Proposed => "proposed",
+            Self::Superseded => "superseded",
+            Self::Action => "action",
+            Self::Question => "question",
+        }
+    }
+
+    fn from_db(value: &str) -> Self {
+        match value {
+            "requirement" => Self::Requirement,
+            "agreed" => Self::Agreed,
+            "proposed" => Self::Proposed,
+            "superseded" => Self::Superseded,
+            "action" => Self::Action,
+            "question" => Self::Question,
+            _ => Self::Unreviewed,
+        }
+    }
+}
+
+/// Choices made while preparing a meeting. They are restored whenever it is reopened.
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MeetingOptions {
+    pub auto_answer: bool,
+    pub retain_audio: bool,
+    pub audio_consent: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Meeting {
+    pub id: String,
+    pub title: String,
+    pub profile: Profile,
+    pub created_at: String,
+    pub calendar_event: Option<String>,
+    pub brief: Option<String>,
+    pub ended_at: Option<String>,
+    pub capture_started_ms: Option<i64>,
+    #[serde(default)]
+    pub language: TranscriptionLanguage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_meeting_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_id: Option<String>,
+    #[serde(default)]
+    pub use_previous_context: bool,
+    #[serde(default)]
+    pub allow_previous_context_in_gemini: bool,
+    #[serde(default)]
+    pub options: MeetingOptions,
+}
+
+impl Meeting {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            profile: Profile::from_db(&row.get::<_, String>(2)?),
+            created_at: row.get(3)?,
+            calendar_event: row.get(4)?,
+            brief: row.get(5)?,
+            ended_at: row.get(6)?,
+            capture_started_ms: row.get(7)?,
+            language: TranscriptionLanguage::from_db(&row.get::<_, String>(8)?),
+            previous_meeting_id: row.get(9)?,
+            use_previous_context: row.get(10)?,
+            allow_previous_context_in_gemini: row.get(11)?,
+            options: MeetingOptions {
+                auto_answer: row.get(12)?,
+                retain_audio: row.get(13)?,
+                audio_consent: row.get(14)?,
+            },
+            series_id: row.get(15)?,
+        })
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentInput {
+    pub id: String,
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub channel: Channel,
+    pub speaker: Option<String>,
+    pub language: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Segment {
+    #[serde(flatten)]
+    pub capture: SegmentInput,
+    pub original_text: String,
+    pub original_speaker: Option<String>,
+    pub status: Status,
+    pub summary: Option<String>,
+    pub owner: Option<String>,
+    pub due: Option<String>,
+    pub supersedes_id: Option<String>,
+    pub reviewed: bool,
+}
+
+impl Segment {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            capture: SegmentInput {
+                id: row.get(0)?,
+                start_ms: row.get(1)?,
+                end_ms: row.get(2)?,
+                channel: Channel::from_db(&row.get::<_, String>(3)?),
+                speaker: row.get(4)?,
+                language: row.get(5)?,
+                text: row.get(6)?,
+            },
+            original_text: row.get(7)?,
+            original_speaker: row.get(8)?,
+            status: Status::from_db(&row.get::<_, String>(9)?),
+            summary: row.get(10)?,
+            owner: row.get(11)?,
+            due: row.get(12)?,
+            supersedes_id: row.get(13)?,
+            reviewed: row.get(14)?,
+        })
+    }
+
+    fn source(self) -> Source {
+        Source {
+            id: self.capture.id,
+            kind: SourceKind::Transcript,
+            text: self.capture.text,
+            start_ms: Some(self.capture.start_ms),
+            speaker: self.capture.speaker,
+            status: Some(self.status),
+            summary: self.summary,
+            document_id: None,
+            document_name: None,
+            page: None,
+            local: None,
+            meeting_id: None,
+            meeting_title: None,
+            citation_number: None,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    pub text: String,
+    pub speaker: Option<String>,
+    pub status: Status,
+    pub summary: Option<String>,
+    pub owner: Option<String>,
+    pub due: Option<String>,
+    pub supersedes_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Gap {
+    pub id: String,
+    pub start_ms: i64,
+    pub end_ms: Option<i64>,
+    pub channel: Channel,
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Document {
+    pub id: String,
+    pub name: String,
+    pub page_count: i64,
+    pub ocr_pages: i64,
+    pub meeting_id: Option<String>,
+    pub profile: Option<Profile>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    pub page: i64,
+    pub text: String,
+    pub ocr: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceKind {
+    Transcript,
+    Pdf,
+    Obsidian,
+    Git,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCitation {
+    pub source_id: String,
+    pub label: String,
+    pub title: String,
+    pub path: PathBuf,
+    pub heading: Option<String>,
+    pub block: Option<String>,
+    pub start_line: usize,
+    pub end_line: usize,
+    pub revision: String,
+    pub commit: Option<String>,
+    pub dirty: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub id: String,
+    pub kind: SourceKind,
+    pub text: String,
+    pub start_ms: Option<i64>,
+    pub speaker: Option<String>,
+    pub status: Option<Status>,
+    pub summary: Option<String>,
+    pub document_id: Option<String>,
+    pub document_name: Option<String>,
+    pub page: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citation_number: Option<usize>,
+    #[serde(flatten)]
+    pub local: Option<LocalCitation>,
+}
+
+impl From<ContextHit> for Source {
+    fn from(hit: ContextHit) -> Self {
+        Self {
+            id: hit.id,
+            kind: match hit.kind {
+                local_context::Kind::Obsidian => SourceKind::Obsidian,
+                local_context::Kind::Git => SourceKind::Git,
+            },
+            text: hit.text,
+            start_ms: None,
+            speaker: None,
+            status: None,
+            summary: None,
+            document_id: None,
+            document_name: None,
+            page: None,
+            meeting_id: None,
+            meeting_title: None,
+            citation_number: None,
+            local: Some(LocalCitation {
+                source_id: hit.source_id,
+                label: hit.label,
+                title: hit.title,
+                path: hit.relative_path,
+                heading: hit.heading,
+                block: hit.block,
+                start_line: hit.start_line,
+                end_line: hit.end_line,
+                revision: hit.revision,
+                commit: hit.commit,
+                dirty: hit.dirty,
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingRecord {
+    pub meeting: Meeting,
+    pub segments: Vec<Segment>,
+    pub gaps: Vec<Gap>,
+    pub documents: Vec<Document>,
+}
+
+const MEETING_COLUMNS: &str =
+    "id, title, profile, created_at, calendar_event, brief, ended_at, capture_started_ms, language,
+     previous_meeting_id, use_previous_context, allow_previous_context_in_gemini,
+     auto_answer, retain_audio, audio_consent, series_id";
+const SEGMENT_COLUMNS: &str = "s.id, s.start_ms, s.end_ms, s.channel, s.speaker, s.language, s.text,
+    s.original_text, s.original_speaker, s.status, s.summary, s.owner, s.due, s.supersedes_id, s.reviewed";
+
+type Result<T> = std::result::Result<T, String>;
+
+fn db_error(error: rusqlite::Error) -> String {
+    format!("No se pudo acceder al historial: {error}")
+}
+
+fn init(connection: &mut Connection) -> Result<()> {
+    connection
+        .busy_timeout(Duration::from_secs(5))
+        .map_err(db_error)?;
+    connection
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(db_error)?;
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(db_error)?;
+    if version == SCHEMA_VERSION {
+        return Ok(());
+    }
+    // Serialize initialization across simultaneous first-use commands.
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    let version: i64 = tx
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(db_error)?;
+    match version {
+        0 => {
+            tx.execute_batch(SCHEMA).map_err(db_error)?;
+        }
+        1 => migrate_capture_clock(&tx)?,
+        2..=SCHEMA_VERSION => {}
+        _ => return Err("Este historial pertenece a una versión posterior de WhisperBuddy".into()),
+    }
+    if version < 3 {
+        tx.execute_batch(
+            "ALTER TABLE meetings ADD COLUMN language TEXT NOT NULL DEFAULT 'auto'
+             CHECK(language IN ('auto', 'es', 'en'));",
+        )
+        .map_err(db_error)?;
+    }
+    if version < 4 {
+        lifecycle::migrate(&tx)?;
+    }
+    if version < 5 {
+        tx.execute_batch(
+            "CREATE TABLE meeting_summary_drafts (
+                meeting_id TEXT PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE,
+                markdown TEXT NOT NULL
+            );",
+        )
+        .map_err(db_error)?;
+    }
+    if version < 6 {
+        tx.execute_batch(
+            "ALTER TABLE meetings ADD COLUMN auto_answer INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE meetings ADD COLUMN retain_audio INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE meetings ADD COLUMN audio_consent INTEGER NOT NULL DEFAULT 0;",
+        )
+        .map_err(db_error)?;
+    }
+    if version < 7 {
+        answers::migrate(&tx)?;
+    }
+    if version < 8 {
+        lifecycle::migrate_series(&tx)?;
+    }
+    tx.pragma_update(None, "user_version", SCHEMA_VERSION)
+        .map_err(db_error)?;
+    tx.commit().map_err(db_error)
+}
+
+fn migrate_capture_clock(tx: &Transaction<'_>) -> Result<()> {
+    tx.execute_batch("ALTER TABLE meetings ADD COLUMN capture_started_ms INTEGER;")
+        .map_err(db_error)?;
+    let mut legacy = tx
+        .prepare(
+            "SELECT id,created_at FROM meetings
+         WHERE EXISTS (SELECT 1 FROM segments s WHERE s.meeting_id=meetings.id)
+            OR EXISTS (SELECT 1 FROM gaps g WHERE g.meeting_id=meetings.id)
+            OR EXISTS (SELECT 1 FROM capture_checkpoints c WHERE c.meeting_id=meetings.id)",
+        )
+        .map_err(db_error)?;
+    let rows = legacy
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(db_error)?;
+    let mut update = tx
+        .prepare("UPDATE meetings SET capture_started_ms=?2 WHERE id=?1")
+        .map_err(db_error)?;
+    for row in rows {
+        let (id, created_at) = row.map_err(db_error)?;
+        let legacy_origin = chrono::DateTime::parse_from_rfc3339(&created_at)
+            .map_err(|error| error.to_string())?
+            .timestamp_millis();
+        update
+            .execute(params![id, legacy_origin])
+            .map_err(db_error)?;
+    }
+    Ok(())
+}
+
+fn open(path: &Path) -> Result<Connection> {
+    let mut connection = Connection::open(path).map_err(db_error)?;
+    init(&mut connection)?;
+    Ok(connection)
+}
+
+fn connect(app: &AppHandle) -> Result<Connection> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    open(&dir.join("meetings.sqlite3"))
+}
+
+fn clean(value: String) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+fn require_text(value: String, name: &str) -> Result<String> {
+    clean(value).ok_or_else(|| format!("Falta {name}"))
+}
+
+fn validate_id(id: &str) -> Result<()> {
+    if !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+    {
+        Ok(())
+    } else {
+        Err("Identificador de transcripción inválido".into())
+    }
+}
+
+fn create_meeting(
+    connection: &Connection,
+    title: String,
+    profile: Profile,
+    calendar_event: Option<String>,
+    brief: Option<String>,
+    language: TranscriptionLanguage,
+) -> Result<Meeting> {
+    let meeting = Meeting {
+        id: Uuid::new_v4().to_string(),
+        title: require_text(title, "el título")?,
+        profile,
+        created_at: Utc::now().to_rfc3339(),
+        calendar_event: calendar_event.and_then(clean),
+        brief: brief.and_then(clean),
+        ended_at: None,
+        capture_started_ms: None,
+        language,
+        previous_meeting_id: None,
+        series_id: None,
+        use_previous_context: false,
+        allow_previous_context_in_gemini: false,
+        options: MeetingOptions::default(),
+    };
+    connection
+        .execute(
+            "INSERT INTO meetings(id, title, profile, created_at, calendar_event, brief, language)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                meeting.id,
+                meeting.title,
+                meeting.profile.as_str(),
+                meeting.created_at,
+                meeting.calendar_event,
+                meeting.brief,
+                meeting.language.as_str(),
+            ],
+        )
+        .map_err(db_error)?;
+    Ok(meeting)
+}
+
+fn meeting_by_id(connection: &Connection, meeting_id: &str) -> Result<Meeting> {
+    find_meeting(connection, meeting_id)?.ok_or_else(|| "No se encuentra la reunión".into())
+}
+
+fn find_meeting(connection: &Connection, meeting_id: &str) -> Result<Option<Meeting>> {
+    connection
+        .query_row(
+            &format!("SELECT {MEETING_COLUMNS} FROM meetings WHERE id=?1"),
+            [meeting_id],
+            Meeting::from_row,
+        )
+        .optional()
+        .map_err(db_error)
+}
+
+fn list_meetings(connection: &Connection) -> Result<Vec<Meeting>> {
+    let mut stmt = connection
+        .prepare(&format!(
+            "SELECT {MEETING_COLUMNS} FROM meetings ORDER BY created_at DESC, id"
+        ))
+        .map_err(db_error)?;
+    let rows = stmt.query_map([], Meeting::from_row).map_err(db_error)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+}
+
+fn documents(connection: &Connection, meeting: &Meeting) -> Result<Vec<Document>> {
+    let mut stmt = connection
+        .prepare(
+            "SELECT d.id, d.name, count(p.page), coalesce(sum(p.ocr), 0), d.meeting_id, d.profile
+         FROM documents d JOIN pages p ON p.document_id=d.id
+         WHERE d.meeting_id=?1 OR d.profile=?2
+         GROUP BY d.id ORDER BY d.name, d.id",
+        )
+        .map_err(db_error)?;
+    let rows = stmt
+        .query_map(params![meeting.id, meeting.profile.as_str()], |row| {
+            Ok(Document {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                page_count: row.get(2)?,
+                ocr_pages: row.get(3)?,
+                meeting_id: row.get(4)?,
+                profile: row
+                    .get::<_, Option<String>>(5)?
+                    .as_deref()
+                    .map(Profile::from_db),
+            })
+        })
+        .map_err(db_error)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_error)
+}
+
+pub(super) fn vocabulary_document_names(app: &AppHandle, meeting: &Meeting) -> Result<Vec<String>> {
+    let connection = connect(app)?;
+    connection.busy_timeout(Duration::from_millis(50)).map_err(db_error)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT name FROM documents WHERE meeting_id=?1 OR profile=?2
+             ORDER BY meeting_id=?1 DESC,name,id LIMIT 4",
+        )
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map(params![meeting.id, meeting.profile.as_str()], |row| row.get(0))
+        .map_err(db_error)?;
+    rows.collect::<rusqlite::Result<_>>().map_err(db_error)
+}
+
+fn load_meeting(connection: &mut Connection, meeting_id: &str) -> Result<MeetingRecord> {
+    let tx = connection.transaction().map_err(db_error)?;
+    let meeting = meeting_by_id(&tx, meeting_id)?;
+    let documents = documents(&tx, &meeting)?;
+    let segments = {
+        let mut stmt = tx.prepare(&format!(
+            "SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1 ORDER BY s.start_ms, s.rowid"
+        )).map_err(db_error)?;
+        let rows = stmt
+            .query_map([meeting_id], Segment::from_row)
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?
+    };
+    let gaps = {
+        let mut stmt = tx.prepare(
+            "SELECT id, start_ms, end_ms, channel, reason FROM gaps WHERE meeting_id=?1 ORDER BY start_ms, id"
+        ).map_err(db_error)?;
+        let rows = stmt
+            .query_map([meeting_id], |row| {
+                Ok(Gap {
+                    id: row.get(0)?,
+                    start_ms: row.get(1)?,
+                    end_ms: row.get(2)?,
+                    channel: Channel::from_db(&row.get::<_, String>(3)?),
+                    reason: row.get(4)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?
+    };
+    tx.commit().map_err(db_error)?;
+    Ok(MeetingRecord {
+        meeting,
+        segments,
+        gaps,
+        documents,
+    })
+}
+
+fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .replace(['á', 'à', 'ä'], "a")
+        .replace(['é', 'è', 'ë'], "e")
+        .replace(['í', 'ì', 'ï'], "i")
+        .replace(['ó', 'ò', 'ö'], "o")
+        .replace(['ú', 'ù', 'ü'], "u")
+        .replace('ñ', "n")
+        .replace('’', "'")
+}
+
+/// Statements left after removing questions. A closing tag such as «¿vale?» or
+/// «right?» asks for confirmation of the statement it follows, so that statement stays.
+fn statements(folded: &str) -> (Vec<String>, bool) {
+    const TAGS: &[&str] = &[
+        "vale", "no", "verdad", "cierto", "de acuerdo", "ok", "okay", "si", "correcto", "te parece",
+        "les parece", "right", "correct", "yes", "yeah", "isn't it", "aren't they", "doesn't it",
+        "don't you think", "agreed", "sounds good", "makes sense",
+    ];
+    let tag = |question: &str| {
+        let body = question
+            .trim_matches(|ch: char| !ch.is_alphanumeric())
+            .trim();
+        TAGS.contains(&body)
+    };
+    let mut plain = String::new();
+    let mut asks = false;
+    let mut rest = folded;
+    // Spanish marks where a question starts, so the clause before it is kept.
+    while let Some(open) = rest.find('¿') {
+        plain.push_str(&rest[..open]);
+        let after = &rest[open + '¿'.len_utf8()..];
+        let close = after.find('?').map_or(after.len(), |index| index + 1);
+        asks |= !tag(&after[..close]);
+        plain.push_str(". ");
+        rest = &after[close..];
+    }
+    plain.push_str(rest);
+    let mut kept = Vec::new();
+    let mut sentence = String::new();
+    for ch in plain.chars() {
+        match ch {
+            '.' | '!' | '\n' | ';' => {
+                kept.push(std::mem::take(&mut sentence));
+            }
+            '?' => {
+                // English has no opening mark: keep the clause before a closing tag.
+                let question = std::mem::take(&mut sentence);
+                match question.rsplit_once(',') {
+                    Some((statement, last)) if tag(last) => kept.push(statement.to_owned()),
+                    _ => asks = true,
+                }
+            }
+            _ => sentence.push(ch),
+        }
+    }
+    kept.push(sentence);
+    kept.retain(|sentence| sentence.chars().any(char::is_alphanumeric));
+    (kept, asks)
+}
+
+// Decision cues give local providers useful evidence before review. A cue only counts
+// in a statement. Ambiguous language remains unreviewed until a person or the summary
+// model classifies it from the original utterance.
+pub(super) fn initial_status(text: &str) -> Status {
+    let folded = fold(text);
+    let (statements, asks) = statements(&folded);
+    let text = format!(" {} ", statements.join(" . "));
+    let has = |cues: &[&str]| cues.iter().any(|cue| text.contains(cue));
+    if has(&[
+        "did we agree",
+        "have we agreed",
+        "if we agreed",
+        "whether we agreed",
+        "if we agree",
+        "whether we agree",
+        "if we approve",
+        "if we confirmed",
+        "si acordamos",
+        "si hemos acordado",
+        "si se acuerda",
+        "no se si ",
+        "no sabemos si ",
+        "i don't know if ",
+        "i am not sure if ",
+        "i'm not sure if ",
+        "we may have agreed",
+        "we might have agreed",
+    ]) {
+        return Status::Unreviewed;
+    }
+    // An explicit denial or a pending approval outranks every agreement cue.
+    if has(&[
+        "sin aprobar",
+        "pendiente de",
+        "not agreed",
+        "not approved",
+        "never agreed",
+        "haven't approved",
+        "haven't agreed",
+        "don't agree",
+        "do not agree",
+        "didn't agree",
+        "did not agree",
+        "don't think we agreed",
+        "no acordamos",
+        "no se acordo",
+        "no hemos acordado",
+        "no lo hemos acordado",
+        "no esta aprobado",
+        "no esta decidido",
+        "sin acuerdo",
+        "not decided",
+        "haven't decided",
+    ]) {
+        return Status::Proposed;
+    }
+    if has(&[
+        " acordamos ",
+        " hemos acordado ",
+        " se acuerda ",
+        " queda acordado ",
+        " acordado:",
+        " we agreed ",
+        " we agree ",
+        " we decided ",
+        " decision:",
+        " agreed:",
+        " we approve ",
+        " we confirmed ",
+        " decidimos ",
+        " hemos decidido ",
+        " se decide ",
+        " decidido",
+        " queda decidido",
+        " queda aprobado",
+        " vamos con ",
+        " nos quedamos con ",
+        " lo dejamos en ",
+        " la dejamos en ",
+        " queda en ",
+        " quedamos en ",
+        " queda fuera ",
+        " quedan fuera ",
+        " queda como ",
+        " me parece bien",
+        " nos parece bien",
+        " we've decided ",
+        " we have decided ",
+        " let's go with ",
+        " we'll go with ",
+        " we will go with ",
+        " we're going with ",
+        " let's leave ",
+        " let's keep ",
+        " let's use ",
+        " agreed,",
+        " agreed ",
+        " that's decided",
+        " works for us",
+    ]) {
+        return Status::Agreed;
+    }
+    if has(&[
+        "requisito:",
+        "es un requisito ",
+        "como requisito ",
+        "requirement:",
+        "is required to ",
+        "is a confirmed requirement",
+        "requisito aprobado",
+    ]) {
+        return Status::Requirement;
+    }
+    // A commitment needs who and when. One without a date stays for review.
+    let commits = has(&[
+        " i'll ", " i will ", " we'll ", " we will ", " i'm going to ", " i am going to ",
+        " yo ", " me encargo ", " nos encargamos ", " voy a ", " vamos a ", " te mando ",
+        " les mando ", " te envio ", " les envio ", " lo envio ", " lo mando ", " lo reviso ",
+        " lo preparo ",
+    ]) && !has(&[
+        " i'll be ", " i will be ", " we'll be ", " we will be ", " we'll see", " we will see",
+        " i'll see", " yo creo ", " yo pienso ", " yo diria ", " yo no ", " yo tampoco ",
+        " vamos a ver",
+    ]);
+    let dated = has(&[
+        " manana", " tomorrow", " lunes", " martes", " miercoles", " jueves", " viernes",
+        " sabado", " domingo", " monday", " tuesday", " wednesday", " thursday", " friday",
+        " saturday", " sunday", " esta semana", " this week", " next week", " proxima semana",
+        " semana que viene", " hoy mismo", " end of day", " end of the day", " fin de mes",
+        " end of the month", " antes del ", " para el ",
+    ]);
+    if (commits && dated)
+        || has(&[" me encargo de ", " accion:", " action item", " i'll take care of ", " tarea:"])
+    {
+        return Status::Action;
+    }
+    if has(&[
+        "propon",
+        "propuest",
+        "podriamos",
+        "suggest",
+        "propos",
+        "could we",
+        "could consider",
+        " we could ",
+        " what if we ",
+    ]) {
+        return Status::Proposed;
+    }
+    if asks {
+        return Status::Question;
+    }
+    Status::Unreviewed
+}
+
+fn save_segments(
+    connection: &mut Connection,
+    meeting_id: &str,
+    segments: Vec<SegmentInput>,
+) -> Result<()> {
+    write_segments(connection, meeting_id, segments.into_iter().map(|segment| (segment, None)))
+}
+
+fn write_segments<'a>(
+    connection: &mut Connection,
+    meeting_id: &str,
+    segments: impl IntoIterator<Item = (SegmentInput, Option<&'a str>)>,
+) -> Result<()> {
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    meeting_by_id(&tx, meeting_id)?;
+    {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO segments(meeting_id,id,start_ms,end_ms,channel,speaker,language,text,original_text,original_speaker,status)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,coalesce(?10,?8),?6,?9)
+             ON CONFLICT(meeting_id,id) DO UPDATE SET
+               end_ms=max(segments.end_ms, excluded.end_ms),
+               original_text=CASE WHEN segments.reviewed THEN segments.original_text ELSE excluded.original_text END,
+               original_speaker=CASE WHEN segments.reviewed THEN segments.original_speaker ELSE excluded.original_speaker END,
+               language=coalesce(excluded.language,segments.language),
+               text=CASE WHEN segments.reviewed THEN segments.text ELSE excluded.text END,
+               speaker=CASE WHEN segments.reviewed THEN segments.speaker ELSE coalesce(excluded.speaker,segments.speaker) END,
+               status=CASE WHEN segments.reviewed THEN segments.status ELSE excluded.status END
+             WHERE segments.channel=excluded.channel AND excluded.end_ms>=segments.end_ms"
+        ).map_err(db_error)?;
+        for (segment, original_text) in segments {
+            validate_id(&segment.id)?;
+            if segment.start_ms < 0 || segment.end_ms < segment.start_ms {
+                return Err("Intervalo de transcripción inválido".into());
+            }
+            let text = require_text(segment.text, "la transcripción")?;
+            insert
+                .execute(params![
+                    meeting_id,
+                    segment.id,
+                    segment.start_ms,
+                    segment.end_ms,
+                    segment.channel.as_str(),
+                    segment.speaker.and_then(clean),
+                    segment.language.and_then(clean),
+                    text,
+                    initial_status(&text).as_str(),
+                    original_text.map(str::trim),
+                ])
+                .map_err(db_error)?;
+        }
+    }
+    tx.commit().map_err(db_error)
+}
+
+fn record_gap(connection: &Connection, meeting_id: &str, gap: Gap) -> Result<()> {
+    validate_id(&gap.id)?;
+    if gap.start_ms < 0 || gap.end_ms.is_some_and(|end| end < gap.start_ms) {
+        return Err("Intervalo de interrupción inválido".into());
+    }
+    connection
+        .execute(
+            "INSERT INTO gaps(meeting_id,id,start_ms,end_ms,channel,reason)
+         VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(meeting_id,id) DO UPDATE SET
+         end_ms=coalesce(gaps.end_ms,excluded.end_ms)
+         WHERE gaps.channel=excluded.channel AND gaps.start_ms=excluded.start_ms",
+            params![
+                meeting_id,
+                gap.id,
+                gap.start_ms,
+                gap.end_ms,
+                gap.channel.as_str(),
+                require_text(gap.reason, "el motivo del hueco")?
+            ],
+        )
+        .map_err(db_error)?;
+    Ok(())
+}
+
+fn review_segment(
+    connection: &mut Connection,
+    meeting_id: &str,
+    segment_id: &str,
+    review: Review,
+) -> Result<()> {
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    let (previous, currently_replaced): (Option<String>, bool) = tx
+        .query_row(
+            "SELECT supersedes_id, EXISTS(SELECT 1 FROM segments replacement
+                WHERE replacement.meeting_id=?1 AND replacement.supersedes_id=?2)
+             FROM segments WHERE meeting_id=?1 AND id=?2",
+            params![meeting_id, segment_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(db_error)?
+        .ok_or("No se encuentra la intervención")?;
+    // A classification-only edit can leave the previously confirmed replacement in place.
+    let requested = review.supersedes_id.and_then(clean);
+    if previous.is_some() && requested.is_some() && requested != previous {
+        return Err("Esta intervención ya sustituye a otra decisión".into());
+    }
+    if currently_replaced && review.status != Status::Superseded {
+        return Err(
+            "Esta decisión está marcada como sustituida por una intervención posterior".into(),
+        );
+    }
+    let supersedes = requested.or(previous);
+    if let Some(target) = &supersedes {
+        if target == segment_id
+            || !matches!(
+                review.status,
+                Status::Agreed | Status::Requirement | Status::Superseded
+            )
+        {
+            return Err(
+                "La sustitución requiere otro turno y una decisión o requisito vigente".into(),
+            );
+        }
+        let updated = tx
+            .execute(
+                "UPDATE segments SET status='superseded', reviewed=1
+             WHERE meeting_id=?1 AND id=?2 AND status IN ('agreed','requirement','superseded')
+             AND start_ms < (SELECT start_ms FROM segments WHERE meeting_id=?1 AND id=?3)
+             AND NOT EXISTS (SELECT 1 FROM segments replacement WHERE replacement.meeting_id=?1
+                 AND replacement.supersedes_id=?2 AND replacement.id<>?3)",
+                params![meeting_id, target, segment_id],
+            )
+            .map_err(db_error)?;
+        if updated != 1 {
+            return Err("La decisión sustituida no está disponible en esta reunión".into());
+        }
+    }
+    tx.execute(
+        "UPDATE segments SET text=?3, speaker=?4, status=?5, summary=?6, owner=?7, due=?8,
+         supersedes_id=?9, reviewed=1 WHERE meeting_id=?1 AND id=?2",
+        params![
+            meeting_id,
+            segment_id,
+            require_text(review.text, "el texto revisado")?,
+            review.speaker.and_then(clean),
+            review.status.as_str(),
+            review.summary.and_then(clean),
+            review.owner.and_then(clean),
+            review.due.and_then(clean),
+            supersedes
+        ],
+    )
+    .map_err(db_error)?;
+    tx.commit().map_err(db_error)
+}
+
+fn add_document(
+    connection: &mut Connection,
+    meeting_id: Option<String>,
+    profile: Option<Profile>,
+    name: String,
+    pages: Vec<Page>,
+) -> Result<Document> {
+    if meeting_id.is_some() == profile.is_some() {
+        return Err("Selecciona una reunión o un perfil para autorizar el documento".into());
+    }
+    if pages.is_empty()
+        || pages.len() > 1_000
+        || !pages.iter().any(|page| !page.text.trim().is_empty())
+    {
+        return Err("El PDF no contiene texto utilizable o supera 1.000 páginas".into());
+    }
+    let document = Document {
+        id: Uuid::new_v4().to_string(),
+        name: require_text(name, "el nombre del PDF")?,
+        page_count: pages.len() as i64,
+        ocr_pages: pages.iter().filter(|page| page.ocr).count() as i64,
+        meeting_id,
+        profile,
+    };
+    let tx = connection.transaction().map_err(db_error)?;
+    tx.execute(
+        "INSERT INTO documents(id,meeting_id,profile,name) VALUES (?1,?2,?3,?4)",
+        params![
+            document.id,
+            document.meeting_id,
+            document.profile.map(Profile::as_str),
+            document.name
+        ],
+    )
+    .map_err(db_error)?;
+    {
+        let mut insert = tx
+            .prepare_cached("INSERT INTO pages(document_id,page,text,ocr) VALUES (?1,?2,?3,?4)")
+            .map_err(db_error)?;
+        for page in pages {
+            insert
+                .execute(params![document.id, page.page, page.text.trim(), page.ocr])
+                .map_err(db_error)?;
+        }
+    }
+    tx.commit().map_err(db_error)?;
+    Ok(document)
+}
+
+fn remove_document(connection: &Connection, meeting_id: &str, document_id: &str) -> Result<()> {
+    let meeting = meeting_by_id(connection, meeting_id)?;
+    let changed = connection
+        .execute(
+            "DELETE FROM documents WHERE id=?1 AND (meeting_id=?2 OR profile=?3)",
+            params![document_id, meeting_id, meeting.profile.as_str()],
+        )
+        .map_err(db_error)?;
+    if changed == 0 {
+        return Err("El documento no está autorizado para esta reunión".into());
+    }
+    Ok(())
+}
+
+fn phrase_query(query: &str) -> Option<String> {
+    let words: Vec<String> = query
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .take(32)
+        .map(|word| format!("\"{word}\""))
+        .collect();
+    (!words.is_empty()).then(|| words.join(" AND "))
+}
+
+// Shared vocabulary of the two supported languages. A term of up to three letters
+// matches a whole word and a longer one matches as a prefix.
+const EQUIVALENTS: &[&[&str]] = &[
+    &["retenc", "reten", "retain", "conserv", "guard", "keep", "kept"],
+    &["acord", "agree", "decid", "approv", "aprob"],
+    &[
+        "sugges", "propos", "propon", "propuest", "pendient", "pending",
+    ],
+    &["factur", "invoice", "billing"],
+    &["correo", "email", "mail"],
+    &["budget", "presupuest"],
+    &["reintento", "retry", "retries", "attempt", "intent"],
+    &["inciden", "issue"],
+    &["accessibil", "accesibil"],
+    &["requisit", "requirement", "requer", "require"],
+    &["exporta", "export"],
+    &["checklist", "lista"],
+    &["encarg", "owner", "owns", "responsab"],
+    &["fecha", "deadline", "due", "plazo", "date"],
+    &["dato", "data"],
+    &["informe", "report"],
+    &["auditor", "audit"],
+    &["integra", "integrat"],
+    &["identif", "identificador", "identifier"],
+    &["tiempo", "time", "long", "durac", "duration"],
+    &["precio", "price", "cost", "cuest", "tarifa", "fee"],
+    &["descuento", "discount"],
+    &["usuario", "user"],
+    &["cliente", "customer", "client"],
+    &["pago", "pagar", "pay", "payment", "paid", "cobr", "charge"],
+    &["entreg", "deliver"],
+    &["lanzamiento", "lanzar", "launch", "release"],
+    &["desplieg", "deploy"],
+    &["prueba", "test"],
+    &["seguridad", "security"],
+    &["permiso", "permission"],
+    &["rol", "roles", "role"],
+    &["login", "sesion", "signin", "sso", "autentic", "authent"],
+    &["contrasen", "password"],
+    &["servidor", "server"],
+    &["nube", "cloud"],
+    &["idioma", "language", "lengua"],
+    &["ingles", "english"],
+    &["espanol", "spanish"],
+    &["notific", "alert", "aviso"],
+    &["registro", "record", "log", "logs", "bitacora"],
+    &["retras", "delay"],
+    &["riesgo", "risk"],
+    &["equipo", "team"],
+    &["reunion", "meeting"],
+    &["diseno", "design"],
+    &["revis", "review"],
+    &["contact"],
+    &["semana", "week"],
+    &["mes", "meses", "month"],
+    &["ano", "anos", "year"],
+    &["dia", "dias", "day", "days"],
+    &["lunes", "monday"],
+    &["martes", "tuesday"],
+    &["miercoles", "wednesday"],
+    &["jueves", "thursday"],
+    &["viernes", "friday"],
+    &["contrat", "contract"],
+    &["proveedor", "vendor", "supplier", "provider"],
+    &["alcance", "scope"],
+    &["priorid", "priorit"],
+    &["error", "bug", "fallo", "falla", "fail"],
+    &["rendimiento", "performance"],
+    &["archivo", "file", "fichero"],
+    &["pantalla", "screen"],
+    &["panel", "dashboard", "tablero"],
+    &["busqueda", "buscar", "search"],
+    &["copia", "backup", "respaldo"],
+    &["cifr", "encrypt"],
+    &["licencia", "license"],
+    &["soporte", "support"],
+    &["hito", "milestone"],
+    &["tarea", "task"],
+    &["cambio", "cambiar", "change"],
+    &["formato", "format"],
+    &["telefono", "phone"],
+    &["movil", "mobile"],
+    &["plantilla", "template"],
+    &["flujo", "flow", "workflow"],
+    &["limite", "limit", "maxim"],
+    &["volumen", "volume"],
+    &["version", "release"],
+    &["politica", "policy"],
+    &["ambiente", "entorno", "environment", "staging"],
+];
+const FOLLOWING_TURNS: usize = 5;
+const FOLLOWING_WINDOW_MS: i64 = 30_000;
+const FOCUS_PRECEDING_TURNS: usize = 4;
+const FOCUS_PRECEDING_MS: i64 = 40_000;
+const RETRY_FOLLOWING_TURNS: i64 = 2;
+const CUE_WEIGHT: i64 = 1;
+const TOPIC_WEIGHT: i64 = 4;
+
+/// Whole-word match for short terms such as «QA» or «mes», prefix match for the rest.
+fn term_matches(word: &str, term: &str) -> bool {
+    if term.chars().count() <= 3 {
+        word == term
+    } else {
+        word.starts_with(term)
+    }
+}
+
+/// Trim the inflection of a Spanish or English word so its other forms match.
+fn stem(word: &str) -> &str {
+    const SUFFIXES: &[&str] = &[
+        "amos", "emos", "imos", "aron", "ieron", "ando", "iendo", "aban", "ados", "idos", "adas",
+        "idas", "ado", "ido", "ada", "ida", "ing", "ar", "er", "ir", "an", "en", "es", "os", "as",
+        "ed", "s", "a", "e", "o",
+    ];
+    if !word.is_ascii() || word.len() < 5 {
+        return word;
+    }
+    SUFFIXES
+        .iter()
+        .find_map(|suffix| {
+            word.strip_suffix(suffix)
+                .filter(|root| root.len() >= 4 && (suffix.len() > 1 || root.len() >= 5 || *suffix == "s"))
+        })
+        .unwrap_or(word)
+}
+
+struct ContextQuery {
+    terms: Vec<(Vec<String>, i64)>,
+    total_topic_weight: i64,
+}
+
+impl ContextQuery {
+    fn expression(&self) -> String {
+        self.terms
+            .iter()
+            .flat_map(|(terms, _)| terms)
+            .map(|word| {
+                if word.chars().count() <= 3 {
+                    format!("\"{word}\"")
+                } else {
+                    format!("\"{word}\"*")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" OR ")
+    }
+
+    fn scores(&self, source: &Source) -> (i64, i64) {
+        self.score_text(&format!(
+            "{} {} {}",
+            source.summary.as_deref().unwrap_or(""),
+            source.speaker.as_deref().unwrap_or(""),
+            source.text
+        ))
+    }
+
+    fn score_text(&self, text: &str) -> (i64, i64) {
+        let evidence = fold(text);
+        let words: Vec<_> = evidence.split(|ch: char| !ch.is_alphanumeric()).collect();
+        self.terms
+            .iter()
+            .filter(|(terms, _)| {
+                terms
+                    .iter()
+                    .any(|term| words.iter().any(|word| term_matches(word, term)))
+            })
+            .fold((0, 0), |(topics, cues), (_, weight)| {
+                if *weight == TOPIC_WEIGHT {
+                    (topics + weight, cues)
+                } else {
+                    (topics, cues + weight)
+                }
+            })
+    }
+}
+
+pub(super) struct FocusTopic(ContextQuery);
+
+impl FocusTopic {
+    pub(super) fn from_turn(text: &str) -> Option<Self> {
+        // Common action and quantity words cannot establish relevance on their own.
+        const GENERIC: &[&str] = &[
+            "apply", "aplic", "cambi", "change", "cinco", "correct", "cuatro", "deber", "diez",
+            "do", "dos", "eight", "ejecut", "explain", "explic", "five", "fix", "four", "hac",
+            "hace", "haci", "hag", "har", "hara", "hare", "hari", "implement", "import", "mejor",
+            "necesit", "need", "nine", "nueve", "ocho", "one", "only", "podr", "prefer", "resolv",
+            "run", "seis", "seven", "siete", "six", "solve", "ten", "tend", "tenem", "three", "tres",
+            "two", "usar", "usari", "used", "using", "versu", "want",
+        ];
+        let mut query = context_query(text);
+        query.terms.retain(|(words, weight)| {
+            *weight == TOPIC_WEIGHT && words.iter().any(|word| {
+                word.chars().any(char::is_alphabetic)
+                    && !GENERIC.iter().any(|generic| term_matches(word, generic))
+            })
+        });
+        (!query.terms.is_empty()).then_some(Self(query))
+    }
+
+    pub(super) fn search_query(&self, text: &str) -> String {
+        let mut seen = HashSet::new();
+        text.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+            .filter(|word| self.0.score_text(word).0 > 0 && seen.insert(fold(word)))
+            .take(6)
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    pub(super) fn matches(&self, source: &Source) -> bool {
+        let local = source.local.as_ref();
+        let heading = local.and_then(|citation| citation.heading.as_deref());
+        let path = local.and_then(|citation| citation.path.to_str());
+        [Some(source.text.as_str()), source.summary.as_deref(), heading, path]
+            .into_iter().flatten().any(|text| self.0.score_text(text).0 > 0)
+    }
+}
+
+const STOP_WORDS: &[&str] = &[
+    "about", "after", "antes", "actually", "before", "can", "como", "con", "cual", "cuales",
+    "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "del", "did", "does", "donde", "for",
+    "from", "have", "how", "later", "las", "los", "mean", "our", "para", "podemos", "por",
+    "puedes", "que", "should", "sobre", "that", "the", "this", "una", "was", "were", "what",
+    "when", "which", "who", "will", "with", "would", "and", "are", "all", "any", "also", "been",
+    "but", "could", "had", "has", "her", "here", "his", "into", "its", "just", "more", "most",
+    "not", "only", "over", "said", "say", "says", "some", "such", "than", "their", "them", "then",
+    "there", "these", "they", "those", "very", "where", "why", "you", "your", "must", "being",
+    "algo", "cada", "dice", "dicen", "dijo", "dijeron", "entre", "era", "eran", "esa", "esas",
+    "ese", "eso", "esos", "esta", "estaba", "estamos", "estan", "estas", "este", "esto", "estos",
+    "fue", "fueron", "hace", "hacen", "han", "hasta", "hay", "hemos", "hoy", "les", "mas", "mis",
+    "muy", "nos", "pero", "porque", "quien", "quienes", "ser", "sin", "solo", "son", "sus",
+    "tambien", "tenemos", "tiene", "tienen", "toda", "todas", "todo", "todos", "tus", "uno",
+    "unos", "unas", "usted", "ustedes", "ellos", "ellas", "desde", "segun", "happens", "pasa",
+];
+
+fn context_query(query: &str) -> ContextQuery {
+    // Expand the vocabulary shared by the two supported languages without
+    // requiring a remote embedding service or generating invented evidence.
+    let mut seen = HashSet::new();
+    let mut terms = Vec::new();
+    let spoken = query
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|original| (original, fold(original)))
+        .collect::<Vec<_>>();
+    let words = spoken
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (original, word))| {
+            let next = spoken.get(index + 1).map(|(_, next)| next.as_str());
+            // «log in» and «sign in» name the session, while «log» alone is a record.
+            if matches!(word.as_str(), "log" | "sign") && matches!(next, Some("in" | "on")) {
+                return Some("login".to_owned());
+            }
+            let letters = word.chars().count();
+            // Acronyms and figures such as «QA», «Q3», «v2» or «30» are topics too.
+            let short_topic = letters == 2
+                && (original.chars().any(|ch| ch.is_ascii_digit())
+                    || original.chars().all(char::is_uppercase));
+            ((letters >= 3 || short_topic) && !STOP_WORDS.contains(&word.as_str()))
+                .then(|| word.clone())
+        })
+        .take(32)
+        .collect::<Vec<_>>();
+    for word in &words {
+        let equivalent = EQUIVALENTS
+            .iter()
+            .find(|group| group.iter().any(|term| term_matches(word, term)));
+        let alternatives: Vec<String> = match equivalent {
+            Some(group) => group.iter().map(|term| term.to_string()).collect(),
+            None => vec![stem(word).to_owned()],
+        };
+        if !seen.insert(alternatives[0].clone()) {
+            continue;
+        }
+        let weight = if matches!(alternatives[0].as_str(), "acord" | "sugges" | "requisit") {
+            CUE_WEIGHT
+        } else {
+            TOPIC_WEIGHT
+        };
+        terms.push((alternatives, weight));
+    }
+    let total_topic_weight = terms
+        .iter()
+        .filter(|(_, weight)| *weight == TOPIC_WEIGHT)
+        .map(|(_, weight)| weight)
+        .sum();
+    ContextQuery {
+        terms,
+        total_topic_weight,
+    }
+}
+
+struct ContextFocus {
+    segment: Segment,
+    rowid: i64,
+}
+
+impl ContextFocus {
+    fn load(tx: &Transaction<'_>, meeting_id: &str, segment_id: &str) -> Result<Self> {
+        validate_id(segment_id)?;
+        tx.query_row(
+            &format!(
+                "SELECT {SEGMENT_COLUMNS}, s.rowid FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"
+            ),
+            params![meeting_id, segment_id],
+            |row| {
+                Ok(Self {
+                    segment: Segment::from_row(row)?,
+                    rowid: row.get(15)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(db_error)?
+        .ok_or_else(|| "No se encuentra la intervención confirmada en esta reunión".into())
+    }
+}
+
+// The selected turn is added explicitly. Other turns must precede it and
+// contain no speech from after it ended, including when the tracks overlap.
+const BEFORE_FOCUS: &str = "(:focus_start IS NULL OR (
+    (s.start_ms, s.rowid) < (:focus_start, :focus_row) AND s.end_ms <= :focus_end
+))";
+
+fn matched(
+    tx: &Transaction<'_>,
+    meeting: &Meeting,
+    query: &str,
+    include_context: bool,
+    focus: Option<&ContextFocus>,
+) -> Result<Vec<Source>> {
+    let order = if include_context {
+        "CASE WHEN s.status='question' THEN 1 ELSE 0 END, bm25(segment_fts, 1.0, 2.0, 0.2), s.start_ms"
+    } else {
+        "bm25(segment_fts, 1.0, 2.0, 0.2), s.start_ms"
+    };
+    let (turn_limit, page_limit) = if include_context { (32, 3) } else { (50, 50) };
+    let mut transcript = tx
+        .prepare(&format!(
+            "SELECT {SEGMENT_COLUMNS} FROM segment_fts JOIN segments s ON s.rowid=segment_fts.rowid
+         WHERE segment_fts MATCH :query AND s.meeting_id=:meeting AND {BEFORE_FOCUS}
+         ORDER BY {order} LIMIT :limit"
+        ))
+        .map_err(db_error)?;
+    let page_text = if include_context {
+        "snippet(page_fts, 0, '', '', ' … ', 48)"
+    } else {
+        "p.text"
+    };
+    let mut pages = tx
+        .prepare(&format!(
+            "SELECT d.id,d.name,p.page,{page_text} FROM page_fts
+         JOIN pages p ON p.rowid=page_fts.rowid JOIN documents d ON d.id=p.document_id
+         WHERE page_fts MATCH ?1 AND (d.meeting_id=?2 OR d.profile=?3)
+         ORDER BY bm25(page_fts),d.id,p.page LIMIT ?4",
+        ))
+        .map_err(db_error)?;
+    let mut sources = transcript
+        .query_map(
+            named_params! {
+                ":query": query,
+                ":meeting": meeting.id,
+                ":limit": turn_limit,
+                ":focus_start": focus.map(|focus| focus.segment.capture.start_ms),
+                ":focus_row": focus.map(|focus| focus.rowid),
+                ":focus_end": focus.map(|focus| focus.segment.capture.end_ms),
+            },
+            Segment::from_row,
+        )
+        .map_err(db_error)?
+        .map(|row| row.map(Segment::source))
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    let page_sources = pages
+        .query_map(
+            params![query, meeting.id, meeting.profile.as_str(), page_limit],
+            |row| {
+                let document_id: String = row.get(0)?;
+                let page: i64 = row.get(2)?;
+                Ok(Source {
+                    id: format!("pdf-{document_id}-{page}"),
+                    kind: SourceKind::Pdf,
+                    text: row.get(3)?,
+                    start_ms: None,
+                    speaker: None,
+                    status: None,
+                    summary: None,
+                    document_id: Some(document_id),
+                    document_name: Some(row.get(1)?),
+                    page: Some(page),
+                    local: None,
+                    meeting_id: None,
+                    meeting_title: None,
+                    citation_number: None,
+                })
+            },
+        )
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    sources.extend(page_sources);
+    Ok(sources)
+}
+
+fn retrieve(
+    connection: &mut Connection,
+    meeting_id: &str,
+    query: &str,
+    include_context: bool,
+) -> Result<Vec<Source>> {
+    retrieve_with_focus(connection, meeting_id, query, include_context, None, false)
+        .map(|(sources, _)| sources)
+}
+
+fn retrieve_with_focus(
+    connection: &mut Connection,
+    meeting_id: &str,
+    query: &str,
+    include_context: bool,
+    focus_segment_id: Option<&str>,
+    include_following: bool,
+) -> Result<(Vec<Source>, Option<String>)> {
+    let tx = connection.transaction().map_err(db_error)?;
+    let meeting = meeting_by_id(&tx, meeting_id)?;
+    let focus = focus_segment_id
+        .map(|id| ContextFocus::load(&tx, meeting_id, id))
+        .transpose()?;
+    let query = focus
+        .as_ref()
+        .map_or(query, |focus| &focus.segment.capture.text);
+    let mut nearby = Vec::new();
+    let focus_query = if let Some(focus) = &focus {
+        let mut prior = tx.prepare_cached(&format!(
+            "SELECT {SEGMENT_COLUMNS} FROM segments s
+             WHERE s.meeting_id=:meeting AND s.end_ms >= :recent_start AND {BEFORE_FOCUS}
+             ORDER BY s.start_ms DESC,s.rowid DESC LIMIT :limit"
+        )).map_err(db_error)?;
+        nearby = prior.query_map(
+            named_params! {
+                ":meeting": meeting_id,
+                ":recent_start": focus.segment.capture.start_ms.saturating_sub(FOCUS_PRECEDING_MS),
+                ":focus_start": focus.segment.capture.start_ms,
+                ":focus_row": focus.rowid,
+                ":focus_end": focus.segment.capture.end_ms,
+                ":limit": FOCUS_PRECEDING_TURNS as i64,
+            },
+            Segment::from_row,
+        ).map_err(db_error)?
+            .map(|row| row.map(Segment::source))
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(db_error)?;
+
+        Some(std::iter::once(query).chain(nearby.iter().map(|turn| turn.text.as_str()))
+            .map(|text| text.split_whitespace().take(16).collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>().join(" "))
+    } else {
+        None
+    };
+    let expanded = context_query(focus_query.as_deref().unwrap_or(query));
+    let fts = if include_context {
+        (!expanded.terms.is_empty()).then(|| expanded.expression())
+    } else {
+        phrase_query(query)
+    };
+    let mut sources = match fts {
+        Some(fts) => matched(&tx, &meeting, &fts, include_context, focus.as_ref())?,
+        None => Vec::new(),
+    };
+    if include_context {
+        let normalized_question = fold(query);
+        let normalize = |text: &str| {
+            text.chars()
+                .filter(|ch| ch.is_alphanumeric())
+                .collect::<String>()
+        };
+        let question_key = normalize(&normalized_question);
+        let mut ranked: Vec<_> = sources
+            .drain(..)
+            // An earlier question stays as the anchor of the reply that follows it.
+            .filter(|source| {
+                source.kind == SourceKind::Pdf || normalize(&fold(&source.text)) != question_key
+            })
+            .map(|source| {
+                let (topics, cues) = expanded.scores(&source);
+                let priority = i64::from(matches!(
+                    source.status,
+                    Some(Status::Agreed | Status::Requirement)
+                ));
+                (topics, priority, cues, source)
+            })
+            .collect();
+        ranked.sort_by_key(|(topics, priority, cues, _)| {
+            std::cmp::Reverse((*topics, *priority, *cues))
+        });
+        let best = ranked.first().map_or(0, |(topics, _, _, _)| *topics);
+        let threshold = if expanded.total_topic_weight > 0 {
+            TOPIC_WEIGHT.max(best - TOPIC_WEIGHT)
+        } else {
+            0
+        };
+        let mut selected = 0;
+        let mut anchors = Vec::new();
+        for (topics, _, _, source) in ranked {
+            if topics < threshold || (source.kind == SourceKind::Transcript && selected == 5) {
+                continue;
+            }
+            if source.kind == SourceKind::Transcript {
+                selected += 1;
+                anchors.push((source.id.clone(), source.status == Some(Status::Question)));
+            }
+            sources.push(source);
+        }
+        // The reply to a question, or the confirmation or correction of a statement,
+        // rarely repeats its words. Bring the turns that follow each match.
+        let mut following = tx
+            .prepare_cached(&format!(
+                "SELECT {SEGMENT_COLUMNS} FROM segments s,
+                    (SELECT start_ms AS hit_start, rowid AS hit_row, end_ms AS hit_end
+                     FROM segments WHERE meeting_id=:meeting AND id=:id) hit
+                 WHERE s.meeting_id=:meeting AND (s.start_ms, s.rowid) > (hit_start, hit_row)
+                   AND s.start_ms <= hit_end + :window AND {BEFORE_FOCUS}
+                 ORDER BY s.start_ms, s.rowid LIMIT :limit"
+            ))
+            .map_err(db_error)?;
+        let mut added = 0;
+        for (id, question) in anchors {
+            if added >= FOLLOWING_TURNS {
+                break;
+            }
+            let rows = following
+                .query_map(
+                    named_params! {
+                        ":meeting": meeting_id,
+                        ":id": id,
+                        ":window": FOLLOWING_WINDOW_MS,
+                        ":limit": if question { 2 } else { 1 },
+                        ":focus_start": focus.as_ref().map(|focus| focus.segment.capture.start_ms),
+                        ":focus_row": focus.as_ref().map(|focus| focus.rowid),
+                        ":focus_end": focus.as_ref().map(|focus| focus.segment.capture.end_ms),
+                    },
+                    Segment::from_row,
+                )
+                .map_err(db_error)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(db_error)?;
+            let mut position = sources
+                .iter()
+                .position(|source| source.kind == SourceKind::Transcript && source.id == id)
+                .map_or(sources.len(), |index| index + 1);
+            for row in rows {
+                let known = sources.iter().any(|source| {
+                    source.kind == SourceKind::Transcript && source.id == row.capture.id
+                });
+                if known || normalize(&fold(&row.capture.text)) == question_key {
+                    continue;
+                }
+                sources.insert(position, row.source());
+                position += 1;
+                added += 1;
+            }
+        }
+        drop(following);
+        // Fallback retains prior decisions and recent speech for context-dependent
+        // questions whose own words give the index too little to work with.
+        let strong_match = best >= TOPIC_WEIGHT && best * 3 >= expanded.total_topic_weight * 2;
+        if strong_match && focus.is_none() {
+            tx.commit().map_err(db_error)?;
+            return Ok((sources, None));
+        }
+        for (clause, limit) in [
+            (
+                "s.status IN ('agreed','requirement','proposed','action')",
+                2,
+            ),
+            ("s.status<>'question'", 2),
+        ] {
+            let mut stmt = tx
+                .prepare(&format!(
+                    "SELECT {SEGMENT_COLUMNS} FROM segments s
+                 WHERE s.meeting_id=:meeting AND {clause} AND {BEFORE_FOCUS}
+                 ORDER BY s.start_ms DESC,s.rowid DESC LIMIT :limit"
+                ))
+                .map_err(db_error)?;
+            let rows = stmt
+                .query_map(
+                    named_params! {
+                        ":meeting": meeting_id,
+                        ":limit": limit,
+                        ":focus_start": focus.as_ref().map(|focus| focus.segment.capture.start_ms),
+                        ":focus_row": focus.as_ref().map(|focus| focus.rowid),
+                        ":focus_end": focus.as_ref().map(|focus| focus.segment.capture.end_ms),
+                    },
+                    Segment::from_row,
+                )
+                .map_err(db_error)?;
+            for row in rows {
+                let row = row.map_err(db_error)?;
+                if normalize(&fold(&row.capture.text)) == question_key {
+                    continue;
+                }
+                if !sources.iter().any(|source| {
+                    source.kind == SourceKind::Transcript && source.id == row.capture.id
+                }) {
+                    sources.push(row.source());
+                }
+            }
+        }
+    }
+    if let Some(focus) = focus {
+        let focus_start = focus.segment.capture.start_ms;
+        let focus_end = focus.segment.capture.end_ms;
+        for source in nearby.into_iter().rev() {
+            sources.retain(|existing| existing.kind != SourceKind::Transcript || existing.id != source.id);
+            sources.insert(0, source);
+        }
+        sources.insert(0, focus.segment.source());
+        if include_following {
+            let mut statement = tx.prepare_cached(&format!(
+                "SELECT {SEGMENT_COLUMNS} FROM segments s
+                 WHERE s.meeting_id=?1 AND s.start_ms BETWEEN ?2 AND ?3
+                   AND (s.start_ms,s.rowid)>(?4,?5)
+                 ORDER BY s.start_ms,s.rowid LIMIT ?6"
+            )).map_err(db_error)?;
+            let following = statement.query_map(
+                params![meeting_id, focus_end, focus_end.saturating_add(FOLLOWING_WINDOW_MS),
+                    focus_start, focus.rowid, RETRY_FOLLOWING_TURNS],
+                Segment::from_row,
+            ).map_err(db_error)?
+                .map(|row| row.map(Segment::source))
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(db_error)?;
+            sources.splice(1..1, following);
+        }
+        let mut superseded = sources
+            .iter_mut()
+            .filter(|source| source.status == Some(Status::Superseded))
+            .peekable();
+        if superseded.peek().is_some() {
+            let mut replacement = tx.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM segments s WHERE s.meeting_id=?1
+                 AND s.supersedes_id=?2 AND ((s.start_ms,s.rowid) > (?3,?4) OR s.end_ms>?5))",
+            ).map_err(db_error)?;
+            for source in superseded {
+                let later: bool = replacement
+                    .query_row(
+                        params![meeting_id, source.id, focus_start, focus.rowid, focus_end],
+                        |row| row.get(0),
+                    )
+                    .map_err(db_error)?;
+                if later {
+                    source.status = None;
+                }
+            }
+        }
+    }
+    tx.commit().map_err(db_error)?;
+    Ok((sources, focus_query))
+}
+
+pub fn context_for(app: &AppHandle, meeting_id: &str, query: &str) -> Result<Vec<Source>> {
+    retrieve(&mut connect(app)?, meeting_id, query, true)
+}
+
+pub(super) fn context_for_turn(app: &AppHandle, meeting_id: &str, segment_id: &str, include_following: bool) -> Result<(Vec<Source>, String)> {
+    let (sources, query) = retrieve_with_focus(&mut connect(app)?, meeting_id, "", true, Some(segment_id), include_following)?;
+    Ok((sources, query.unwrap_or_default()))
+}
+
+pub(super) fn previous_context_for(
+    app: &AppHandle,
+    meeting_id: &str,
+    query: &str,
+    cloud: bool,
+) -> Result<Vec<Source>> {
+    previous_sources_for(app, meeting_id, query, true, cloud)
+}
+
+fn previous_sources_for(
+    app: &AppHandle,
+    meeting_id: &str,
+    query: &str,
+    include_context: bool,
+    cloud: bool,
+) -> Result<Vec<Source>> {
+    let mut connection = connect(app)?;
+    let tx = connection.transaction().map_err(db_error)?;
+    let record = meeting_by_id(&tx, meeting_id)?;
+    let sources = lifecycle::previous_sources(&tx, &record, query, include_context, cloud)?;
+    tx.commit().map_err(db_error)?;
+    Ok(sources)
+}
+
+/// Every meeting of a history file, for measurements over a copy of real data.
+#[cfg(test)]
+pub(super) fn records_at(path: &Path) -> Result<Vec<MeetingRecord>> {
+    let mut connection = open(path)?;
+    let meetings = list_meetings(&connection)?;
+    meetings
+        .iter()
+        .map(|meeting| load_meeting(&mut connection, &meeting.id))
+        .collect()
+}
+
+pub fn meeting_for(app: &AppHandle, meeting_id: &str) -> Result<Meeting> {
+    meeting_by_id(&connect(app)?, meeting_id)
+}
+
+pub(super) fn local_scope(record: &Meeting) -> SearchScope<'_> {
+    SearchScope {
+        meeting_id: &record.id,
+        profile: record.profile.as_str(),
+        project: None,
+    }
+}
+
+/// Longest wait for notes and repositories. The provider takes far longer than this,
+/// so an answer with its evidence is worth the wait.
+const LOCAL_SEARCH_BUDGET: Duration = Duration::from_millis(400);
+
+/// Verified passages and whether the remaining search ran out of time.
+pub(super) async fn local_search(
+    app: &AppHandle,
+    meeting: &Meeting,
+    query: &str,
+    cloud: bool,
+    limit: usize,
+) -> (Vec<Source>, bool) {
+    let Some(index) = app.try_state::<local_context::Index>() else {
+        return (Vec::new(), false);
+    };
+    let index = index.inner().clone();
+    let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
+    let search = |kind| search_local_kind(index.clone(), meeting.id.clone(), meeting.profile.as_str(), query.to_owned(), cloud, kind, limit, deadline);
+    let ((mut notes, notes_timed_out), (code, code_timed_out)) = tokio::join!(search(Kind::Obsidian), search(Kind::Git));
+    notes.extend(code);
+    let hits = local_context::merge_verified_hits(query, notes, limit);
+    (hits.into_iter().map(Source::from).collect(), notes_timed_out || code_timed_out)
+}
+
+async fn search_local_kind(
+    index: local_context::Index,
+    meeting_id: String,
+    profile: &'static str,
+    query: String,
+    cloud: bool,
+    kind: Kind,
+    limit: usize,
+    deadline: Instant,
+) -> (Vec<ContextHit>, bool) {
+    let (progress, partial) = tokio::sync::watch::channel(Vec::new());
+    let search = tokio::task::spawn_blocking(move || {
+        let mut published = 0;
+        let mut timed_out = false;
+        let hits = index.search_with_progress(
+            SearchScope {
+                meeting_id: &meeting_id,
+                profile,
+                project: None,
+            },
+            &query,
+            cloud,
+            Some(kind),
+            limit,
+            Some(deadline),
+            |hits| {
+                if hits.len() > published {
+                    progress.send_replace(hits.to_vec());
+                    published = hits.len();
+                }
+                timed_out = Instant::now() >= deadline;
+                !timed_out && !progress.is_closed()
+            },
+        )?;
+        Ok::<_, String>((hits, timed_out))
+    });
+    let (hits, timed_out) = match tokio::time::timeout_at(deadline.into(), search).await {
+        Ok(Ok(Ok(result))) => result,
+        Ok(Ok(Err(_))) if Instant::now() >= deadline => (partial.borrow().clone(), true),
+        Ok(Ok(Err(error))) => {
+            log::warn!("Local context {kind:?} search failed: {error}");
+            (partial.borrow().clone(), false)
+        }
+        Ok(Err(_)) => (partial.borrow().clone(), false),
+        Err(_) => (partial.borrow().clone(), true),
+    };
+    if timed_out {
+        log::warn!(
+            "Local context {kind:?} search exceeded {} ms with {} verified hits",
+            LOCAL_SEARCH_BUDGET.as_millis(),
+            hits.len()
+        );
+    }
+    (hits, timed_out)
+}
+
+pub(super) fn blend_context(
+    mut meeting: Vec<Source>,
+    local: Vec<Source>,
+    previous: Vec<Source>,
+    focused: bool,
+) -> Vec<Source> {
+    let priority = if focused { 1 + FOCUS_PRECEDING_TURNS } else { 3 };
+    if !previous.is_empty() {
+        let meeting_tail = meeting.split_off(meeting.len().min(priority));
+        let previous_limit = if local.is_empty() { 4 } else { 2 };
+        meeting.extend(previous.into_iter().take(previous_limit.min(8 - meeting.len())));
+        meeting.extend(local.into_iter().take(8 - meeting.len()));
+        meeting.extend(meeting_tail.into_iter().take(8 - meeting.len()));
+        return meeting;
+    }
+    if local.is_empty() {
+        return meeting;
+    }
+    let meeting_tail = meeting.split_off(meeting.len().min(priority));
+    meeting.extend(local.into_iter().take(5.min(8 - meeting.len())));
+    meeting.extend(meeting_tail.into_iter().take(8 - meeting.len()));
+    meeting
+}
+
+pub fn set_capture_origin(app: &AppHandle, meeting_id: &str, origin: i64) -> Result<()> {
+    let changed = connect(app)?.execute(
+        "UPDATE meetings SET capture_started_ms=coalesce(capture_started_ms,?2) WHERE id=?1 AND ended_at IS NULL",
+        params![meeting_id, origin],
+    ).map_err(db_error)?;
+    if changed == 0 {
+        return Err("La reunión ya terminó o no existe".into());
+    }
+    Ok(())
+}
+
+pub(super) fn save_confirmed(
+    app: &AppHandle,
+    meeting_id: &str,
+    segment: SegmentInput,
+    original_text: Option<&str>,
+) -> Result<()> {
+    write_segments(&mut connect(app)?, meeting_id, [(segment, original_text)])
+}
+
+pub fn save_gap(app: &AppHandle, meeting_id: &str, gap: Gap) -> Result<()> {
+    record_gap(&connect(app)?, meeting_id, gap)
+}
+
+fn pause_meeting(connection: &mut Connection, meeting_id: &str, at_ms: i64) -> Result<()> {
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    for channel in [Channel::Mic, Channel::System] {
+        tx.execute(
+            "INSERT INTO gaps(meeting_id,id,start_ms,channel,reason)
+             SELECT ?1,?2,max(?4,coalesce(max(end_ms),?4)),?3,'Captura en pausa' FROM gaps
+             WHERE meeting_id=?1 AND channel=?3
+             HAVING count(CASE WHEN end_ms IS NULL THEN 1 END)=0",
+            params![
+                meeting_id,
+                Uuid::new_v4().to_string(),
+                channel.as_str(),
+                at_ms
+            ],
+        )
+        .map_err(db_error)?;
+    }
+    tx.commit().map_err(db_error)
+}
+
+pub fn save_pause(app: &AppHandle, meeting_id: &str, at_ms: i64) -> Result<()> {
+    pause_meeting(&mut connect(app)?, meeting_id, at_ms)
+}
+
+pub fn checkpoint_capture(
+    app: &AppHandle,
+    meeting_id: &str,
+    channel: Channel,
+    observed_ms: i64,
+) -> Result<()> {
+    connect(app)?.execute(
+        "INSERT INTO capture_checkpoints(meeting_id,channel,observed_ms) VALUES (?1,?2,?3)
+         ON CONFLICT(meeting_id,channel) DO UPDATE SET observed_ms=max(capture_checkpoints.observed_ms,excluded.observed_ms)",
+        params![meeting_id,channel.as_str(),observed_ms],
+    ).map_err(db_error)?;
+    Ok(())
+}
+
+pub fn clear_capture_checkpoint(app: &AppHandle, meeting_id: &str, channel: Channel) -> Result<()> {
+    connect(app)?
+        .execute(
+            "DELETE FROM capture_checkpoints WHERE meeting_id=?1 AND channel=?2",
+            params![meeting_id, channel.as_str()],
+        )
+        .map_err(db_error)?;
+    Ok(())
+}
+
+fn recover_checkpoints(connection: &mut Connection) -> Result<usize> {
+    let tx = connection.transaction().map_err(db_error)?;
+    let changed = tx
+        .execute(
+            "INSERT INTO gaps(meeting_id,id,start_ms,channel,reason)
+         SELECT c.meeting_id,'unclean-' || c.channel || '-' || c.observed_ms,
+                max(c.observed_ms, coalesce((SELECT max(s.end_ms) FROM segments s
+                    WHERE s.meeting_id=c.meeting_id AND s.channel=c.channel), 0)),
+                c.channel,'Cierre inesperado desde el último punto de captura registrado'
+         FROM capture_checkpoints c JOIN meetings m ON m.id=c.meeting_id
+         WHERE m.ended_at IS NULL
+         ON CONFLICT(meeting_id,id) DO NOTHING",
+            [],
+        )
+        .map_err(db_error)?;
+    tx.execute("DELETE FROM capture_checkpoints", [])
+        .map_err(db_error)?;
+    tx.commit().map_err(db_error)?;
+    Ok(changed)
+}
+
+pub fn recover_capture_checkpoints(app: &AppHandle) -> Result<usize> {
+    recover_checkpoints(&mut connect(app)?)
+}
+
+#[tauri::command]
+pub fn wb_create_meeting(
+    app: AppHandle,
+    title: String,
+    profile: Profile,
+    calendar_event: Option<String>,
+    brief: Option<String>,
+    language: Option<TranscriptionLanguage>,
+    source_meeting_id: Option<String>,
+    reuse_document_ids: Option<Vec<String>>,
+    use_previous_context: Option<bool>,
+    allow_previous_context_in_gemini: Option<bool>,
+) -> Result<Meeting> {
+    let mut connection = connect(&app)?;
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    let mut meeting = create_meeting(&tx, title, profile, calendar_event, brief, language.unwrap_or_default())?;
+    lifecycle::reuse_preparation(
+        &tx,
+        &mut meeting,
+        source_meeting_id.as_deref(),
+        &reuse_document_ids.unwrap_or_default(),
+        use_previous_context.unwrap_or(false),
+        allow_previous_context_in_gemini.unwrap_or(false),
+    )?;
+    tx.commit().map_err(db_error)?;
+    Ok(meeting)
+}
+
+/// Positions of the questions that someone else answered within the next turns. They
+/// are part of the conversation and not something left open.
+pub(super) fn answered_questions(segments: &[Segment]) -> HashSet<usize> {
+    const REPLY_WINDOW_MS: i64 = 45_000;
+    let brief_reply = |text: &str| {
+        let folded = fold(text);
+        let reply = folded.trim_matches(|ch: char| !ch.is_alphanumeric());
+        matches!(reply, "si" | "no" | "yes" | "correcto" | "exacto" | "claro" | "correct" | "exactly")
+    };
+    segments
+        .iter()
+        .enumerate()
+        .filter(|(_, question)| question.status == Status::Question && !question.reviewed)
+        .filter(|(index, question)| {
+            segments[index + 1..]
+                .iter()
+                .take(3)
+                .take_while(|reply| reply.capture.start_ms <= question.capture.end_ms + REPLY_WINDOW_MS)
+                .any(|reply| {
+                    let other = reply.capture.channel != question.capture.channel
+                        || reply.capture.speaker != question.capture.speaker;
+                    let words = reply.capture.text.split_whitespace().count();
+                    other
+                        && reply.status != Status::Question
+                        && (words >= 2 || brief_reply(&reply.capture.text))
+                })
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn set_meeting_options(
+    connection: &Connection,
+    meeting_id: &str,
+    options: MeetingOptions,
+) -> Result<()> {
+    let changed = connection
+        .execute(
+            "UPDATE meetings SET auto_answer=?2, retain_audio=?3, audio_consent=?4 WHERE id=?1",
+            params![
+                meeting_id,
+                options.auto_answer,
+                options.retain_audio,
+                options.audio_consent
+            ],
+        )
+        .map_err(db_error)?;
+    if changed == 0 {
+        return Err("No se encuentra la reunión".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn wb_set_meeting_options(
+    app: AppHandle,
+    meeting_id: String,
+    options: MeetingOptions,
+) -> Result<()> {
+    set_meeting_options(&connect(&app)?, &meeting_id, options)
+}
+
+#[tauri::command]
+pub async fn wb_delete_meeting(app: AppHandle, meeting_id: String) -> Result<()> {
+    lifecycle::delete_meeting(app, meeting_id).await
+}
+
+#[tauri::command]
+pub fn wb_list_meetings(app: AppHandle) -> Result<Vec<Meeting>> {
+    list_meetings(&connect(&app)?)
+}
+
+#[tauri::command]
+pub fn wb_meeting(app: AppHandle, meeting_id: String) -> Result<MeetingRecord> {
+    load_meeting(&mut connect(&app)?, &meeting_id)
+}
+
+#[tauri::command]
+pub async fn wb_answers(app: AppHandle, meeting_id: String) -> Result<Vec<SavedAnswer>> {
+    let index = app.try_state::<local_context::Index>().map(|state| state.inner().clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        answers::load_authorized(&mut connect(&app)?, index.as_ref(), &meeting_id)
+    })
+    .await
+    .map_err(|_| "No se pudo cargar el historial de respuestas")?
+}
+
+#[tauri::command]
+pub fn wb_save_segments(
+    app: AppHandle,
+    meeting_id: String,
+    segments: Vec<SegmentInput>,
+) -> Result<()> {
+    save_segments(&mut connect(&app)?, &meeting_id, segments)
+}
+
+#[tauri::command]
+pub fn wb_record_gap(app: AppHandle, meeting_id: String, gap: Gap) -> Result<()> {
+    record_gap(&connect(&app)?, &meeting_id, gap)
+}
+
+#[tauri::command]
+pub fn wb_end_meeting(app: AppHandle, meeting_id: String) -> Result<()> {
+    end_meeting(&mut connect(&app)?, &meeting_id, Utc::now())
+}
+
+fn end_meeting(
+    connection: &mut Connection,
+    meeting_id: &str,
+    now: chrono::DateTime<Utc>,
+) -> Result<()> {
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    let meeting = meeting_by_id(&tx, meeting_id)?;
+    let ended_at = meeting.ended_at.unwrap_or_else(|| now.to_rfc3339());
+    let origin = match meeting.capture_started_ms {
+        Some(origin) => origin,
+        None => chrono::DateTime::parse_from_rfc3339(&meeting.created_at)
+            .map_err(|error| error.to_string())?
+            .timestamp_millis(),
+    };
+    let end_ms = (chrono::DateTime::parse_from_rfc3339(&ended_at)
+        .map_err(|error| error.to_string())?
+        .timestamp_millis()
+        - origin)
+        .max(0);
+    tx.execute(
+        "UPDATE gaps SET end_ms=max(start_ms,?2) WHERE meeting_id=?1 AND end_ms IS NULL",
+        params![meeting_id, end_ms],
+    )
+    .map_err(db_error)?;
+    tx.execute(
+        "UPDATE meetings SET ended_at=?2 WHERE id=?1",
+        params![meeting_id, ended_at],
+    )
+    .map_err(db_error)?;
+    tx.commit().map_err(db_error)
+}
+
+#[tauri::command]
+pub fn wb_review_segment(
+    app: AppHandle,
+    meeting_id: String,
+    segment_id: String,
+    review: Review,
+) -> Result<()> {
+    review_segment(&mut connect(&app)?, &meeting_id, &segment_id, review)
+}
+
+#[tauri::command]
+pub async fn wb_search(app: AppHandle, meeting_id: String, query: String) -> Result<Vec<Source>> {
+    let record = meeting_for(&app, &meeting_id)?;
+    let mut results = retrieve(&mut connect(&app)?, &meeting_id, &query, false)?;
+    results.extend(local_search(&app, &record, &query, false, 12).await.0);
+    results.extend(previous_sources_for(&app, &meeting_id, &query, false, false)?);
+    Ok(results)
+}
+
+#[tauri::command]
+pub async fn wb_context(app: AppHandle, meeting_id: String, query: String) -> Result<Vec<Source>> {
+    let record = meeting_for(&app, &meeting_id)?;
+    let sources = context_for(&app, &meeting_id, &query)?;
+    let locals = local_search(&app, &record, &query, false, 5).await.0;
+    let previous = previous_context_for(&app, &meeting_id, &query, false)?;
+    Ok(blend_context(sources, locals, previous, false))
+}
+
+#[tauri::command]
+pub fn wb_add_document(
+    app: AppHandle,
+    meeting_id: Option<String>,
+    profile: Option<Profile>,
+    name: String,
+    pages: Vec<Page>,
+) -> Result<Document> {
+    add_document(&mut connect(&app)?, meeting_id, profile, name, pages)
+}
+
+#[tauri::command]
+pub fn wb_remove_document(app: AppHandle, meeting_id: String, document_id: String) -> Result<()> {
+    remove_document(&connect(&app)?, &meeting_id, &document_id)
+}
+
+#[tauri::command]
+pub fn wb_document_page(
+    app: AppHandle,
+    meeting_id: String,
+    document_id: String,
+    page: i64,
+) -> Result<Page> {
+    let connection = connect(&app)?;
+    let meeting = meeting_by_id(&connection, &meeting_id)?;
+    connection
+        .query_row(
+            "SELECT p.page,p.text,p.ocr FROM pages p JOIN documents d ON d.id=p.document_id
+         WHERE p.document_id=?1 AND p.page=?2 AND (d.meeting_id=?3 OR d.profile=?4)",
+            params![document_id, page, meeting.id, meeting.profile.as_str()],
+            |row| {
+                Ok(Page {
+                    page: row.get(0)?,
+                    text: row.get(1)?,
+                    ocr: row.get(2)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(db_error)?
+        .ok_or_else(|| "No se encuentra una página autorizada".into())
+}
+
+#[tauri::command]
+pub fn wb_preview_exports(app: AppHandle, meeting_id: String) -> Result<Exports> {
+    let record = load_meeting(&mut connect(&app)?, &meeting_id)?;
+    Ok(render(&record))
+}
+
+#[tauri::command]
+pub fn wb_export(app: AppHandle, meeting_id: String, directory: PathBuf) -> Result<Vec<String>> {
+    let record = load_meeting(&mut connect(&app)?, &meeting_id)?;
+    save_snapshot(&directory, &record.meeting.id, &render(&record))
+}
+
+fn load_summary_draft(connection: &Connection, meeting_id: &str) -> Result<Option<String>> {
+    connection
+        .query_row(
+            "SELECT d.markdown FROM meetings m LEFT JOIN meeting_summary_drafts d ON d.meeting_id=m.id
+             WHERE m.id=?1 AND m.ended_at IS NOT NULL",
+            [meeting_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(db_error)?
+        .ok_or_else(|| "Termina la reunión para revisar su resumen".into())
+}
+
+fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str) -> Result<()> {
+    if markdown.len() > 512 * 1024 {
+        return Err("El borrador supera el tamaño máximo de 512 KB".into());
+    }
+    let saved = connection
+        .execute(
+            "INSERT INTO meeting_summary_drafts(meeting_id, markdown)
+             SELECT id, ?2 FROM meetings WHERE id=?1 AND ended_at IS NOT NULL
+             ON CONFLICT(meeting_id) DO UPDATE SET markdown=excluded.markdown",
+            params![meeting_id, markdown],
+        )
+        .map_err(db_error)?;
+    if saved == 0 {
+        return Err("Termina la reunión para guardar su resumen".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn wb_summary_draft(app: AppHandle, meeting_id: String) -> Result<Option<String>> {
+    load_summary_draft(&connect(&app)?, &meeting_id)
+}
+
+#[tauri::command]
+pub fn wb_save_summary_draft(app: AppHandle, meeting_id: String, markdown: String) -> Result<()> {
+    save_summary_draft(&connect(&app)?, &meeting_id, &markdown)
+}
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod eval;
+
+#[cfg(all(test, target_os = "macos"))]
+mod pilot;

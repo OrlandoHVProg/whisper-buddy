@@ -5,14 +5,24 @@
       "dmg"
     ],
     "resources": {
-      "ort/libonnxruntime.dylib": "libonnxruntime.dylib"
+      "ort/libonnxruntime.dylib": "libonnxruntime.dylib",
+      "../LICENSE": "LICENSE-NexQ.txt",
+      "../docs/licenses/onnxruntime-LICENSE.txt": "LICENSE-ONNX-Runtime.txt",
+      "../docs/licenses/onnxruntime-ThirdPartyNotices.txt": "NOTICE-ONNX-Runtime.txt",
+      "../docs/licenses/instrument-sans-OFL.txt": "LICENSE-Instrument-Sans.txt",
+      "../docs/licenses/sonora-BSD-3-Clause.txt": "LICENSE-Sonora-WebRTC.txt",
+      "../docs/licenses/silero-vad-MIT.txt": "LICENSE-Silero-VAD.txt",
+      "../docs/licenses/whisper-cpp-MIT.txt": "LICENSE-Whisper-CPP.txt",
+      "../docs/licenses/openai-whisper-MIT.txt": "LICENSE-Whisper-Turbo.txt",
+      "../docs/licenses/NOTICE-Models.txt": "NOTICE-Models.txt",
+      "../docs/licenses/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     },
     "macOS": {
-      "minimumSystemVersion": "11.0",
+      "minimumSystemVersion": "14.2",
       "hardenedRuntime": true,
       "entitlements": "entitlements.plist",
       "signingIdentity": "-"
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": false
   }
 }

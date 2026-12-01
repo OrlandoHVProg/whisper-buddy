@@ -1,0 +1,470 @@
+{
+ "turns": [
+  {
+   "id": "s01",
+   "channel": "system",
+   "language": "es",
+   "text": "Buenos días a todos, gracias por conectarse."
+  },
+  {
+   "id": "s02",
+   "channel": "mic",
+   "language": "es",
+   "text": "Buenos días, ¿me escuchan bien?"
+  },
+  {
+   "id": "s03",
+   "channel": "system",
+   "language": "es",
+   "text": "Sí, perfecto. Empecemos con el portal de facturación."
+  },
+  {
+   "id": "s04",
+   "channel": "system",
+   "language": "es",
+   "text": "Hoy los clientes descargan las facturas desde un correo que les mandamos cada mes."
+  },
+  {
+   "id": "s05",
+   "channel": "mic",
+   "language": "es",
+   "text": "¿Cuánto tiempo tienen que guardar las facturas?"
+  },
+  {
+   "id": "s06",
+   "channel": "system",
+   "language": "es",
+   "text": "Siete años, por ley fiscal."
+  },
+  {
+   "id": "s07",
+   "channel": "mic",
+   "language": "es",
+   "text": "Entendido. Entonces el portal conserva las facturas siete años, ¿vale?",
+   "kind": "decision"
+  },
+  {
+   "id": "s08",
+   "channel": "system",
+   "language": "es",
+   "text": "Sí, correcto."
+  },
+  {
+   "id": "s09",
+   "channel": "system",
+   "language": "en",
+   "text": "For the database, our IT team prefers Postgres because they already operate it."
+  },
+  {
+   "id": "s10",
+   "channel": "mic",
+   "language": "es",
+   "text": "Perfecto, vamos con Postgres entonces.",
+   "kind": "decision"
+  },
+  {
+   "id": "s11",
+   "channel": "system",
+   "language": "en",
+   "text": "How many users do you expect at launch?"
+  },
+  {
+   "id": "s12",
+   "channel": "mic",
+   "language": "en",
+   "text": "Around two thousand users in the first month, growing to ten thousand by the end of the year."
+  },
+  {
+   "id": "s13",
+   "channel": "system",
+   "language": "es",
+   "text": "Sobre el inicio de sesión, queremos usar el SSO corporativo con Azure AD."
+  },
+  {
+   "id": "s14",
+   "channel": "mic",
+   "language": "es",
+   "text": "De acuerdo, el SSO con Azure AD queda como requisito para la primera versión.",
+   "kind": "decision"
+  },
+  {
+   "id": "s15",
+   "channel": "system",
+   "language": "en",
+   "text": "What about payments? Could customers pay the invoice directly in the portal?"
+  },
+  {
+   "id": "s16",
+   "channel": "mic",
+   "language": "en",
+   "text": "We could integrate Stripe for card payments, but that would add about three weeks.",
+   "kind": "proposal"
+  },
+  {
+   "id": "s17",
+   "channel": "system",
+   "language": "en",
+   "text": "Let's leave payments out of the first release and revisit it in Q3.",
+   "kind": "decision"
+  },
+  {
+   "id": "s18",
+   "channel": "mic",
+   "language": "es",
+   "text": "Anotado, los pagos quedan fuera de la primera versión.",
+   "kind": "decision"
+  },
+  {
+   "id": "s19",
+   "channel": "system",
+   "language": "es",
+   "text": "El equipo de QA necesita un ambiente de pruebas con datos anonimizados."
+  },
+  {
+   "id": "s20",
+   "channel": "mic",
+   "language": "es",
+   "text": "Yo preparo el ambiente de QA para el lunes.",
+   "kind": "action"
+  },
+  {
+   "id": "s21",
+   "channel": "system",
+   "language": "es",
+   "text": "La UI del panel tiene que seguir nuestra guía de marca, les mando el manual."
+  },
+  {
+   "id": "s22",
+   "channel": "system",
+   "language": "es",
+   "text": "Ana revisa los permisos de cada rol antes del martes.",
+   "kind": "action"
+  },
+  {
+   "id": "s23",
+   "channel": "mic",
+   "language": "en",
+   "text": "What is the retry policy when the tax service is down?"
+  },
+  {
+   "id": "s24",
+   "channel": "system",
+   "language": "en",
+   "text": "The retry limit is three attempts with exponential backoff, then we alert the on-call engineer."
+  },
+  {
+   "id": "s25",
+   "channel": "system",
+   "language": "es",
+   "text": "El precio del plan es cuarenta dólares por usuario al mes."
+  },
+  {
+   "id": "s26",
+   "channel": "mic",
+   "language": "es",
+   "text": "¿Y hay descuento por volumen?"
+  },
+  {
+   "id": "s27",
+   "channel": "system",
+   "language": "es",
+   "text": "Sí, quince por ciento a partir de quinientos usuarios."
+  },
+  {
+   "id": "s28",
+   "channel": "system",
+   "language": "en",
+   "text": "We need the first version by March fifteenth, before the fiscal close."
+  },
+  {
+   "id": "s29",
+   "channel": "mic",
+   "language": "en",
+   "text": "I'll send the project plan with milestones by Friday.",
+   "kind": "action"
+  },
+  {
+   "id": "s30",
+   "channel": "system",
+   "language": "es",
+   "text": "Podríamos agregar exportación a Excel más adelante, no es urgente.",
+   "kind": "proposal"
+  },
+  {
+   "id": "s31",
+   "channel": "mic",
+   "language": "es",
+   "text": "¿Qué formato usan hoy para los reportes?"
+  },
+  {
+   "id": "s32",
+   "channel": "system",
+   "language": "es",
+   "text": "PDF y a veces CSV para contabilidad."
+  },
+  {
+   "id": "s33",
+   "channel": "system",
+   "language": "en",
+   "text": "One more thing, the portal must be available in English and Spanish."
+  },
+  {
+   "id": "s34",
+   "channel": "mic",
+   "language": "en",
+   "text": "Agreed, both languages from day one.",
+   "kind": "decision"
+  },
+  {
+   "id": "s35",
+   "channel": "system",
+   "language": "es",
+   "text": "Para las notificaciones preferimos correo, nada de SMS."
+  },
+  {
+   "id": "s36",
+   "channel": "mic",
+   "language": "es",
+   "text": "Decidido, solo correo para las notificaciones.",
+   "kind": "decision"
+  },
+  {
+   "id": "s37",
+   "channel": "system",
+   "language": "en",
+   "text": "The audit log should record who downloaded each invoice."
+  },
+  {
+   "id": "s38",
+   "channel": "mic",
+   "language": "es",
+   "text": "¿Cuánto tiempo se conserva el registro de auditoría?"
+  },
+  {
+   "id": "s39",
+   "channel": "system",
+   "language": "es",
+   "text": "Con noventa días es suficiente."
+  },
+  {
+   "id": "s40",
+   "channel": "mic",
+   "language": "es",
+   "text": "Mejor lo dejamos en ciento ochenta días para cubrir dos trimestres."
+  },
+  {
+   "id": "s41",
+   "channel": "system",
+   "language": "es",
+   "text": "Me parece bien, ciento ochenta días.",
+   "kind": "decision"
+  },
+  {
+   "id": "s42",
+   "channel": "system",
+   "language": "en",
+   "text": "Who will be our contact for the design review?"
+  },
+  {
+   "id": "s43",
+   "channel": "mic",
+   "language": "en",
+   "text": "Laura from our design team, I will introduce you by email tomorrow.",
+   "kind": "action"
+  },
+  {
+   "id": "s44",
+   "channel": "system",
+   "language": "es",
+   "text": "El API v2 de facturación ya está documentado en Confluence."
+  },
+  {
+   "id": "s45",
+   "channel": "mic",
+   "language": "es",
+   "text": "Perfecto. Revisamos avances el jueves a las diez."
+  },
+  {
+   "id": "s46",
+   "channel": "system",
+   "language": "es",
+   "text": "Listo, quedamos así. Gracias."
+  }
+ ],
+ "questions": [
+  {
+   "question": "¿Cuánto tiempo se guardan las facturas?",
+   "expect": [
+    "s06",
+    "s07"
+   ]
+  },
+  {
+   "question": "How long do we keep invoices?",
+   "expect": [
+    "s06",
+    "s07"
+   ]
+  },
+  {
+   "question": "What database did we choose?",
+   "expect": [
+    "s09",
+    "s10"
+   ]
+  },
+  {
+   "question": "¿Qué base de datos usamos?",
+   "expect": [
+    "s09",
+    "s10"
+   ]
+  },
+  {
+   "question": "¿Cuántos usuarios esperan al lanzamiento?",
+   "expect": [
+    "s12"
+   ]
+  },
+  {
+   "question": "How will users log in?",
+   "expect": [
+    "s13",
+    "s14"
+   ]
+  },
+  {
+   "question": "¿Qué decidimos sobre los pagos?",
+   "expect": [
+    "s17",
+    "s18"
+   ]
+  },
+  {
+   "question": "Are payments in the first release?",
+   "expect": [
+    "s17",
+    "s18"
+   ]
+  },
+  {
+   "question": "¿Quién prepara el ambiente de QA?",
+   "expect": [
+    "s20"
+   ]
+  },
+  {
+   "question": "What did they say about QA?",
+   "expect": [
+    "s19",
+    "s20"
+   ]
+  },
+  {
+   "question": "¿Qué se dijo de la UI?",
+   "expect": [
+    "s21"
+   ]
+  },
+  {
+   "question": "¿Quién revisa los permisos?",
+   "expect": [
+    "s22"
+   ]
+  },
+  {
+   "question": "¿Cuál es el límite de reintentos?",
+   "expect": [
+    "s24"
+   ]
+  },
+  {
+   "question": "What is the retry policy?",
+   "expect": [
+    "s24"
+   ]
+  },
+  {
+   "question": "What is the price per user?",
+   "expect": [
+    "s25"
+   ]
+  },
+  {
+   "question": "¿Hay descuento por volumen?",
+   "expect": [
+    "s27"
+   ]
+  },
+  {
+   "question": "¿Para cuándo necesitan la primera versión?",
+   "expect": [
+    "s28"
+   ]
+  },
+  {
+   "question": "When do I send the project plan?",
+   "expect": [
+    "s29"
+   ]
+  },
+  {
+   "question": "¿En qué formato sacan los reportes hoy?",
+   "expect": [
+    "s32"
+   ]
+  },
+  {
+   "question": "Which languages must the portal support?",
+   "expect": [
+    "s33",
+    "s34"
+   ]
+  },
+  {
+   "question": "¿Cómo se envían las notificaciones?",
+   "expect": [
+    "s35",
+    "s36"
+   ]
+  },
+  {
+   "question": "¿Cuánto se conserva el registro de auditoría?",
+   "expect": [
+    "s40",
+    "s41"
+   ]
+  },
+  {
+   "question": "How long is the audit log retained?",
+   "expect": [
+    "s40",
+    "s41"
+   ]
+  },
+  {
+   "question": "Who is the contact for the design review?",
+   "expect": [
+    "s43"
+   ]
+  },
+  {
+   "question": "¿Cuándo es la próxima revisión de avances?",
+   "expect": [
+    "s45"
+   ]
+  },
+  {
+   "question": "What happens in Q3?",
+   "expect": [
+    "s17"
+   ]
+  },
+  {
+   "question": "¿Dónde está documentado el API v2?",
+   "expect": [
+    "s44"
+   ]
+  }
+ ]
+}

@@ -145,6 +145,9 @@ impl ModelManager {
             .await;
 
             if let Err(e) = result {
+                if e == downloader::CANCELLED {
+                    return;
+                }
                 log::error!(
                     "Model download failed ({}:{}): {}",
                     engine_str,

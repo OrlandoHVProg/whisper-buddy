@@ -1,0 +1,1447 @@
+use super::{hexadecimal, Kind, LocalSource, RepoHint, Result};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const MAX_FILES: usize = 20_000;
+const MAX_FILE: u64 = 512 * 1024;
+const MAX_SOURCE_BYTES: usize = 96 * 1024 * 1024;
+pub(super) const MAX_FRAGMENT_CHARS: usize = 1_450;
+
+pub(super) struct IndexedFile {
+    pub text: String,
+    pub revision: String,
+    pub commit: Option<String>,
+}
+
+pub(super) struct Fragment {
+    pub key: String,
+    pub title: String,
+    pub heading: Option<String>,
+    pub block: Option<String>,
+    pub start_line: usize,
+    pub end_line: usize,
+    pub metadata: String,
+    pub text: String,
+}
+
+#[derive(Default)]
+pub(super) struct GitInfo {
+    tracked: HashSet<PathBuf>,
+    head: Option<String>,
+    blobs: HashMap<PathBuf, String>,
+}
+
+pub(super) struct Scan {
+    pub paths: Vec<PathBuf>,
+    git: Option<Arc<GitInfo>>,
+}
+
+impl Scan {
+    pub fn load(&self, source: &LocalSource, path: &Path) -> Option<IndexedFile> {
+        load(source, path, self.git.as_deref())
+    }
+
+    /// The commit checked out when the files were listed.
+    pub fn head(&self) -> Option<String> {
+        self.git.as_ref().and_then(|git| git.head.clone())
+    }
+
+    pub fn is_at(&self, commit: &str) -> bool {
+        self.git.as_ref().and_then(|git| git.head.as_deref()) == Some(commit)
+    }
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) struct FileStamp {
+    len: u64,
+    modified: SystemTime,
+    #[cfg(unix)]
+    identity: (u64, u64, i64, i64),
+}
+
+impl FileStamp {
+    pub fn read(path: &Path) -> Option<Self> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        let metadata = fs::symlink_metadata(path).ok()?;
+        if !metadata.is_file() {
+            return None;
+        }
+        Some(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok()?,
+            #[cfg(unix)]
+            identity: (metadata.dev(), metadata.ino(), metadata.ctime(), metadata.ctime_nsec()),
+        })
+    }
+
+    pub fn len(&self) -> usize {
+        usize::try_from(self.len).unwrap_or(usize::MAX)
+    }
+
+    /// Text that changes whenever the file is rewritten, replaced or touched.
+    pub fn token(&self) -> String {
+        let modified = self
+            .modified
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        #[cfg(unix)]
+        return format!(
+            "{}:{modified}:{}:{}:{}:{}",
+            self.len, self.identity.0, self.identity.1, self.identity.2, self.identity.3
+        );
+        #[cfg(not(unix))]
+        format!("{}:{modified}", self.len)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct CheckoutStamp(Vec<(PathBuf, FileStamp)>);
+
+impl CheckoutStamp {
+    pub fn insert(&mut self, relative: &Path, stamp: FileStamp) {
+        self.0.push((relative.to_owned(), stamp));
+    }
+
+    pub fn unchanged(&self, root: &Path) -> bool {
+        self.0.iter().all(|(path, stamp)| FileStamp::read(&root.join(path)).as_ref() == Some(stamp))
+    }
+}
+
+fn forbidden_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with('.')
+        || matches!(
+            name.as_str(),
+            "secrets"
+                | "node_modules"
+                | "vendor"
+                | "target"
+                | "dist"
+                | "build"
+                | "coverage"
+                | "graphify-out"
+                | "__pycache__"
+                | "id_rsa"
+                | "id_ed25519"
+                | "id_dsa"
+                | "id_ecdsa"
+                | "cargo.lock"
+                | "package-lock.json"
+                | "yarn.lock"
+                | "pnpm-lock.yaml"
+                | "bun.lock"
+        )
+        || name.starts_with("secret.")
+        || name.starts_with("secrets.")
+        || name.starts_with("credentials.")
+        || name.ends_with(".encrypted")
+        || name.ends_with(".enc.md")
+}
+
+fn protected_path(path: &Path) -> bool {
+    path.components().any(|part| match part {
+        Component::Normal(name) => name.to_str().is_none_or(forbidden_name),
+        Component::ParentDir | Component::CurDir => true,
+        Component::RootDir | Component::Prefix(_) => false,
+    })
+}
+
+pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {
+    if path.is_absolute() || protected_path(path) {
+        return false;
+    }
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match kind {
+        Kind::Obsidian => extension == "md",
+        Kind::Git => {
+            matches!(
+                extension.as_str(),
+                "md" | "txt"
+                    | "rst"
+                    | "rs"
+                    | "ts"
+                    | "tsx"
+                    | "js"
+                    | "jsx"
+                    | "mjs"
+                    | "cjs"
+                    | "py"
+                    | "go"
+                    | "java"
+                    | "kt"
+                    | "swift"
+                    | "m"
+                    | "mm"
+                    | "h"
+                    | "c"
+                    | "cpp"
+                    | "hpp"
+                    | "cs"
+                    | "rb"
+                    | "php"
+                    | "ex"
+                    | "exs"
+                    | "sh"
+                    | "zsh"
+                    | "lua"
+                    | "sql"
+                    | "graphql"
+                    | "gql"
+                    | "proto"
+                    | "html"
+                    | "css"
+                    | "scss"
+                    | "sass"
+                    | "less"
+                    | "toml"
+                    | "yaml"
+                    | "yml"
+                    | "json"
+                    | "xml"
+                    | "vue"
+                    | "svelte"
+            ) || matches!(
+                path.file_name().and_then(|name| name.to_str()),
+                Some("Dockerfile" | "Makefile" | "Justfile" | "README" | "LICENSE")
+            )
+        }
+    }
+}
+
+pub(super) fn registration_path(kind: Kind, path: &Path) -> Result<PathBuf> {
+    if !path.is_absolute() || protected_path(path) || path.parent().is_none() {
+        return Err("Elige un archivo o una carpeta de fuentes permitida".into());
+    }
+    let metadata =
+        fs::symlink_metadata(path).map_err(|_| "La fuente elegida no está disponible")?;
+    if metadata.file_type().is_symlink() {
+        return Err("Elige la fuente directamente, sin un enlace simbólico".into());
+    }
+    let canonical = path
+        .canonicalize()
+        .map_err(|_| "La fuente elegida no está disponible")?;
+    if protected_path(&canonical) {
+        return Err("La ruta pertenece a una carpeta excluida del índice".into());
+    }
+    match kind {
+        Kind::Obsidian
+            if metadata.is_dir()
+                || (metadata.is_file()
+                    && allowed_file(
+                        kind,
+                        Path::new(canonical.file_name().unwrap_or_default()),
+                    )) =>
+        {
+            Ok(canonical)
+        }
+        Kind::Git if metadata.is_dir() => {
+            if repository_root(&canonical).as_ref() != Some(&canonical) {
+                return Err("Elige la raíz de un checkout local de Git".into());
+            }
+            Ok(canonical)
+        }
+        Kind::Obsidian => Err("Elige una nota Markdown o una carpeta de notas".into()),
+        Kind::Git => Err("Elige la raíz de un checkout local de Git".into()),
+    }
+}
+
+pub(super) fn absolute_path(source: &LocalSource, relative: &Path) -> PathBuf {
+    if source.single_file && source.path.file_name() == Some(relative.as_os_str()) {
+        source.path.clone()
+    } else {
+        source.path.join(relative)
+    }
+}
+
+fn roots_match(source: &LocalSource) -> bool {
+    source
+        .path
+        .canonicalize()
+        .is_ok_and(|canonical| canonical == source.path)
+}
+
+pub(super) fn enumerate(source: &LocalSource) -> Result<Scan> {
+    if !roots_match(source) {
+        return Err("La fuente cambió de ubicación o ya no está disponible".into());
+    }
+    match source.kind {
+        Kind::Git => {
+            let git = cached_git_info(&source.path)?;
+            let mut paths: Vec<_> = git.tracked.iter().cloned().collect();
+            paths.sort_unstable();
+            if paths.len() > MAX_FILES {
+                return Err("El repositorio supera el límite de archivos indexables".into());
+            }
+            Ok(Scan {
+                paths,
+                git: Some(git),
+            })
+        }
+        Kind::Obsidian if source.single_file => Ok(Scan {
+            paths: vec![PathBuf::from(source.path.file_name().unwrap_or_default())],
+            git: None,
+        }),
+        Kind::Obsidian => {
+            let mut pending = vec![source.path.clone()];
+            let mut paths = Vec::new();
+            while let Some(directory) = pending.pop() {
+                let children = fs::read_dir(&directory)
+                    .map_err(|_| "Una carpeta de la fuente ya no está disponible")?;
+                for entry in children.filter_map(std::result::Result::ok) {
+                    let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                        continue;
+                    };
+                    if forbidden_name(&name) {
+                        continue;
+                    }
+                    let Ok(kind) = entry.file_type() else {
+                        continue;
+                    };
+                    if kind.is_symlink() {
+                        continue;
+                    }
+                    let path = entry.path();
+                    if kind.is_dir() {
+                        pending.push(path);
+                    } else if kind.is_file() {
+                        let relative = path
+                            .strip_prefix(&source.path)
+                            .map_err(|_| "Ruta de nota no válida")?;
+                        if allowed_file(source.kind, relative) {
+                            paths.push(relative.to_owned());
+                        }
+                        if paths.len() > MAX_FILES {
+                            return Err("La carpeta supera el límite de notas indexables".into());
+                        }
+                    }
+                }
+            }
+            paths.sort_unstable();
+            Ok(Scan { paths, git: None })
+        }
+    }
+}
+
+pub(super) fn verify(
+    source: &LocalSource,
+    path: &Path,
+    git_checks: &mut HashMap<String, Option<Arc<GitInfo>>>,
+) -> Option<IndexedFile> {
+    if !roots_match(source) {
+        return None;
+    }
+    let git = if source.kind == Kind::Git {
+        if !git_checks.contains_key(&source.id) {
+            git_checks.insert(source.id.clone(), cached_git_info(&source.path).ok());
+        }
+        Some(git_checks.get(&source.id)?.as_deref()?)
+    } else {
+        None
+    };
+    load(source, path, git)
+}
+
+pub(super) fn prepare_git_checks(
+    candidates: impl IntoIterator<Item = (LocalSource, PathBuf)>,
+) -> HashMap<String, Option<Arc<GitInfo>>> {
+    let mut roots: HashMap<String, PathBuf> = HashMap::new();
+    for (source, relative) in candidates {
+        if source.kind == Kind::Git && allowed_file(source.kind, &relative) {
+            roots.entry(source.id).or_insert(source.path);
+        }
+    }
+    roots
+        .into_iter()
+        .map(|(id, root)| (id, cached_git_info(&root).ok()))
+        .collect()
+}
+
+type GitStamp = Vec<Option<FileStamp>>;
+
+/// The files Git rewrites when the checked-out commit, the branch it follows or the
+/// set of tracked files changes. A linked worktree keeps them elsewhere and is read
+/// from Git every time.
+fn git_stamp(root: &Path) -> Option<GitStamp> {
+    let git = root.join(".git");
+    if !fs::symlink_metadata(&git).is_ok_and(|meta| meta.is_dir()) {
+        return None;
+    }
+    let head = fs::read_to_string(git.join("HEAD")).ok()?;
+    let branch = head
+        .strip_prefix("ref: ")
+        .map(str::trim)
+        .filter(|name| Path::new(name).components().all(|part| matches!(part, Component::Normal(_))))
+        .map(|name| git.join(name));
+    Some(vec![
+        FileStamp::read(&git.join("HEAD")),
+        FileStamp::read(&git.join("index")),
+        branch.and_then(|path| FileStamp::read(&path)),
+        FileStamp::read(&git.join("packed-refs")),
+    ])
+}
+
+/// Tracked files, HEAD and its blobs for a checkout. Running Git costs tens of
+/// milliseconds per repository, which a question asked during a call cannot spare, so
+/// the answer is reused until the repository changes.
+fn cached_git_info(root: &Path) -> Result<Arc<GitInfo>> {
+    static CACHE: LazyLock<Mutex<HashMap<PathBuf, (GitStamp, Arc<GitInfo>)>>> =
+        LazyLock::new(Mutex::default);
+    let Some(stamp) = git_stamp(root) else {
+        return git_info(root, &[]).map(Arc::new);
+    };
+    if let Some((cached, info)) = CACHE
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .get(root)
+    {
+        if *cached == stamp {
+            return Ok(Arc::clone(info));
+        }
+    }
+    let info = Arc::new(git_info(root, &[])?);
+    // Keep the answer only if the repository stayed still while Git read it.
+    if git_stamp(root).as_ref() == Some(&stamp) {
+        CACHE
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .insert(root.to_owned(), (stamp, Arc::clone(&info)));
+    }
+    Ok(info)
+}
+
+fn load(source: &LocalSource, relative: &Path, git: Option<&GitInfo>) -> Option<IndexedFile> {
+    if !allowed_file(source.kind, relative)
+        || git.is_some_and(|git| !git.tracked.contains(relative))
+    {
+        return None;
+    }
+    let path = absolute_path(source, relative);
+    let text = read_text(&path).ok()?;
+    if sensitive_content(&text) {
+        return None;
+    }
+    let revision = hexadecimal(&Sha256::digest(text.as_bytes()));
+    let commit = git.and_then(|git| {
+        let head = git.head.as_ref()?;
+        let blob = git.blobs.get(relative)?;
+        if blob_matches(blob, text.as_bytes()) {
+            Some(head.clone())
+        } else {
+            None
+        }
+    });
+    Some(IndexedFile {
+        text,
+        revision,
+        commit,
+    })
+}
+
+fn blob_matches(blob: &str, bytes: &[u8]) -> bool {
+    let header = format!("blob {}\0", bytes.len());
+    if blob.len() == 40 {
+        let mut sha = sha1::Sha1::new();
+        sha.update(header.as_bytes());
+        sha.update(bytes);
+        hexadecimal(&sha.finalize()) == blob
+    } else if blob.len() == 64 {
+        let mut sha = Sha256::new();
+        sha.update(header.as_bytes());
+        sha.update(bytes);
+        hexadecimal(&sha.finalize()) == blob
+    } else {
+        false
+    }
+}
+
+#[cfg(unix)]
+pub(super) fn safe_open(path: &Path) -> std::io::Result<File> {
+    use rustix::fs::{open, openat, Mode, OFlags};
+
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+    let mut directory = open("/", flags | OFlags::DIRECTORY, Mode::empty())?;
+    let mut components = path.components().peekable();
+    while let Some(component) = components.next() {
+        let Component::Normal(component) = component else {
+            continue;
+        };
+        if components.peek().is_none() {
+            // NONBLOCK prevents a race with a device or FIFO from blocking a scan.
+            return Ok(File::from(openat(
+                &directory,
+                component,
+                flags | OFlags::NONBLOCK,
+                Mode::empty(),
+            )?));
+        }
+        directory = openat(
+            &directory,
+            component,
+            flags | OFlags::DIRECTORY,
+            Mode::empty(),
+        )?;
+    }
+    Err(std::io::Error::other("Invalid file path"))
+}
+
+#[cfg(not(unix))]
+pub(super) fn safe_open(path: &Path) -> std::io::Result<File> {
+    if path.canonicalize()? != path {
+        return Err(std::io::Error::other("Symbolic link not supported"));
+    }
+    File::open(path)
+}
+
+fn read_text(path: &Path) -> Result<String> {
+    let file =
+        safe_open(path).map_err(|_| "No se pudo abrir el archivo local sin seguir enlaces")?;
+    let metadata = file
+        .metadata()
+        .map_err(|_| "No se pudo comprobar el archivo local")?;
+    if !metadata.is_file() || metadata.len() > MAX_FILE {
+        return Err("El archivo local no es texto o supera el límite de tamaño".into());
+    }
+    let mut buffer = Vec::new();
+    file.take(MAX_FILE + 1)
+        .read_to_end(&mut buffer)
+        .map_err(|_| "No se pudo leer el archivo local")?;
+    if buffer.len() as u64 > MAX_FILE || buffer.contains(&0) {
+        return Err("El archivo local no es texto o supera el límite de tamaño".into());
+    }
+    String::from_utf8(buffer).map_err(|_| "El archivo local no está en UTF-8".into())
+}
+
+// Detect known credential formats and encrypted containers before persistence.
+// Source authorization still matters because arbitrary passwords lack a marker.
+fn sensitive_content(text: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "github_pat_",
+        "sk-live-",
+        "sk_live_",
+        "sk-proj-",
+        "xoxb-",
+        "xoxp-",
+        "AIza",
+    ];
+    let trimmed = text.trim_start_matches('\u{feff}').trim_start();
+    if trimmed.starts_with("$ANSIBLE_VAULT;")
+        || trimmed.starts_with("-----BEGIN PGP MESSAGE-----")
+        || trimmed.starts_with("age-encryption.org/")
+        || trimmed.starts_with("-----BEGIN AGE ENCRYPTED FILE-----")
+        || trimmed.starts_with("%%MELD_ENCRYPT%%")
+        || trimmed.starts_with("```meld-encrypt")
+    {
+        return true;
+    }
+    text.lines().any(|line| {
+        let line = line.trim();
+        line.contains("-----BEGIN ")
+            && (line.contains("PRIVATE KEY-----") || line.contains("ENCRYPTED FILE-----"))
+            || line.starts_with("encrypted: true")
+            || line.contains("%%MELD_ENCRYPT%%")
+            || ["🔐γ ", "🔐β ", "🔐α ", "%%🔐 "]
+                .iter()
+                .any(|prefix| line.contains(prefix))
+            || line
+                .split(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-')))
+                .any(|word| {
+                    word.len() >= 25 && PREFIXES.iter().any(|prefix| word.starts_with(prefix))
+                })
+    })
+}
+
+fn git_command(root: &Path) -> Command {
+    #[cfg(target_os = "macos")]
+    let binary = "/usr/bin/git";
+    #[cfg(not(target_os = "macos"))]
+    let binary = "git";
+    let mut git = Command::new(binary);
+    for key in [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_CONFIG",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_NAMESPACE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ] {
+        git.env_remove(key);
+    }
+    git.arg("-C")
+        .arg(root)
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_LITERAL_PATHSPECS", "1")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    git
+}
+
+fn git_output(root: &Path, args: &[&str], filters: &[PathBuf]) -> Option<Output> {
+    let mut command = git_command(root);
+    command.args(args);
+    if !filters.is_empty() {
+        command.arg("--").args(filters);
+    }
+    let result = command.output().ok()?;
+    if result.status.success() && result.stdout.len() < 24 * 1024 * 1024 {
+        Some(result)
+    } else {
+        None
+    }
+}
+
+pub(super) fn checkout_matches(root: &Path, commit: &str) -> bool {
+    // Compare staged entries only. Reading the worktree with Git can invoke
+    // repository-specific clean filters, so the files are checked in Rust.
+    git_output(
+        root,
+        &[
+            "diff-index",
+            "--cached",
+            "--name-only",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--ignore-submodules=all",
+            commit,
+            "--",
+        ],
+        &[],
+    )
+    .is_some_and(|output| output.stdout.is_empty())
+}
+
+fn repository_root(path: &Path) -> Option<PathBuf> {
+    let output = git_output(path, &["rev-parse", "--show-toplevel"], &[])?;
+    let resolved = std::str::from_utf8(&output.stdout)
+        .ok()?
+        .trim_end_matches(['\r', '\n']);
+    PathBuf::from(resolved).canonicalize().ok()
+}
+
+fn git_info(root: &Path, filters: &[PathBuf]) -> Result<GitInfo> {
+    let git_dir = root.join(".git");
+    if !fs::symlink_metadata(git_dir)
+        .is_ok_and(|meta| !meta.file_type().is_symlink() && (meta.is_file() || meta.is_dir()))
+    {
+        return Err("La raíz de Git ya no está disponible".into());
+    }
+    let listing = git_output(root, &["ls-files", "--stage", "-z"], filters)
+        .ok_or("No se pudo leer la lista de archivos rastreados por Git")?;
+    let tracked = path_entries(&listing.stdout)
+        .filter_map(|(meta, path)| {
+            let mut columns = meta.split_ascii_whitespace();
+            let mode = columns.next()?;
+            columns.next()?;
+            let stage = columns.next()?;
+            (matches!(mode, "100644" | "100755") && stage == "0" && allowed_file(Kind::Git, &path))
+                .then_some(path)
+        })
+        .collect();
+    let head = git_output(root, &["rev-parse", "--verify", "HEAD"], &[])
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|head| head.trim().to_owned())
+        .filter(|head| {
+            matches!(head.len(), 40 | 64) && head.bytes().all(|byte| byte.is_ascii_hexdigit())
+        });
+    let blobs = head
+        .as_deref()
+        .and_then(|head| git_output(root, &["ls-tree", "-r", "-z", "--full-tree", head], filters))
+        .map(|output| {
+            path_entries(&output.stdout)
+                .filter_map(|(meta, path)| {
+                    let mut columns = meta.split_ascii_whitespace();
+                    if !matches!(columns.next()?, "100644" | "100755") || columns.next()? != "blob"
+                    {
+                        return None;
+                    }
+                    Some((path, columns.next()?.to_owned()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(GitInfo {
+        tracked,
+        head,
+        blobs,
+    })
+}
+
+fn path_entries(output: &[u8]) -> impl Iterator<Item = (&str, PathBuf)> {
+    output.split(|byte| *byte == 0).filter_map(|line| {
+        let (metadata, path) = std::str::from_utf8(line).ok()?.split_once('\t')?;
+        if path.chars().any(char::is_control) {
+            return None;
+        }
+        Some((metadata, PathBuf::from(path)))
+    })
+}
+
+fn frontmatter_end(lines: &[&str]) -> Option<usize> {
+    if !lines
+        .first()
+        .is_some_and(|line| line.trim_start_matches('\u{feff}').trim() == "---")
+    {
+        return None;
+    }
+    lines
+        .iter()
+        .enumerate()
+        .skip(1)
+        .take(120)
+        .find_map(|(index, line)| matches!(line.trim(), "---" | "...").then_some(index))
+}
+
+fn frontmatter(lines: &[&str]) -> (HashMap<String, String>, usize) {
+    let Some(close) = frontmatter_end(lines) else {
+        return (HashMap::new(), 0);
+    };
+    let mut fields = HashMap::<String, String>::new();
+    let mut list_key = String::new();
+    for line in &lines[1..close] {
+        if let Some(value) = line.trim().strip_prefix("- ") {
+            if let Some(values) = fields.get_mut(&list_key) {
+                values.push(' ');
+                values.push_str(value);
+            }
+        } else if let Some((key, value)) = line.split_once(':') {
+            list_key = key.trim().to_ascii_lowercase();
+            fields.insert(
+                list_key.clone(),
+                value.trim().trim_matches(['\'', '"']).to_owned(),
+            );
+        }
+    }
+    (fields, close + 1)
+}
+
+pub(super) fn vocabulary_note_names(path: &Path, text: &str) -> Vec<String> {
+    fn value(raw: &str) -> &str {
+        raw.trim().trim_matches(['\'', '"']).trim()
+    }
+
+    let mut names = Vec::new();
+    if let Some(filename) = path.file_stem().and_then(|part| part.to_str()) {
+        names.push(super::vocabulary::name_prefix(filename).to_owned());
+    }
+    let lines: Vec<_> = text.lines().take(121).collect();
+    let Some(close) = frontmatter_end(&lines) else {
+        return names;
+    };
+    let mut alias_list = false;
+    let mut alias_indent = None;
+    for line in &lines[1..close] {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(alias) = trimmed.strip_prefix("- ") {
+            if alias_list {
+                let indent = line.len() - trimmed.len();
+                if *alias_indent.get_or_insert(indent) != indent {
+                    alias_list = false;
+                } else if alias.len() <= 64 {
+                    names.push(value(alias).to_owned());
+                }
+            }
+        } else {
+            alias_list = false;
+            alias_indent = None;
+            if line.len() != trimmed.len() {
+                continue;
+            }
+            let Some((key, raw)) = line.split_once(':') else { continue; };
+            let key = key.trim().to_ascii_lowercase();
+            let raw = raw.trim();
+            if raw.len() > 512 {
+                continue;
+            }
+            match key.as_str() {
+                "title" | "titulo" => names.push(super::vocabulary::name_prefix(value(raw)).to_owned()),
+                "alias" | "aliases" if raw.is_empty() => alias_list = true,
+                "alias" | "aliases" => {
+                    if let Some(items) = raw.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                        let mut start = 0;
+                        let mut quote = None;
+                        for (index, ch) in items.char_indices() {
+                            match quote {
+                                Some(open) if ch == open => quote = None,
+                                None if matches!(ch, '\'' | '"') => quote = Some(ch),
+                                None if ch == ',' => {
+                                    names.push(value(&items[start..index]).to_owned());
+                                    start = index + 1;
+                                }
+                                _ => {}
+                            }
+                            if names.len() >= 8 {
+                                break;
+                            }
+                        }
+                        if quote.is_none() && names.len() < 8 {
+                            names.push(value(&items[start..]).to_owned());
+                        }
+                    } else {
+                        names.push(value(raw).to_owned());
+                    }
+                }
+                _ => {}
+            }
+        }
+        if names.len() >= 8 {
+            names.truncate(8);
+            break;
+        }
+    }
+    names
+}
+
+pub(super) fn suggest_repo(path: &Path) -> Result<Option<RepoHint>> {
+    let path = registration_path(Kind::Obsidian, path)?;
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let note = read_text(&path)?;
+    if sensitive_content(&note) {
+        return Ok(None);
+    }
+    let (mut fields, _) = frontmatter(&note.lines().collect::<Vec<_>>());
+    let Some(raw) = fields.remove("ruta").filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let path = if let Some(relative) = raw.strip_prefix("~/") {
+        let Some(home) = std::env::var_os("HOME") else {
+            return Ok(None);
+        };
+        PathBuf::from(home).join(relative)
+    } else {
+        PathBuf::from(raw)
+    };
+    let Ok(path) = registration_path(Kind::Git, &path) else {
+        return Ok(None);
+    };
+    let label = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("Repositorio")
+        .to_owned();
+    Ok(Some(RepoHint { path, label }))
+}
+
+pub(super) fn wiki_links(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split("[[").skip(1).filter_map(|part| {
+        let note = part.split_once("]]")?.0;
+        let target = note.split(['|', '#']).next()?.trim();
+        let name = target.rsplit('/').next()?.trim_end_matches(".md");
+        (!name.is_empty() && name.chars().count() <= 100).then(|| name.to_owned())
+    })
+}
+
+fn heading(line: &str) -> Option<&str> {
+    let line = line.trim_start();
+    let hashes = line.bytes().take_while(|&byte| byte == b'#').count();
+    if !(1..=6).contains(&hashes) {
+        return None;
+    }
+    let name = line[hashes..]
+        .strip_prefix(' ')?
+        .trim()
+        .trim_end_matches('#')
+        .trim_end();
+    (!name.is_empty()).then_some(name)
+}
+
+fn block_id(line: &str) -> Option<&str> {
+    let token = line.split_whitespace().next_back()?.strip_prefix('^')?;
+    (!token.is_empty()
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
+    .then_some(token)
+}
+
+fn symbol(line: &str, extension: &str) -> Option<String> {
+    if line.trim_start().starts_with(['/', '#', '*']) {
+        return None;
+    }
+    let words: Vec<_> = line
+        .split(|character: char| !(character.is_alphanumeric() || matches!(character, '_' | '$')))
+        .filter(|word| !word.is_empty())
+        .take(12)
+        .collect();
+    let declaration = match extension {
+        "rs" => &[
+            "fn", "struct", "enum", "trait", "type", "const", "static", "mod", "impl",
+        ][..],
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => {
+            &["function", "class", "interface", "type", "const", "enum"][..]
+        }
+        "py" | "rb" => &["def", "class"][..],
+        "go" | "swift" => &["func", "type", "struct", "protocol", "class", "enum"][..],
+        "kt" => &["fun", "class", "interface", "object"][..],
+        _ => &["class", "struct", "enum", "interface", "function"][..],
+    };
+    let (_, name) = words
+        .windows(2)
+        .find_map(|pair| declaration.contains(&pair[0]).then_some((pair[0], pair[1])))?;
+    if name
+        .chars()
+        .next()
+        .is_none_or(|first| !(first.is_alphabetic() || matches!(first, '_' | '$')))
+    {
+        return None;
+    }
+    Some(name.to_owned())
+}
+
+pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fragment> {
+    let lines: Vec<_> = text.lines().collect();
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let markdown = extension == "md";
+    let (fields, start) = if markdown {
+        frontmatter(&lines)
+    } else {
+        (HashMap::new(), 0)
+    };
+    let file_title = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or(&source.label);
+    let title = fields
+        .get("title")
+        .or_else(|| fields.get("titulo"))
+        .filter(|title| !title.is_empty())
+        .map(String::as_str)
+        .unwrap_or(file_title);
+    let tags = ["aliases", "alias", "tags", "proyecto", "project"]
+        .iter()
+        .filter_map(|key| fields.get(*key))
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut boundaries = vec![(start, None::<String>)];
+    let mut code_fence = None;
+    for (index, line) in lines.iter().enumerate().skip(start) {
+        let label = if markdown {
+            let trimmed = line.trim_start();
+            if let Some(fence) = ["```", "~~~"]
+                .into_iter()
+                .find(|fence| trimmed.starts_with(fence))
+            {
+                if code_fence == Some(fence) {
+                    code_fence = None;
+                } else if code_fence.is_none() {
+                    code_fence = Some(fence);
+                }
+                None
+            } else if code_fence.is_none() {
+                heading(line).map(str::to_owned)
+            } else {
+                None
+            }
+        } else if line.len() <= 300 {
+            symbol(line, &extension)
+        } else {
+            None
+        };
+        if let Some(label) = label {
+            if index == boundaries.last().map_or(usize::MAX, |(start, _)| *start) {
+                boundaries.last_mut().expect("initial boundary").1 = Some(label);
+            } else {
+                boundaries.push((index, Some(label)));
+            }
+        }
+    }
+    boundaries.push((lines.len(), None));
+    let mut chunks = Vec::new();
+    let mut occurrences = HashMap::<String, usize>::new();
+    for bounds in boundaries.windows(2) {
+        let (start, label) = &bounds[0];
+        let end = bounds[1].0;
+        let label_key = label.as_deref().unwrap_or("").to_lowercase();
+        let occurrence = occurrences.entry(label_key.clone()).or_default();
+        *occurrence += 1;
+        let mut chunk_start = *start;
+        let mut ordinal = 0;
+        while chunk_start < end {
+            let mut chunk_end = chunk_start;
+            let mut text = String::new();
+            while chunk_end < end && chunk_end < chunk_start + 42 {
+                let line = lines[chunk_end];
+                let usable = line.chars().take(MAX_FRAGMENT_CHARS).collect::<String>();
+                if !text.is_empty()
+                    && text.chars().count() + usable.chars().count() + 1 > MAX_FRAGMENT_CHARS
+                {
+                    break;
+                }
+                if !text.is_empty() {
+                    text.push('\n');
+                }
+                text.push_str(&usable);
+                chunk_end += 1;
+            }
+            let body = text.trim().to_owned();
+            if !body.is_empty() {
+                let block = markdown
+                    .then(|| {
+                        lines[chunk_start..chunk_end]
+                            .iter()
+                            .find_map(|line| block_id(line))
+                    })
+                    .flatten()
+                    .map(str::to_owned);
+                let links = if markdown {
+                    wiki_links(&body).collect::<Vec<_>>().join(" ")
+                } else {
+                    String::new()
+                };
+                let symbols = if markdown {
+                    String::new()
+                } else {
+                    label
+                        .as_deref()
+                        .map(|symbol| lexical_words(symbol).join(" "))
+                        .unwrap_or_default()
+                };
+                let key = if let Some(block) = &block {
+                    format!("block:{block}:{occurrence}:{ordinal}")
+                } else {
+                    format!("section:{label_key}:{occurrence}:{ordinal}")
+                };
+                chunks.push(Fragment {
+                    key,
+                    title: title.to_owned(),
+                    heading: label.clone(),
+                    block,
+                    start_line: chunk_start + 1,
+                    end_line: chunk_end,
+                    metadata: format!(
+                        "{} {} {tags} {links} {symbols}",
+                        path.display(),
+                        source.label
+                    ),
+                    text: body,
+                });
+            }
+            chunk_start = chunk_end;
+            ordinal += 1;
+        }
+    }
+    chunks
+}
+
+// Keep identifiers intact, and add components for letter-case transitions in
+// code identifiers: retryInvoice -> retry, invoice; CSVBuffer -> csv, buffer.
+fn lexical_words(text: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    for word in text
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+    {
+        words.push(word.to_lowercase());
+        let characters: Vec<_> = word.char_indices().collect();
+        let mut start = 0;
+        for index in 1..characters.len() {
+            let (offset, current) = characters[index];
+            let previous = characters[index - 1].1;
+            let next_is_lower = characters
+                .get(index + 1)
+                .is_some_and(|entry| entry.1.is_lowercase());
+            if current.is_uppercase()
+                && (previous.is_lowercase()
+                    || previous.is_numeric()
+                    || (previous.is_uppercase() && next_is_lower))
+            {
+                words.push(word[start..offset].to_lowercase());
+                start = offset;
+            }
+        }
+        if start > 0 {
+            words.push(word[start..].to_lowercase());
+        }
+    }
+    words
+}
+
+#[derive(Clone, Copy)]
+enum CodeIntent {
+    Production,
+    Tests,
+}
+
+pub(super) struct SearchTerms {
+    pub expression: String,
+    pub precise_expression: Option<String>,
+    groups: Vec<Vec<String>>,
+    code_intent: Option<CodeIntent>,
+    exact: Vec<String>,
+    full: String,
+}
+
+impl SearchTerms {
+    pub fn new(query: &str) -> Option<Self> {
+        let stop_words = [
+            "about",
+            "al",
+            "are",
+            "could",
+            "como",
+            "cómo",
+            "con",
+            "cual",
+            "cuál",
+            "de",
+            "del",
+            "do",
+            "does",
+            "donde",
+            "dónde",
+            "el",
+            "en",
+            "es",
+            "esta",
+            "este",
+            "exactamente",
+            "for",
+            "from",
+            "how",
+            "if",
+            "is",
+            "it",
+            "la",
+            "las",
+            "los",
+            "many",
+            "of",
+            "para",
+            "por",
+            "que",
+            "qué",
+            "se",
+            "segun",
+            "según",
+            "sobre",
+            "that",
+            "the",
+            "un",
+            "una",
+            "what",
+            "when",
+            "where",
+            "which",
+            "who",
+            "will",
+            "with",
+            "would",
+        ];
+        let literal_words = lexical_words(query);
+        let production = literal_words.iter().any(|word| {
+            matches!(
+                word.as_str(),
+                "prod" | "producción" | "produccion" | "production"
+            )
+        });
+        let tests = literal_words.iter().any(|word| {
+            matches!(
+                word.as_str(),
+                "test" | "tests" | "mock" | "mocks" | "fixture" | "fixtures" | "prueba" | "pruebas"
+            )
+        });
+        let code_intent = match (production, tests) {
+            (true, false) => Some(CodeIntent::Production),
+            (false, true) => Some(CodeIntent::Tests),
+            _ => None,
+        };
+        let mut tokens = HashSet::<String>::new();
+        let words: Vec<String> = query
+            .split(|character: char| !character.is_alphanumeric() && character != '_')
+            .filter(|term| term.chars().count() >= 2 && term.chars().count() <= 80)
+            .map(str::to_lowercase)
+            .filter(|term| !stop_words.contains(&term.as_str()))
+            .filter(|term| tokens.insert(term.clone()))
+            .take(22)
+            .collect();
+        if words.is_empty() {
+            return None;
+        }
+        const EQUIVALENTS: &[&[&str]] = &[
+            &["retenc", "reten", "retain", "conserv"],
+            &["recibo", "receipt"],
+            &["acord", "agree", "aprob", "approv", "decid"],
+            &[
+                "propon", "propuest", "propos", "pendient", "pending", "suggest",
+            ],
+            &["plazo", "period", "duration"],
+            &["factur", "invoice", "billing"],
+            &["reintent", "retry", "attempt"],
+            &["micrófono", "microfono", "microphone"],
+            &["falla", "fail", "caída", "disconnect", "desconect"],
+            &["activo", "active", "available", "disponib"],
+            &["delimitador", "delimiter"],
+            &["cobro", "pago", "payment"],
+            &["recuper", "recover"],
+            &["export"],
+            &["archivo", "filename"],
+            &["producción", "produccion", "production"],
+        ];
+        let mut seen_roots = HashSet::new();
+        let groups: Vec<Vec<String>> = words
+            .iter()
+            .filter_map(|word| {
+                let alternatives = EQUIVALENTS
+                    .iter()
+                    .find(|group| group.iter().any(|term| word.starts_with(term)));
+                match alternatives {
+                    Some(group) if seen_roots.insert(group[0]) => {
+                        Some(group.iter().map(|term| (*term).to_owned()).collect())
+                    }
+                    Some(_) => None,
+                    None => Some(vec![word.clone()]),
+                }
+            })
+            .collect();
+        let expression = groups
+            .iter()
+            .flatten()
+            .map(|term| format!("\"{term}\"*"))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let precise = words
+            .iter()
+            .filter(|word| word.chars().count() >= 4)
+            .take(6)
+            .map(|word| format!("\"{word}\""))
+            .collect::<Vec<_>>();
+        let exact = query
+            .split_whitespace()
+            .map(|term| {
+                term.trim_matches([
+                    '.', '?', '¿', '!', '¡', '`', '\'', '"', ',', ';', '(', ')', '[', ']',
+                ])
+            })
+            .filter(|term| term.chars().count() >= 2)
+            .map(str::to_lowercase)
+            .take(20)
+            .collect();
+        let full = query
+            .trim_matches(['?', '¿', '!', '¡', '`', '\'', '"'])
+            .trim()
+            .to_lowercase();
+        Some(Self {
+            expression,
+            precise_expression: (!precise.is_empty()).then(|| precise.join(" OR ")),
+            groups,
+            code_intent,
+            exact,
+            full,
+        })
+    }
+
+    pub fn title_expression(note: &str) -> Option<String> {
+        let tokens = note
+            .split(|ch: char| !ch.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .take(12)
+            .collect::<Vec<_>>();
+        (!tokens.is_empty()).then(|| format!("title : \"{}\"", tokens.join(" ")))
+    }
+
+    pub fn body_score(&self, hit: &super::ContextHit) -> i32 {
+        let words = lexical_words(&hit.text);
+        self.groups
+            .iter()
+            .filter(|group| {
+                group
+                    .iter()
+                    .any(|term| words.iter().any(|word| word.starts_with(term)))
+            })
+            .count() as i32
+    }
+
+    pub fn qualifies_for_precise_search(&self, hit: &super::ContextHit) -> bool {
+        self.exact_score(hit) >= 5 || self.body_score(hit) >= self.groups.len().min(2) as i32
+    }
+
+    pub fn relevance(&self, hit: &super::ContextHit) -> i32 {
+        let matches = self.body_score(hit);
+        if hit.kind != Kind::Git || matches == 0 {
+            return matches;
+        }
+        let path = hit.relative_path.to_string_lossy().to_ascii_lowercase();
+        let test_path = path.split('/').any(|component| {
+            matches!(
+                component,
+                "test" | "tests" | "__tests__" | "fixtures" | "spec"
+            )
+        }) || [".test.", ".spec.", "_test."]
+            .iter()
+            .any(|pattern| path.contains(pattern));
+        let matches_intent = match self.code_intent {
+            Some(CodeIntent::Production) => !test_path,
+            Some(CodeIntent::Tests) => test_path,
+            None => false,
+        };
+        matches + if matches_intent { 3 } else { 0 }
+    }
+
+    pub fn exact_score(&self, candidate: &super::ContextHit) -> i32 {
+        let relative = candidate
+            .relative_path
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_lowercase();
+        let file = candidate
+            .relative_path
+            .file_name()
+            .and_then(|part| part.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        let heading = candidate.heading.as_deref().unwrap_or("").to_lowercase();
+        let title = candidate.title.to_lowercase();
+        if !self.full.is_empty() && (self.full == heading || self.full == title) {
+            return 8;
+        }
+        if self
+            .exact
+            .iter()
+            .any(|term| !relative.is_empty() && term == &relative)
+        {
+            return 7;
+        }
+        if self.exact.iter().any(|term| {
+            !heading.is_empty()
+                && (term == &heading || term.rsplit("::").next() == Some(heading.as_str()))
+        }) {
+            return 6;
+        }
+        if self
+            .exact
+            .iter()
+            .any(|term| !file.is_empty() && term == &file)
+        {
+            return 5;
+        }
+        if !heading.is_empty() && heading.len() > 3 && self.full.contains(&heading) {
+            return 4;
+        }
+        if !title.is_empty() && title.len() > 3 && self.full.contains(&title) {
+            return 3;
+        }
+        0
+    }
+}
+
+pub(super) fn open_target(hit: &super::ContextHit) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut command = Command::new("/usr/bin/open");
+        if hit.kind == Kind::Obsidian {
+            let mut uri = url::Url::parse("obsidian://open")
+                .map_err(|_| "No se pudo preparar el enlace de Obsidian")?;
+            let anchor = hit
+                .block
+                .as_deref()
+                .map(|block| format!("#^{block}"))
+                .or_else(|| hit.heading.as_deref().map(|heading| format!("#{heading}")));
+            let vault = hit
+                .path
+                .ancestors()
+                .skip(1)
+                .find(|directory| directory.join(".obsidian").is_dir());
+            if let Some((vault, name, relative)) = vault.and_then(|vault| {
+                Some((
+                    vault,
+                    vault.file_name()?.to_str()?,
+                    hit.path.strip_prefix(vault).ok()?.to_str()?,
+                ))
+            }) {
+                let _ = vault;
+                uri.query_pairs_mut()
+                    .append_pair("vault", name)
+                    .append_pair("file", &format!("{relative}{}", anchor.unwrap_or_default()));
+            } else {
+                uri.query_pairs_mut()
+                    .append_pair("path", &hit.path.to_string_lossy());
+            }
+            command.arg(uri.as_str());
+        } else {
+            let vscode = Path::new("/Applications/Visual Studio Code.app");
+            if vscode.is_dir() {
+                let mut uri = url::Url::parse("vscode://file/")
+                    .map_err(|_| "No se pudo preparar el enlace al código")?;
+                let mut segments = uri
+                    .path_segments_mut()
+                    .map_err(|_| "No se pudo preparar el enlace al código")?;
+                segments.pop_if_empty();
+                let mut path = hit
+                    .path
+                    .iter()
+                    .filter_map(|name| name.to_str())
+                    .filter(|name| *name != "/")
+                    .peekable();
+                while let Some(name) = path.next() {
+                    if path.peek().is_some() {
+                        segments.push(name);
+                    } else {
+                        segments.push(&format!("{name}:{}:1", hit.start_line));
+                    }
+                }
+                drop(segments);
+                command.arg("-a").arg(vscode).arg(uri.as_str());
+            } else {
+                command.args(["-a", "TextEdit"]).arg(&hit.path);
+            }
+        }
+        if command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+        {
+            Ok(())
+        } else {
+            Err("macOS no pudo abrir la fuente local".into())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = hit;
+        Err("Abre el archivo desde su ruta local".into())
+    }
+}
+
+pub(super) fn source_byte_limit() -> usize {
+    MAX_SOURCE_BYTES
+}

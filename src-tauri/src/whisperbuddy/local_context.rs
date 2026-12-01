@@ -1,0 +1,1928 @@
+//! Authorized, rebuildable local evidence. This database is independent of meeting capture.
+mod files;
+mod graphify;
+mod graphify_evidence;
+#[cfg(test)]
+mod tests;
+mod vocabulary;
+
+use super::memory::{self, Profile};
+use chrono::Utc;
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager, State};
+use uuid::Uuid;
+
+// A row of `local_sources` authorises one path for one meeting or profile. Rows for the
+// same path and kind share `root_id`, and `local_files.source_id` holds that root, so a
+// note folder or repository is indexed once however many meetings use it.
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS local_sources (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, path TEXT NOT NULL,
+    scope_kind TEXT NOT NULL, scope_id TEXT NOT NULL, allow_cloud INTEGER NOT NULL,
+    single_file INTEGER NOT NULL, updated_at TEXT, error TEXT, root_id TEXT,
+    UNIQUE(path, kind, scope_kind, scope_id)
+);
+CREATE INDEX IF NOT EXISTS local_sources_scope ON local_sources(scope_kind, scope_id);
+CREATE INDEX IF NOT EXISTS local_sources_root ON local_sources(root_id);
+CREATE TABLE IF NOT EXISTS local_files (
+    id INTEGER PRIMARY KEY, source_id TEXT NOT NULL,
+    path TEXT NOT NULL, revision TEXT NOT NULL, commit_id TEXT, stamp TEXT,
+    UNIQUE (source_id, path)
+);
+CREATE TABLE IF NOT EXISTS local_fragments (
+    id TEXT NOT NULL UNIQUE, file_id INTEGER NOT NULL REFERENCES local_files(id) ON DELETE CASCADE,
+    title TEXT NOT NULL, heading TEXT, block TEXT, start_line INTEGER NOT NULL, end_line INTEGER NOT NULL,
+    metadata TEXT NOT NULL, text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS local_fragments_file ON local_fragments(file_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS local_fts USING fts5(
+    title, heading, metadata, text, content='local_fragments', content_rowid='rowid',
+    tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS local_fragment_insert AFTER INSERT ON local_fragments BEGIN
+    INSERT INTO local_fts(rowid,title,heading,metadata,text)
+    VALUES(new.rowid,new.title,new.heading,new.metadata,new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS local_fragment_delete AFTER DELETE ON local_fragments BEGIN
+    INSERT INTO local_fts(local_fts,rowid,title,heading,metadata,text)
+    VALUES('delete',old.rowid,old.title,old.heading,old.metadata,old.text);
+END;";
+
+// Copy of the trigger in SCHEMA. A bulk clean-up drops it and creates it again.
+const DELETE_TRIGGER: &str = "CREATE TRIGGER IF NOT EXISTS local_fragment_delete AFTER DELETE ON local_fragments BEGIN
+    INSERT INTO local_fts(local_fts,rowid,title,heading,metadata,text)
+    VALUES('delete',old.rowid,old.title,old.heading,old.metadata,old.text);
+END;";
+/// From this many passages on, rebuilding the text index beats deleting one by one.
+const BULK_SWEEP: i64 = 5_000;
+const SCHEMA_VERSION: i32 = 2;
+/// Distinct note folders and repositories that can be indexed.
+const MAX_SOURCES: i64 = 24;
+/// Meetings and profiles that can be authorised to read them.
+const MAX_GRANTS: i64 = 400;
+const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+const INDEX_READ_TIMEOUT: Duration = Duration::from_millis(70);
+const INDEX_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
+const MAX_SEARCH_CANDIDATES_PER_KIND: i64 = 32;
+const MAX_SCOPED_SEARCH_FRAGMENTS: usize = 128;
+const MAX_SCOPED_SEARCH_BYTES: usize = 512 * 1024;
+const MAX_GRAPH_SOURCES_PER_QUERY: usize = 2;
+const MAX_GRAPH_FRAGMENTS: usize = 3;
+const SOURCE_COLUMNS: &str =
+    "s.id,s.kind,s.label,s.path,s.scope_kind,s.scope_id,s.allow_cloud,s.updated_at,s.error,
+    (SELECT count(*) FROM local_files counted WHERE counted.source_id=s.root_id),s.single_file,s.root_id";
+const CANDIDATE_COLUMNS: &str = "s.id,s.kind,s.label,s.path,s.scope_kind,s.scope_id,s.allow_cloud,
+    s.updated_at,s.error,0,s.single_file,s.root_id,f.path,f.revision,f.commit_id,g.id,g.title,g.heading,g.block,g.start_line,g.end_line,g.text,g.metadata";
+// One authorisation per indexed file for the scope in ?1 to ?3, preferring one that
+// allows cloud use. ?4 limits the choice to those when the request goes to the cloud.
+const GRANT: &str = "(SELECT pick.id FROM local_sources pick WHERE pick.root_id=f.source_id
+    AND ((pick.scope_kind='meeting' AND pick.scope_id=?1) OR (pick.scope_kind='profile' AND pick.scope_id=?2)
+        OR (pick.scope_kind='project' AND pick.scope_id=?3))
+    AND (?4=0 OR pick.allow_cloud=1) ORDER BY pick.allow_cloud DESC,pick.id LIMIT 1)";
+const SCOPE_FILTER: &str = "((s.scope_kind='meeting' AND s.scope_id=?1)
+    OR (s.scope_kind='profile' AND s.scope_id=?2) OR (s.scope_kind='project' AND s.scope_id=?3))";
+
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Obsidian,
+    Git,
+}
+
+impl Kind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Obsidian => "obsidian",
+            Self::Git => "git",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+pub enum Scope {
+    Meeting(String),
+    Profile(String),
+    Project(String),
+}
+
+impl Scope {
+    fn parts(&self) -> (&'static str, &str) {
+        match self {
+            Self::Meeting(id) => ("meeting", id),
+            Self::Profile(id) => ("profile", id),
+            Self::Project(id) => ("project", id),
+        }
+    }
+
+    fn authorized(&self, search: SearchScope<'_>) -> bool {
+        match self {
+            Self::Meeting(id) => id == search.meeting_id,
+            Self::Profile(id) => id == search.profile,
+            Self::Project(id) => search.project == Some(id),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct SearchScope<'a> {
+    pub meeting_id: &'a str,
+    pub profile: &'a str,
+    pub project: Option<&'a str>,
+}
+
+pub(super) struct VocabularyCandidate {
+    pub term: String,
+    pub source_id: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSource {
+    pub id: String,
+    pub kind: Kind,
+    pub label: String,
+    pub path: PathBuf,
+    pub scope: Scope,
+    pub allow_gemini: bool,
+    pub files: i64,
+    pub updated_at: Option<String>,
+    pub error: Option<String>,
+    pub indexing: bool,
+    #[serde(skip)]
+    single_file: bool,
+    /// Identifies the index shared by every authorisation of the same path.
+    #[serde(skip)]
+    root_id: String,
+}
+
+pub struct NewSource {
+    pub kind: Kind,
+    pub path: PathBuf,
+    pub scope: Scope,
+    pub allow_cloud: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextHit {
+    pub id: String,
+    pub source_id: String,
+    pub kind: Kind,
+    pub label: String,
+    pub title: String,
+    pub text: String,
+    pub path: PathBuf,
+    pub relative_path: PathBuf,
+    pub heading: Option<String>,
+    pub block: Option<String>,
+    pub start_line: usize,
+    pub end_line: usize,
+    pub revision: String,
+    pub commit: Option<String>,
+    pub dirty: bool,
+    pub allow_cloud: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedCitation {
+    #[serde(flatten)]
+    pub hit: ContextHit,
+    pub changed: bool,
+}
+
+#[derive(Clone)]
+struct Candidate {
+    source: LocalSource,
+    fragment_id: String,
+    metadata: String,
+    hit: ContextHit,
+}
+
+fn order_candidates(mut ranked: Vec<(Candidate, f64)>) -> Vec<Candidate> {
+    ranked.sort_by(|(left, left_rank), (right, right_rank)| {
+        left_rank
+            .total_cmp(right_rank)
+            .then_with(|| left.fragment_id.cmp(&right.fragment_id))
+    });
+    ranked.into_iter().map(|(candidate, _)| candidate).collect()
+}
+
+fn linked_note_queries(candidates: &[Candidate]) -> Vec<String> {
+    // A link is only a search term, never authorization for a new file.
+    candidates
+        .iter()
+        .filter(|candidate| candidate.hit.kind == Kind::Obsidian)
+        .take(3)
+        .flat_map(|candidate| {
+            files::wiki_links(&candidate.hit.text).chain(files::wiki_links(&candidate.metadata))
+        })
+        .take(5)
+        .filter_map(|note| files::SearchTerms::title_expression(&note))
+        .collect()
+}
+
+fn scoped_in_memory_candidates(
+    connection: &Connection,
+    scope: SearchScope<'_>,
+    terms: &files::SearchTerms,
+    cloud: bool,
+    kinds: &[String],
+    keep_searching: &mut impl FnMut() -> bool,
+) -> Result<Option<Vec<Candidate>>> {
+    // Prefix expansions over the global FTS index can dominate even a two-file
+    // search. Start from permitted roots and load a bounded number of passages.
+    let mut fragments = connection.prepare(&format!(
+        "WITH grants AS MATERIALIZED (
+            SELECT root_id,COALESCE(MIN(id) FILTER (WHERE allow_cloud=1),MIN(id)) AS source_id
+            FROM local_sources s WHERE {SCOPE_FILTER} AND (?4=0 OR allow_cloud=1)
+            AND (?6 IS NULL OR kind=?6)
+            GROUP BY root_id
+        ) SELECT {CANDIDATE_COLUMNS} FROM grants
+        CROSS JOIN local_files f ON f.source_id=grants.root_id
+        CROSS JOIN local_fragments g ON g.file_id=f.id
+        JOIN local_sources s ON s.id=grants.source_id LIMIT ?5"
+    )).map_err(index_error)?;
+    let rows = fragments
+        .query_map(
+            params![
+                scope.meeting_id,
+                scope.profile,
+                scope.project,
+                cloud,
+                MAX_SCOPED_SEARCH_FRAGMENTS as i64 + 1,
+                (kinds.len() == 1).then(|| kinds[0].as_str()),
+            ],
+            read_candidate,
+        )
+        .map_err(index_error)?;
+    let mut passages = Vec::new();
+    let mut passage_bytes = 0;
+    for row in rows {
+        let candidate = row.map_err(index_error)?;
+        passage_bytes += candidate.hit.title.len()
+            + candidate.hit.heading.as_deref().map_or(0, str::len)
+            + candidate.hit.text.len()
+            + candidate.metadata.len();
+        if passages.len() == MAX_SCOPED_SEARCH_FRAGMENTS || passage_bytes > MAX_SCOPED_SEARCH_BYTES {
+            return Ok(None);
+        }
+        passages.push(candidate);
+    }
+    if passages.is_empty() || !keep_searching() {
+        return Ok(Some(Vec::new()));
+    }
+
+    let mut memory = Connection::open_in_memory().map_err(index_error)?;
+    memory.execute_batch(
+        "CREATE VIRTUAL TABLE scoped_fts USING fts5(
+            kind UNINDEXED,fragment_id UNINDEXED,title,heading,metadata,text,
+            tokenize='unicode61 remove_diacritics 2'
+        )",
+    ).map_err(index_error)?;
+    let transaction = memory.transaction().map_err(index_error)?;
+    {
+        let mut insert = transaction.prepare("INSERT INTO scoped_fts(rowid,kind,fragment_id,title,heading,metadata,text)
+             VALUES (?1,?2,?3,?4,?5,?6,?7)").map_err(index_error)?;
+        for (index, candidate) in passages.iter().enumerate() {
+            insert.execute(params![
+                index as i64 + 1,
+                candidate.hit.kind.as_str(),
+                candidate.fragment_id,
+                candidate.hit.title,
+                candidate.hit.heading,
+                candidate.metadata,
+                candidate.hit.text,
+            ]).map_err(index_error)?;
+        }
+    }
+    transaction.commit().map_err(index_error)?;
+
+    let mut matched = memory.prepare(
+        "SELECT rowid,bm25(scoped_fts,0.0,0.0,?4,?5,?6,?7) AS rank
+         FROM scoped_fts WHERE kind=?1 AND scoped_fts MATCH ?2
+         ORDER BY rank,fragment_id LIMIT ?3",
+    ).map_err(index_error)?;
+    let mut search = |kind: &str, query: &str, limit, [title, heading, metadata, body]: [f64; 4]| {
+        matched
+            .query_map(params![kind, query, limit, title, heading, metadata, body], |row| {
+                // The in-memory rowids are the one-based offsets assigned above.
+                let offset = row.get::<_, i64>(0)? as usize - 1;
+                Ok((passages[offset].clone(), row.get::<_, f64>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+    };
+    let mut ranked = Vec::new();
+    for kind in kinds {
+        if !keep_searching() {
+            break;
+        }
+        ranked.extend(search(kind, &terms.expression, MAX_SEARCH_CANDIDATES_PER_KIND, [5.0, 5.0, 4.0, 1.0]).map_err(index_error)?);
+    }
+    let mut candidates = order_candidates(ranked);
+    let link_queries = linked_note_queries(&candidates);
+    let mut candidate_ids: HashSet<String> = candidates
+        .iter()
+        .map(|candidate| candidate.fragment_id.clone())
+        .collect();
+    for query in link_queries {
+        if !keep_searching() {
+            break;
+        }
+        for (candidate, _) in search(Kind::Obsidian.as_str(), &query, 2, [6.0, 3.0, 3.0, 0.0]).map_err(index_error)? {
+            if candidate_ids.insert(candidate.fragment_id.clone()) {
+                candidates.push(candidate);
+            }
+        }
+    }
+    Ok(Some(candidates))
+}
+
+pub(super) fn merge_verified_hits(query: &str, mut hits: Vec<ContextHit>, limit: usize) -> Vec<ContextHit> {
+    let Some(terms) = files::SearchTerms::new(query) else {
+        return Vec::new();
+    };
+    if limit == 0 {
+        return Vec::new();
+    }
+    let mixed = hits.first().is_some_and(|first| hits.iter().any(|hit| hit.kind != first.kind));
+    if mixed {
+        hits.sort_by_cached_key(|hit| std::cmp::Reverse((terms.exact_score(hit), terms.relevance(hit))));
+        let kind = hits[0].kind;
+        if limit > 1 && hits.iter().take(limit).all(|hit| hit.kind == kind) {
+            if let Some(alternate) = hits.iter().enumerate().skip(limit).find_map(|(index, hit)| {
+                (hit.kind != kind && (terms.body_score(hit) >= 2 || terms.exact_score(hit) >= 5)).then_some(index)
+            }) {
+                hits.swap(limit - 1, alternate);
+            }
+        }
+    }
+    hits.truncate(limit);
+    hits
+}
+
+struct GraphCandidate {
+    graph: Arc<graphify::Graph>,
+    location: graphify::Location,
+    candidate: Candidate,
+}
+
+struct CachedGraph {
+    graph: Arc<graphify::Graph>,
+    checkout: Option<files::CheckoutStamp>,
+}
+
+#[derive(Clone)]
+pub struct Index {
+    path: PathBuf,
+    writer: Arc<Mutex<()>>,
+    active: Arc<Mutex<HashMap<String, bool>>>,
+    graphs: Arc<Mutex<HashMap<String, Arc<CachedGraph>>>>,
+    vocabulary_revision: Arc<AtomicU64>,
+    /// Git HEAD seen by the last complete pass over each index in this process.
+    heads: Arc<Mutex<HashMap<String, Option<String>>>>,
+}
+
+impl Index {
+    pub fn at(app_data: &Path) -> Self {
+        Self {
+            path: app_data.join("local-context.sqlite3"),
+            writer: Arc::default(),
+            active: Arc::default(),
+            graphs: Arc::default(),
+            vocabulary_revision: Arc::default(),
+            heads: Arc::default(),
+        }
+    }
+
+    fn open(&self) -> Result<Connection> {
+        self.open_with_timeout(INDEX_READ_TIMEOUT)
+    }
+
+    fn open_write(&self) -> Result<Connection> {
+        self.open_with_timeout(INDEX_WRITE_TIMEOUT)
+    }
+
+    fn open_with_timeout(&self, timeout: Duration) -> Result<Connection> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&self.path)
+            {
+                Ok(_) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(_) => {
+                    return Err("No se pudo preparar el índice privado de fuentes locales".into())
+                }
+            }
+        }
+        if !std::fs::symlink_metadata(&self.path)
+            .map(|file| file.is_file() && !file.file_type().is_symlink())
+            .unwrap_or(cfg!(not(unix)))
+        {
+            return Err("No se pudo abrir el índice privado de fuentes locales".into());
+        }
+        let mut connection = Connection::open(&self.path).map_err(index_error)?;
+        connection.busy_timeout(timeout).map_err(index_error)?;
+        connection
+            .pragma_update(None, "foreign_keys", true)
+            .map_err(index_error)?;
+        connection
+            .pragma_update(None, "secure_delete", true)
+            .map_err(index_error)?;
+        let mut initialized: i32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(index_error)?;
+        if initialized == 0 {
+            let _writer = self.lock_writer();
+            connection
+                .busy_timeout(INDEX_WRITE_TIMEOUT)
+                .map_err(index_error)?;
+            connection
+                .pragma_update(None, "journal_mode", "WAL")
+                .map_err(index_error)?;
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(index_error)?;
+            initialized = tx
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .map_err(index_error)?;
+            if initialized == 0 {
+                tx.execute_batch(SCHEMA).map_err(index_error)?;
+                tx.execute(
+                    "INSERT INTO local_fts(local_fts,rank) VALUES ('secure-delete',1)",
+                    [],
+                )
+                .map_err(index_error)?;
+                tx.pragma_update(None, "user_version", SCHEMA_VERSION)
+                    .map_err(index_error)?;
+                initialized = SCHEMA_VERSION;
+            }
+            tx.commit().map_err(index_error)?;
+            connection.busy_timeout(timeout).map_err(index_error)?;
+        }
+        if initialized == 1 {
+            initialized = self.share_roots(&mut connection, timeout)?;
+        }
+        if initialized != SCHEMA_VERSION {
+            return Err("El índice local requiere una versión más reciente de WhisperBuddy".into());
+        }
+        Ok(connection)
+    }
+
+    /// Version 1 indexed a path once per meeting. Keep the most complete copy of each
+    /// path as the shared index and leave the other copies to `sweep_orphans`.
+    fn share_roots(&self, connection: &mut Connection, timeout: Duration) -> Result<i32> {
+        let _writer = self.lock_writer();
+        connection
+            .busy_timeout(INDEX_WRITE_TIMEOUT)
+            .map_err(index_error)?;
+        // Rebuilding `local_files` must not cascade into the fragments that are kept.
+        connection
+            .pragma_update(None, "foreign_keys", false)
+            .map_err(index_error)?;
+        let migrate = |connection: &mut Connection| -> Result<()> {
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(index_error)?;
+            let version: i32 = tx
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .map_err(index_error)?;
+            if version == 1 {
+                tx.execute_batch(
+                    "ALTER TABLE local_sources ADD COLUMN root_id TEXT;
+                     UPDATE local_sources SET root_id=(
+                        SELECT copy.id FROM local_sources copy
+                        WHERE copy.path=local_sources.path AND copy.kind=local_sources.kind
+                        ORDER BY (SELECT count(*) FROM local_files f WHERE f.source_id=copy.id) DESC,
+                            copy.updated_at IS NULL, copy.id LIMIT 1);
+                     CREATE INDEX local_sources_root ON local_sources(root_id);
+                     CREATE TABLE local_files_shared (
+                        id INTEGER PRIMARY KEY, source_id TEXT NOT NULL,
+                        path TEXT NOT NULL, revision TEXT NOT NULL, commit_id TEXT, stamp TEXT,
+                        UNIQUE (source_id, path)
+                     );
+                     INSERT INTO local_files_shared(id,source_id,path,revision,commit_id)
+                        SELECT id,source_id,path,revision,commit_id FROM local_files
+                        WHERE source_id IN (SELECT root_id FROM local_sources);
+                     DROP TABLE local_files;
+                     ALTER TABLE local_files_shared RENAME TO local_files;
+                     UPDATE local_sources SET
+                        updated_at=(SELECT root.updated_at FROM local_sources root WHERE root.id=local_sources.root_id),
+                        error=(SELECT root.error FROM local_sources root WHERE root.id=local_sources.root_id);",
+                )
+                .map_err(index_error)?;
+                tx.pragma_update(None, "user_version", SCHEMA_VERSION)
+                    .map_err(index_error)?;
+            }
+            tx.commit().map_err(index_error)
+        };
+        let migrated = migrate(connection);
+        connection
+            .pragma_update(None, "foreign_keys", true)
+            .map_err(index_error)?;
+        connection.busy_timeout(timeout).map_err(index_error)?;
+        migrated?;
+        connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(index_error)
+    }
+
+    /// Remove passages whose file is no longer indexed, in short transactions so that
+    /// searches keep running, and return the space to the system.
+    pub(super) fn sweep_orphans(&self) -> Result<usize> {
+        if !self.path.exists() {
+            return Ok(0);
+        }
+        let mut connection = self.open_write()?;
+        let orphans: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM local_fragments g
+                 LEFT JOIN local_files f ON f.id=g.file_id WHERE f.id IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(index_error)?;
+        let mut removed = 0;
+        if orphans >= BULK_SWEEP {
+            // Removing each passage from the text index takes minutes for a large
+            // index. Delete the rows alone and rebuild the text index from what is left.
+            let _writer = self.lock_writer();
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(index_error)?;
+            tx.execute_batch("DROP TRIGGER IF EXISTS local_fragment_delete;")
+                .map_err(index_error)?;
+            removed = tx
+                .execute(
+                    "DELETE FROM local_fragments WHERE file_id NOT IN (SELECT id FROM local_files)",
+                    [],
+                )
+                .map_err(index_error)?;
+            tx.execute_batch(DELETE_TRIGGER).map_err(index_error)?;
+            tx.execute("INSERT INTO local_fts(local_fts) VALUES('rebuild')", [])
+                .map_err(index_error)?;
+            tx.commit().map_err(index_error)?;
+        }
+        loop {
+            let _writer = self.lock_writer();
+            let batch = connection
+                .execute(
+                    "DELETE FROM local_fragments WHERE rowid IN (
+                        SELECT g.rowid FROM local_fragments g
+                        LEFT JOIN local_files f ON f.id=g.file_id WHERE f.id IS NULL LIMIT 2000)",
+                    [],
+                )
+                .map_err(index_error)?;
+            removed += batch;
+            if batch == 0 {
+                break;
+            }
+        }
+        if removed > 0 {
+            let _writer = self.lock_writer();
+            let _ = connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;");
+        }
+        Ok(removed)
+    }
+
+    fn heads(&self) -> MutexGuard<'_, HashMap<String, Option<String>>> {
+        self.heads.lock().unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    fn lock_writer(&self) -> MutexGuard<'_, ()> {
+        self.writer.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn active(&self) -> MutexGuard<'_, HashMap<String, bool>> {
+        self.active
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn graphs(&self) -> MutexGuard<'_, HashMap<String, Arc<CachedGraph>>> {
+        self.graphs
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    pub fn sources(&self, scope: SearchScope<'_>) -> Result<Vec<LocalSource>> {
+        let connection = self.open()?;
+        let mut stmt = connection.prepare(&format!(
+            "SELECT {SOURCE_COLUMNS} FROM local_sources s WHERE {SCOPE_FILTER} ORDER BY s.scope_kind,s.label,s.id"
+        )).map_err(index_error)?;
+        let active = self.active();
+        let sources = stmt
+            .query_map(
+                params![scope.meeting_id, scope.profile, scope.project],
+                |row| {
+                    let mut source = read_source(row)?;
+                    source.indexing = active.contains_key(&source.root_id);
+                    Ok(source)
+                },
+            )
+            .map_err(index_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(index_error)?;
+        Ok(sources)
+    }
+
+    pub fn add(&self, source: NewSource) -> Result<LocalSource> {
+        let path = files::registration_path(source.kind, &source.path)?;
+        let path_text = path_text(&path)?;
+        let single_file = path.is_file();
+        let label = path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Fuente local");
+        let (scope, id) = source.scope.parts();
+        let mut connection = self.open_write()?;
+        let _writer = self.lock_writer();
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(index_error)?;
+        let duplicate = tx.query_row(
+            "SELECT id FROM local_sources WHERE path=?1 AND kind=?2 AND scope_kind=?3 AND scope_id=?4",
+            params![path_text, source.kind.as_str(), scope, id], |row| row.get::<_, String>(0),
+        ).optional().map_err(index_error)?;
+        if duplicate.is_some() {
+            return Err("Esta fuente ya está vinculada a ese alcance".into());
+        }
+        let new_id = Uuid::new_v4().to_string();
+        // A path already indexed for another meeting or profile is ready at once.
+        let shared = tx
+            .query_row(
+                "SELECT root_id,updated_at,error FROM local_sources WHERE path=?1 AND kind=?2
+                 ORDER BY updated_at IS NULL,id LIMIT 1",
+                params![path_text, source.kind.as_str()],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(index_error)?;
+        let (roots, grants): (i64, i64) = tx
+            .query_row(
+                "SELECT count(DISTINCT root_id),count(*) FROM local_sources",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(index_error)?;
+        if grants >= MAX_GRANTS || (shared.is_none() && roots >= MAX_SOURCES) {
+            return Err("Se alcanzó el límite de fuentes locales vinculadas".into());
+        }
+        let (root_id, updated_at, error) = shared.unwrap_or_else(|| (new_id.clone(), None, None));
+        tx.execute(
+            "INSERT INTO local_sources(id,kind,label,path,scope_kind,scope_id,allow_cloud,single_file,root_id,updated_at,error)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+            params![new_id, source.kind.as_str(), label, path_text, scope, id, source.allow_cloud, single_file, root_id, updated_at, error],
+        ).map_err(index_error)?;
+        let linked = source_by_id(&tx, &new_id)?;
+        tx.commit().map_err(index_error)?;
+        self.vocabulary_revision.fetch_add(2, Ordering::AcqRel);
+        Ok(linked)
+    }
+
+    pub fn configure(&self, source_id: &str, allow_cloud: bool) -> Result<LocalSource> {
+        let connection = self.open_write()?;
+        let writer = self.lock_writer();
+        let change = self.vocabulary_permission_change();
+        if connection
+            .execute(
+                "UPDATE local_sources SET allow_cloud=?2 WHERE id=?1",
+                params![source_id, allow_cloud],
+            )
+            .map_err(index_error)?
+            == 0
+        {
+            return Err("La fuente local ya no está vinculada".into());
+        }
+        let mut source = source_by_id(&connection, source_id)?;
+        drop(change);
+        drop(writer);
+        source.indexing = self.active().contains_key(&source.root_id);
+        Ok(source)
+    }
+
+    /// Withdraw authorisations. An index nobody is authorised to read is deleted with
+    /// them, and a pass that is indexing it stops.
+    fn withdraw(&self, tx: &Transaction<'_>, filter: &str, value: &str) -> Result<()> {
+        let roots = {
+            let mut stmt = tx
+                .prepare(&format!("SELECT DISTINCT root_id FROM local_sources WHERE {filter}"))
+                .map_err(index_error)?;
+            let rows = stmt
+                .query_map([value], |row| row.get::<_, String>(0))
+                .map_err(index_error)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(index_error)?
+        };
+        tx.execute(&format!("DELETE FROM local_sources WHERE {filter}"), [value])
+            .map_err(index_error)?;
+        let mut active = self.active();
+        let mut graphs = self.graphs();
+        let mut heads = self.heads();
+        for root in roots {
+            let shared: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM local_sources WHERE root_id=?1)",
+                    [&root],
+                    |row| row.get(0),
+                )
+                .map_err(index_error)?;
+            if shared {
+                continue;
+            }
+            tx.execute("DELETE FROM local_files WHERE source_id=?1", [&root])
+                .map_err(index_error)?;
+            if let Some(revoked) = active.get_mut(&root) {
+                *revoked = true;
+            }
+            graphs.remove(&root);
+            heads.remove(&root);
+        }
+        Ok(())
+    }
+
+    pub fn revoke(&self, source_id: &str) -> Result<()> {
+        let mut connection = self.open_write()?;
+        let writer = self.lock_writer();
+        let change = self.vocabulary_permission_change();
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(index_error)?;
+        self.withdraw(&tx, "id=?1", source_id)?;
+        tx.commit().map_err(index_error)?;
+        drop(change);
+        drop(writer);
+        let _ = connection.busy_timeout(INDEX_READ_TIMEOUT);
+        let _ = connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        Ok(())
+    }
+
+    pub(super) fn revoke_meeting(&self, meeting_id: &str) -> Result<()> {
+        if !self.path.exists() {
+            return Ok(());
+        }
+        let mut connection = self.open_write()?;
+        let writer = self.lock_writer();
+        let change = self.vocabulary_permission_change();
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(index_error)?;
+        self.withdraw(&tx, "scope_kind='meeting' AND scope_id=?1", meeting_id)?;
+        tx.commit().map_err(index_error)?;
+        drop(change);
+        drop(writer);
+        let _ = connection.busy_timeout(INDEX_READ_TIMEOUT);
+        let _ = connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        Ok(())
+    }
+
+    pub fn authorized(
+        &self,
+        scope: SearchScope<'_>,
+        source_ids: &[String],
+        cloud: bool,
+    ) -> Result<bool> {
+        if source_ids.is_empty() {
+            return Ok(true);
+        }
+        if !self.path.exists() {
+            return Ok(false);
+        }
+        let connection = self.open()?;
+        for id in source_ids {
+            if still_allowed(&connection, id, scope, cloud)?.is_none() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    #[cfg(test)]
+    pub fn search(
+        &self,
+        scope: SearchScope<'_>,
+        query: &str,
+        cloud: bool,
+        limit: usize,
+    ) -> Result<Vec<ContextHit>> {
+        self.search_with_progress(scope, query, cloud, None, limit, None, |_| true)
+    }
+
+    pub(super) fn search_with_progress(
+        &self,
+        scope: SearchScope<'_>,
+        query: &str,
+        cloud: bool,
+        kind: Option<Kind>,
+        limit: usize,
+        deadline: Option<Instant>,
+        mut keep_searching: impl FnMut(&[ContextHit]) -> bool,
+    ) -> Result<Vec<ContextHit>> {
+        if !self.path.exists() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut connection = self.open()?;
+        if let Some(deadline) = deadline {
+            connection
+                .progress_handler(500, Some(move || Instant::now() >= deadline))
+                .map_err(index_error)?;
+        }
+        let mut grants = connection
+            .prepare(&format!(
+                "SELECT DISTINCT s.kind FROM local_sources s WHERE {SCOPE_FILTER}
+                 AND (?4=0 OR s.allow_cloud=1) AND (?5 IS NULL OR s.kind=?5) ORDER BY s.kind"
+            ))
+            .map_err(index_error)?;
+        let kinds = grants
+            .query_map(
+                params![scope.meeting_id, scope.profile, scope.project, cloud, kind.map(Kind::as_str)],
+                |row| row.get::<_, String>(0),
+            )
+            .map_err(index_error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(index_error)?;
+        if kinds.is_empty() || !keep_searching(&[]) {
+            return Ok(Vec::new());
+        }
+        let Some(terms) = files::SearchTerms::new(query) else {
+            return Ok(Vec::new());
+        };
+        let scoped = scoped_in_memory_candidates(&connection, scope, &terms, cloud, &kinds, &mut || {
+            keep_searching(&[])
+        })?;
+        let graph_query = graph_direction(query);
+        let leading = graph_query.map_or(1, |(_, leading)| leading);
+        let precise = if scoped.is_none() && kind == Some(Kind::Git) && graph_query.is_none() {
+            terms.precise_expression.as_deref()
+        } else {
+            None
+        };
+        // Verify a repository only when ranking reaches one of its passages.
+        let mut git_checks = HashMap::new();
+        let mut seen = HashSet::new();
+        let mut file_counts = HashMap::new();
+        let mut hits: Vec<ContextHit> = Vec::new();
+        let limit = limit.min(8);
+        let mut scoped = scoped;
+        // Check a few exact terms first. Broader prefix and bilingual expansion
+        // can still fill missing slots if the exact terms are scarce.
+        for expression in precise.into_iter().chain(std::iter::once(terms.expression.as_str())) {
+            if !keep_searching(&hits) {
+                return Ok(hits);
+            }
+            let mut candidates = match scoped.take() {
+                Some(candidates) => candidates,
+                None => self.candidates(&connection, scope, expression, cloud, &kinds, || {
+                    keep_searching(&hits)
+                })?,
+            };
+            if Some(expression) == precise {
+                candidates.retain(|candidate| terms.qualifies_for_precise_search(&candidate.hit));
+            }
+            candidates.sort_by_cached_key(|candidate| {
+                std::cmp::Reverse((
+                    terms.exact_score(&candidate.hit),
+                    terms.relevance(&candidate.hit),
+                ))
+            });
+            let related = graph_query
+                .filter(|_| limit > leading)
+                .map_or_else(Vec::new, |(direction, _)| {
+                    self.graph_candidates(&connection, &candidates, &terms, direction, leading)
+                });
+            let mut alternate = None;
+            // Keep the lexical anchor, plus its nearby context on broad queries.
+            // Lexical candidates remain available if the graph checks fail.
+            let tail = candidates.split_off(candidates.len().min(leading));
+            let ranked = candidates
+                .into_iter()
+                .map(|candidate| (candidate, None))
+                .chain(related.into_iter().map(|related| {
+                    (related.candidate, Some((related.graph, related.location)))
+                }))
+                .chain(tail.into_iter().map(|candidate| (candidate, None)));
+            for (mut candidate, graph) in ranked {
+                if !keep_searching(&hits) {
+                    return Ok(hits);
+                }
+                let need_alternate = kinds.len() > 1
+                    && hits.len() == limit
+                    && limit > 1
+                    && alternate.is_none()
+                    && hits.iter().all(|hit| hit.kind == hits[0].kind);
+                if hits.len() == limit && !need_alternate {
+                    break;
+                }
+                if need_alternate
+                    && (candidate.hit.kind == hits[0].kind || terms.body_score(&candidate.hit) < 2)
+                {
+                    continue;
+                }
+                let key = (
+                    candidate.hit.path.clone(),
+                    candidate.hit.start_line,
+                    candidate.hit.end_line,
+                );
+                let count = file_counts.entry(candidate.hit.path.clone()).or_insert(0);
+                if *count >= 2 || seen.contains(&key) {
+                    continue;
+                }
+                let Some(file) = files::verify(
+                    &candidate.source,
+                    &candidate.hit.relative_path,
+                    &mut git_checks,
+                ) else {
+                    continue;
+                };
+                if file.revision != candidate.hit.revision {
+                    continue;
+                }
+                if let Some((graph, location)) = graph {
+                    if file.commit.as_deref() != Some(graph.commit())
+                        || !graph.unchanged(&candidate.source.path)
+                        || !graphify_evidence::matches(&file.text, &location)
+                    {
+                        continue;
+                    }
+                }
+                let Some(allow_cloud) = still_allowed(&connection, &candidate.source.id, scope, cloud)?
+                else {
+                    continue;
+                };
+                candidate.hit.allow_cloud = allow_cloud;
+                candidate.hit.commit = file.commit;
+                candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
+                seen.insert(key);
+                *count += 1;
+                if need_alternate {
+                    alternate = Some(candidate.hit);
+                } else {
+                    hits.push(candidate.hit);
+                }
+            }
+            if let Some(alternate) = alternate {
+                hits[limit - 1] = alternate;
+            }
+            if hits.len() == limit {
+                break;
+            }
+        }
+        keep_searching(&hits);
+        Ok(hits)
+    }
+
+    fn graph_candidates(
+        &self,
+        connection: &Connection,
+        lexical: &[Candidate],
+        terms: &files::SearchTerms,
+        direction: graphify::Direction,
+        leading: usize,
+    ) -> Vec<GraphCandidate> {
+        let eligible = {
+            let graphs = self.graphs();
+            lexical
+                .iter()
+                .filter_map(|candidate| {
+                    let cached = graphs.get(&candidate.source.root_id)?;
+                    (cached.checkout.is_some()
+                        && candidate.hit.commit.as_deref() == Some(cached.graph.commit())
+                        && terms.exact_score(&candidate.hit) > 0)
+                        .then_some((candidate, Arc::clone(cached)))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut seen_sources = HashSet::new();
+        let mut related = Vec::new();
+        let mut seen_fragments: HashSet<_> = lexical
+            .iter()
+            .take(leading)
+            .map(|candidate| candidate.fragment_id.clone())
+            .collect();
+        let Ok(mut statement) = connection.prepare(&format!(
+            "SELECT {CANDIDATE_COLUMNS} FROM local_fragments g
+             JOIN local_files f ON g.file_id=f.id JOIN local_sources s ON s.root_id=f.source_id
+             WHERE s.id=?1 AND f.path=?2 AND g.start_line<=?3 AND g.end_line>=?3
+             ORDER BY g.start_line DESC LIMIT 1"
+        )) else {
+            return related;
+        };
+        for (seed, cached) in &eligible {
+            if related.len() >= MAX_GRAPH_FRAGMENTS
+                || seen_sources.len() >= MAX_GRAPH_SOURCES_PER_QUERY
+            {
+                break;
+            }
+            let source = &seed.source;
+            let graph = &cached.graph;
+            if !seen_sources.insert(&source.root_id) || !graph.unchanged(&source.path) {
+                continue;
+            }
+            let seeds: Vec<_> = eligible
+                .iter()
+                .filter(|(candidate, _)| candidate.source.root_id == source.root_id)
+                .take(4)
+                .map(|(candidate, _)| graphify::Seed {
+                    path: &candidate.hit.relative_path,
+                    start_line: candidate.hit.start_line,
+                    end_line: candidate.hit.end_line,
+                    heading: candidate.hit.heading.as_deref(),
+                })
+                .collect();
+            let neighbors = graph.neighbors(&seeds, direction);
+            if neighbors.is_empty()
+                || !cached.checkout.as_ref().is_some_and(|stamp| stamp.unchanged(&source.path))
+                || !files::checkout_matches(&source.path, graph.commit())
+            {
+                continue;
+            }
+            for location in neighbors {
+                let (Some(path), Ok(line)) = (location.path.to_str(), i64::try_from(location.line)) else {
+                    continue;
+                };
+                if let Ok(candidate) =
+                    statement.query_row(params![source.id, path, line], read_candidate)
+                {
+                    if !seen_fragments.insert(candidate.fragment_id.clone()) {
+                        continue;
+                    }
+                    related.push(GraphCandidate {
+                        graph: Arc::clone(graph),
+                        location,
+                        candidate,
+                    });
+                    if related.len() == MAX_GRAPH_FRAGMENTS {
+                        break;
+                    }
+                }
+            }
+        }
+        related
+    }
+
+    fn candidates(
+        &self,
+        connection: &Connection,
+        scope: SearchScope<'_>,
+        expression: &str,
+        cloud: bool,
+        kinds: &[String],
+        mut keep_searching: impl FnMut() -> bool,
+    ) -> Result<Vec<Candidate>> {
+        // Select the same grant as GRANT, once per root before matching FTS rows.
+        let grants = format!(
+            "grants AS MATERIALIZED (
+                SELECT root_id, COALESCE(MIN(id) FILTER (WHERE allow_cloud=1),MIN(id)) AS source_id
+                FROM local_sources s WHERE {SCOPE_FILTER} AND (?4=0 OR allow_cloud=1)
+                AND s.kind=?6 GROUP BY root_id
+            )"
+        );
+        let mut stmt = connection.prepare(&format!(
+            "WITH {grants} SELECT {CANDIDATE_COLUMNS}, bm25(local_fts,5.0,5.0,4.0,1.0) AS fts_rank
+            FROM local_fts JOIN local_fragments g ON local_fts.rowid=g.rowid
+            JOIN local_files f ON f.id=g.file_id JOIN grants ON grants.root_id=f.source_id
+            JOIN local_sources s ON s.id=grants.source_id
+            WHERE local_fts MATCH ?5
+            ORDER BY fts_rank,g.id LIMIT ?7"
+        )).map_err(index_error)?;
+        // A large Git repository can fill the mixed FTS shortlist before any
+        // matching Obsidian note reaches the shared relevance ranking.
+        let mut ranked = Vec::new();
+        for kind in kinds {
+            if !keep_searching() {
+                break;
+            }
+            let rows = stmt
+                .query_map(
+                    params![
+                        scope.meeting_id,
+                        scope.profile,
+                        scope.project,
+                        cloud,
+                        expression,
+                        kind,
+                        MAX_SEARCH_CANDIDATES_PER_KIND,
+                    ],
+                    |row| Ok((read_candidate(row)?, row.get::<_, f64>("fts_rank")?)),
+                )
+                .map_err(index_error)?;
+            for row in rows {
+                ranked.push(row.map_err(index_error)?);
+            }
+        }
+        let mut candidates = order_candidates(ranked);
+        let link_queries = linked_note_queries(&candidates);
+        if link_queries.is_empty() {
+            return Ok(candidates);
+        }
+        let mut candidate_ids: HashSet<String> = candidates
+            .iter()
+            .map(|result| result.fragment_id.clone())
+            .collect();
+        let mut linked = connection.prepare(&format!(
+            "WITH {grants} SELECT {CANDIDATE_COLUMNS} FROM local_fts JOIN local_fragments g ON local_fts.rowid=g.rowid
+             JOIN local_files f ON f.id=g.file_id JOIN grants ON grants.root_id=f.source_id
+             JOIN local_sources s ON s.id=grants.source_id
+             WHERE local_fts MATCH ?5
+             ORDER BY bm25(local_fts,6.0,3.0,3.0,0.0),g.id LIMIT 2"
+        )).map_err(index_error)?;
+        for query in link_queries {
+            if !keep_searching() {
+                break;
+            }
+            let rows = linked
+                .query_map(
+                    params![
+                        scope.meeting_id,
+                        scope.profile,
+                        scope.project,
+                        cloud,
+                        query,
+                        Kind::Obsidian.as_str(),
+                    ],
+                    read_candidate,
+                )
+                .map_err(index_error)?;
+            for row in rows {
+                let candidate = row.map_err(index_error)?;
+                if candidate_ids.insert(candidate.fragment_id.clone()) {
+                    candidates.push(candidate);
+                }
+            }
+        }
+        Ok(candidates)
+    }
+
+    fn citation_candidate(
+        connection: &Connection,
+        scope: SearchScope<'_>,
+        id: &str,
+    ) -> Result<Option<Candidate>> {
+        let mut lookup = connection
+            .prepare_cached(&format!(
+            "SELECT {CANDIDATE_COLUMNS} FROM local_fragments g JOIN local_files f ON f.id=g.file_id
+            JOIN local_sources s ON s.id={GRANT} WHERE g.id=?5"
+        ))
+            .map_err(index_error)?;
+        lookup
+            .query_row(
+                params![scope.meeting_id, scope.profile, scope.project, false, id],
+                read_candidate,
+            )
+            .optional()
+            .map_err(index_error)
+    }
+
+    /// Verify everything a prior reply could have read. Batch Git path checks
+    /// per source, then compare the current bytes with each saved revision.
+    pub fn revisions_current(
+        &self,
+        scope: SearchScope<'_>,
+        citation_ids: &[String],
+    ) -> Result<bool> {
+        if citation_ids.is_empty() {
+            return Ok(true);
+        }
+        if !self.path.exists() {
+            return Ok(false);
+        }
+        let connection = self.open()?;
+        let mut candidates = Vec::with_capacity(citation_ids.len());
+        for citation_id in citation_ids {
+            let (id, revision) = parse_citation(citation_id)?;
+            let Some(candidate) = Self::citation_candidate(&connection, scope, id)? else {
+                return Ok(false);
+            };
+            if candidate.hit.revision != revision {
+                return Ok(false);
+            }
+            candidates.push(candidate);
+        }
+        let mut git_checks = files::prepare_git_checks(candidates.iter().map(|candidate| {
+            (
+                candidate.source.clone(),
+                candidate.hit.relative_path.clone(),
+            )
+        }));
+        for candidate in candidates {
+            let current = files::verify(
+                &candidate.source,
+                &candidate.hit.relative_path,
+                &mut git_checks,
+            );
+            if !current.is_some_and(|file| file.revision == candidate.hit.revision)
+                || still_allowed(&connection, &candidate.source.id, scope, false)?.is_none()
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    pub fn resolve(&self, scope: SearchScope<'_>, citation_id: &str) -> Result<ResolvedCitation> {
+        let (id, revision) = parse_citation(citation_id)?;
+        let connection = self.open()?;
+        let mut candidate = Self::citation_candidate(&connection, scope, id)?
+            .ok_or("El pasaje ya no está disponible en las fuentes autorizadas")?;
+        let file = files::verify(
+            &candidate.source,
+            &candidate.hit.relative_path,
+            &mut HashMap::new(),
+        )
+        .ok_or("La fuente cambió de ubicación o ya no está disponible")?;
+        if file.revision != candidate.hit.revision {
+            let chunks =
+                files::fragments(&candidate.source, &candidate.hit.relative_path, &file.text);
+            let chunk = chunks
+                .into_iter()
+                .find(|chunk| {
+                    fragment_id(
+                        &candidate.source.root_id,
+                        &candidate.hit.relative_path,
+                        &chunk.key,
+                    ) == id
+                })
+                .ok_or("El pasaje cambió y ya no se encuentra en la fuente")?;
+            candidate.hit.title = chunk.title;
+            candidate.hit.heading = chunk.heading;
+            candidate.hit.block = chunk.block;
+            candidate.hit.text = chunk.text;
+            candidate.hit.start_line = chunk.start_line;
+            candidate.hit.end_line = chunk.end_line;
+        }
+        let Some(allow_cloud) = still_allowed(&connection, &candidate.source.id, scope, false)?
+        else {
+            return Err("La fuente local ya no está vinculada".into());
+        };
+        candidate.hit.allow_cloud = allow_cloud;
+        candidate.hit.revision = file.revision;
+        candidate.hit.commit = file.commit;
+        candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
+        candidate.hit.id = citation(&candidate.fragment_id, &candidate.hit.revision);
+        Ok(ResolvedCitation {
+            changed: revision != candidate.hit.revision,
+            hit: candidate.hit,
+        })
+    }
+
+    /// Bring the index behind an authorisation up to date.
+    pub fn refresh(&self, source_id: &str) -> Result<()> {
+        let root = source_by_id(&self.open()?, source_id)?.root_id;
+        self.refresh_root(&root)
+    }
+
+    fn refresh_root(&self, root_id: &str) -> Result<()> {
+        {
+            let mut active = self.active();
+            if active.contains_key(root_id) {
+                return Ok(());
+            }
+            active.insert(root_id.to_owned(), false);
+        }
+        let result = self.reconcile(root_id);
+        if let Err(error) = &result {
+            if let Ok(connection) = self.open_write() {
+                let _writer = self.lock_writer();
+                let _ = connection.execute(
+                    "UPDATE local_sources SET error=?2 WHERE root_id=?1",
+                    params![root_id, error],
+                );
+            }
+        }
+        self.active().remove(root_id);
+        result
+    }
+
+    fn reconcile(&self, root_id: &str) -> Result<()> {
+        let mut connection = self.open_write()?;
+        let Some(source) = connection
+            .query_row(
+                &format!("SELECT {SOURCE_COLUMNS} FROM local_sources s WHERE s.root_id=?1 ORDER BY s.id LIMIT 1"),
+                [root_id],
+                read_source,
+            )
+            .optional()
+            .map_err(index_error)?
+        else {
+            return Ok(());
+        };
+        let scanned = files::enumerate(&source)?;
+        let graph = (source.kind == Kind::Git).then(|| self.read_graph(&source)).flatten();
+        let graph_commit = graph.as_ref().map(|graph| graph.commit());
+        let mut checkout = graph_commit
+            .filter(|commit| scanned.is_at(commit))
+            .map(|_| files::CheckoutStamp::default());
+        let old = {
+            let mut stmt = connection
+                .prepare("SELECT path,revision,commit_id,stamp FROM local_files WHERE source_id=?1")
+                .map_err(index_error)?;
+            let rows = stmt
+                .query_map([root_id], |row| {
+                    Ok((
+                        PathBuf::from(row.get::<_, String>(0)?),
+                        (
+                            row.get::<_, String>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                            row.get::<_, Option<String>>(3)?,
+                        ),
+                    ))
+                })
+                .map_err(index_error)?;
+            rows.collect::<rusqlite::Result<HashMap<_, _>>>()
+                .map_err(index_error)?
+        };
+        // The first pass of each run reads every file, so a change in the rules that
+        // exclude or split a file takes effect. Later passes only read files whose
+        // size or dates changed, unless Git moved to another commit.
+        let head = scanned.head();
+        let trust_stamps = self.heads().get(root_id) == Some(&head);
+        let mut present = HashSet::new();
+        let mut restamp = Vec::new();
+        let mut source_bytes = 0usize;
+        for path in &scanned.paths {
+            if self.active().get(root_id) == Some(&true) {
+                return Ok(());
+            }
+            let absolute = files::absolute_path(&source, path);
+            let before = files::FileStamp::read(&absolute);
+            let token = before.as_ref().map(files::FileStamp::token);
+            if let (true, Some(stamp), Some((_, commit, stored))) = (trust_stamps, &before, old.get(path)) {
+                if token.is_some() && &token == stored {
+                    if checkout.is_some() && commit.as_deref() != graph_commit {
+                        checkout = None;
+                    }
+                    source_bytes = source_bytes.saturating_add(stamp.len());
+                    if source_bytes > files::source_byte_limit() {
+                        return Err("La fuente supera el límite total de texto indexable".into());
+                    }
+                    present.insert(path.clone());
+                    if let (Some(checkout), Some(stamp)) = (&mut checkout, before) {
+                        checkout.insert(path, stamp);
+                    }
+                    continue;
+                }
+            }
+            let file = scanned.load(&source, path);
+            let stable = before
+                .filter(|before| files::FileStamp::read(&absolute).as_ref() == Some(before));
+            let token = stable.as_ref().map(files::FileStamp::token);
+            if let Some(stamp) = &mut checkout {
+                let unchanged = stable.filter(|_| {
+                    file.as_ref().is_none_or(|file| file.commit.as_deref() == graph_commit)
+                });
+                match unchanged {
+                    Some(before) => stamp.insert(path, before),
+                    None => checkout = None,
+                }
+            }
+            let Some(file) = file else {
+                continue;
+            };
+            source_bytes = source_bytes.saturating_add(file.text.len());
+            if source_bytes > files::source_byte_limit() {
+                return Err("La fuente supera el límite total de texto indexable".into());
+            }
+            present.insert(path.clone());
+            if let Some((revision, commit, stored)) = old.get(path) {
+                if *revision == file.revision && *commit == file.commit {
+                    if *stored != token {
+                        restamp.push((path.clone(), token));
+                    }
+                    continue;
+                }
+            }
+            let chunks = files::fragments(&source, path, &file.text);
+            if chunks.is_empty() {
+                present.remove(path);
+                continue;
+            }
+            let _writer = self.lock_writer();
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(index_error)?;
+            let exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM local_sources WHERE root_id=?1)",
+                    [root_id],
+                    |row| row.get(0),
+                )
+                .map_err(index_error)?;
+            if !exists {
+                return Ok(());
+            }
+            replace_file(&tx, root_id, path, &file, &chunks, token.as_deref())?;
+            tx.commit().map_err(index_error)?;
+        }
+        let writer = self.lock_writer();
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(index_error)?;
+        {
+            let mut remove = tx
+                .prepare("DELETE FROM local_files WHERE source_id=?1 AND path=?2")
+                .map_err(index_error)?;
+            for path in old.keys().filter(|path| !present.contains(*path)) {
+                remove
+                    .execute(params![root_id, path_text(path)?])
+                    .map_err(index_error)?;
+            }
+            let mut stamp = tx
+                .prepare("UPDATE local_files SET stamp=?3 WHERE source_id=?1 AND path=?2")
+                .map_err(index_error)?;
+            for (path, token) in &restamp {
+                stamp
+                    .execute(params![root_id, path_text(path)?, token])
+                    .map_err(index_error)?;
+            }
+        }
+        tx.execute(
+            "UPDATE local_sources SET updated_at=?2,error=NULL WHERE root_id=?1",
+            params![root_id, Utc::now().to_rfc3339()],
+        )
+        .map_err(index_error)?;
+        tx.commit().map_err(index_error)?;
+        drop(writer);
+        if self.active().get(root_id) == Some(&false) {
+            self.heads().insert(root_id.to_owned(), head);
+        }
+        if source.kind == Kind::Git {
+            self.publish_graph(&source, graph, checkout);
+        }
+        Ok(())
+    }
+
+    fn read_graph(&self, source: &LocalSource) -> Option<Arc<graphify::Graph>> {
+        let cached = self.graphs().get(&source.root_id).map(|cached| Arc::clone(&cached.graph));
+        cached.filter(|graph| graph.unchanged(&source.path))
+            .or_else(|| graphify::Graph::load(&source.path).map(Arc::new))
+    }
+
+    fn publish_graph(
+        &self,
+        source: &LocalSource,
+        graph: Option<Arc<graphify::Graph>>,
+        checkout: Option<files::CheckoutStamp>,
+    ) {
+        // Revocation can happen during parsing. Keep it serialized with cache publication.
+        let active = self.active();
+        if active.get(&source.root_id) != Some(&false) {
+            return;
+        }
+        let mut graphs = self.graphs();
+        if let Some(graph) = graph {
+            graphs.insert(source.root_id.clone(), Arc::new(CachedGraph { graph, checkout }));
+        } else {
+            graphs.remove(&source.root_id);
+        }
+    }
+}
+
+pub(super) fn requests_graph(query: &str) -> bool {
+    graph_direction(query).is_some()
+}
+
+fn graph_direction(query: &str) -> Option<(graphify::Direction, usize)> {
+    use graphify::Direction;
+
+    let query = query.to_lowercase();
+    if ["quién llama", "quien llama", "quiénes llaman", "quien invoca", "quién invoca", "quién usa", "quien usa", "who calls", "callers", "called by"]
+        .iter().any(|phrase| query.contains(phrase))
+    {
+        Some((Direction::Incoming, 1))
+    } else if ["what depends on", "qué depende de", "impact", "afect", "affect"]
+        .iter().any(|phrase| query.contains(phrase))
+    {
+        Some((Direction::Incoming, 2))
+    } else if ["a qué llama", "a que llama", "sus dependencias", "its dependencies", "callees", "dependencies of"]
+        .iter().any(|phrase| query.contains(phrase))
+    {
+        Some((Direction::Outgoing, 2))
+    } else if ["arquitectura", "architecture", "flujo", "flow", "recorrido", "trace", "interact", "import", "llama", " calls", "call graph", "dependen"]
+        .iter().any(|phrase| query.contains(phrase))
+    {
+        Some((Direction::Both, 2))
+    } else {
+        None
+    }
+}
+
+fn path_text(path: &Path) -> Result<&str> {
+    path.to_str()
+        .ok_or_else(|| "La ruta contiene caracteres que no se pueden indexar".into())
+}
+
+fn index_error(error: rusqlite::Error) -> String {
+    if matches!(error, rusqlite::Error::SqliteFailure(failure, _)
+        if failure.code == rusqlite::ErrorCode::OperationInterrupted)
+    {
+        return "La búsqueda en fuentes locales superó el tiempo de espera".into();
+    }
+    log::warn!("Local context SQLite operation failed: {error}");
+    if matches!(error, rusqlite::Error::SqliteFailure(failure, _)
+        if matches!(failure.code, rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked))
+    {
+        return "El índice de fuentes locales está ocupado. Vuelve a intentarlo en unos segundos."
+            .into();
+    }
+    "No se pudo acceder al índice de fuentes locales".into()
+}
+
+fn read_source(row: &Row<'_>) -> rusqlite::Result<LocalSource> {
+    let kind: String = row.get(1)?;
+    let scope_kind: String = row.get(4)?;
+    let scope_id = row.get(5)?;
+    Ok(LocalSource {
+        id: row.get(0)?,
+        kind: if kind == "git" {
+            Kind::Git
+        } else {
+            Kind::Obsidian
+        },
+        label: row.get(2)?,
+        path: PathBuf::from(row.get::<_, String>(3)?),
+        scope: match scope_kind.as_str() {
+            "profile" => Scope::Profile(scope_id),
+            "project" => Scope::Project(scope_id),
+            _ => Scope::Meeting(scope_id),
+        },
+        allow_gemini: row.get(6)?,
+        updated_at: row.get(7)?,
+        error: row.get(8)?,
+        files: row.get(9)?,
+        indexing: false,
+        single_file: row.get(10)?,
+        root_id: row.get::<_, Option<String>>(11)?.unwrap_or_default(),
+    })
+}
+
+fn read_candidate(row: &Row<'_>) -> rusqlite::Result<Candidate> {
+    let source = read_source(row)?;
+    let relative_path = PathBuf::from(row.get::<_, String>(12)?);
+    let fragment_id: String = row.get(15)?;
+    let revision: String = row.get(13)?;
+    let commit: Option<String> = row.get(14)?;
+    let path = files::absolute_path(&source, &relative_path);
+    let hit = ContextHit {
+        id: citation(&fragment_id, &revision),
+        source_id: source.id.clone(),
+        kind: source.kind,
+        label: source.label.clone(),
+        title: row.get(16)?,
+        text: row.get(21)?,
+        path,
+        relative_path,
+        heading: row.get(17)?,
+        block: row.get(18)?,
+        start_line: row.get::<_, u32>(19)? as usize,
+        end_line: row.get::<_, u32>(20)? as usize,
+        revision,
+        dirty: source.kind == Kind::Git && commit.is_none(),
+        commit,
+        allow_cloud: source.allow_gemini,
+    };
+    Ok(Candidate {
+        source,
+        fragment_id,
+        metadata: row.get(22)?,
+        hit,
+    })
+}
+
+fn source_by_id(connection: &Connection, id: &str) -> Result<LocalSource> {
+    connection
+        .query_row(
+            &format!("SELECT {SOURCE_COLUMNS} FROM local_sources s WHERE s.id=?1"),
+            [id],
+            read_source,
+        )
+        .optional()
+        .map_err(index_error)?
+        .ok_or_else(|| "La fuente local ya no está vinculada".into())
+}
+
+fn still_allowed(
+    connection: &Connection,
+    id: &str,
+    scope: SearchScope<'_>,
+    cloud: bool,
+) -> Result<Option<bool>> {
+    let source = connection
+        .query_row(
+            &format!("SELECT {SOURCE_COLUMNS} FROM local_sources s WHERE s.id=?1"),
+            [id],
+            read_source,
+        )
+        .optional()
+        .map_err(index_error)?;
+    Ok(source
+        .filter(|source| source.scope.authorized(scope) && (!cloud || source.allow_gemini))
+        .map(|source| source.allow_gemini))
+}
+
+fn hexadecimal(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut result = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        result.push(DIGITS[(byte >> 4) as usize] as char);
+        result.push(DIGITS[(byte & 0x0f) as usize] as char);
+    }
+    result
+}
+
+fn fragment_id(source_id: &str, path: &Path, chunk_key: &str) -> String {
+    hexadecimal(&Sha256::digest(format!(
+        "{source_id}\0{}\0{chunk_key}",
+        path.to_string_lossy()
+    )))
+}
+
+fn citation(id: &str, revision: &str) -> String {
+    format!("{id}:{revision}")
+}
+
+fn parse_citation(id: &str) -> Result<(&str, &str)> {
+    let (fragment, revision) = id.split_once(':').ok_or("Cita local inválida")?;
+    if ![fragment, revision]
+        .into_iter()
+        .all(|part| part.len() == 64 && part.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    {
+        return Err("Cita local inválida".into());
+    }
+    Ok((fragment, revision))
+}
+
+fn replace_file(
+    tx: &Transaction<'_>,
+    source: &str,
+    path: &Path,
+    file: &files::IndexedFile,
+    chunks: &[files::Fragment],
+    stamp: Option<&str>,
+) -> Result<()> {
+    let relative = path_text(path)?;
+    tx.execute(
+        "DELETE FROM local_files WHERE source_id=?1 AND path=?2",
+        params![source, relative],
+    )
+    .map_err(index_error)?;
+    tx.execute(
+        "INSERT INTO local_files(source_id,path,revision,commit_id,stamp) VALUES (?1,?2,?3,?4,?5)",
+        params![source, relative, file.revision, file.commit, stamp],
+    )
+    .map_err(index_error)?;
+    let file_id = tx.last_insert_rowid();
+    let mut insert = tx.prepare("INSERT INTO local_fragments(id,file_id,title,heading,block,start_line,end_line,metadata,text)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)").map_err(index_error)?;
+    for chunk in chunks {
+        insert
+            .execute(params![
+                fragment_id(source, path, &chunk.key),
+                file_id,
+                chunk.title,
+                chunk.heading,
+                chunk.block,
+                chunk.start_line as i64,
+                chunk.end_line as i64,
+                chunk.metadata,
+                chunk.text
+            ])
+            .map_err(index_error)?;
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSourceRequest {
+    meeting_id: Option<String>,
+    profile: Option<Profile>,
+    kind: Kind,
+    path: PathBuf,
+    #[serde(default)]
+    allow_gemini: bool,
+}
+
+fn profile_name(profile: Profile) -> &'static str {
+    match profile {
+        Profile::Meeting => "meeting",
+        Profile::Interview => "interview",
+    }
+}
+
+fn background_refresh(index: Index, ids: Vec<String>) {
+    tauri::async_runtime::spawn_blocking(move || {
+        for id in ids {
+            let _ = index.refresh(&id);
+        }
+    });
+}
+
+pub fn start_refresh(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let index = app.state::<Index>().inner().clone();
+        match tauri::async_runtime::spawn_blocking(move || index.sweep_orphans()).await {
+            Ok(Ok(removed)) if removed > 0 => {
+                log::info!("Local context released {removed} passages left by removed copies")
+            }
+            Ok(Err(error)) => log::warn!("{error}"),
+            _ => {}
+        }
+        let mut timer = tokio::time::interval(REFRESH_INTERVAL);
+        timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            timer.tick().await;
+            let index = app.state::<Index>().inner().clone();
+            let result = tauri::async_runtime::spawn_blocking(move || -> Result<()> {
+                if !index.path.exists() {
+                    return Ok(());
+                }
+                let connection = index.open()?;
+                let mut stmt = connection
+                    .prepare(
+                        "SELECT root_id FROM local_sources WHERE root_id IS NOT NULL
+                         GROUP BY root_id ORDER BY min(updated_at) NULLS FIRST,root_id",
+                    )
+                    .map_err(index_error)?;
+                let ids = stmt
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(index_error)?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(index_error)?;
+                drop(stmt);
+                drop(connection);
+                for id in ids {
+                    let _ = index.refresh_root(&id);
+                }
+                Ok(())
+            })
+            .await;
+            if let Ok(Err(error)) = result {
+                log::warn!("{error}");
+            }
+        }
+    });
+}
+
+#[tauri::command]
+pub fn wb_local_context_list(
+    app: AppHandle,
+    index: State<'_, Index>,
+    meeting_id: Option<String>,
+    profile: Option<Profile>,
+) -> Result<Vec<LocalSource>> {
+    let actual_profile = if let Some(id) = meeting_id.as_deref() {
+        Some(memory::meeting_for(&app, id)?.profile)
+    } else {
+        profile
+    };
+    index.sources(SearchScope {
+        meeting_id: meeting_id.as_deref().unwrap_or(""),
+        profile: actual_profile.map(profile_name).unwrap_or(""),
+        project: None,
+    })
+}
+
+#[tauri::command]
+pub async fn wb_local_context_link(
+    app: AppHandle,
+    index: State<'_, Index>,
+    source: LocalSourceRequest,
+) -> Result<LocalSource> {
+    let scope = match (source.meeting_id, source.profile) {
+        (Some(id), None) => Scope::Meeting(id),
+        (None, Some(profile)) => Scope::Profile(profile_name(profile).into()),
+        _ => return Err("Elige una reunión o un perfil para la fuente".into()),
+    };
+    let index = index.inner().clone();
+    let worker = index.clone();
+    let mut linked = tauri::async_runtime::spawn_blocking(move || {
+        let meeting_id = match &scope {
+            Scope::Meeting(id) => Some(id.clone()),
+            _ => None,
+        };
+        let add = || index.add(NewSource {
+            kind: source.kind,
+            path: source.path,
+            scope,
+            allow_cloud: source.allow_gemini,
+        });
+        if let Some(id) = meeting_id {
+            memory::with_meeting_write(&app, &id, add)
+        } else {
+            add()
+        }
+    })
+    .await
+    .map_err(|_| "No se pudo vincular la fuente local")??;
+    linked.indexing = true;
+    background_refresh(worker, vec![linked.id.clone()]);
+    Ok(linked)
+}
+
+#[tauri::command]
+pub async fn wb_local_context_update(
+    index: State<'_, Index>,
+    source_id: String,
+    allow_gemini: bool,
+) -> Result<LocalSource> {
+    let index = index.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || index.configure(&source_id, allow_gemini))
+        .await
+        .map_err(|_| "No se pudo actualizar la fuente local")?
+}
+
+#[tauri::command]
+pub fn wb_local_context_reindex(index: State<'_, Index>, source_id: String) -> Result<()> {
+    source_by_id(&index.open()?, &source_id)?;
+    background_refresh(index.inner().clone(), vec![source_id]);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn wb_local_context_unlink(index: State<'_, Index>, source_id: String) -> Result<()> {
+    let index = index.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || index.revoke(&source_id))
+        .await
+        .map_err(|_| "No se pudo retirar la fuente local")?
+}
+
+#[tauri::command]
+pub async fn wb_local_context_resolve(
+    app: AppHandle,
+    index: State<'_, Index>,
+    meeting_id: String,
+    citation_id: String,
+) -> Result<ResolvedCitation> {
+    let profile = profile_name(memory::meeting_for(&app, &meeting_id)?.profile);
+    let index = index.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        index.resolve(
+            SearchScope {
+                meeting_id: &meeting_id,
+                profile,
+                project: None,
+            },
+            &citation_id,
+        )
+    })
+    .await
+    .map_err(|_| "No se pudo abrir el pasaje local")?
+}
+
+#[tauri::command]
+pub async fn wb_local_context_open(
+    app: AppHandle,
+    index: State<'_, Index>,
+    meeting_id: String,
+    citation_id: String,
+) -> Result<()> {
+    let profile = profile_name(memory::meeting_for(&app, &meeting_id)?.profile);
+    let index = index.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let resolved = index.resolve(
+            SearchScope {
+                meeting_id: &meeting_id,
+                profile,
+                project: None,
+            },
+            &citation_id,
+        )?;
+        files::open_target(&resolved.hit)
+    })
+    .await
+    .map_err(|_| "No se pudo abrir la fuente local")?
+}
+
+#[derive(Serialize)]
+pub struct RepoHint {
+    path: PathBuf,
+    label: String,
+}
+
+#[tauri::command]
+pub async fn wb_local_context_suggest_repo(path: PathBuf) -> Result<Option<RepoHint>> {
+    tauri::async_runtime::spawn_blocking(move || files::suggest_repo(&path))
+        .await
+        .map_err(|_| "No se pudo comprobar la ruta del repositorio")?
+}

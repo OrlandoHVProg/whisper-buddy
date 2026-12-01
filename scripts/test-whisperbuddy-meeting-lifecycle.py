@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Check meeting history and capture privacy in Chromium with a simulated Tauri bridge."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import runpy
+from time import perf_counter
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ORIGINAL = "Proyecto Aster · reunión inicial"
+SECOND = "Proyecto Aster · nueva sesión"
+FOLLOW_UP = "Proyecto Aster · seguimiento"
+CONTROL = "Proyecto distinto · reunión de control"
+BRIEF = "Revisar retención y próximos pasos de Proyecto Aster."
+QUESTION = "¿Qué fecha acordamos para la entrega de Aster?"
+TURN = "Acordamos entregar el 23 de noviembre."
+
+LIFECYCLE_MOCK = r"""
+({original, control, brief, question, turn}) => {
+  const {state, calls} = window.fixture;
+  const bridge = window.__TAURI_INTERNALS__;
+  const invoke = bridge.invoke;
+  const links = JSON.parse(sessionStorage.getItem("wb-lifecycle-local-fixtures") ?? "[]");
+  const meeting = (id) => state.meetings.find((item) => item.id === id);
+  const persist = () => {
+    sessionStorage.setItem("wb-fixture", JSON.stringify(state));
+    sessionStorage.setItem("wb-lifecycle-local-fixtures", JSON.stringify(links));
+  };
+  const createdAt = "2026-11-14T12:00:00Z";
+  const endedAt = "2026-11-14T12:30:00Z";
+  const originalId = "aster-source";
+  const controlId = "other-control";
+  const sharedSource = {id:"profile-shared", label:"Biblioteca del perfil", path:"/fixtures/Perfil",
+    kind:"obsidian", scope:{kind:"profile", id:"meeting"}, allowGemini:false, files:1};
+  const localSource = {id:"aster-repo", label:"aster-repo", path:"/fixtures/aster-repo",
+    kind:"git", scope:{kind:"meeting", id:originalId}, allowGemini:true, files:1};
+  const privateSource = {id:"aster-private", label:"Nota privada de Aster", path:"/fixtures/aster-private.md",
+    kind:"obsidian", scope:{kind:"meeting", id:originalId}, allowGemini:false, files:1};
+  const sourceTurn = {id:"aster-decision", startMs:198000, endMs:202000, channel:"mic", language:"es",
+    speaker:"Lucía", text:turn, originalText:turn, reviewed:true, status:"agreed"};
+
+  if (!sessionStorage.getItem("wb-lifecycle-seeded")) {
+    state.meetings.push(
+      {id:originalId, title:original, brief, language:"en", profile:"meeting", createdAt, endedAt, calendarEvent:"prior-calendar"},
+      {id:controlId, title:control, language:"auto", profile:"meeting", createdAt, endedAt},
+    );
+    state.segments[originalId] = [sourceTurn];
+    state.segments[controlId] = [];
+    state.gaps[originalId] = [];
+    state.gaps[controlId] = [];
+    state.whisperInstalled = true;
+    state.documents.push(
+      {id:"original-pdf", name:"Criterios de Aster.pdf", meetingId:originalId, pages:[{page:1,text:"Criterios de prueba.",ocr:false}], pageCount:1, ocrPages:0},
+      {id:"excluded-pdf", name:"Borrador de Aster.pdf", meetingId:originalId, pages:[{page:1,text:"Borrador.",ocr:false}], pageCount:1, ocrPages:0},
+      {id:"profile-pdf", name:"Guía del perfil.pdf", profile:"meeting", pages:[{page:1,text:"Documento compartido.",ocr:false}], pageCount:1, ocrPages:0},
+    );
+    links.push(localSource, privateSource, sharedSource);
+    persist();
+    sessionStorage.setItem("wb-lifecycle-seeded", "true");
+  }
+
+  bridge.invoke = async (name, args) => {
+    if (name === "wb_get_window_privacy") {
+      return JSON.parse(localStorage.getItem("wb-lifecycle-window-privacy") ?? "true");
+    }
+    if (name === "wb_set_window_privacy") {
+      calls.push({name, args:structuredClone(args)});
+      if (sessionStorage.getItem("wb-fail-window-privacy")) {
+        sessionStorage.removeItem("wb-fail-window-privacy");
+        throw new Error("Error simulado al guardar la privacidad.");
+      }
+      localStorage.setItem("wb-lifecycle-window-privacy", JSON.stringify(args.enabled));
+      return;
+    }
+    if (name === "wb_create_meeting") {
+      calls.push({name, args:structuredClone(args)});
+      const {sourceMeetingId, reuseDocumentIds, usePreviousContext, allowPreviousContextInGemini, ...metadata} = args;
+      if (sourceMeetingId && !meeting(sourceMeetingId)) throw new Error("La reunión de origen se ha borrado.");
+      const selectedDocs = [...new Set(reuseDocumentIds ?? [])].map((id) =>
+        state.documents.find((doc) => doc.id === id && doc.meetingId === sourceMeetingId));
+      if (selectedDocs.some((document) => !document)) throw new Error("Referencia no disponible en la reunión de origen.");
+      const created = {id:crypto.randomUUID(), createdAt, ...metadata, previousMeetingId:sourceMeetingId,
+        seriesId:sourceMeetingId ? (meeting(sourceMeetingId).seriesId ?? sourceMeetingId) : undefined,
+        usePreviousContext:!!usePreviousContext, allowPreviousContextInGemini:!!allowPreviousContextInGemini};
+      state.meetings.unshift(created);
+      state.segments[created.id] = [];
+      state.gaps[created.id] = [];
+      for (const doc of selectedDocs) {
+        state.documents.push({...structuredClone(doc), id:crypto.randomUUID(), meetingId:created.id});
+      }
+      persist();
+      return structuredClone(created);
+    }
+    if (name === "wb_delete_meeting") {
+      calls.push({name, args:structuredClone(args)});
+      const {meetingId} = args;
+      state.meetings = state.meetings.filter((item) => item.id !== meetingId);
+      state.documents = state.documents.filter((doc) => doc.meetingId !== meetingId);
+      delete state.segments[meetingId];
+      delete state.gaps[meetingId];
+      delete state.screenshots[meetingId];
+      for (let i = links.length - 1; i >= 0; i--) {
+        if (links[i].scope.kind === "meeting" && links[i].scope.id === meetingId) links.splice(i, 1);
+      }
+      for (const child of state.meetings) {
+        if (child.previousMeetingId === meetingId) child.previousMeetingId = null;
+      }
+      persist();
+      return;
+    }
+    if (name === "wb_local_context_list") {
+      calls.push({name, args:structuredClone(args)});
+      const {meetingId, profile} = args;
+      return structuredClone(links.filter(({scope}) => scope.kind === "meeting" ? scope.id === meetingId
+        : scope.id === (profile ?? meeting(meetingId)?.profile)));
+    }
+    if (name === "wb_local_context_link") {
+      calls.push({name, args:structuredClone(args)});
+      const {source} = args;
+      const original = [localSource, privateSource].find(({path}) => source.path === path);
+      if (!original) throw new Error("Ruta de fixture inesperada.");
+      const link = {...original, id:crypto.randomUUID(), ...source,
+        scope:source.meetingId ? {kind:"meeting", id:source.meetingId} : {kind:"profile", id:source.profile}};
+      links.push(link);
+      persist();
+      return structuredClone(link);
+    }
+    if (name === "wb_ask" && args.ask.question === question) {
+      calls.push({name, args:structuredClone(args)});
+      const {meetingId, provider} = args.ask;
+      const current = meeting(meetingId);
+      const previous = meeting(current?.previousMeetingId);
+      const cloud = provider === "gemini_flash" || provider === "gemini_live";
+      const canUsePrevious = previous && current.usePreviousContext && (!cloud || current.allowPreviousContextInGemini);
+      const sources = canUsePrevious ? [{
+        kind:"transcript", id:sourceTurn.id, text:sourceTurn.text, startMs:sourceTurn.startMs,
+        speaker:sourceTurn.speaker, meetingId:previous.id, meetingTitle:previous.title,
+      }] : [];
+      return {text:canUsePrevious ? turn : "Sin contexto anterior autorizado.",
+        sources, provider, model:"simulado", elapsedMs:30};
+    }
+    return invoke(name, args);
+  };
+  window.lifecycleFixture = {links};
+}
+"""
+
+
+def run(page, url, results, check):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(8000)
+    page.goto(url, wait_until="networkidle")
+    library_heading = page.get_by_role("heading", name="Reuniones", exact=True)
+    expect(library_heading).to_have_class("visually-hidden")
+    meeting_count = page.locator(".library-tools").get_by_role("status")
+    expect(meeting_count).to_have_text("2 reuniones")
+
+    def row(title):
+        return page.locator(".library-entry").filter(
+            has=page.get_by_role("button", name=re.compile(re.escape(title) + r" · "))
+        )
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    def session_action(title, name):
+        row(title).get_by_role("button", name=name, exact=True).click()
+
+    def home():
+        button("Reuniones").click()
+        expect(page.get_by_role("heading", name="Reuniones", exact=True)).to_be_visible()
+
+    def setup_from_original():
+        session_action(ORIGINAL, "Preparar otra sesión")
+        setup = page.get_by_role("dialog", name="Preparar otra sesión")
+        expect(setup.get_by_label("Contexto o preparación")).to_have_value(BRIEF)
+        expect(setup.get_by_label("Nombre", exact=True)).to_have_value(re.compile("Proyecto Aster"))
+        expect(setup.get_by_text("Criterios de Aster.pdf", exact=True)).to_be_visible()
+        expect(setup.get_by_text("Borrador de Aster.pdf", exact=True)).to_be_visible()
+        expect(setup.get_by_role("button", name="Cambiar evento")).to_have_count(0)
+        context = setup.get_by_label("Usar la conversación anterior como contexto")
+        expect(context).not_to_be_checked()
+        return setup
+
+    def create(setup, title):
+        setup.get_by_label("Nombre", exact=True).fill(title)
+        setup.get_by_role("button", name="Continuar").click()
+        expect(setup.get_by_label("Idioma de transcripción")).to_have_value("en")
+        setup.get_by_label("Proveedor de respuestas").select_option("ollama")
+        setup.get_by_role("button", name="Crear reunión", exact=True).click()
+        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        return page.evaluate(
+            "fixture.calls.filter(({name}) => name === 'wb_create_meeting').at(-1).args"
+        )
+
+    def ask():
+        page.get_by_label("Pregunta para el asistente").fill(QUESTION)
+        button("Enviar pregunta").click()
+
+    def loaded_icon(selector, size=128):
+        icon = page.locator(selector).first
+        expect(icon).to_be_visible()
+        source, width, height = icon.evaluate(
+            "async (image) => { await image.decode(); return [image.src, image.naturalWidth, image.naturalHeight]; }"
+        )
+        assert width == height == size, (source, width, height)
+        return source
+
+    start = perf_counter()
+    brand = loaded_icon("img.brand-icon")
+    search = page.get_by_role("searchbox", name="Buscar reuniones")
+    search.fill("ninguna reunión coincide con este texto de prueba")
+    expect(page.get_by_text("Sin reuniones que coincidan", exact=True)).to_be_visible()
+    expect(meeting_count).to_have_text("0 reuniones")
+    button("Limpiar búsqueda").click()
+    expect(search).to_have_value("")
+    expect(meeting_count).to_have_text("2 reuniones")
+    expect(search).to_be_focused()
+    expect(page.locator("img.library-row-icon")).to_have_count(0)
+    favicon = page.locator("link[rel=icon]")
+    expect(favicon).to_have_attribute("type", "image/png")
+    assert favicon.evaluate("""async (link) => {
+      const image = new Image();
+      image.src = link.href;
+      await image.decode();
+      return image.naturalWidth === 32 && image.naturalHeight === 32;
+    }""")
+    check(results, "Dos voces identifica el historial y el favicon, y la búsqueda vacía permite volver a la lista", start)
+
+    start = perf_counter()
+    add_session = row(ORIGINAL).get_by_role("button", name="Preparar otra sesión", exact=True)
+    delete_session = row(ORIGINAL).get_by_role("button", name="Borrar la sesión", exact=True)
+    expect(add_session).to_be_visible()
+    expect(add_session).to_have_attribute("title", "Preparar otra sesión")
+    expect(delete_session).to_have_attribute("title", "Borrar la sesión")
+    expect(page.get_by_role("button", name="Acciones de la sesión", exact=True)).to_have_count(0)
+    delete_session.press("Enter")
+    confirmation = page.get_by_role("dialog")
+    expect(confirmation).to_contain_text(ORIGINAL)
+    expect(confirmation.get_by_role("button", name="Cancelar", exact=True)).to_be_focused()
+    confirmation.get_by_role("button", name="Cancelar", exact=True).click()
+    expect(row(ORIGINAL)).to_be_visible()
+    assert page.evaluate("fixture.calls.every(({name}) => name !== 'wb_delete_meeting')")
+    check(results, "Cancelar el borrado conserva la reunión y evita llamar al backend", start)
+
+    start = perf_counter()
+    reuse = setup_from_original()
+    reuse.get_by_role("button", name="Retirar Borrador de Aster.pdf", exact=True).click()
+    reuse.get_by_label("Contexto o preparación").fill(BRIEF + " Actualizar responsables.")
+    created = create(reuse, SECOND)
+    assert created["sourceMeetingId"] == "aster-source", created
+    assert created["reuseDocumentIds"] == ["original-pdf"], created
+    assert created["brief"] == BRIEF + " Actualizar responsables.", created
+    assert not created.get("usePreviousContext"), created
+    assert not created.get("allowPreviousContextInGemini"), created
+    assert not created.get("calendarEvent"), created
+    page.wait_for_function("""(title) => {
+      const current = fixture.state.meetings.find((item) => item.title === title);
+      return lifecycleFixture.links.filter(({scope}) => scope.id === current?.id).length === 2;
+    }""", arg=SECOND)
+    draft = page.evaluate("""(title) => {
+      const meeting = fixture.state.meetings.find((item) => item.title === title);
+      return {
+        links:lifecycleFixture.links.filter(({scope}) => scope.id === meeting.id),
+        segments:fixture.state.segments[meeting.id],
+      };
+    }""", SECOND)
+    assert {item["path"] for item in draft["links"]} == {"/fixtures/aster-repo", "/fixtures/aster-private.md"}, draft
+    assert not any(item["allowGemini"] for item in draft["links"]), draft
+    assert draft["segments"] == [], draft
+    ask()
+    expect(page.get_by_text("Sin contexto anterior autorizado.", exact=True)).to_be_visible()
+    check(results, "Reutilizar el brief y las referencias seleccionadas en una sesión nueva", start)
+
+    start = perf_counter()
+    home()
+    reuse = setup_from_original()
+    reuse.get_by_label("Usar la conversación anterior como contexto").check()
+    expect(reuse.get_by_label("Permitir el envío a la nube para la conversación anterior")).not_to_be_checked()
+    previous_permissions = reuse.get_by_role("button", name="Aplicar permisos de la sesión anterior")
+    repo_permission = reuse.get_by_label("Permitir el envío a la nube para aster-repo", exact=True)
+    note_permission = reuse.get_by_label("Permitir el envío a la nube para aster-private.md", exact=True)
+    expect(repo_permission).not_to_be_checked()
+    expect(note_permission).not_to_be_checked()
+    previous_permissions.click()
+    expect(repo_permission).to_be_checked()
+    expect(note_permission).not_to_be_checked()
+    repo_scope = reuse.get_by_label("Alcance de aster-repo", exact=True)
+    repo_scope.select_option("profile")
+    expect(repo_permission).not_to_be_checked()
+    expect(previous_permissions).to_have_count(0)
+    repo_scope.select_option("meeting")
+    previous_permissions.click()
+    repo_permission.uncheck()
+    expect(repo_permission).not_to_be_checked()
+    previous_permissions.click()
+    reuse.get_by_role("button", name="Continuar", exact=True).click()
+    reuse.get_by_label("Proveedor de respuestas").select_option("gemini_flash")
+    expect(reuse.get_by_text("3 fuentes enlazadas · 1 con permiso para Gemini", exact=True)).to_be_visible()
+    reuse.get_by_role("button", name="Revisar fuentes locales").click()
+    expect(reuse.locator(".local-sources-setup summary")).to_be_focused()
+    expect(repo_permission).to_be_checked()
+    expect(note_permission).not_to_be_checked()
+    created = create(reuse, FOLLOW_UP)
+    assert created["usePreviousContext"], created
+    assert not created.get("allowPreviousContextInGemini"), created
+    page.wait_for_function("""(title) => {
+      const current = fixture.state.meetings.find((item) => item.title === title);
+      return lifecycleFixture.links.filter(({scope}) => scope.id === current?.id).length === 2;
+    }""", arg=FOLLOW_UP)
+    cloud_grants = page.evaluate("""(title) => {
+      const current = fixture.state.meetings.find((item) => item.title === title);
+      return lifecycleFixture.links.filter(({scope, allowGemini}) => scope.id === current.id && allowGemini).map(({path}) => path);
+    }""", FOLLOW_UP)
+    assert cloud_grants == ["/fixtures/aster-repo"], cloud_grants
+    check(results, "La reutilización solo copia permisos explícitos al alcance de la reunión y permite revisarlos", start)
+
+    start = perf_counter()
+    provider = page.locator(".provider-select").get_by_role("combobox")
+    provider.select_option("gemini_flash")
+    ask()
+    expect(page.get_by_text("Sin contexto anterior autorizado.", exact=True)).to_be_visible()
+    expect(page.locator(".citations").get_by_role("button", name=re.compile(re.escape(ORIGINAL)))).to_have_count(0)
+    provider.select_option("ollama")
+    ask()
+    expect(page.get_by_text(TURN, exact=True)).to_be_visible()
+    page.locator(".citations").get_by_role("button", name=re.compile(re.escape(ORIGINAL))).click()
+    citation = page.get_by_role("dialog", name=re.compile(re.escape(ORIGINAL) + r" · 03:18 · Lucía"))
+    expect(citation).to_contain_text(TURN)
+    citation.get_by_role("button", name="Cerrar", exact=True).click()
+    check(results, "Activar el seguimiento local abre una cita anterior y mantiene Gemini desactivado", start)
+
+    start = perf_counter()
+    home()
+    series = page.get_by_role("group", name=ORIGINAL, exact=True)
+    expect(series.locator(".library-entry")).to_have_count(3)
+    expect(series.get_by_text("3 sesiones", exact=True)).to_be_visible()
+    expect(meeting_count).to_have_text("2 reuniones")
+    search.fill("Proyecto Aster")
+    expect(meeting_count).to_have_text("1 reunión")
+    expect(series.get_by_text("3 sesiones", exact=True)).to_be_visible()
+    expect(row(CONTROL)).to_have_count(0)
+    search.fill(CONTROL)
+    expect(meeting_count).to_have_text("1 reunión")
+    expect(row(CONTROL)).to_be_visible()
+    expect(series).to_have_count(0)
+    search.fill("")
+    expect(meeting_count).to_have_text("2 reuniones")
+    check(results, "El contador superior mide reuniones y el grupo conserva su número de sesiones", start)
+
+    start = perf_counter()
+    session_action(ORIGINAL, "Borrar la sesión")
+    confirmation = page.get_by_role("dialog")
+    expect(confirmation).to_contain_text(ORIGINAL)
+    confirmation.get_by_role("button", name="Borrar sesión", exact=True).click()
+    expect(row(ORIGINAL)).to_have_count(0)
+    expect(row(CONTROL)).to_be_visible()
+    expect(row(SECOND)).to_be_visible()
+    expect(row(FOLLOW_UP)).to_be_visible()
+    expect(page.get_by_role("group", name=SECOND, exact=True).locator(".library-entry")).to_have_count(2)
+    expect(meeting_count).to_have_text("2 reuniones")
+    page.reload(wait_until="networkidle")
+    expect(row(ORIGINAL)).to_have_count(0)
+    row(FOLLOW_UP).get_by_role("button", name=re.compile(re.escape(FOLLOW_UP))).click()
+    expect(page.get_by_role("heading", name=FOLLOW_UP, exact=True)).to_be_visible()
+    ask()
+    expect(page.get_by_text("Sin contexto anterior autorizado.", exact=True)).to_be_visible()
+    preserved = page.evaluate("""(title) => {
+      const followup = fixture.state.meetings.find((item) => item.title === title);
+      return {
+        profileDocs:fixture.state.documents.filter(({profile}) => profile === "meeting").map(({name}) => name),
+        copiedDocs:fixture.state.documents.filter(({meetingId}) => meetingId === followup.id).map(({name}) => name),
+        sharedSources:lifecycleFixture.links.filter(({scope}) => scope.kind === "profile").map(({label}) => label),
+        originExists:!!fixture.state.segments["aster-source"],
+      };
+    }""", FOLLOW_UP)
+    assert preserved["profileDocs"] == ["Guía del perfil.pdf"], preserved
+    assert "Criterios de Aster.pdf" in preserved["copiedDocs"], preserved
+    assert preserved["sharedSources"] == ["Biblioteca del perfil"], preserved
+    assert not preserved["originExists"], preserved
+    check(results, "Borrar la reunión de origen conserva el seguimiento y los documentos copiados", start)
+
+    start = perf_counter()
+    button("Iniciar captura").click()
+    assert loaded_icon("img.live-brand") == brand
+    button("Modo compacto").click()
+    expect(page.locator(".workspace.compact-mode")).to_be_visible()
+    assert loaded_icon("img.live-brand") == brand
+    check(results, "Dos voces se carga en la barra de captura y en el modo flotante", start)
+
+    def privacy_settings(scope):
+        scope.get_by_role("button", name="Ajustes", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Ajustes")
+        toggle = dialog.get_by_role("switch", name="Modo privacidad", exact=True)
+        expect(toggle).to_be_enabled()
+        return dialog, toggle
+
+    start = perf_counter()
+    settings, privacy = privacy_settings(page.locator(".live-toolbar"))
+    expect(privacy).to_be_checked()
+    privacy.click()
+    expect(privacy).to_be_enabled()
+    expect(privacy).not_to_be_checked()
+    expect(settings.get_by_text("La ventana puede aparecer en capturas y al compartir pantalla.", exact=True)).to_have_count(0)
+    assert page.evaluate("""() => fixture.calls
+        .filter(({name}) => name === 'wb_set_window_privacy')
+        .map(({args}) => args.enabled)""") == [False]
+    settings.get_by_role("button", name="Cerrar", exact=True).click()
+    expect(button("Terminar")).to_be_visible()
+    assert page.evaluate("fixture.calls.every(({name}) => !['wb_pause_capture', 'wb_end_capture'].includes(name))")
+    button("Terminar").click()
+    # The first press only arms the control, so a slip next to Pause ends nothing.
+    expect(button("Confirmar fin")).to_be_visible()
+    assert page.evaluate("fixture.calls.every(({name}) => name !== 'wb_end_capture')")
+    button("Confirmar fin").click()
+    expect(button("Terminar")).not_to_be_visible()
+    assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_end_capture').length") == 1
+
+    page.reload(wait_until="networkidle")
+    settings, privacy = privacy_settings(page)
+    expect(privacy).not_to_be_checked()
+    privacy.click()
+    expect(privacy).to_be_enabled()
+    expect(privacy).to_be_checked()
+    assert page.evaluate("""() => fixture.calls
+        .filter(({name}) => name === 'wb_set_window_privacy')
+        .map(({args}) => args.enabled)""") == [True]
+
+    page.reload(wait_until="networkidle")
+    settings, privacy = privacy_settings(page)
+    expect(privacy).to_be_checked()
+    check(results, "Privacidad activa por defecto, modificable en directo y persistente en ambos estados", start)
+
+    start = perf_counter()
+    page.evaluate("sessionStorage.setItem('wb-fail-window-privacy', '1')")
+    privacy.click()
+    expect(settings.get_by_role("alert")).to_contain_text("Error simulado al guardar la privacidad.")
+    expect(privacy).to_be_enabled()
+    expect(privacy).to_be_checked()
+    assert page.evaluate("localStorage.getItem('wb-lifecycle-window-privacy')") == "true"
+    check(results, "Un error al cambiar la privacidad conserva el estado anterior y se muestra en Ajustes", start)
+
+    assert not errors, errors
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default="http://127.0.0.1:5173")
+    parser.add_argument("--artifacts", type=Path)
+    args = parser.parse_args()
+    testing = runpy.run_path(str(Path(__file__).with_name("test-whisperbuddy-ui.py")))
+    params = {"original": ORIGINAL, "control": CONTROL, "brief": BRIEF,
+              "question": QUESTION, "turn": TURN}
+    results = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome", headless=True)
+        try:
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.add_init_script(
+                f"({testing['MOCK']})({{turns:[], controls:[]}});"
+                f"({LIFECYCLE_MOCK})({json.dumps(params, ensure_ascii=False)});"
+            )
+            run(page, args.url, results, testing["check"])
+        finally:
+            browser.close()
+    if args.artifacts:
+        args.artifacts.mkdir(parents=True, exist_ok=True)
+        evidence = {"environment": "Chromium real / puente Tauri y modelos simulados",
+                    "results": results}
+        (args.artifacts / "meeting-lifecycle-ui.json").write_text(
+            json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

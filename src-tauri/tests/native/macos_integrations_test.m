@@ -1,0 +1,135 @@
+#import <CoreText/CoreText.h>
+#include "../../src/whisperbuddy/integrations_macos.m"
+
+static void require(BOOL passed, NSString *message) {
+    if (!passed) {
+        fprintf(stderr, "%s\n", message.UTF8String);
+        exit(1);
+    }
+}
+
+static void print_time(const char *test, CFAbsoluteTime start) {
+    printf("%s PASS %.1f ms\n", test, 1000 * (CFAbsoluteTimeGetCurrent() - start));
+}
+
+static void draw_line(CGContextRef context, NSString *text) {
+    CTFontRef font = CTFontCreateWithName(CFSTR("Helvetica"), 24, NULL);
+    NSDictionary *attributes = @{(__bridge NSString *)kCTFontAttributeName: (__bridge id)font};
+    NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:text attributes:attributes];
+    CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attributed);
+    CGContextSetTextPosition(context, 45, 450);
+    CTLineDraw(line, context);
+    CFRelease(line);
+    CFRelease(font);
+}
+
+static CGImageRef make_scan(void) {
+    CGColorSpaceRef colors = CGColorSpaceCreateDeviceRGB();
+    CGContextRef bitmap = CGBitmapContextCreate(NULL, 612, 792, 8, 0, colors,
+                                                (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(colors);
+    require(bitmap != NULL, @"Could not create fixture image.");
+    CGContextSetRGBFillColor(bitmap, 1, 1, 1, 1);
+    CGContextFillRect(bitmap, CGRectMake(0, 0, 612, 792));
+    CGContextSetRGBFillColor(bitmap, 0, 0, 0, 1);
+    draw_line(bitmap, @"Retención acordada: 30 días.");
+    CGImageRef image = CGBitmapContextCreateImage(bitmap);
+    CGContextRelease(bitmap);
+    require(image != NULL, @"Could not render fixture image.");
+    return image;
+}
+
+static void write_pdf(NSURL *destination, CGImageRef scan) {
+    CGRect bounds = CGRectMake(0, 0, 612, 792);
+    CGContextRef pdf = CGPDFContextCreateWithURL((__bridge CFURLRef)destination, &bounds, NULL);
+    require(pdf != NULL, @"Could not create fixture PDF.");
+    CGPDFContextBeginPage(pdf, NULL);
+    if (scan == NULL) {
+        draw_line(pdf, @"The verified retention is 30 days.");
+    } else {
+        CGContextDrawImage(pdf, bounds, scan);
+    }
+    CGPDFContextEndPage(pdf);
+    CGPDFContextClose(pdf);
+    CGContextRelease(pdf);
+}
+
+static void verify_pdf(NSURL *path, NSString *phrase, BOOL ocr) {
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+    char *json = wb_native_pdf_pages(path.path.UTF8String);
+    NSData *data = [NSData dataWithBytes:json length:strlen(json)];
+    wb_native_free(json);
+    NSDictionary *result = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+    require(result[@"error"] == nil, [NSString stringWithFormat:@"Extraction error: %@", result]);
+    NSArray<NSDictionary *> *pages = result[@"value"];
+    require(pages.count == 1, @"Expected one page.");
+    require([pages[0][@"page"] intValue] == 1, @"Expected page citation 1.");
+    require([pages[0][@"ocr"] boolValue] == ocr, @"Unexpected OCR status.");
+    require([pages[0][@"text"] containsString:phrase],
+            [NSString stringWithFormat:@"Expected '%@' in '%@'.", phrase, pages[0][@"text"]]);
+    print_time(ocr ? "PDFKit + Vision scanned PDF" : "PDFKit text PDF", start);
+}
+
+int main(int argc, char **argv) {
+    @autoreleasepool {
+        require(argc == 2, @"Pass the fixture directory.");
+        NSURL *folder = [NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]] isDirectory:YES];
+        NSURL *text = [folder URLByAppendingPathComponent:@"whisperbuddy-text-fixture.pdf"];
+        NSURL *scanned = [folder URLByAppendingPathComponent:@"whisperbuddy-scan-fixture.pdf"];
+        CGImageRef scan = make_scan();
+        write_pdf(text, NULL);
+        write_pdf(scanned, scan);
+        verify_pdf(text, @"retention is 30 days", NO);
+        verify_pdf(scanned, @"Retención acordada: 30 días", YES);
+
+        CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+        NSString *preview = wb_png_preview(scan);
+        require([preview hasPrefix:@"data:image/png;base64,iVBOR"], @"Expected a PNG data URL.");
+        print_time("Screenshot PNG encoding (synthetic image)", start);
+        CGImageRelease(scan);
+
+        start = CFAbsoluteTimeGetCurrent();
+        EKEventStore *store = [EKEventStore new];
+        EKEvent *event = [EKEvent eventWithEventStore:store];
+        event.title = @"Retention design review (fixture)";
+        event.startDate = [NSDate dateWithTimeIntervalSince1970:1000];
+        event.endDate = [NSDate dateWithTimeIntervalSince1970:2000];
+        event.allDay = NO;
+        NSArray<NSDictionary *> *results = wb_calendar_result(@[event]);
+        require(results.count == 1 && [results[0][@"title"] isEqualToString:event.title],
+                @"Expected the fixture title.");
+        require([results[0][@"startMs"] intValue] == 1000000 &&
+                [results[0][@"endMs"] intValue] == 2000000 &&
+                ![results[0][@"allDay"] boolValue], @"Expected fixture times and all-day flag.");
+        print_time("EventKit event serialization (unsaved fixture)", start);
+
+        start = CFAbsoluteTimeGetCurrent();
+        NSString *notDetermined = wb_calendar_access(EKAuthorizationStatusNotDetermined);
+        require([notDetermined isEqualToString:@"notDetermined"] && wb_calendar_can_request(notDetermined, YES),
+                @"First use should request permission.");
+        require(!wb_calendar_can_request(notDetermined, NO), @"A passive permission check should not prompt.");
+        NSString *denied = wb_calendar_access(EKAuthorizationStatusDenied);
+        require([denied isEqualToString:@"denied"] && !wb_calendar_can_request(denied, YES),
+                @"A denied permission should not trigger another prompt.");
+        NSString *restricted = wb_calendar_access(EKAuthorizationStatusRestricted);
+        require([restricted isEqualToString:@"restricted"] && !wb_calendar_can_request(restricted, YES),
+                @"A restricted permission should not trigger another prompt.");
+        if (@available(macOS 14.0, *)) {
+            NSString *writeOnly = wb_calendar_access(EKAuthorizationStatusWriteOnly);
+            require([writeOnly isEqualToString:@"writeOnly"] && wb_calendar_can_request(writeOnly, YES),
+                    @"Write-only access should permit requesting full access.");
+            NSString *granted = wb_calendar_access(EKAuthorizationStatusFullAccess);
+            require([granted isEqualToString:@"granted"] && !wb_calendar_can_request(granted, YES),
+                    @"Full access should read without another prompt.");
+        }
+        char *json = wb_calendar_reply(denied, @[]);
+        NSData *data = [NSData dataWithBytes:json length:strlen(json)];
+        wb_native_free(json);
+        NSDictionary *envelope = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+        require([envelope[@"value"][@"access"] isEqualToString:@"denied"] &&
+                [envelope[@"value"][@"events"] count] == 0 && envelope[@"error"] == nil,
+                @"A denied permission should be a structured result with no events.");
+        print_time("Calendar permission policy (synthetic statuses)", start);
+    }
+    return 0;
+}

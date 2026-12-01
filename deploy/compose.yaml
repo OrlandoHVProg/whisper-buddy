@@ -1,0 +1,26 @@
+services:
+  whisperbuddy:
+    build: .
+    ports:
+      - "127.0.0.1:${WHISPERBUDDY_PORT:-8790}:8790"
+    environment:
+      WHISPERBUDDY_PUBLISH_TOKEN: ${WHISPERBUDDY_PUBLISH_TOKEN:?Set a publish token in deploy/.env}
+      WHISPERBUDDY_VIEW_TOKEN: ${WHISPERBUDDY_VIEW_TOKEN:?Set a distinct view token in deploy/.env}
+    volumes:
+      - meetings:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8790/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_interval: 1s
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  meetings:

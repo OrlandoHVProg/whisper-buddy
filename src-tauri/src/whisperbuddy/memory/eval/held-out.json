@@ -1,0 +1,237 @@
+{
+ "turns": [
+  {
+   "id": "h01",
+   "channel": "system",
+   "language": "en",
+   "text": "Thanks for joining. Today we want to scope the booking app for the clinics."
+  },
+  {
+   "id": "h02",
+   "channel": "mic",
+   "language": "en",
+   "text": "Sure. How many clinics are going to use it in the pilot?"
+  },
+  {
+   "id": "h03",
+   "channel": "system",
+   "language": "en",
+   "text": "Three clinics in Madrid, about forty doctors in total."
+  },
+  {
+   "id": "h04",
+   "channel": "system",
+   "language": "es",
+   "text": "Los pacientes deben poder reservar cita sin crear una cuenta.",
+   "kind": "decision"
+  },
+  {
+   "id": "h05",
+   "channel": "mic",
+   "language": "es",
+   "text": "¿Y cómo confirman la cita, por WhatsApp o por correo?"
+  },
+  {
+   "id": "h06",
+   "channel": "system",
+   "language": "es",
+   "text": "Por WhatsApp, casi nadie abre el correo."
+  },
+  {
+   "id": "h07",
+   "channel": "mic",
+   "language": "es",
+   "text": "Perfecto, entonces las confirmaciones van por WhatsApp.",
+   "kind": "decision"
+  },
+  {
+   "id": "h08",
+   "channel": "system",
+   "language": "en",
+   "text": "Cancellations must be allowed up to two hours before the appointment."
+  },
+  {
+   "id": "h09",
+   "channel": "mic",
+   "language": "en",
+   "text": "Do you charge a fee for late cancellations?"
+  },
+  {
+   "id": "h10",
+   "channel": "system",
+   "language": "en",
+   "text": "Not for now, maybe next year."
+  },
+  {
+   "id": "h11",
+   "channel": "system",
+   "language": "es",
+   "text": "El calendario de cada médico lo gestiona la recepción, no el médico."
+  },
+  {
+   "id": "h12",
+   "channel": "mic",
+   "language": "es",
+   "text": "Yo les paso un prototipo navegable el miércoles.",
+   "kind": "action"
+  },
+  {
+   "id": "h13",
+   "channel": "system",
+   "language": "en",
+   "text": "We already use Google Calendar, so it has to sync both ways."
+  },
+  {
+   "id": "h14",
+   "channel": "mic",
+   "language": "en",
+   "text": "We could start with one-way sync and add the other direction later.",
+   "kind": "proposal"
+  },
+  {
+   "id": "h15",
+   "channel": "system",
+   "language": "en",
+   "text": "No, two-way sync is a must from the start."
+  },
+  {
+   "id": "h16",
+   "channel": "mic",
+   "language": "es",
+   "text": "De acuerdo, sincronización bidireccional desde el inicio.",
+   "kind": "decision"
+  },
+  {
+   "id": "h17",
+   "channel": "system",
+   "language": "es",
+   "text": "El presupuesto máximo son veinticinco mil euros."
+  },
+  {
+   "id": "h18",
+   "channel": "mic",
+   "language": "es",
+   "text": "¿Quién firma el contrato?"
+  },
+  {
+   "id": "h19",
+   "channel": "system",
+   "language": "es",
+   "text": "La directora, Carmen Ruiz, pero viaja hasta el día doce."
+  },
+  {
+   "id": "h20",
+   "channel": "system",
+   "language": "en",
+   "text": "We'll send you the brand assets and the list of clinics by Thursday.",
+   "kind": "action"
+  },
+  {
+   "id": "h21",
+   "channel": "mic",
+   "language": "en",
+   "text": "Great. Which platforms do you need, iOS and Android?"
+  },
+  {
+   "id": "h22",
+   "channel": "system",
+   "language": "en",
+   "text": "Android first, most of our patients are on Android."
+  },
+  {
+   "id": "h23",
+   "channel": "mic",
+   "language": "es",
+   "text": "Entendido, primero Android y luego iOS."
+  },
+  {
+   "id": "h24",
+   "channel": "system",
+   "language": "es",
+   "text": "Hablamos otra vez el martes para revisar el prototipo."
+  }
+ ],
+ "questions": [
+  {
+   "question": "¿Cuántas clínicas participan en el piloto?",
+   "expect": [
+    "h03"
+   ]
+  },
+  {
+   "question": "Do patients need an account to book?",
+   "expect": [
+    "h04"
+   ]
+  },
+  {
+   "question": "How are appointments confirmed?",
+   "expect": [
+    "h06",
+    "h07"
+   ]
+  },
+  {
+   "question": "¿Hasta cuándo se puede cancelar una cita?",
+   "expect": [
+    "h08"
+   ]
+  },
+  {
+   "question": "¿Cobran por cancelar tarde?",
+   "expect": [
+    "h10"
+   ]
+  },
+  {
+   "question": "Who manages the doctors' calendars?",
+   "expect": [
+    "h11"
+   ]
+  },
+  {
+   "question": "¿Cuándo entrego el prototipo?",
+   "expect": [
+    "h12"
+   ]
+  },
+  {
+   "question": "What did we decide about Google Calendar sync?",
+   "expect": [
+    "h15",
+    "h16"
+   ]
+  },
+  {
+   "question": "What is the maximum budget?",
+   "expect": [
+    "h17"
+   ]
+  },
+  {
+   "question": "Who signs the contract?",
+   "expect": [
+    "h19"
+   ]
+  },
+  {
+   "question": "¿Qué nos envían el jueves?",
+   "expect": [
+    "h20"
+   ]
+  },
+  {
+   "question": "¿Qué plataforma va primero?",
+   "expect": [
+    "h22",
+    "h23"
+   ]
+  },
+  {
+   "question": "When is the next meeting?",
+   "expect": [
+    "h24"
+   ]
+  }
+ ]
+}

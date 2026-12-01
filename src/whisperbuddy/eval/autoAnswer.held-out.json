@@ -1,0 +1,458 @@
+[
+ {
+  "text": "What's your timeline for going live?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "How do customers reset their password today?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Which payment methods do you need to support?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Who owns the product backlog on your side?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Is the mobile app part of this phase?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Does your team already have a design system?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Can we reuse the existing customer database?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Are there any compliance requirements we should know about?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Would a weekly demo work for you?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "How often does the catalog change?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "But what happens to orders that are already in progress?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Also, who handles support after launch?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "I'd love to hear how you currently handle refunds.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "We'd like to understand what the onboarding looks like for a new store.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "I am curious what made you choose that framework.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "It would be helpful to know how many integrations you maintain.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Could you describe your release process?",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Walk us through how an order moves from checkout to delivery.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Tell us what worked and what didn't in the last project.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "I need to understand who signs off on changes.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "¿Cuál es el plazo para salir a producción?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Cómo restablecen hoy los clientes su contraseña?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Qué métodos de pago necesitan soportar?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Quién es el dueño del backlog de su lado?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿La app móvil entra en esta fase?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Su equipo ya tiene un sistema de diseño?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Podemos reutilizar la base de clientes actual?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Hay requisitos de cumplimiento que debamos conocer?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Les serviría una demo semanal?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Cada cuánto cambia el catálogo?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "Pero, ¿qué pasa con los pedidos que ya están en curso?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "Además, ¿quién atiende el soporte después del lanzamiento?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "Me gustaría entender cómo gestionan hoy las devoluciones.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Quisiera preguntar qué pasa cuando un pago falla.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Necesito saber quién aprueba los cambios.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Me interesa conocer cuántas integraciones mantienen.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Descríbeme el proceso de publicación.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Cuéntanos qué funcionó y qué no en el último proyecto.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Explícame por qué eligieron ese framework.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Quería consultarles si el contrato incluye mantenimiento.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "We launched the beta in three cities last month.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Our support team is five people.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "I'll check with legal and get back to you.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "That's exactly what we were hoping for.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Sure.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Makes sense.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Let me pull up the document.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Can you see the chart now?",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Is my audio breaking up?",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "How's the weather over there?",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Could you say that again?",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Can you go back one slide?",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Wait, did I send you the wrong link?",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "She wanted to know if the price included taxes.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "I wonder what they will decide next week.",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Pretty cool, right?",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "So the thing I was going to mention is...",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "What do you think about the",
+  "expected": false,
+  "lang": "en",
+  "kind": "negative"
+ },
+ {
+  "text": "Lanzamos la beta en tres ciudades el mes pasado.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Nuestro equipo de soporte son cinco personas.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Lo reviso con legal y te confirmo.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Eso es justo lo que esperábamos.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Claro.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Tiene sentido.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Déjame abrir el documento.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "¿Ya ven la gráfica?",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "¿Se corta mi audio?",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "¿Qué tal el clima por allá?",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "¿Puedes repetir eso?",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "¿Puedes volver una diapositiva?",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Espera, ¿te mandé el enlace equivocado?",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Ella quería saber si el precio incluía impuestos.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Me pregunto qué decidirán la próxima semana.",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Bastante bien, ¿no?",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "Entonces lo que iba a comentar es...",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ },
+ {
+  "text": "¿Qué opinas sobre el",
+  "expected": false,
+  "lang": "es",
+  "kind": "negative"
+ }
+]

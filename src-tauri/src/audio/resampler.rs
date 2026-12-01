@@ -1,96 +1,161 @@
-// Sub-PRD 3: Sample rate conversion -> 16kHz mono PCM
+//! Stateful conversion of capture PCM to the mono 16 kHz used by the recognizers.
 
-/// Resample audio from one sample rate to another using linear interpolation.
-/// Converts multi-channel audio to mono first, then resamples.
-///
-/// Supports common rates: 44100, 48000, 96000 -> 16000
-pub fn resample(input: &[i16], from_rate: u32, to_rate: u32, channels: u16) -> Vec<i16> {
-    if input.is_empty() {
-        return Vec::new();
-    }
+use std::f64::consts::PI;
 
-    // Step 1: Convert to mono if multi-channel
-    let mono = if channels > 1 {
-        to_mono(input, channels)
-    } else {
-        input.to_vec()
-    };
+const OUTPUT_RATE: u32 = 16_000;
+const PHASES: usize = 128;
 
-    // Step 2: If rates match, no resampling needed
-    if from_rate == to_rate {
-        return mono;
-    }
-
-    // Step 3: Linear interpolation resampling
-    let ratio = from_rate as f64 / to_rate as f64;
-    let output_len = ((mono.len() as f64) / ratio).ceil() as usize;
-    let mut output = Vec::with_capacity(output_len);
-
-    for i in 0..output_len {
-        let src_pos = i as f64 * ratio;
-        let src_idx = src_pos as usize;
-        let frac = src_pos - src_idx as f64;
-
-        if src_idx + 1 < mono.len() {
-            // Linear interpolation between two samples
-            let sample = mono[src_idx] as f64 * (1.0 - frac) + mono[src_idx + 1] as f64 * frac;
-            output.push(sample.round().clamp(i16::MIN as f64, i16::MAX as f64) as i16);
-        } else if src_idx < mono.len() {
-            output.push(mono[src_idx]);
-        }
-    }
-
-    output
+/// A windowed-sinc low-pass filter and a sample clock shared by all callbacks of one
+/// device stream. Its fixed delay is about 1 ms at common native rates. Streams
+/// that already deliver 16 kHz bypass the filter.
+pub(crate) struct CaptureResampler {
+    input_rate: u32,
+    phase: u64,
+    next: usize,
+    history: Vec<f32>,
+    kernels: Vec<Vec<f32>>,
 }
 
-/// Convert interleaved multi-channel audio to mono by averaging channels.
-fn to_mono(input: &[i16], channels: u16) -> Vec<i16> {
-    let ch = channels as usize;
-    let frame_count = input.len() / ch;
-    let mut mono = Vec::with_capacity(frame_count);
-
-    for frame in 0..frame_count {
-        let mut sum: i32 = 0;
-        for c in 0..ch {
-            sum += input[frame * ch + c] as i32;
+impl CaptureResampler {
+    pub(crate) fn new(input_rate: u32) -> Self {
+        let taps = if input_rate > 0 && input_rate != OUTPUT_RATE {
+            // Keep the filter's time span roughly constant on 44.1–192 kHz devices.
+            (input_rate as usize / 500).clamp(32, 384).div_ceil(2) * 2
+        } else {
+            0
+        };
+        let kernels = if taps == 0 {
+            Vec::new()
+        } else {
+            let cutoff = 0.44 * f64::from(input_rate.min(OUTPUT_RATE)) / f64::from(input_rate);
+            (0..PHASES)
+                .map(|phase| kernel(taps, cutoff, phase))
+                .collect()
+        };
+        Self {
+            input_rate,
+            phase: 0,
+            next: 0,
+            history: vec![0.0; taps * 2],
+            kernels,
         }
-        mono.push((sum / ch as i32) as i16);
     }
 
-    mono
+    pub(crate) fn process(&mut self, input: &[i16], channels: u16) -> Vec<i16> {
+        let channels = usize::from(channels);
+        if channels == 0 || self.input_rate == 0 {
+            return Vec::new();
+        }
+        let mono = input.chunks_exact(channels).map(|frame| {
+            frame.iter().map(|&sample| i32::from(sample)).sum::<i32>() / channels as i32
+        });
+        if self.input_rate == OUTPUT_RATE {
+            return mono.map(|sample| sample as i16).collect();
+        }
+
+        let input_rate = u64::from(self.input_rate);
+        let output_rate = u64::from(OUTPUT_RATE);
+        let capacity = ((mono.len() as u64 * output_rate + self.phase) / input_rate) as usize;
+        let mut output = Vec::with_capacity(capacity);
+        let taps = self.history.len() / 2;
+        for sample in mono {
+            let sample = sample as f32;
+            self.history[self.next] = sample;
+            self.history[self.next + taps] = sample;
+            self.next = (self.next + 1) % taps;
+
+            // Retain the rational clock remainder. Rounding each callback's length
+            // independently would slowly stretch both the audio and its timestamps.
+            self.phase += output_rate;
+            while self.phase >= input_rate {
+                self.phase -= input_rate;
+                let phase = (self.phase as usize * PHASES) / OUTPUT_RATE as usize;
+                let samples = &self.history[self.next..self.next + taps];
+                let filtered = samples
+                    .iter()
+                    .zip(&self.kernels[phase])
+                    .map(|(sample, weight)| sample * weight)
+                    .sum::<f32>();
+                output.push(filtered.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16);
+            }
+        }
+        output
+    }
+}
+
+fn kernel(taps: usize, cutoff: f64, phase: usize) -> Vec<f32> {
+    let width = (taps - 1) as f64;
+    let center = width / 2.0 - phase as f64 / PHASES as f64;
+    let mut weights: Vec<_> = (0..taps)
+        .map(|index| {
+            let index = index as f64;
+            let angle = 2.0 * PI * index / width;
+            let blackman = 0.42 - 0.5 * angle.cos() + 0.08 * (2.0 * angle).cos();
+            let position = 2.0 * cutoff * (index - center);
+            let sinc = if position.abs() < f64::EPSILON {
+                1.0
+            } else {
+                (PI * position).sin() / (PI * position)
+            };
+            blackman * sinc
+        })
+        .collect();
+    let sum = weights.iter().sum::<f64>();
+    weights.iter_mut().for_each(|weight| *weight /= sum);
+    weights.into_iter().map(|weight| weight as f32).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_identity_resample() {
-        let input = vec![100, 200, 300, 400, 500];
-        let output = resample(&input, 16000, 16000, 1);
-        assert_eq!(input, output);
+    fn tone(rate: u32, frequency: f64) -> Vec<i16> {
+        (0..rate)
+            .map(|n| {
+                (12_000.0 * (2.0 * PI * frequency * f64::from(n) / f64::from(rate)).sin()) as i16
+            })
+            .collect()
+    }
+
+    fn rms(samples: &[i16]) -> f64 {
+        let power = samples
+            .iter()
+            .map(|&sample| f64::from(sample).powi(2))
+            .sum::<f64>();
+        (power / samples.len() as f64).sqrt()
     }
 
     #[test]
-    fn test_downsample_48k_to_16k() {
-        // 48kHz -> 16kHz is a 3:1 ratio
-        let input: Vec<i16> = (0..480).map(|i| (i * 10) as i16).collect();
-        let output = resample(&input, 48000, 16000, 1);
-        // Output should be roughly 1/3 the size
-        assert!((output.len() as f64 - 160.0).abs() < 2.0);
+    fn native_asr_rate_preserves_mono_and_downmix() {
+        let mut resampler = CaptureResampler::new(16_000);
+        assert_eq!(resampler.process(&[100, 200, 300], 1), [100, 200, 300]);
+        assert_eq!(resampler.process(&[100, 200, 300, 400], 2), [150, 350]);
+        assert!(resampler.process(&[], 1).is_empty());
     }
 
     #[test]
-    fn test_stereo_to_mono() {
-        // Stereo: L=100, R=200, L=300, R=400
-        let input = vec![100i16, 200, 300, 400];
-        let mono = to_mono(&input, 2);
-        assert_eq!(mono, vec![150, 350]);
+    fn exact_second_and_samples_are_independent_of_callback_boundaries() {
+        for rate in [8_000, 44_100, 48_000, 96_000] {
+            let input = tone(rate, 1_701.0);
+            let expected = CaptureResampler::new(rate).process(&input, 1);
+            let mut resampler = CaptureResampler::new(rate);
+            let captured: Vec<_> = input
+                .chunks(127)
+                .flat_map(|callback| resampler.process(callback, 1))
+                .collect();
+            assert_eq!(captured.len(), OUTPUT_RATE as usize, "input rate {rate}");
+            assert_eq!(captured, expected, "input rate {rate}");
+        }
     }
 
     #[test]
-    fn test_empty_input() {
-        let output = resample(&[], 48000, 16000, 1);
-        assert!(output.is_empty());
+    fn downsampling_keeps_speech_band_and_rejects_aliases() {
+        for rate in [44_100, 48_000, 96_000] {
+            let speech = CaptureResampler::new(rate).process(&tone(rate, 3_800.0), 1);
+            let noise = CaptureResampler::new(rate).process(&tone(rate, 11_300.0), 1);
+            // Ignore the filter's startup transient before comparing steady-state RMS.
+            assert!(rms(&speech[160..]) > 8_300.0, "input rate {rate}");
+            assert!(rms(&noise[160..]) < 35.0, "input rate {rate}");
+        }
     }
 }

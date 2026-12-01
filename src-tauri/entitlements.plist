@@ -5,6 +5,9 @@
 	<!-- Microphone / audio-input access under the hardened runtime. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- Allows EventKit to present its Calendar permission request under the hardened runtime. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
 	<!-- Required by the WKWebView JavaScript engine under the hardened runtime. -->
 	<key>com.apple.security.cs.allow-jit</key>
 	<true/>

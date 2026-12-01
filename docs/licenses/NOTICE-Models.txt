@@ -1,0 +1,43 @@
+WhisperBuddy speech model attributions
+=====================================
+
+Silero VAD v6.0 (included in the application)
+--------------------------------------------
+The ONNX export included in the executable is from SYSTRAN faster-whisper
+v1.2.1, commit 65882eee9f5cdbeeb2d877f1131d48cf241b327d.
+SHA-256: 4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2
+Model: https://github.com/snakers4/silero-vad/releases/tag/v6.0
+Export: https://github.com/SYSTRAN/faster-whisper/blob/65882eee9f5cdbeeb2d877f1131d48cf241b327d/faster_whisper/assets/silero_vad_v6.onnx
+MIT license notices: LICENSE-Silero-VAD.txt
+
+Whisper Large v3 Turbo Q5_0 (downloaded separately)
+-------------------------------------------------
+OpenAI Whisper Large v3 Turbo weights, MIT, converted and quantized to Q5_0
+in the whisper.cpp model repository. WhisperBuddy downloads the published
+artifact without modifications, from revision 5359861c739e955e79d9a303bcbc70fb988958b1.
+SHA-256: 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
+Original weights: https://huggingface.co/openai/whisper-large-v3-turbo
+Quantized artifact: https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin
+License notice: LICENSE-Whisper-Turbo.txt
+The independently licensed whisper.cpp code is included in the executable.
+Its MIT license notice is LICENSE-Whisper-CPP.txt.
+
+Parakeet Ultra INT8 (downloaded separately)
+-----------------------------------------
+Base model: NVIDIA Parakeet TDT 0.6B v3, © NVIDIA, CC BY 4.0.
+https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+
+Post-training: Parakeet Ultra, © Moondream, CC BY 4.0, revision
+73175eb7aeb0d82f1e2a6b53b3aabc10a90bcd0b.
+https://huggingface.co/moondream/parakeet-ultra/tree/73175eb7aeb0d82f1e2a6b53b3aabc10a90bcd0b
+
+ONNX export and INT8 quantization: Léo Gaudin, revision
+f7bc472677ff70be95cdb0ef9df509fee6f5ec0b.
+https://huggingface.co/leogaudin/sherpa-onnx-nemo-parakeet-ultra-int8/tree/f7bc472677ff70be95cdb0ef9df509fee6f5ec0b
+
+WhisperBuddy downloads the dmk500 archive from revision
+4c3075af4dfee7dbd06a6a28d2f61f2d86382148 without modifying the weights.
+SHA-256: cc4f1cb2df74634515e2ae7ce2bc7a41fd91090b5a7e5f6634bf1f292fcd5587
+https://huggingface.co/dmk500/parakeet-ultra-sherpa-onnx-int8/tree/4c3075af4dfee7dbd06a6a28d2f61f2d86382148
+The downloaded archive contains LICENSE-WEIGHTS and NOTICE.md.
+License: https://creativecommons.org/licenses/by/4.0/

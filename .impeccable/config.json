@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-11-13T14:08:55.651Z",
+        "reason": "Decisión de diseño de Codex: Instrument Sans es la tipografía incluida bajo OFL en el paquete validado de WhisperBuddy. Su elección mantiene legibles los controles compactos y las citas, comprobados en las capturas de la vista flotante y en la revisión nativa de macOS."
+      }
+    ]
+  }
+}

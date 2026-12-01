@@ -1,17 +1,15 @@
 // Tauri commands for managing local STT model downloads.
 
+use std::sync::Mutex;
+
 use tauri::{command, AppHandle, Manager};
 
-use crate::state::AppState;
+use crate::stt::local_engines::ModelManager;
 
 /// List all local STT engines with their models and download status.
 #[command]
 pub async fn list_local_stt_engines(app: AppHandle) -> Result<String, String> {
-    let state = app.state::<AppState>();
-    let model_mgr = state
-        .model_manager
-        .as_ref()
-        .ok_or("Model manager not initialized")?;
+    let model_mgr = app.state::<Mutex<ModelManager>>();
     let mgr = model_mgr
         .lock()
         .map_err(|_| "Model manager lock poisoned".to_string())?;
@@ -28,11 +26,7 @@ pub async fn download_local_stt_model(
     engine: String,
     model_id: String,
 ) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let model_mgr = state
-        .model_manager
-        .as_ref()
-        .ok_or("Model manager not initialized")?;
+    let model_mgr = app.state::<Mutex<ModelManager>>();
 
     let mut mgr = model_mgr
         .lock()
@@ -48,11 +42,7 @@ pub async fn cancel_model_download(
     engine: String,
     model_id: String,
 ) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let model_mgr = state
-        .model_manager
-        .as_ref()
-        .ok_or("Model manager not initialized")?;
+    let model_mgr = app.state::<Mutex<ModelManager>>();
 
     let mut mgr = model_mgr
         .lock()
@@ -60,24 +50,4 @@ pub async fn cancel_model_download(
 
     mgr.cancel_download(&engine, &model_id);
     Ok(())
-}
-
-/// Delete a downloaded local STT model.
-#[command]
-pub async fn delete_local_stt_model(
-    app: AppHandle,
-    engine: String,
-    model_id: String,
-) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let model_mgr = state
-        .model_manager
-        .as_ref()
-        .ok_or("Model manager not initialized")?;
-
-    let mut mgr = model_mgr
-        .lock()
-        .map_err(|_| "Model manager lock poisoned".to_string())?;
-
-    mgr.delete_model(&engine, &model_id)
 }

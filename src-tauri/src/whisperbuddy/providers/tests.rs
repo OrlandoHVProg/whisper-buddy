@@ -1,0 +1,1168 @@
+use super::*;
+use std::sync::Mutex as SyncMutex;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
+use tokio_tungstenite::{accept_async, WebSocketStream};
+
+#[path = "mixed_source_tests.rs"]
+mod mixed_source_tests;
+
+fn prompt_test_meeting() -> memory::Meeting {
+    memory::Meeting {
+        id: "meeting".into(),
+        title: "Product".into(),
+        profile: memory::Profile::Meeting,
+        created_at: "2026-11-13T14:00:00Z".into(),
+        calendar_event: None,
+        brief: None,
+        ended_at: None,
+        capture_started_ms: None,
+        language: memory::TranscriptionLanguage::Auto,
+        previous_meeting_id: None,
+        series_id: None,
+        use_previous_context: false,
+        allow_previous_context_in_gemini: false,
+        options: Default::default(),
+    }
+}
+
+fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
+    Source {
+        id: id.into(),
+        kind: memory::SourceKind::Transcript,
+        text: text.into(),
+        start_ms: Some(start_ms),
+        speaker: Some("Invitado".into()),
+        status: Some(Status::Unreviewed),
+        summary: None,
+        document_id: None,
+        document_name: None,
+        page: None,
+        local: None,
+        meeting_id: None,
+        meeting_title: None,
+        citation_number: None,
+    }
+}
+
+#[test]
+fn citation_ids_require_valid_numeric_anchors() {
+    assert_eq!(
+        citation_indices(
+            "30 days [1], pending [2], repeat [1], unknown [9], and [garbage]",
+            2
+        ),
+        [1, 2]
+    );
+}
+
+#[test]
+fn grouped_citations_preserve_valid_unique_sources_in_order() {
+    assert_eq!(
+        citation_indices(
+            "Respuesta [1] y [4, 5, 7], repetida [5, 4], con una referencia fuera de rango [0, 8, 3].",
+            7,
+        ),
+        [1, 4, 5, 7, 3],
+    );
+    assert_eq!(
+        citation_indices(
+            "Rangos [1-2], texto [3, foo], vacíos [5,], escape \\[5], enlace [4, 5](https://example.test), ![6](icon), [label][2], `values[7, 6]`.\n[7]: https://example.test\nCitas [4][1].",
+            7,
+        ),
+        [4, 1],
+    );
+}
+
+#[test]
+fn citations_in_code_are_not_evidence() {
+    assert_eq!(
+        citation_indices(
+            "The stored value is 30 days [1].\n```python\nvalues[2]\n```\nRead `values[4]` and follow the retention policy [3].",
+            4
+        ),
+        [1, 3]
+    );
+}
+
+#[test]
+fn focused_request_accepts_a_statement_and_prompts_a_solution_with_cited_facts() {
+    let payload = json!({
+        "requestId": "request",
+        "meetingId": "meeting",
+        "provider": "gemini_flash",
+        "question": "Sugiere qué puedo decir en la reunión a partir de esta intervención y la conversación previa.",
+        "audioConsent": false,
+        "focusSegmentId": "selected",
+    });
+    let ask: Ask = serde_json::from_value(payload.clone()).unwrap();
+    assert_eq!(ask.focus_segment_id.as_deref(), Some("selected"));
+    assert!(!ask.automatic);
+    assert!(ask.previous_reply_id.is_none());
+    assert_eq!(ask.response_length, ResponseLength::Standard);
+    let mut ordinary = payload;
+    ordinary.as_object_mut().unwrap().remove("focusSegmentId");
+    assert!(serde_json::from_value::<Ask>(ordinary)
+        .unwrap()
+        .focus_segment_id
+        .is_none());
+
+    let record = prompt_test_meeting();
+    let sources = [transcript("selected", "We need to revisit the launch date.", 180_000)];
+    let prompt = response_prompt(&ask.question, &record, &sources, true);
+    let instruction = &prompt.instructions;
+    assert!(instruction.contains("selected conversational turn"));
+    assert!(instruction.contains("Write in the language of that turn."));
+    assert!(instruction.contains("general technical knowledge"));
+    assert!(instruction.contains("solution first"));
+    assert!(instruction.contains("PROPUESTA:"));
+    assert!(instruction.contains("Use the preceding turns to recover the topic"));
+    assert!(instruction.contains("Lead with an answer the user could say aloud, after the required proposal marker"));
+    assert!(instruction.contains("explain the main trade-off or failure mode, and give a concrete check"));
+    assert!(instruction.contains("Do not append a follow-up question or invitation to continue"));
+    let reference = prompt.evidence;
+    assert_eq!(reference["sources"][0]["cite"], 1);
+    assert_eq!(reference["sources"][0]["text"], sources[0].text);
+
+    let automatic = automatic_prompt("¿Qué fecha se acordó?", &record, &sources, false);
+    assert!(automatic.instructions.contains("reply with exactly SKIP"));
+    assert!(automatic.instructions.contains("reply with exactly NO_CONTEXT"));
+    assert!(automatic.instructions.contains("incomplete, casual, rhetorical"));
+    assert!(automatic.instructions.contains("Never offer to execute, implement, inspect, or continue work for the user"));
+    assert!(automatic.instructions.contains("cite independent evidence"));
+    assert!(automatic.instructions.contains("naming a concrete approach, its main trade-off and a way to verify it"));
+    assert_eq!(automatic_outcome("El lunes [1].", &sources, false, None), None);
+    assert_eq!(automatic_outcome("SKIP", &sources, false, None), Some(AutomaticOutcome::Ignored));
+    assert_eq!(automatic_outcome("¿Puedes concretar?", &[], false, None), Some(AutomaticOutcome::Unanswered));
+
+    let mut previous = sources[0].clone();
+    previous.meeting_id = Some("prior".into());
+    previous.meeting_title = Some("Planificación anterior".into());
+    let prompt = response_prompt("¿Qué se acordó en la sesión anterior?", &record, &[previous], false);
+    assert_eq!(prompt.evidence["sources"][0]["previous_meeting"], "Planificación anterior");
+    assert!(prompt.instructions.contains("factual lookup about existing evidence"));
+    assert!(prompt.instructions.contains("Prefer confirmed findings from the current session"));
+    assert!(prompt.instructions.contains("Never present an earlier-session decision as an agreement in this session"));
+}
+
+#[test]
+fn automatic_focus_preserves_the_detected_question_instead_of_the_entire_turn() {
+    let record = prompt_test_meeting();
+    let question = "¿Por qué necesitamos eso?";
+    let sources = [
+        transcript("selected", "Del despliegue. ¿Por qué necesitamos eso? Sí, antes.", 30_000),
+        transcript("context", "Las pruebas de integración requieren un entorno compartido.", 25_000),
+    ];
+    let automatic = automatic_prompt(question, &record, &sources, true);
+    assert_eq!(automatic.evidence["question"], question);
+    assert_eq!(automatic.evidence["sources"][0]["text"], sources[0].text);
+    assert_eq!(automatic.evidence["sources"][1]["text"], sources[1].text);
+    assert!(automatic.instructions.contains("Leading or trailing speech fragments"));
+    assert!(automatic.instructions.contains("Responde en español"));
+
+    let clarified = [
+        sources[0].clone(),
+        sources[1].clone(),
+        transcript("clarification", "Lo piden para aislar las pruebas de producción.", 35_000),
+    ];
+    let retry = response_prompt_for(question, &record, &clarified, PromptTarget::QuestionInTurn { include_following: true });
+    assert_eq!(retry.evidence["question"], question);
+    assert_eq!(retry.evidence["sources"][2]["transcript_ms"], 35_000);
+    assert!(retry.instructions.contains("Answer the question supplied in the question field"));
+    assert!(retry.instructions.contains("Identify and cite anything that was clarified afterward"));
+    assert!(!retry.instructions.contains("Automatic response rules"));
+}
+
+#[test]
+fn automatic_missing_context_is_distinct_from_filtered_speech() {
+    let references = [transcript("selected", "Prefiero seguir después.", 1_000)];
+    for (text, sources, proposal, expected) in [
+        ("No context.", &references[..], false, Some(AutomaticOutcome::Unanswered)),
+        ("NO_CONTEXT", &[][..], false, Some(AutomaticOutcome::Unanswered)),
+        ("", &[][..], false, Some(AutomaticOutcome::Unanswered)),
+        ("Una fecha no respaldada.", &[][..], false, Some(AutomaticOutcome::Unanswered)),
+        ("skip.", &[][..], false, Some(AutomaticOutcome::Ignored)),
+        ("PROPUESTA: Revisemos el estado primero.", &[][..], true, None),
+        ("El lunes [1].", &references[..], false, None),
+    ] {
+        assert_eq!(automatic_outcome(text, sources, proposal, None), expected, "{text}");
+    }
+
+    let mut answer = Answer {
+        text: String::new(),
+        sources: Vec::new(),
+        proposal: false,
+        provider: Provider::Demo,
+        model: "fixture".into(),
+        elapsed_ms: 10,
+        first_token_ms: None,
+        retrieval_ms: 0,
+        input_bytes: 0,
+        output_bytes: 0,
+        truncated: false,
+        uncited: false,
+        local_search_timed_out: false,
+        automatic_outcome: Some(AutomaticOutcome::Unanswered),
+        context_by_kind: None,
+        retry_of: None,
+    };
+    assert!(answer.visible(true));
+    assert!(!answer.visible(false));
+    assert_eq!(serde_json::to_value(&answer).unwrap()["automaticOutcome"], "unanswered");
+    answer.automatic_outcome = Some(AutomaticOutcome::Ignored);
+    assert!(!answer.visible(true));
+}
+
+#[test]
+fn automatic_factual_response_requires_a_source_beyond_the_question() {
+    let question = transcript("selected", "¿Ya habilitaste el guardado?", 2_000);
+    let later_answer = transcript("confirmation", "Se habilitó el guardado.", 3_000);
+    assert_eq!(
+        automatic_outcome("Ya lo habilité [1].", std::slice::from_ref(&question), false, Some("selected")),
+        Some(AutomaticOutcome::Unanswered)
+    );
+    assert_eq!(
+        automatic_outcome("El guardado se habilitó [2].", &[question, later_answer], false, Some("selected")),
+        None
+    );
+    assert_eq!(
+        automatic_outcome("PROPUESTA: Guarda el cambio en una transacción.", &[], true, Some("selected")),
+        None
+    );
+}
+
+#[test]
+fn conversation_guidance_reaches_text_providers_including_questions_for_the_team() {
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    let question = "What questions could I ask the panel about the retry strategy?";
+    let sources = [transcript("selected", "We use exponential backoff.", 3_000)];
+    let prompt = meeting_prompt(question, &record, &sources);
+    let request = gemini_text_request(
+        &http().unwrap(),
+        "test-flash",
+        "not-a-real-key",
+        &prompt,
+        json!({"maxOutputTokens": 512}),
+    )
+    .unwrap()
+    .build()
+    .unwrap();
+    let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+    let instructions = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+    assert!(instructions.contains("helping the candidate explain their reasoning"));
+    assert!(instructions.contains("If the user explicitly asks for questions to bring up, give those as suggested words for the participants"));
+    assert!(instructions.contains("When a detail is missing, state an assumption or give a conditional answer"));
+    assert!(instructions.contains("Cite [number] only for facts supported by the current numbered sources"));
+    let evidence: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(evidence["question"], question);
+    assert_eq!(evidence["sources"][0]["text"], sources[0].text);
+    let ollama = ollama_request("test-local", &prompt, 512);
+    assert_eq!(ollama["messages"][0]["content"], instructions);
+}
+
+#[test]
+fn response_length_controls_the_prompt_and_the_text_budget() {
+    let record = prompt_test_meeting();
+    for (value, manual, automatic, guidance) in [
+        ("brief", 384, 256, "Use a short paragraph"),
+        ("standard", 1024, 512, "followed by two or three concise points"),
+        ("detailed", 1536, 1024, "validation steps the team could discuss"),
+    ] {
+        let ask: Ask = serde_json::from_value(json!({
+            "requestId": "request", "meetingId": "meeting", "provider": "ollama",
+            "question": "How should we implement idempotency?", "audioConsent": false,
+            "responseLength": value,
+        })).unwrap();
+        let mut prompt = response_prompt(&ask.question, &record, &[], false);
+        prompt.apply_response_length(ask.response_length, false);
+        assert!(prompt.instructions.contains(guidance));
+        assert_eq!(ask.response_length.output_tokens(false), manual);
+        assert_eq!(ask.response_length.output_tokens(true), automatic);
+    }
+}
+
+#[test]
+fn focused_pipeline_question_excludes_number_matches_and_keeps_recent_discussion() {
+    let turns = vec![
+        transcript("focus", "¿Para qué ejecutar nueve pipelines?", 45_000),
+        transcript("prelude-1", "Podemos unificarlo en una entrega.", 38_000),
+        transcript("prelude-2", "Ahora aparecen nueve unidades activas.", 30_000),
+        transcript("prelude-3", "El lanzamiento lleva retraso.", 22_000),
+        transcript("prelude-4", "Queremos preparar la salida de esta semana.", 14_000),
+    ];
+    let mut distractor = transcript("wiki", "Nueve unidades activas pasan de un wiki a otro en una entrega.", 0);
+    distractor.kind = SourceKind::Git;
+    let mut workflow = transcript("workflow", "The deployment pipeline runs unit tests and groups jobs by service.", 0);
+    workflow.kind = SourceKind::Git;
+    let topic = memory::FocusTopic::from_turn(&turns[0].text).unwrap();
+    assert!(!topic.matches(&distractor) && topic.matches(&workflow));
+    assert_eq!(topic.search_query(&turns[0].text), "pipelines");
+    assert!(memory::FocusTopic::from_turn("¿Y cómo lo haríamos?").is_none());
+    assert!(memory::FocusTopic::from_turn("How should we do it?").is_none());
+
+    let hits = vec![distractor, workflow].into_iter().filter(|source| topic.matches(source)).collect();
+    let sources = memory::blend_context(turns, hits, vec![], true);
+    assert_eq!(sources.iter().map(|source| source.id.as_str()).collect::<Vec<_>>(),
+        ["focus", "prelude-1", "prelude-2", "prelude-3", "prelude-4", "workflow"]);
+    let mut prompt = response_prompt("Sugiere qué puedo decir.", &prompt_test_meeting(), &sources, true);
+    prompt.apply_response_length(ResponseLength::Standard, false);
+    assert!(prompt.instructions.contains("what concrete benefit would make the approach worthwhile"));
+    assert!(prompt.instructions.contains("parallel checks for affected components"));
+    assert!(prompt.instructions.contains("how the team could check the result"));
+    assert!(!prompt.evidence.to_string().contains("wiki"));
+}
+
+#[test]
+fn focused_flash_request_contains_only_authorized_local_excerpts() {
+    use local_context::{Index, Kind, NewSource, Scope, SearchScope};
+    use std::{fs, process::Command};
+
+    let start = Instant::now();
+    let fixture = std::env::temp_dir().join(format!("wb-flash-fixture-{}", uuid::Uuid::new_v4()));
+    let repo = fixture.join("ferrox-repo");
+    fs::create_dir_all(&repo).unwrap();
+    let note = fixture.join("ferrox-contrato.md");
+    let private = fixture.join("ferrox-local.md");
+    fs::write(
+        &note,
+        "# Ferrox webhook\nPostgreSQL confirma el duplicado con HTTP 204. FERROX-ACK-M71.\n",
+    )
+    .unwrap();
+    fs::write(
+        &private,
+        "# Ferrox webhook\nControl de alcance PostgreSQL. FERROX-LOCAL-Z63.\n",
+    )
+    .unwrap();
+    fs::write(repo.join("ferrox.sql"), "-- Ferrox webhook PostgreSQL FERROX-SQL-B7P2\nINSERT INTO charges (event_id) VALUES ($1) ON CONFLICT (event_id) DO NOTHING RETURNING id;\n").unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["add", "ferrox.sql"],
+        &[
+            "-c",
+            "user.name=WhisperBuddy Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "Fictitious SQL",
+        ],
+    ] {
+        assert!(Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+
+    let index = Index::at(&fixture);
+    let record = prompt_test_meeting();
+    let scope = SearchScope {
+        meeting_id: &record.id,
+        profile: "meeting",
+        project: None,
+    };
+    let link = |kind, path| {
+        let source = index
+            .add(NewSource {
+                kind,
+                path,
+                scope: Scope::Meeting(record.id.clone()),
+                allow_cloud: false,
+            })
+            .unwrap();
+        index.refresh(&source.id).unwrap();
+        source.id
+    };
+    let git_id = link(Kind::Git, repo);
+    let note_id = link(Kind::Obsidian, note);
+    link(Kind::Obsidian, private);
+
+    let focused = [
+        transcript("anchor", "¿Y cómo lo resolverías?", 12_000),
+        transcript(
+            "request",
+            "En Ferrox queremos el mecanismo SQL y el ACK.",
+            7_600,
+        ),
+        transcript(
+            "topic",
+            "El webhook Ferrox de PostgreSQL reintenta el mismo ID de evento.",
+            5_000,
+        ),
+    ];
+    let search = focused
+        .iter()
+        .map(|source| source.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(index.search(scope, &search, false, 5).unwrap().len(), 3);
+    let request_body = || {
+        let local = index
+            .search(scope, &search, true, 5)
+            .unwrap()
+            .into_iter()
+            .filter(|hit| {
+                index
+                    .authorized(scope, std::slice::from_ref(&hit.source_id), true)
+                    .unwrap()
+            })
+            .map(Source::from)
+            .collect();
+        let sources = memory::blend_context(focused.to_vec(), local, vec![], true);
+        let mut prompt =
+            response_prompt("Sugiere cómo responder o avanzar.", &record, &sources, true);
+        prompt.apply_response_length(ResponseLength::Standard, false);
+        let request = gemini_text_request(
+            &http().unwrap(),
+            "gemini-3.5-flash-lite",
+            "dummy-test-only",
+            &prompt,
+            json!({"maxOutputTokens": ResponseLength::Standard.output_tokens(false)}),
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+        let body: Value =
+            serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        let body = serde_json::from_str::<Value>(
+            body.pointer("/contents/0/parts/0/text")
+                .unwrap()
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        (body, serde_json::to_value(SourceCounts::count(&sources)).unwrap())
+    };
+
+    let (before, before_counts) = request_body();
+    assert_eq!(before["sources"].as_array().unwrap().len(), 3);
+    assert_eq!(before_counts, json!({"transcript":3,"pdf":0,"obsidian":0,"git":0}));
+    index.configure(&git_id, true).unwrap();
+    index.configure(&note_id, true).unwrap();
+    let (after, after_counts) = request_body();
+    assert_eq!(after["sources"].as_array().unwrap().len(), 5);
+    assert_eq!(after_counts, json!({"transcript":3,"pdf":0,"obsidian":1,"git":1}));
+    for (position, turn) in focused.iter().enumerate() {
+        assert_eq!(after["sources"][position]["text"], turn.text);
+    }
+    let payload = after.to_string();
+    assert!(payload.contains("FERROX-SQL-B7P2") && payload.contains("FERROX-ACK-M71"));
+    assert!(!payload.contains("FERROX-LOCAL-Z63"));
+    index.configure(&note_id, false).unwrap();
+    assert!(!request_body().0.to_string().contains("FERROX-ACK-M71"));
+    fs::remove_dir_all(fixture).unwrap();
+    println!("Prepared Gemini Flash request: 3 prior/anchor turns, 2 encoded authorized excerpts, 1 excluded; grant revocation respected. No network. {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+}
+
+#[tokio::test]
+#[ignore = "uses a local Ollama model via loopback with synthetic transcript evidence"]
+async fn real_ollama_focused_pipeline_rationale() {
+    let model = std::env::var("WB_TECHNICAL_OLLAMA_MODEL").unwrap_or_else(|_| "gemma3:4b".into());
+    let sources = [
+        transcript("focus", "¿Para qué ejecutar nueve pipelines?", 45_000),
+        transcript("prelude-1", "Podemos unificarlo en una entrega.", 38_000),
+        transcript("prelude-2", "Ahora aparecen nueve unidades activas.", 30_000),
+        transcript("prelude-3", "El lanzamiento lleva retraso.", 22_000),
+    ];
+    let mut prompt = response_prompt("Sugiere qué puedo decir.", &prompt_test_meeting(), &sources, true);
+    prompt.apply_response_length(ResponseLength::Standard, false);
+    let answer = local_technical_reply(&model, &prompt, ResponseLength::Standard).await;
+    let body = proposal_body(&answer.text).expect("give a suggestion the user can say aloud").to_lowercase();
+    assert!(body.contains("independ") || body.contains("aisl") || body.contains("separa"));
+    assert!(body.contains("unific") || body.contains("únic") || body.contains("común") || body.contains("solo"));
+    assert!(body.contains("paralel") || body.contains("component") || body.contains("artefacto"));
+    let names_check = ["prueb", "test", "comprob", "verific"].iter().any(|term| body.contains(term));
+    assert!(names_check && (body.contains("fall") || body.contains("bloque")));
+}
+
+#[tokio::test]
+#[ignore = "uses a local Ollama model via loopback with synthetic transcript evidence"]
+async fn real_ollama_technical_reply_and_refinement() {
+    let model = std::env::var("WB_TECHNICAL_OLLAMA_MODEL").unwrap_or_else(|_| "gemma3:4b".into());
+    let record = prompt_test_meeting();
+    let sources = [
+        transcript("focus", "¿Y cómo lo implementaríamos?", 20_000),
+        transcript("constraint", "El servicio usa PostgreSQL. Podemos añadir UNIQUE(provider_event_id) en la tabla de cargos y usar INSERT ... ON CONFLICT (provider_event_id) DO NOTHING RETURNING id. Preferimos resolverlo en la base actual.", 16_000),
+        transcript("problem", "El proveedor conserva el mismo ID al reenviar un webhook. El cargo es una fila de la base. Necesitamos una sola fila por evento incluso si llegan dos peticiones a la vez.", 12_000),
+    ];
+    let length = ResponseLength::Detailed;
+    let mut prompt = response_prompt("Sugiere cómo responder o avanzar.", &record, &sources, true);
+    prompt.apply_response_length(length, false);
+    let first = local_technical_reply(&model, &prompt, length).await;
+    let proposal = proposal_body(&first.text).expect("focused response should give a solution");
+    let lower = proposal.to_lowercase();
+    assert!(lower.contains("unique") || lower.contains("clave única") || lower.contains("primary key") || lower.contains("unicidad"));
+    assert!(lower.contains("on conflict") || lower.contains("insert") && lower.contains("rechaz"));
+    assert!(lower.contains("prueb") || lower.contains("verific"));
+    assert!(!citation_indices(proposal, sources.len()).is_empty());
+
+    let previous = PreviousReply {
+        id: "first".into(), meeting_id: record.id.clone(), cloud: false,
+        question: format!("{} {} {}", sources[0].text, sources[1].text, sources[2].text),
+        text: proposal.into(), dependencies: vec![], previous_meeting_id: None,
+    };
+    let mut prompt = response_prompt("¿Y si dos workers procesan el mismo evento a la vez? ¿Qué ejecuta cada uno y cómo confirma el segundo el duplicado sin otro cargo?", &record, &sources, false);
+    prompt.refine(&previous);
+    prompt.apply_response_length(length, false);
+    let follow_up = local_technical_reply(&model, &prompt, length).await;
+    let body = proposal_body(&follow_up.text).expect("follow-up should refine the solution").to_lowercase();
+    assert!(body.contains("worker") || body.contains("concurr"));
+    assert!(body.contains("on conflict") || body.contains("insert") && body.contains("rechaz"));
+    assert!(body.contains("segundo") || body.contains("duplicad"));
+}
+
+async fn local_technical_reply(model: &str, prompt: &ProviderPrompt, length: ResponseLength) -> Generation {
+    let start = Instant::now();
+    let response = http().unwrap().post(OLLAMA_ENDPOINT)
+        .json(&ollama_request(model, prompt, length.output_tokens(false)))
+        .send().await.unwrap();
+    let generation = read_text_response(response, Provider::Ollama, |_| {}, start).await.unwrap();
+    println!("{model}. First token: {:?} ms. Total: {} ms.\n{}", generation.first_token_ms, start.elapsed().as_millis(), generation.text);
+    assert!(!stopped_at_limit(generation.finish.as_deref()));
+    generation
+}
+
+#[test]
+fn accepts_a_previous_reply_for_deliberate_refinement() {
+    let ask: Ask = serde_json::from_value(json!({
+        "requestId": "follow-up",
+        "meetingId": "meeting",
+        "provider": "gemini_flash",
+        "question": "Dame un ejemplo del outbox.",
+        "audioConsent": false,
+        "previousReplyId": "previous-proposal"
+    }))
+    .unwrap();
+    assert_eq!(ask.previous_reply_id.as_deref(), Some("previous-proposal"));
+    assert!(ask.focus_segment_id.is_none());
+    assert!(!ask.automatic);
+
+    let mut previous = PreviousReply {
+        id: "previous-proposal".into(),
+        meeting_id: "meeting".into(),
+        cloud: false,
+        question: "How would you handle duplicate events?".into(),
+        text: "Use an outbox and make the consumer idempotent.".into(),
+        dependencies: vec![("private-note".into(), "citation".into())],
+        previous_meeting_id: None,
+    };
+    assert!(!previous.can_refine(&ask));
+    previous.cloud = true;
+    assert!(previous.can_refine(&ask));
+    previous.meeting_id = "unrelated-meeting".into();
+    assert!(!previous.can_refine(&ask));
+}
+
+#[tokio::test]
+async fn lifecycle_deletion_cancels_and_forgets_queries_and_replies_using_deleted_meeting() {
+    let state = Requests::default();
+    let mut receivers = Vec::new();
+    for (id, meeting, previous) in [
+        ("deleted-request", "origin", None),
+        ("follow-up-affected", "follow-up", Some("origin")),
+        ("follow-up-independent", "follow-up", None),
+    ] {
+        let (cancel, receiver) = watch::channel(false);
+        receivers.push(receiver);
+        state.active.lock().await.insert(id.into(), ActiveRequest {
+            meeting_id: meeting.into(), previous_meeting_id: previous.map(str::to_owned), cancel,
+        });
+        state.proposals.lock().await.push_back(PreviousReply {
+            id: id.into(), meeting_id: meeting.into(), cloud: false, question: "?".into(),
+            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned),
+        });
+    }
+    state.forget_meeting("origin").await;
+    assert!(*receivers[0].borrow());
+    assert!(*receivers[1].borrow());
+    assert!(!*receivers[2].borrow());
+    let proposals = state.proposals.lock().await;
+    assert_eq!(proposals.len(), 1);
+    assert_eq!(proposals[0].id, "follow-up-independent");
+}
+
+#[test]
+fn factual_local_lookup_does_not_prompt_for_a_technical_proposal() {
+    let source = Source {
+        id: "invoice-checkout".into(),
+        kind: memory::SourceKind::Git,
+        text: "retryInvoice({ attempts: 3 });".into(),
+        start_ms: None,
+        speaker: None,
+        status: None,
+        summary: None,
+        document_id: None,
+        document_name: None,
+        page: None,
+        meeting_id: None,
+        meeting_title: None,
+        citation_number: None,
+        local: Some(memory::LocalCitation {
+            source_id: "repo".into(),
+            label: "invoice-service".into(),
+            title: "invoice".into(),
+            path: "src/invoice.ts".into(),
+            heading: Some("retryInvoice".into()),
+            block: None,
+            start_line: 1,
+            end_line: 1,
+            revision: "revision".into(),
+            commit: None,
+            dirty: true,
+        }),
+    };
+    let sources = [source];
+    assert!(asks_for_existing_evidence(
+        "Según src/invoice.ts, ¿cuántos intentos hace retryInvoice en el checkout?",
+        &sources,
+        false
+    ));
+    assert!(!asks_for_existing_evidence(
+        "Según src/invoice.ts, ¿cuántos intentos debería configurar?",
+        &sources,
+        false
+    ));
+    assert!(!asks_for_existing_evidence(
+        "Según src/invoice.ts, diseña otra estrategia de reintento.",
+        &sources,
+        false
+    ));
+}
+
+#[test]
+fn proposal_accepts_bilingual_solutions_and_an_optional_follow_up() {
+    for body in [
+        "Guarda el identificador del evento en la misma transacción. ¿Ya hay una clave única?",
+        "Store the event ID in the same transaction. Is there already a unique key?",
+    ] {
+        let marked = format!(" \nPROPUESTA: {body}\n ");
+        assert_eq!(proposal_body(&marked), Some(body));
+    }
+}
+
+#[test]
+fn proposal_rejects_empty_body_or_clarification_without_a_solution() {
+    for invalid in [
+        "Guarda el identificador del evento.",
+        "La palabra PROPUESTA: no inicia la respuesta.",
+        "PROPUESTA:",
+        "PROPUESTA: [1]",
+        "PROPUESTA: ¿Ya hay una clave única?",
+        "PROPUESTA: Is there already a unique key?",
+    ] {
+        assert_eq!(proposal_body(invalid), None, "{invalid:?}");
+    }
+}
+
+#[test]
+fn removes_standalone_action_offers_and_keeps_requested_questions() {
+    let answer = "Propongo conservar la misma clave durante los reintentos. [1]";
+    for offer in [
+        "¿Prefieres que revisemos los correos específicos?",
+        "¿Deseas que detalle la validación de los permisos?",
+        "Would you like me to implement this?",
+    ] {
+        let reply = format!("{answer}\n\n{offer}");
+        assert_eq!(strip_action_offer(&reply), answer);
+    }
+    let for_attendees = "PREGUNTA:\n¿Prefieres que el equipo de soporte sea responsable de esa decisión?";
+    assert_eq!(strip_action_offer(for_attendees), for_attendees);
+    assert_eq!(meeting_question_body(for_attendees), for_attendees.split_once('\n').map(|(_, question)| question));
+    assert!(meeting_question_body("PREGUNTA: El equipo confirmó el cambio.").is_none());
+    let code = "La consulta usa `where invoice_id = ?`";
+    assert_eq!(strip_action_offer(code), code);
+}
+
+#[test]
+fn publishing_requires_https_or_loopback() {
+    assert!(publish_url("http://192.168.1.2:3300").is_err());
+    assert!(publish_url("https://name:secret@server.test").is_err());
+    assert_eq!(
+        publish_url("http://127.0.0.1:8787").unwrap().path(),
+        "/api/meetings"
+    );
+}
+#[test]
+fn parses_text_stream_chunks_and_usage() {
+    let flash = json!({"candidates":[{"content":{"parts":[{"text":"thought","thought":true},{"text":"30 days [1]"}]}}],"usageMetadata":{"totalTokenCount":8}});
+    assert_eq!(
+        response_value(&flash, Provider::GeminiFlash).0,
+        "30 days [1]"
+    );
+    let ollama = json!({"message":{"content":"30 days [1]"},"prompt_eval_count":10,"eval_count":4});
+    assert_eq!(
+        response_value(&ollama, Provider::Ollama).1.unwrap()["outputTokens"],
+        4
+    );
+}
+
+async fn fixture_listener() -> TcpListener {
+    TcpListener::bind("127.0.0.1:0").await.unwrap()
+}
+
+async fn accept_http_request(listener: &TcpListener) -> (TcpStream, Vec<u8>) {
+    let (mut connection, _) = listener.accept().await.unwrap();
+    let body = read_http_request(&mut connection).await;
+    (connection, body)
+}
+
+async fn read_http_request(connection: &mut TcpStream) -> Vec<u8> {
+    let mut request = Vec::new();
+    while !request.ends_with(b"\r\n\r\n") {
+        request.push(connection.read_u8().await.unwrap());
+        assert!(request.len() < 4096);
+    }
+    let content_length = std::str::from_utf8(&request).unwrap().lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case("content-length").then(|| value.trim().parse().unwrap())
+    }).unwrap_or(0);
+    let mut body = vec![0; content_length];
+    connection.read_exact(&mut body).await.unwrap();
+    body
+}
+
+async fn send_chunk(connection: &mut TcpStream, chunk: &[u8]) {
+    connection
+        .write_all(format!("{:x}\r\n", chunk.len()).as_bytes())
+        .await
+        .unwrap();
+    connection.write_all(chunk).await.unwrap();
+    connection.write_all(b"\r\n").await.unwrap();
+}
+
+fn flash_event(text: &str, usage: Option<usize>) -> String {
+    let mut value = json!({"candidates":[{"content":{"parts":[
+        {"text":"reasoning", "thought":true}, {"text":text}
+    ]}}]});
+    if let Some(count) = usage {
+        value["usageMetadata"] = json!({"totalTokenCount":count});
+    }
+    format!("data: {value}\r\n\r\n")
+}
+
+#[tokio::test]
+async fn gemini_flash_streams_fragmented_sse_and_reports_transport_loss() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let start = Instant::now();
+        let listener = fixture_listener().await;
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut connection, _) = accept_http_request(&listener).await;
+            connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n").await.unwrap();
+            send_chunk(&mut connection, b": heartbeat\r\n\r\n").await;
+            let first = flash_event("Se acordaron 30 días", None);
+            let split = first.find("í").unwrap() + 1;
+            send_chunk(&mut connection, &first.as_bytes()[..split]).await;
+            send_chunk(&mut connection, &first.as_bytes()[split..]).await;
+            let final_event = flash_event(" [1].", Some(16));
+            send_chunk(&mut connection, final_event.as_bytes()).await;
+            // The final SSE event may close at the end of its data line.
+            send_chunk(&mut connection, b"data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}").await;
+            send_chunk(&mut connection, b"").await;
+        });
+        let received = SyncMutex::new(Vec::new());
+        let answer = send_text_answer(http().unwrap().get(&url), Provider::GeminiFlash, |text| {
+            received.lock().unwrap().push(text.to_owned());
+        }, start, &mut TextTiming::default(), || true).await.unwrap();
+        server.await.unwrap();
+        assert_eq!(answer.text, "Se acordaron 30 días [1].");
+        assert_eq!(*received.lock().unwrap(), ["Se acordaron 30 días", "Se acordaron 30 días [1]."]);
+        assert_eq!(answer.usage.unwrap()["totalTokenCount"], 16);
+        assert_eq!(answer.finish.as_deref(), Some("STOP"));
+        assert_eq!(citation_indices(&answer.text, 1), [1]);
+        println!("Gemini Flash SSE local fixture: {} ms first token, {:.2} ms complete",
+            answer.first_token_ms.unwrap(), start.elapsed().as_secs_f64() * 1000.0);
+
+        let listener = fixture_listener().await;
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let cut = tokio::spawn(async move {
+            let (mut connection, _) = accept_http_request(&listener).await;
+            connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n").await.unwrap();
+            send_chunk(&mut connection, flash_event("partial", None).as_bytes()).await;
+            // Drop the connection without its HTTP chunked terminator.
+        });
+        let start = Instant::now();
+        let mut timing = TextTiming::default();
+        let error = send_text_answer(http().unwrap().get(&url), Provider::GeminiFlash, |_| {}, start, &mut timing, || true)
+            .await.err().unwrap();
+        cut.await.unwrap();
+        assert_eq!(error.message, "Se cortó la conexión con el proveedor");
+        assert_eq!(error.retries, 0);
+        assert_eq!(error.kind, "stream");
+        assert_eq!(timing.attempts[0].http_status, Some(200));
+        assert!(timing.attempts[0].first_text_ms.is_some());
+        println!("Gemini Flash SSE interrupted transport: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+    }).await.expect("SSE fixture timed out");
+}
+
+#[tokio::test]
+async fn gemini_flash_records_preparation_headers_and_first_text() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let listener = fixture_listener().await;
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut connection, _) = accept_http_request(&listener).await;
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            let event = flash_event("Respuesta de prueba [1].", None);
+            let header = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", event.len());
+            connection.write_all(header.as_bytes()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(45)).await;
+            connection.write_all(event.as_bytes()).await.unwrap();
+        });
+
+        let start = Instant::now();
+        let client = Requests::default().flash_http().unwrap();
+        let mut timing = TextTiming::default();
+        tokio::time::sleep(Duration::from_millis(15)).await;
+        let generation = send_text_answer(client.post(url), Provider::GeminiFlash,
+            |_| {}, start, &mut timing, || true).await.unwrap();
+        server.await.unwrap();
+
+        let logged = serde_json::to_value(&timing).unwrap();
+        let preparation = logged["preparationMs"].as_u64().unwrap();
+        let entry = &logged["attempts"][0];
+        let sent = entry["requestStartedMs"].as_u64().unwrap();
+        let headers = entry["headersReceivedMs"].as_u64().unwrap();
+        let text = entry["firstTextMs"].as_u64().unwrap();
+        assert_eq!(logged["attempts"].as_array().unwrap().len(), 1);
+        assert_eq!(entry["httpStatus"], 200);
+        assert_eq!(preparation, sent);
+        assert!(sent >= 15);
+        assert!(headers >= sent + 25);
+        assert!(text > headers);
+        assert_eq!(generation.text, "Respuesta de prueba [1].");
+        println!("Flash measurement fixture: preparation {preparation} ms, send to headers {} ms, headers to first text {} ms",
+            headers - sent, text - headers);
+    }).await.expect("Flash timing fixture timed out");
+}
+
+#[tokio::test]
+async fn gemini_flash_reuses_http_connections_across_queries() {
+    tokio::time::timeout(Duration::from_secs(8), async {
+        const QUERIES: usize = 24;
+        for (label, queries_per_socket) in [("fresh", 1), ("pooled", QUERIES)] {
+            let listener = fixture_listener().await;
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                let event = flash_event("Respuesta de prueba [1].", None);
+                let response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{event}", event.len());
+                let mut requests = 0;
+                let mut sockets = 0;
+                while requests < QUERIES {
+                    let (mut connection, _) = listener.accept().await.unwrap();
+                    connection.set_nodelay(true).unwrap();
+                    sockets += 1;
+                    for _ in 0..queries_per_socket {
+                        assert_eq!(read_http_request(&mut connection).await, b"fixture");
+                        connection.write_all(response.as_bytes()).await.unwrap();
+                        requests += 1;
+                    }
+                }
+                sockets
+            });
+            let state = Requests::default();
+            let mut samples = Vec::new();
+            for _ in 0..QUERIES {
+                let start = Instant::now();
+                let client = if label == "pooled" { state.flash_http() } else { http() }.unwrap();
+                let answer = send_text_answer(client.post(&url).body("fixture"), Provider::GeminiFlash,
+                    |_| {}, start, &mut TextTiming::default(), || true).await.unwrap();
+                assert_eq!(answer.text, "Respuesta de prueba [1].");
+                samples.push(start.elapsed().as_secs_f64() * 1000.0);
+            }
+            let sockets = server.await.unwrap();
+            assert_eq!(sockets, QUERIES / queries_per_socket);
+            samples.sort_by(f64::total_cmp);
+            let p50 = (samples[QUERIES / 2 - 1] + samples[QUERIES / 2]) / 2.0;
+            println!("Gemini Flash {label} loopback: {sockets} TCP connections / {QUERIES} queries, p50 {p50:.3} ms");
+        }
+    }).await.expect("Flash connection reuse fixture timed out");
+}
+
+const FLASH_UNAVAILABLE: &str = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+async fn flash_http_fixture(responses: Vec<String>) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = fixture_listener().await;
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let mut initial_body = None;
+        for response in responses {
+            let (mut connection, body) = accept_http_request(&listener).await;
+            assert_eq!(initial_body.get_or_insert_with(|| body.clone()).as_slice(), body.as_slice());
+            connection.write_all(response.as_bytes()).await.unwrap();
+        }
+    });
+    (url, task)
+}
+
+#[tokio::test]
+async fn gemini_flash_retries_unavailability_before_continuing_stream() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let event = flash_event("Se acordaron 30 días [1].", Some(12));
+        let success = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{event}", event.len());
+        let (url, server) = flash_http_fixture(vec![FLASH_UNAVAILABLE.into(), FLASH_UNAVAILABLE.into(), success]).await;
+        let received = SyncMutex::new(Vec::new());
+        let start = Instant::now();
+        let mut timing = TextTiming::default();
+        let answer = send_text_answer(http().unwrap().post(&url).json(&json!({"test":"private fixture"})),
+            Provider::GeminiFlash, |text| received.lock().unwrap().push(text.to_owned()), start, &mut timing, || true).await.unwrap();
+        server.await.unwrap();
+        assert_eq!(answer.retries, 2);
+        assert_eq!(answer.text, "Se acordaron 30 días [1].");
+        assert_eq!(*received.lock().unwrap(), ["Se acordaron 30 días [1]."]);
+        assert!(start.elapsed() >= FLASH_RETRY_DELAYS.iter().sum::<Duration>());
+        assert_eq!(timing.attempts.iter().map(|attempt| attempt.http_status).collect::<Vec<_>>(),
+            [Some(503), Some(503), Some(200)]);
+        assert_eq!(timing.preparation_ms, Some(timing.attempts[0].request_started_ms));
+        assert!(timing.attempts[..2].iter().all(|attempt| attempt.first_text_ms.is_none()));
+        assert!(timing.attempts[2].first_text_ms >= timing.attempts[2].headers_received_ms);
+        println!("Flash 503 twice then streamed answer: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+    }).await.expect("Flash retry fixture timed out");
+}
+
+#[tokio::test]
+async fn gemini_flash_stops_after_bounded_retries_and_respects_retry_after() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (url, server) = flash_http_fixture(vec![FLASH_UNAVAILABLE.into(); 3]).await;
+        let start = Instant::now();
+        let failure = send_text_answer(http().unwrap().get(&url), Provider::GeminiFlash, |_| {}, start, &mut TextTiming::default(), || true)
+            .await.err().unwrap();
+        server.await.unwrap();
+        assert_eq!(failure.http_status, Some(503));
+        assert_eq!(failure.retries, 2);
+        assert!(failure.message.contains("temporalmente"));
+        println!("Flash repeated 503 reaches retry cap: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+
+        for (status, header, code) in [
+            ("503 Service Unavailable", "Retry-After: 120\r\n", 503),
+            ("429 Too Many Requests", "", 429),
+            ("403 Forbidden", "Retry-After: 1\r\n", 403),
+        ] {
+            let response = format!("HTTP/1.1 {status}\r\n{header}Content-Length: 0\r\nConnection: close\r\n\r\n");
+            let (url, server) = flash_http_fixture(vec![response]).await;
+            let failure = send_text_answer(http().unwrap().get(&url), Provider::GeminiFlash, |_| {}, Instant::now(), &mut TextTiming::default(), || true)
+                .await.err().unwrap();
+            server.await.unwrap();
+            assert_eq!(failure.http_status, Some(code));
+            assert_eq!(failure.retries, 0);
+        }
+    }).await.expect("Flash exhaustion fixture timed out");
+}
+
+#[tokio::test]
+async fn cancelling_flash_during_backoff_stops_the_retry() {
+    let listener = fixture_listener().await;
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (sent, ready) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(async move {
+        let (mut connection, _) = accept_http_request(&listener).await;
+        connection.write_all(FLASH_UNAVAILABLE.as_bytes()).await.unwrap();
+        sent.send(()).unwrap();
+        assert!(tokio::time::timeout(Duration::from_millis(750), listener.accept()).await.is_err());
+    });
+    // The same future is dropped when wb_ask receives cancellation from the workspace.
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let mut timing = TextTiming::default();
+        tokio::select! {
+            outcome = send_text_answer(http().unwrap().get(&url), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true) => {
+                panic!("request ended before cancellation: {:?}", outcome.err());
+            }
+            _ = async {
+                ready.await.unwrap();
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            } => {}
+        }
+        server.await.unwrap();
+        assert_eq!(timing.attempts.len(), 1);
+        assert_eq!(timing.attempts[0].http_status, Some(503));
+    }).await.expect("Flash cancellation fixture timed out");
+}
+
+#[tokio::test]
+async fn gemini_flash_retry_checks_source_permission_again() {
+    let (url, server) = flash_http_fixture(vec![FLASH_UNAVAILABLE.into()]).await;
+    let failure = send_text_answer(http().unwrap().get(&url), Provider::GeminiFlash, |_| {}, Instant::now(), &mut TextTiming::default(), || false)
+        .await.err().unwrap();
+    server.await.unwrap();
+    assert_eq!(failure.kind, "authorization");
+    assert_eq!(failure.retries, 0);
+}
+
+fn flash_sse_response(events: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{events}",
+        events.len()
+    )
+}
+
+#[tokio::test]
+async fn gemini_flash_replays_a_temporary_failure_inside_a_started_stream() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let interrupted = flash_sse_response(&format!(
+            "{}data: {}\n\n",
+            flash_event("Respuesta que quedó a medias", None),
+            json!({"error":{"status":"UNAVAILABLE","message":"Texto privado"}}),
+        ));
+        let complete = flash_sse_response(&flash_event("La validación de la entrega requiere CI [1].", Some(16)));
+        let (url, server) = flash_http_fixture(vec![interrupted.clone(), complete]).await;
+        let start = Instant::now();
+        let mut timing = TextTiming::default();
+        let progress = SyncMutex::new(Vec::new());
+        let answer = send_text_answer(
+            http().unwrap().post(url).json(&json!({"fixture":"synthetic"})), Provider::GeminiFlash,
+            |text| progress.lock().unwrap().push(text.to_owned()), start, &mut timing, || true,
+        ).await.unwrap();
+        server.await.unwrap();
+        assert_eq!(answer.retries, 1);
+        assert_eq!(answer.text, "La validación de la entrega requiere CI [1].");
+        assert_eq!(*progress.lock().unwrap(), ["Respuesta que quedó a medias", "", answer.text.as_str()]);
+        assert_eq!(timing.attempts.len(), 2);
+        assert_eq!(timing.attempts[0].http_status, Some(200));
+        assert_eq!(timing.attempts[0].provider_status, Some(503));
+        assert!(timing.attempts[0].first_text_ms.is_some());
+        assert_eq!(timing.attempts[1].provider_status, None);
+        println!("Flash partial 200 + stream UNAVAILABLE recovered: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+
+        let (url, server) = flash_http_fixture(vec![interrupted]).await;
+        let mut timing = TextTiming::default();
+        let denied = send_text_answer(http().unwrap().get(url), Provider::GeminiFlash, |_| {},
+            Instant::now(), &mut timing, || false).await.err().unwrap();
+        server.await.unwrap();
+        assert_eq!(denied.kind, "authorization");
+        assert_eq!(timing.attempts.len(), 1);
+        assert_eq!(timing.attempts[0].provider_status, Some(503));
+    }).await.expect("Flash partial stream retry fixture timed out");
+}
+
+#[tokio::test]
+async fn gemini_flash_stream_surfaces_sanitized_nonretryable_errors() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        for (event, code, kind, message_fragment) in [
+            (json!({"error":{"code":403,"message":"Texto privado"}}), Some(403), "provider_event", "permisos"),
+            (json!({"error":{"code":429,"message":"Texto privado"}}), Some(429), "provider_event", "límite de uso"),
+            (json!({"error":{"status":"UNEXPECTED_PRIVATE_VALUE","message":"Texto privado"}}), None, "provider_event", "interrumpió"),
+            (json!({"promptFeedback":{"blockReason":"SAFETY"}}), None, "content_blocked", "filtro"),
+            (json!({"candidates":[{"finishReason":"RECITATION"}]}), None, "content_blocked", "filtro"),
+        ] {
+            let response = flash_sse_response(&format!("{}data: {event}\n\n", flash_event("Parcial", None)));
+            let (url, server) = flash_http_fixture(vec![response]).await;
+            let mut timing = TextTiming::default();
+            let progress = SyncMutex::new(Vec::new());
+            let error = send_text_answer(http().unwrap().get(url), Provider::GeminiFlash,
+                |text| progress.lock().unwrap().push(text.to_owned()),
+                Instant::now(), &mut timing, || true,
+            ).await.err().unwrap();
+            server.await.unwrap();
+            assert_eq!(error.provider_status, code);
+            assert_eq!(error.kind, kind);
+            assert_eq!(error.retries, 0);
+            assert!(error.message.contains(message_fragment));
+            assert!(!error.message.contains("Texto privado"));
+            assert!(!error.message.contains("UNEXPECTED_PRIVATE_VALUE"));
+            assert_eq!(timing.attempts.len(), 1);
+            if kind == "content_blocked" {
+                assert_eq!(*progress.lock().unwrap(), ["Parcial", ""]);
+            }
+        }
+    }).await.expect("Flash terminal error fixture timed out");
+}
+
+async fn recv_json(socket: &mut WebSocketStream<TcpStream>) -> Value {
+    let message = socket.next().await.unwrap().unwrap();
+    serde_json::from_str(message.to_text().unwrap()).unwrap()
+}
+
+async fn send_json(socket: &mut WebSocketStream<TcpStream>, value: Value) {
+    socket
+        .send(Message::Text(value.to_string().into()))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let listener = fixture_listener().await;
+        let endpoint = url::Url::parse(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let prompt = meeting_prompt(
+            "How long?",
+            &prompt_test_meeting(),
+            &[transcript("retention", "30 days.", 3_000), transcript("pending", "90 days pending.", 33_000)],
+        );
+        let server = tokio::spawn(async move {
+            for attempt in 0..2 {
+                let (connection, _) = listener.accept().await.unwrap();
+                let mut socket = accept_async(connection).await.unwrap();
+                let setup = recv_json(&mut socket).await;
+                assert_eq!(setup["setup"]["model"], "models/fixture-live");
+                assert_eq!(setup["setup"]["generationConfig"]["responseModalities"], json!(["AUDIO"]));
+                let instruction = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+                assert!(instruction.starts_with("You are a private copilot for a live conversation"));
+                assert!(instruction.contains("Do not append a follow-up question or invitation to continue"));
+                assert!(instruction.contains("Read citation numbers as [n], or say source n."));
+                assert!(!instruction.contains("30 days"));
+                assert_eq!(setup["setup"]["realtimeInputConfig"]["automaticActivityDetection"]["disabled"], true);
+                send_json(&mut socket, json!({"setupComplete":{}})).await;
+                assert_eq!(recv_json(&mut socket).await, json!({"realtimeInput":{"activityStart":{}}}));
+                let first = recv_json(&mut socket).await;
+                let second = recv_json(&mut socket).await;
+                let samples = [first, second].into_iter().map(|value| {
+                    let audio = &value["realtimeInput"]["audio"];
+                    assert_eq!(audio["mimeType"], "audio/pcm;rate=16000");
+                    base64::engine::general_purpose::STANDARD.decode(audio["data"].as_str().unwrap()).unwrap()
+                }).collect::<Vec<_>>();
+                assert_eq!(samples[0].len(), 6400);
+                assert_eq!(samples[0][..4], [0, 0, 1, 0]);
+                assert_eq!(samples[1], 3200i16.to_le_bytes());
+                let message = recv_json(&mut socket).await;
+                let evidence: Value = serde_json::from_str(message["realtimeInput"]["text"].as_str().unwrap()).unwrap();
+                assert_eq!(evidence["sources"][0]["text"], "30 days.");
+                assert_eq!(recv_json(&mut socket).await, json!({"realtimeInput":{"activityEnd":{}}}));
+                send_json(&mut socket, json!({"serverContent":{"outputTranscription":{"text":"30 days"}}})).await;
+                if attempt == 0 {
+                    send_json(&mut socket, json!({"goAway":{"timeLeft":"0s"}})).await;
+                } else {
+                    send_json(&mut socket, json!({"serverContent":{"outputTranscription":{"text":" source 1."}}})).await;
+                    send_json(&mut socket, json!({"serverContent":{"turnComplete":true},"usageMetadata":{"totalTokenCount":7}})).await;
+                }
+            }
+        });
+        let input: Vec<i16> = (0..=3200).collect();
+        let start = Instant::now();
+        let first = stream_live_at(&endpoint, "fixture-live", &prompt, &input, |_| {}, start).await;
+        assert_eq!(first.err().as_deref(), Some("Gemini Live interrumpió la solicitud"));
+        println!("Gemini Live WS goAway: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+        let received = SyncMutex::new(Vec::new());
+        let start = Instant::now();
+        let answer = stream_live_at(&endpoint, "fixture-live", &prompt, &input, |text| {
+            received.lock().unwrap().push(text.to_owned());
+        }, start).await.unwrap();
+        server.await.unwrap();
+        assert_eq!(spoken_citations(&answer.text, 2), "30 days [1].");
+        assert_eq!(*received.lock().unwrap(), ["30 days", "30 days source 1."]);
+        assert_eq!(answer.usage.unwrap()["totalTokenCount"], 7);
+        println!("Gemini Live WS PCM and fresh connection: {} ms first token, {:.2} ms complete",
+            answer.first_token_ms.unwrap(), start.elapsed().as_secs_f64() * 1000.0);
+    }).await.expect("WS fixture timed out");
+}
+
+#[test]
+fn local_requests_keep_the_model_loaded_and_report_how_they_ended() {
+    let prompt = ProviderPrompt { instructions: "i".into(), evidence: json!({"question":"q"}) };
+    let body = ollama_request("gemma3:4b", &prompt, 512);
+    assert_eq!(body["keep_alive"], OLLAMA_KEEP_ALIVE);
+    assert_eq!(body["options"]["num_predict"], 512);
+    assert!(stopped_at_limit(Some("length")) && stopped_at_limit(Some("MAX_TOKENS")));
+    assert!(!stopped_at_limit(Some("stop")) && !stopped_at_limit(None));
+    assert_eq!(outcome(true, "Usa una cola.", 3, 0), "proposal");
+    assert_eq!(outcome(false, "", 3, 0), "skipped");
+    assert_eq!(outcome(false, "Falta una fuente.", 0, 0), "no_sources");
+    assert_eq!(outcome(false, "Siete años.", 3, 0), "uncited");
+    assert_eq!(outcome(false, "Siete años [1].", 3, 1), "answer");
+}

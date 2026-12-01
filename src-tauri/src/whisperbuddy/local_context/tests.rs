@@ -1,0 +1,1417 @@
+use super::*;
+use serde_json::json;
+use std::fs;
+use std::process::Command;
+use std::time::Instant;
+
+#[path = "graphify_benchmark.rs"]
+mod graphify_benchmark;
+
+struct Fixture(PathBuf);
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!("wb-local-context-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir.canonicalize().unwrap())
+    }
+
+    fn write(&self, relative: &str, text: &str) -> PathBuf {
+        let full = self.0.join(relative);
+        fs::create_dir_all(full.parent().unwrap()).unwrap();
+        fs::write(&full, text).unwrap();
+        full
+    }
+
+    fn index(&self) -> Index {
+        Index::at(&self.0)
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn meeting(id: &str) -> SearchScope<'_> {
+    SearchScope {
+        meeting_id: id,
+        profile: "meeting",
+        project: None,
+    }
+}
+
+fn add(index: &Index, kind: Kind, path: PathBuf, scope: Scope, cloud: bool) -> LocalSource {
+    let linked = index
+        .add(NewSource {
+            kind,
+            path,
+            scope,
+            allow_cloud: cloud,
+        })
+        .unwrap();
+    index.refresh(&linked.id).unwrap();
+    linked
+}
+
+#[test]
+fn transient_writer_does_not_break_source_link_or_refresh() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let linked = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("existing.md", "Contenido inicial."),
+        Scope::Meeting("follow-up".into()),
+        false,
+    );
+    fixture.write("existing.md", "Contenido actualizado.");
+    let path = fixture.write("copied.md", "Una fuente de la sesión anterior.");
+    let mut connection = index.open().unwrap();
+    let blocking_writer = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    let ready = std::sync::Barrier::new(3);
+    let (finished_tx, finished_rx) = std::sync::mpsc::channel();
+
+    std::thread::scope(|threads| {
+        let link_index = index.clone();
+        let link_ready = &ready;
+        let report_link = finished_tx.clone();
+        threads.spawn(move || {
+            link_ready.wait();
+            let result = link_index.add(NewSource {
+                kind: Kind::Obsidian,
+                path,
+                scope: Scope::Meeting("follow-up".into()),
+                allow_cloud: false,
+            });
+            report_link.send(result.map(|_| ())).unwrap();
+        });
+
+        let refresh_index = index.clone();
+        let refresh_ready = &ready;
+        threads.spawn(move || {
+            refresh_ready.wait();
+            finished_tx.send(refresh_index.refresh(&linked.id)).unwrap();
+        });
+
+        ready.wait();
+        let pending = finished_rx.recv_timeout(Duration::from_millis(200));
+        blocking_writer.commit().unwrap();
+        assert!(matches!(
+            pending,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ));
+        for _ in 0..2 {
+            finished_rx
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap();
+        }
+    });
+
+    let sources = index.sources(meeting("follow-up")).unwrap();
+    assert_eq!(sources.len(), 2);
+    assert!(sources
+        .iter()
+        .all(|source| !source.allow_gemini && source.error.is_none()));
+}
+
+#[test]
+fn concurrent_registration_initializes_a_fresh_index_once() {
+    const WORKERS: usize = 8;
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let path = fixture.write("shared.md", "Contexto compartido.");
+    let ready = std::sync::Barrier::new(WORKERS);
+    std::thread::scope(|threads| {
+        let workers: Vec<_> = (0..WORKERS)
+            .map(|worker| {
+                let index = index.clone();
+                let path = path.clone();
+                let ready = &ready;
+                threads.spawn(move || {
+                    ready.wait();
+                    index.add(NewSource {
+                        kind: Kind::Obsidian,
+                        path,
+                        scope: Scope::Meeting(format!("follow-up-{worker}")),
+                        allow_cloud: false,
+                    })
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap().unwrap();
+        }
+    });
+    for worker in 0..WORKERS {
+        let sources = index.sources(meeting(&format!("follow-up-{worker}"))).unwrap();
+        assert_eq!(sources.len(), 1);
+    }
+}
+
+fn git(root: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+const GRAPH_QUERY: &str = "¿Quién llama a src/invoices.ts retryInvoice?";
+const GRAPH_CALLER: &str = "src/dispatch.ts";
+const GRAPH_CALL_LINE: usize = 6;
+
+fn graph_repo() -> (Fixture, PathBuf, String) {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("repo");
+    fixture.write(
+        "repo/src/invoices.ts",
+        "export function retryInvoice() {\n    return 3;\n}\n",
+    );
+    fixture.write(
+        "repo/src/dispatch.ts",
+        "import { retryInvoice } from './invoices';\n\nexport function dispatchQueue() {\n    const example = \"retryInvoice()\";\n    const unused = 3; // retryInvoice();\n    return retryInvoice();\n}\n",
+    );
+    fixture.write(
+        "repo/fixtures/mock.ts",
+        "export function retryInvoice() {\n    return 'fictional mock';\n}\n",
+    );
+    fixture.write("repo/src/other.ts", "export const cacheSize = 32;\n");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    let commit = commit_graph_fixture(&root);
+    (fixture, root, commit)
+}
+
+fn commit_graph_fixture(root: &Path) -> String {
+    git(
+        root,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=local@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "Graph fixture",
+        ],
+    );
+    git(root, &["rev-parse", "HEAD"])
+}
+
+fn graph_fixture(commit: &str, caller: &str, call_line: usize) -> serde_json::Value {
+    json!({
+        "directed": true,
+        "multigraph": false,
+        "graph": {},
+        "built_at_commit": commit,
+        "nodes": [
+            {"id": "retry", "label": "retryInvoice()", "source_file": "src/invoices.ts", "source_location": "L1", "file_type": "code"},
+            {"id": "dispatch", "label": "dispatchQueue()", "source_file": caller, "source_location": "L3", "file_type": "code"},
+        ],
+        "links": [
+            {"source": "dispatch", "target": "retry", "relation": "calls", "confidence": "EXTRACTED", "source_file": caller, "source_location": format!("L{call_line}")},
+        ],
+    })
+}
+
+fn graph_paths(index: &Index, cloud: bool) -> Vec<PathBuf> {
+    index
+        .search(meeting("graph"), GRAPH_QUERY, cloud, 2)
+        .unwrap()
+        .into_iter()
+        .map(|hit| hit.relative_path)
+        .collect()
+}
+
+#[test]
+fn graphify_prefers_the_current_caller_with_an_openable_citation() {
+    let (fixture, root, commit) = graph_repo();
+    let index = fixture.index();
+    let source = add(
+        &index,
+        Kind::Git,
+        root,
+        Scope::Meeting("graph".into()),
+        false,
+    );
+    let lexical = graph_paths(&index, false);
+    assert_eq!(
+        lexical,
+        [
+            PathBuf::from("src/invoices.ts"),
+            PathBuf::from("fixtures/mock.ts")
+        ]
+    );
+
+    let artifact = fixture.write(
+        "repo/graphify-out/graph.json",
+        &graph_fixture(&commit, GRAPH_CALLER, GRAPH_CALL_LINE).to_string(),
+    );
+    index.refresh(&source.id).unwrap();
+    let hits = index
+        .search(meeting("graph"), GRAPH_QUERY, false, 2)
+        .unwrap();
+    assert_eq!(hits[0].relative_path, Path::new("src/invoices.ts"));
+    let caller = &hits[1];
+    assert_eq!(caller.relative_path, Path::new(GRAPH_CALLER));
+    assert_eq!(caller.commit.as_deref(), Some(commit.as_str()));
+    assert!(!caller.dirty);
+    assert!((caller.start_line..=caller.end_line).contains(&GRAPH_CALL_LINE));
+    assert!(caller.text.contains("return retryInvoice();"));
+    let resolved = index.resolve(meeting("graph"), &caller.id).unwrap();
+    assert!(!resolved.changed);
+    assert_eq!(resolved.hit.text, caller.text);
+
+    fs::remove_file(artifact).unwrap();
+    assert_eq!(graph_paths(&index, false), lexical);
+}
+
+#[test]
+fn graphify_falls_back_after_dirty_changes_and_a_new_commit() {
+    let (fixture, root, commit) = graph_repo();
+    let index = fixture.index();
+    let source = add(
+        &index,
+        Kind::Git,
+        root.clone(),
+        Scope::Meeting("graph".into()),
+        false,
+    );
+    let lexical = graph_paths(&index, false);
+    fixture.write(
+        "repo/graphify-out/graph.json",
+        &graph_fixture(&commit, GRAPH_CALLER, GRAPH_CALL_LINE).to_string(),
+    );
+    index.refresh(&source.id).unwrap();
+    assert!(graph_paths(&index, false).contains(&PathBuf::from(GRAPH_CALLER)));
+
+    fixture.write("repo/src/other.ts", "export const cacheSize = 96;\n");
+    assert_eq!(graph_paths(&index, false), lexical);
+    git(&root, &["add", "src/other.ts"]);
+    assert_eq!(graph_paths(&index, false), lexical);
+
+    git(
+        &root,
+        &["restore", "--staged", "--worktree", "src/other.ts"],
+    );
+    index.refresh(&source.id).unwrap();
+    assert!(graph_paths(&index, false).contains(&PathBuf::from(GRAPH_CALLER)));
+    // The commit advances with the same tracked tree. A clean comparison
+    // against the old tree is insufficient to trust the cached graph.
+    let new_commit = commit_graph_fixture(&root);
+    assert_ne!(new_commit, commit);
+    assert_eq!(graph_paths(&index, false), lexical);
+    index.refresh(&source.id).unwrap();
+    assert_eq!(graph_paths(&index, false), lexical);
+
+    fixture.write(
+        "repo/graphify-out/graph.json",
+        &graph_fixture(&new_commit, GRAPH_CALLER, GRAPH_CALL_LINE).to_string(),
+    );
+    index.refresh(&source.id).unwrap();
+    assert!(graph_paths(&index, false).contains(&PathBuf::from(GRAPH_CALLER)));
+}
+
+#[test]
+fn graphify_checkout_checks_never_run_git_clean_filters() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/.gitattributes", "*.ts filter=wbcheck\n");
+    git(&root, &["add", ".gitattributes"]);
+    let commit = commit_graph_fixture(&root);
+    // A clean filter runs in the repository root. Observe calls without
+    // modifying tracked files or depending on the host's Git configuration.
+    git(&root, &["config", "filter.wbcheck.clean", "touch filter-ran; cat"]);
+    fixture.write(
+        "repo/graphify-out/graph.json",
+        &graph_fixture(&commit, GRAPH_CALLER, GRAPH_CALL_LINE).to_string(),
+    );
+    let index = fixture.index();
+    let source = add(&index, Kind::Git, root.clone(), Scope::Meeting("graph".into()), false);
+    assert!(graph_paths(&index, false).contains(&PathBuf::from(GRAPH_CALLER)));
+    fixture.write("repo/src/other.ts", "export const cacheSize = 96;\n");
+    assert!(!graph_paths(&index, false).contains(&PathBuf::from(GRAPH_CALLER)));
+    index.refresh(&source.id).unwrap();
+    assert!(!root.join("filter-ran").exists());
+}
+
+#[test]
+fn graphify_rejects_bad_locations_and_paths_outside_the_repo() {
+    let (fixture, root, commit) = graph_repo();
+    let index = fixture.index();
+    let source = add(
+        &index,
+        Kind::Git,
+        root,
+        Scope::Meeting("graph".into()),
+        false,
+    );
+    let lexical = graph_paths(&index, false);
+    fixture.write(
+        "repo/src/untracked.ts",
+        "export function dispatchQueue() { return retryInvoice(); }\n",
+    );
+    let outside = fixture.write(
+        "elsewhere/src/dispatch.ts",
+        "export function dispatchQueue() { return retryInvoice(); }\n",
+    );
+
+    for (path, line) in [
+        (GRAPH_CALLER, 3),
+        (GRAPH_CALLER, 4),
+        (GRAPH_CALLER, 5),
+        (GRAPH_CALLER, 999),
+        ("src/untracked.ts", 1),
+        ("../elsewhere/src/dispatch.ts", 1),
+        (outside.to_str().unwrap(), 1),
+    ] {
+        fixture.write(
+            "repo/graphify-out/graph.json",
+            &graph_fixture(&commit, path, line).to_string(),
+        );
+        index.refresh(&source.id).unwrap();
+        assert_eq!(graph_paths(&index, false), lexical, "{path}:{line}");
+    }
+
+    #[cfg(unix)]
+    {
+        let external_graph = fixture.write(
+            "elsewhere/graph.json",
+            &graph_fixture(&commit, GRAPH_CALLER, GRAPH_CALL_LINE).to_string(),
+        );
+        let graph_dir = fixture.0.join("repo/graphify-out");
+        let graph_file = graph_dir.join("graph.json");
+        fs::remove_file(&graph_file).unwrap();
+        std::os::unix::fs::symlink(&external_graph, &graph_file).unwrap();
+        index.refresh(&source.id).unwrap();
+        assert_eq!(graph_paths(&index, false), lexical);
+
+        fs::remove_dir_all(&graph_dir).unwrap();
+        std::os::unix::fs::symlink(external_graph.parent().unwrap(), graph_dir).unwrap();
+        index.refresh(&source.id).unwrap();
+        assert_eq!(graph_paths(&index, false), lexical);
+    }
+}
+
+#[test]
+fn graphify_keeps_the_existing_meeting_and_cloud_permissions() {
+    let (fixture, root, commit) = graph_repo();
+    fixture.write(
+        "repo/graphify-out/graph.json",
+        &graph_fixture(&commit, GRAPH_CALLER, GRAPH_CALL_LINE).to_string(),
+    );
+    let index = fixture.index();
+    let source = add(
+        &index,
+        Kind::Git,
+        root,
+        Scope::Meeting("graph".into()),
+        false,
+    );
+    assert!(graph_paths(&index, false).contains(&PathBuf::from(GRAPH_CALLER)));
+    assert!(graph_paths(&index, true).is_empty());
+    assert!(index
+        .search(meeting("other"), GRAPH_QUERY, false, 2)
+        .unwrap()
+        .is_empty());
+    index.configure(&source.id, true).unwrap();
+    assert!(graph_paths(&index, true).contains(&PathBuf::from(GRAPH_CALLER)));
+    index.configure(&source.id, false).unwrap();
+    assert!(graph_paths(&index, true).is_empty());
+    index.revoke(&source.id).unwrap();
+    assert!(graph_paths(&index, false).is_empty());
+}
+
+#[test]
+fn lifecycle_revokes_only_deleted_meetings_grants_including_its_search_items() {
+    let fixture = Fixture::new();
+    let path = fixture.write("Obsidian/Contracts.md", "# Acuerdo\nRetención pactada durante treinta días.");
+    let index = fixture.index();
+    let parent = add(&index, Kind::Obsidian, path.clone(), Scope::Meeting("origin".into()), true);
+    let child = add(&index, Kind::Obsidian, path.clone(), Scope::Meeting("follow-up".into()), false);
+    let profile = add(&index, Kind::Obsidian, path.clone(), Scope::Profile("meeting".into()), false);
+    let parent_hit = index.search(meeting("origin"), "retención", true, 4).unwrap().remove(0);
+    assert_eq!(parent_hit.source_id, parent.id);
+    let copies = |index: &Index| -> i64 {
+        index.open().unwrap().query_row("SELECT count(*) FROM local_files", [], |row| row.get(0)).unwrap()
+    };
+    // The three authorisations read one indexed copy of the note.
+    assert_eq!(copies(&index), 1);
+    let root = parent.root_id.clone();
+    assert_eq!((&child.root_id, &profile.root_id), (&root, &root));
+    index.active().insert(root.clone(), false);
+    index.revoke_meeting("origin").unwrap();
+    index.revoke_meeting("origin").unwrap();
+    // Other meetings still read the shared index, so a pass over it keeps running.
+    assert_eq!(index.active().get(&root), Some(&false));
+    assert!(!index.authorized(meeting("origin"), &[parent.id], false).unwrap());
+    // The profile still authorises every meeting of its kind, the deleted one included,
+    // so the passage opens through that authorisation and never through the revoked one.
+    assert_eq!(index.resolve(meeting("origin"), &parent_hit.id).unwrap().hit.source_id, profile.id);
+    assert!(index.resolve(SearchScope { meeting_id: "origin", profile: "interview", project: None }, &parent_hit.id).is_err());
+    assert!(index.authorized(meeting("follow-up"), &[child.id.clone(), profile.id.clone()], false).unwrap());
+    assert!(index.search(meeting("origin"), "retención", true, 4).unwrap().is_empty());
+    let kept = index.search(meeting("follow-up"), "retención", false, 4).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert!(index.resolve(meeting("follow-up"), &kept[0].id).is_ok());
+    // The profile authorisation is the only one that reaches the cloud filter, and it is off.
+    assert!(index.search(meeting("follow-up"), "retención", true, 4).unwrap().is_empty());
+    assert_eq!(copies(&index), 1);
+    index.revoke(&child.id).unwrap();
+    assert_eq!(index.active().get(&root), Some(&false));
+    index.revoke(&profile.id).unwrap();
+    // Nobody may read the index any more: it is deleted and its pass stops.
+    assert_eq!(index.active().get(&root), Some(&true));
+    assert_eq!(copies(&index), 0);
+    assert!(index.resolve(meeting("origin"), &parent_hit.id).is_err());
+    assert_eq!(index.sweep_orphans().unwrap(), 0);
+    assert!(path.is_file());
+}
+
+#[test]
+fn an_index_built_per_meeting_is_shared_after_upgrading() {
+    let fixture = Fixture::new();
+    let path = fixture.write("Obsidian/Plan.md", "# Plan\nLa migración termina en marzo.");
+    let canonical = path.canonicalize().unwrap();
+    let database = fixture.0.join("local-context.sqlite3");
+    {
+        // The layout of version 1: every meeting kept its own copy of the same note.
+        let connection = Connection::open(&database).unwrap();
+        connection.execute_batch(&format!("
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE local_sources (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, path TEXT NOT NULL,
+                scope_kind TEXT NOT NULL, scope_id TEXT NOT NULL, allow_cloud INTEGER NOT NULL,
+                single_file INTEGER NOT NULL, updated_at TEXT, error TEXT,
+                UNIQUE(path, kind, scope_kind, scope_id));
+            CREATE INDEX local_sources_scope ON local_sources(scope_kind, scope_id);
+            CREATE TABLE local_files (
+                id INTEGER PRIMARY KEY, source_id TEXT NOT NULL REFERENCES local_sources(id) ON DELETE CASCADE,
+                path TEXT NOT NULL, revision TEXT NOT NULL, commit_id TEXT, UNIQUE (source_id, path));
+            CREATE TABLE local_fragments (
+                id TEXT NOT NULL UNIQUE, file_id INTEGER NOT NULL REFERENCES local_files(id) ON DELETE CASCADE,
+                title TEXT NOT NULL, heading TEXT, block TEXT, start_line INTEGER NOT NULL, end_line INTEGER NOT NULL,
+                metadata TEXT NOT NULL, text TEXT NOT NULL);
+            CREATE INDEX local_fragments_file ON local_fragments(file_id);
+            CREATE VIRTUAL TABLE local_fts USING fts5(
+                title, heading, metadata, text, content='local_fragments', content_rowid='rowid',
+                tokenize='unicode61 remove_diacritics 2');
+            CREATE TRIGGER local_fragment_insert AFTER INSERT ON local_fragments BEGIN
+                INSERT INTO local_fts(rowid,title,heading,metadata,text)
+                VALUES(new.rowid,new.title,new.heading,new.metadata,new.text);
+            END;
+            CREATE TRIGGER local_fragment_delete AFTER DELETE ON local_fragments BEGIN
+                INSERT INTO local_fts(local_fts,rowid,title,heading,metadata,text)
+                VALUES('delete',old.rowid,old.title,old.heading,old.metadata,old.text);
+            END;
+            INSERT INTO local_sources VALUES
+                ('first','obsidian','Plan','{path}','meeting','monday',0,1,'2026-11-10T10:00:00Z',NULL),
+                ('second','obsidian','Plan','{path}','meeting','tuesday',1,1,'2026-11-11T10:00:00Z',NULL);
+            INSERT INTO local_files(id,source_id,path,revision) VALUES (1,'first','Plan.md','old'),(2,'second','Plan.md','old');
+            INSERT INTO local_fragments VALUES
+                ('{one}',1,'Plan',NULL,NULL,1,2,'','La migración termina en febrero.'),
+                ('{two}',2,'Plan',NULL,NULL,1,2,'','La migración termina en febrero.');
+            PRAGMA user_version=1;",
+            path = canonical.display(), one = "a".repeat(64), two = "b".repeat(64),
+        )).unwrap();
+    }
+    let index = fixture.index();
+    let sources = index.sources(meeting("tuesday")).unwrap();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].root_id, "first");
+    assert_eq!(sources[0].files, 1);
+    let connection = index.open().unwrap();
+    let count = |table: &str| -> i64 {
+        connection.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!((count("local_files"), count("local_fragments")), (1, 2));
+    assert_eq!(index.sweep_orphans().unwrap(), 1);
+    assert_eq!(count("local_fragments"), 1);
+    // The next pass reads the note again, and both meetings see its current text.
+    index.refresh("second").unwrap();
+    for (scope, cloud) in [("monday", false), ("tuesday", true)] {
+        let hits = index.search(meeting(scope), "migración marzo", cloud, 3).unwrap();
+        assert_eq!(hits.len(), 1, "{scope}");
+        assert!(hits[0].text.contains("marzo"));
+    }
+    assert!(index.search(meeting("monday"), "migración", true, 3).unwrap().is_empty());
+    assert_eq!(count("local_files"), 1);
+}
+
+#[test]
+fn scopes_metadata_and_cloud_permissions_are_enforced() {
+    let fixture = Fixture::new();
+    let path = fixture.write("Obsidian/Aster.md", "---\naliases: [ATR37]\nproyecto: '[[Aster]]'\ntags:\n  - retencion-vigente\nruta: /ruta/privada/nunca-indexar\n---\n# Recibos vigentes\nLos recibos se conservan 37 días. ^receipts\n");
+    let index = fixture.index();
+    let source = add(
+        &index,
+        Kind::Obsidian,
+        path,
+        Scope::Meeting("aster".into()),
+        false,
+    );
+    let hit = index
+        .search(meeting("aster"), "ATR37", false, 5)
+        .unwrap()
+        .remove(0);
+    assert_eq!(hit.relative_path, Path::new("Aster.md"));
+    assert_eq!(hit.heading.as_deref(), Some("Recibos vigentes"));
+    assert_eq!(hit.block.as_deref(), Some("receipts"));
+    assert_eq!(hit.start_line, 8);
+    assert!(!hit.text.contains("ruta/privada"));
+    assert!(index
+        .search(meeting("nebula"), "ATR37", false, 5)
+        .unwrap()
+        .is_empty());
+    assert!(index
+        .search(meeting("aster"), "ATR37", true, 5)
+        .unwrap()
+        .is_empty());
+    assert!(!index
+        .authorized(meeting("aster"), std::slice::from_ref(&source.id), true)
+        .unwrap());
+    assert!(index.resolve(meeting("nebula"), &hit.id).is_err());
+    index.configure(&source.id, true).unwrap();
+    assert_eq!(
+        index
+            .search(meeting("aster"), "ATR37", true, 5)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(index
+        .authorized(meeting("aster"), std::slice::from_ref(&source.id), true)
+        .unwrap());
+    index.revoke(&source.id).unwrap();
+    assert!(index.resolve(meeting("aster"), &hit.id).is_err());
+    assert!(index
+        .search(meeting("aster"), "ATR37", false, 5)
+        .unwrap()
+        .is_empty());
+    assert!(!index
+        .authorized(meeting("aster"), std::slice::from_ref(&source.id), false)
+        .unwrap());
+}
+
+#[test]
+fn vocabulary_respects_scope_grant_and_revision() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let revision = index.vocabulary_revision();
+    let visible = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("Brief.md", "---\ntitle: Vektaro — Producto\naliases:\n  - VegaKit\n  - VKX\ntags:\n  - IgnoreThisTag\n---\nProyecto de migración con NoiseControl.\n"),
+        Scope::Meeting("aster".into()),
+        true,
+    );
+    let hidden = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("VektaroPrivate.md", "---\ntitle: Vektaro\naliases: [PrivateControl]\n---\nVektaro privado.\n"),
+        Scope::Meeting("aster".into()),
+        false,
+    );
+    add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("OtherMeeting.md", "---\nalias: OtherControl\n---\nVektaro de otra reunión.\n"),
+        Scope::Meeting("nebula".into()),
+        true,
+    );
+    let initial_revision = revision.load(Ordering::Acquire);
+    assert_eq!(initial_revision % 2, 0);
+    let terms = || index.vocabulary_candidates(meeting("aster"), "Reunión Vektaro", None).unwrap();
+    let current = terms();
+    assert_eq!(current.iter().map(|candidate| candidate.term.as_str()).collect::<Vec<_>>(), ["Vektaro", "VKX", "VegaKit"]);
+    assert!(current.iter().all(|candidate| candidate.source_id == visible.id));
+
+    index.configure(&visible.id, false).unwrap();
+    assert!(revision.load(Ordering::Acquire) > initial_revision);
+    assert!(terms().is_empty());
+
+    index.configure(&hidden.id, true).unwrap();
+    assert!(terms().iter().any(|candidate| candidate.term == "PrivateControl"));
+    fixture.write("VektaroPrivate.md", "---\ntitle: Vektaro\naliases: [NewControl]\n---\nVektaro actualizado.\n");
+    assert!(!terms().iter().any(|candidate| candidate.term == "PrivateControl"));
+    index.refresh(&hidden.id).unwrap();
+    assert!(terms().iter().any(|candidate| candidate.term == "NewControl"));
+    index.revoke(&hidden.id).unwrap();
+    assert!(terms().is_empty());
+}
+
+#[test]
+fn vocabulary_only_reads_project_metadata_from_relevant_notes_in_a_folder() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("Vault/Vektaro.md", "---\naliases: [VegaKit, VKX, \"Ignored, Title\"]\nalias:\n  metadata:\n    - FakeFromMap\n---\nProyecto documentado aquí.\n");
+    fixture.write("Vault/Nebula.md", "---\naliases: [NebulaInternal]\n---\nEl repositorio Vektaro sirve de ejemplo.\n");
+    let profile = add(&index, Kind::Obsidian, fixture.0.join("Vault"), Scope::Profile("meeting".into()), true);
+    let vocabulary = index.vocabulary_candidates(meeting("project"), "Daily Vektaro", None).unwrap();
+    assert_eq!(vocabulary.iter().map(|candidate| candidate.term.as_str()).collect::<Vec<_>>(), ["Vektaro", "VKX", "VegaKit"]);
+    assert!(vocabulary.iter().all(|candidate| candidate.source_id == profile.id));
+}
+
+#[test]
+fn vocabulary_requires_an_anchor_or_one_named_direct_source() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("Vektaro.md", "---\naliases: [AlphaAlias]\n---\nPrimera nota.\n"),
+        Scope::Meeting("daily".into()),
+        true,
+    );
+    let cedar = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("Cedar.md", "Segunda nota.\n"),
+        Scope::Meeting("daily".into()),
+        true,
+    );
+    assert!(index
+        .vocabulary_candidates(meeting("daily"), "Daily", None)
+        .unwrap()
+        .is_empty());
+    let anchored = index
+        .vocabulary_candidates(meeting("daily"), "Daily Vektaro", Some("Seguimiento Cedar"))
+        .unwrap();
+    assert_eq!(anchored.iter().map(|candidate| candidate.term.as_str()).collect::<Vec<_>>(), ["Vektaro", "Cedar", "AlphaAlias"]);
+
+    index.revoke(&cedar.id).unwrap();
+    let unique = index.vocabulary_candidates(meeting("daily"), "Daily", None).unwrap();
+    assert_eq!(unique.iter().map(|candidate| candidate.term.as_str()).collect::<Vec<_>>(), ["Vektaro"]);
+}
+
+#[test]
+fn cloud_search_with_no_grant_for_this_meeting_skips_fts() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let local = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("local-only.md", "Información del informe de prueba."),
+        Scope::Meeting("current".into()),
+        false,
+    );
+    add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("another.md", "Información del otro informe de prueba."),
+        Scope::Meeting("other".into()),
+        true,
+    );
+    index
+        .open()
+        .unwrap()
+        .execute_batch("DROP TABLE local_fts;")
+        .unwrap();
+
+    assert!(index
+        .search(meeting("current"), "informe", true, 5)
+        .unwrap()
+        .is_empty());
+    let local_hits = index
+        .search(meeting("current"), "informe", false, 5)
+        .unwrap();
+    assert_eq!(local_hits.len(), 1);
+    assert_eq!(local_hits[0].source_id, local.id);
+}
+
+#[test]
+fn small_authorized_scope_search_does_not_depend_on_global_fts() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("repo/src/invoice.ts", "export function retryInvoice() { return 3; }\n");
+    let repo = fixture.0.join("repo");
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "."]);
+    commit_graph_fixture(&repo);
+    let code = add(&index, Kind::Git, repo, Scope::Meeting("current".into()), true);
+    let note = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("Recibos.md", "Los recibos se conservan durante 37 días."),
+        Scope::Meeting("current".into()),
+        true,
+    );
+    let unrelated = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("Pruebas.md", "Recibos y retryInvoice de otra sesión."),
+        Scope::Meeting("other".into()),
+        true,
+    );
+    let connection = index.open().unwrap();
+    connection.execute(
+        "WITH RECURSIVE numbers(n) AS (VALUES (1) UNION ALL SELECT n+1 FROM numbers WHERE n<4096)
+         INSERT INTO local_fragments(id,file_id,title,start_line,end_line,metadata,text)
+         SELECT 'unrelated-' || n,f.id,'Recibos',1,1,'','conservar recibos retryInvoice'
+         FROM local_files f CROSS JOIN numbers WHERE f.source_id=?1",
+        [&unrelated.root_id],
+    ).unwrap();
+    // Make the global index unavailable to ensure a small scope uses the bounded path.
+    connection.execute_batch("DROP TABLE local_fts;").unwrap();
+
+    let scope = meeting("current");
+    let query = "¿Cuántos días hay que conservar los recibos y cuántos intentos configura retryInvoice en src/invoice.ts?";
+    let hits = index.search(scope, query, true, 5).unwrap();
+    assert_eq!(hits.len(), 2);
+    assert!(hits.iter().any(|hit| hit.source_id == code.id && hit.text.contains("return 3")));
+    assert!(hits.iter().any(|hit| hit.source_id == note.id && hit.text.contains("37 días")));
+    for hit in &hits {
+        let citation = index.resolve(scope, &hit.id).unwrap();
+        assert!(!citation.changed);
+        assert_eq!(citation.hit.text, hit.text);
+    }
+    index.configure(&note.id, false).unwrap();
+    let cloud_hits = index.search(scope, query, true, 5).unwrap();
+    assert_eq!(cloud_hits.len(), 1);
+    assert_eq!(cloud_hits[0].source_id, code.id);
+}
+
+#[test]
+fn mixed_search_keeps_verified_note_and_code_when_git_fills_the_shortlist() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write(
+        "repo/src/invoices.ts",
+        "export function retryInvoice() {\n    // NebulaGate\n    return 3; // Maximum attempts.\n}\n",
+    );
+    for number in 0..MAX_SCOPED_SEARCH_FRAGMENTS {
+        fixture.write(
+            &format!("repo/clients/{number}/invoices.ts"),
+            "export function retryInvoice() {\n    // retención recibos src invoices ts\n    return 7;\n}\n",
+        );
+    }
+    let root = fixture.0.join("repo");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    commit_graph_fixture(&root);
+
+    add(
+        &index,
+        Kind::Git,
+        root,
+        Scope::Meeting("mixed".into()),
+        true,
+    );
+    let policy = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write(
+            "Política.md",
+            "# Acuerdos Aster\nLa retención de los recibos es de 37 días.\n",
+        ),
+        Scope::Meeting("mixed".into()),
+        false,
+    );
+    let distractor = add(
+        &index,
+        Kind::Obsidian,
+        fixture.write("Material.md", "Los recibos están en la mesa.\n"),
+        Scope::Meeting("mixed".into()),
+        true,
+    );
+
+    let scope = meeting("mixed");
+    let query = "retención recibos src/invoices.ts retryInvoice NebulaGate";
+    let hits = index.search(scope, query, false, 5).unwrap();
+    let code = hits
+        .iter()
+        .find(|hit| hit.relative_path == Path::new("src/invoices.ts"))
+        .expect("canonical code fragment");
+    assert!(code.text.contains("return 3; // Maximum attempts."));
+    assert!((code.start_line..=code.end_line).contains(&3));
+    let note = hits.iter().find(|hit| hit.source_id == policy.id).unwrap();
+    assert!(note.text.contains("37 días"));
+    assert!(!hits.iter().any(|hit| hit.source_id == distractor.id));
+    for hit in [code, note] {
+        let resolved = index.resolve(scope, &hit.id).unwrap();
+        assert!(!resolved.changed);
+        assert_eq!(resolved.hit.text, hit.text);
+    }
+
+    let cloud = index.search(scope, query, true, 5).unwrap();
+    assert!(cloud.iter().all(|hit| hit.kind == Kind::Git));
+    assert!(cloud.iter().any(|hit| hit.id == code.id));
+    index.configure(&policy.id, true).unwrap();
+    let cloud = index.search(scope, query, true, 5).unwrap();
+    assert!(cloud.iter().any(|hit| hit.source_id == policy.id));
+
+    let notes = index.search_with_progress(scope, query, true, Some(Kind::Obsidian), 3, None, |_| true).unwrap();
+    let code = index.search_with_progress(scope, query, true, Some(Kind::Git), 3, None, |_| true).unwrap();
+    let combined = merge_verified_hits(query, notes.into_iter().chain(code).collect(), 3);
+    assert!(combined.iter().any(|hit| hit.source_id == policy.id));
+    assert!(combined.iter().any(|hit| hit.relative_path == Path::new("src/invoices.ts")));
+
+    // A small authorized note scope must work even when the much larger
+    // repository would have to use a global FTS index that cannot answer.
+    index.open().unwrap().execute_batch("DROP TABLE local_fts;").unwrap();
+    let notes = index.search_with_progress(scope, query, true, Some(Kind::Obsidian), 3, None, |_| true).unwrap();
+    assert!(notes.iter().any(|hit| hit.source_id == policy.id && hit.text.contains("37 días")));
+    assert!(notes.iter().all(|hit| hit.kind == Kind::Obsidian));
+}
+
+#[test]
+fn interrupted_search_preserves_verified_passages() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    for note in ["first.md", "second.md"] {
+        add(
+            &index,
+            Kind::Obsidian,
+            fixture.write(note, "# Webhook\nContrato del informe Ferrox de prueba."),
+            Scope::Meeting("current".into()),
+            true,
+        );
+    }
+    let scope = meeting("current");
+    assert_eq!(index.search(scope, "informe ferrox", true, 5).unwrap().len(), 2);
+
+    let hits = index
+        .search_with_progress(scope, "informe ferrox", true, None, 5, None, |hits| hits.is_empty())
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].allow_cloud);
+    assert!(index.resolve(scope, &hits[0].id).is_ok());
+}
+
+#[test]
+fn large_git_search_verifies_exact_hits_and_falls_back_to_bilingual_prefixes() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("repo");
+    fixture.write("repo/src/receipt.ts", "export const receiptRetention = 37;\n");
+    fixture.write("repo/src/policy.ts", "export const receipt = 37;\n");
+    for number in 0..MAX_SCOPED_SEARCH_FRAGMENTS {
+        fixture.write(&format!("repo/src/other{number}.ts"), "export const temporary = 0;\n");
+    }
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    add(&index, Kind::Git, root, Scope::Meeting("current".into()), true);
+    let scope = meeting("current");
+    let mut published = 0;
+    let exact = index.search_with_progress(scope, "receipt", true, Some(Kind::Git), 2, None, |hits| {
+        published = published.max(hits.len());
+        hits.is_empty()
+    }).unwrap();
+    assert_eq!(exact.len(), 1);
+    assert_eq!(published, 1);
+    assert!(index.resolve(scope, &exact[0].id).is_ok());
+
+    let broad = index.search_with_progress(scope, "recibos", true, Some(Kind::Git), 2, None, |_| true).unwrap();
+    assert!(broad.iter().any(|hit| hit.relative_path == Path::new("src/policy.ts")));
+}
+
+#[test]
+fn moved_edited_and_replaced_notes_refuse_stale_context() {
+    let fixture = Fixture::new();
+    let path = fixture.write("Obsidian/Plan.md", "# Ventana\nREVISION1 original.\n");
+    let index = fixture.index();
+    let source = add(
+        &index,
+        Kind::Obsidian,
+        path.clone(),
+        Scope::Profile("meeting".into()),
+        false,
+    );
+    let current = index
+        .search(meeting("any"), "REVISION1", false, 5)
+        .unwrap()
+        .remove(0);
+    fixture.write("Obsidian/Plan.md", "# Ventana\nREVISION2 actual.\n");
+    assert!(index
+        .search(meeting("any"), "REVISION1", false, 5)
+        .unwrap()
+        .is_empty());
+    let changed = index.resolve(meeting("any"), &current.id).unwrap();
+    assert!(changed.changed);
+    assert!(changed.hit.text.contains("REVISION2"));
+    index.refresh(&source.id).unwrap();
+    assert!(index.resolve(meeting("any"), &current.id).unwrap().changed);
+    fs::rename(&path, fixture.0.join("Obsidian/Movida.md")).unwrap();
+    fs::create_dir(&path).unwrap();
+    fixture.write("Obsidian/Plan.md/Extra.md", "UNAUTHORIZED99\n");
+    index.refresh(&source.id).unwrap();
+    assert!(index.resolve(meeting("any"), &current.id).is_err());
+    assert!(index
+        .search(meeting("any"), "UNAUTHORIZED99", false, 5)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn obsidian_directory_skips_secrets_hidden_and_symlinks() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "Vault/Proyecto/Plan.md",
+        "# Ajustes públicos\nPLANPUB7 [[Notas vecinas]]\n",
+    );
+    fixture.write(
+        "Vault/Proyecto/Notas vecinas.md",
+        "# Reglas\nLINKTARGET99 permite compresión por lotes.\n",
+    );
+    fixture.write("Vault/Proyecto/Secrets/A.md", "SECRETSEED66\n");
+    fixture.write("Vault/Proyecto/.oculto/A.md", "HIDDENSEED66\n");
+    fixture.write(
+        "Vault/Proyecto/Cifrado.md",
+        "```meld-encrypt\nENCSEED66\n```\n",
+    );
+    fixture.write(
+        "Vault/Proyecto/Meld.md",
+        "# Ficticia\n%%🔐γ INLINEENCCONTROL99 %%\n",
+    );
+    let external = fixture.write("Otro/Unrelated.md", "SYMLINKSEED66\n");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(external, fixture.0.join("Vault/Proyecto/Enlace.md")).unwrap();
+    let index = fixture.index();
+    add(
+        &index,
+        Kind::Obsidian,
+        fixture.0.join("Vault/Proyecto"),
+        Scope::Meeting("aster".into()),
+        false,
+    );
+    let hits = index
+        .search(meeting("aster"), "PLANPUB7", false, 5)
+        .unwrap();
+    assert_eq!(hits.len(), 2);
+    assert!(hits
+        .iter()
+        .any(|source| source.text.contains("LINKTARGET99")));
+    for query in [
+        "SECRETSEED66",
+        "HIDDENSEED66",
+        "ENCSEED66",
+        "INLINEENCCONTROL99",
+        "SYMLINKSEED66",
+    ] {
+        assert!(
+            index
+                .search(meeting("aster"), query, false, 5)
+                .unwrap()
+                .is_empty(),
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn git_revision_matches_only_tracked_and_committed_bytes() {
+    let fixture = Fixture::new();
+    let source_file = fixture.write(
+        "repo/src/capture.rs",
+        "pub fn switch_audio_source() {\n    let identifier = \"SOURCESEED77\";\n}\n",
+    );
+    fixture.write("repo/.env", "TRACKED_ENV_SECRET98\n");
+    let root = fixture.0.join("repo");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    git(
+        &root,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=local@example.invalid",
+            "commit",
+            "-qm",
+            "initial",
+        ],
+    );
+    let commit = git(&root, &["rev-parse", "HEAD"]);
+    fixture.write("repo/src/untracked.rs", "UNTRACKEDSEED98\n");
+    let index = fixture.index();
+    let linked = add(
+        &index,
+        Kind::Git,
+        root.clone(),
+        Scope::Meeting("aster".into()),
+        false,
+    );
+    let hits = index
+        .search(
+            meeting("aster"),
+            "src/capture.rs switch_audio_source",
+            false,
+            5,
+        )
+        .unwrap();
+    assert_eq!(hits[0].relative_path, Path::new("src/capture.rs"));
+    assert_eq!(hits[0].heading.as_deref(), Some("switch_audio_source"));
+    assert_eq!(hits[0].commit.as_deref(), Some(commit.as_str()));
+    assert!(!hits[0].dirty);
+    assert!(index
+        .search(meeting("aster"), "TRACKED_ENV_SECRET98", false, 5)
+        .unwrap()
+        .is_empty());
+    assert!(index
+        .search(meeting("aster"), "UNTRACKEDSEED98", false, 5)
+        .unwrap()
+        .is_empty());
+    fs::write(
+        &source_file,
+        "pub fn switch_audio_source() { DIRTYSEED8(); }\n",
+    )
+    .unwrap();
+    assert!(index
+        .search(meeting("aster"), "SOURCESEED77", false, 5)
+        .unwrap()
+        .is_empty());
+    index.refresh(&linked.id).unwrap();
+    let dirty = index
+        .search(meeting("aster"), "DIRTYSEED8", false, 5)
+        .unwrap()
+        .remove(0);
+    assert!(dirty.dirty);
+    assert!(dirty.commit.is_none());
+    git(&root, &["rm", "--cached", "-f", "src/capture.rs"]);
+    assert!(index
+        .search(meeting("aster"), "DIRTYSEED8", false, 5)
+        .unwrap()
+        .is_empty());
+    assert!(index.resolve(meeting("aster"), &dirty.id).is_err());
+}
+
+#[test]
+fn prior_reply_revalidates_three_git_paths_in_one_source() {
+    let fixture = Fixture::new();
+    for name in ["capture", "devices", "exports"] {
+        fixture.write(
+            &format!("repo/src/{name}.rs"),
+            &format!("pub fn {name}() {{ println!(\"BATCHREVISION25\"); }}\n"),
+        );
+    }
+    let root = fixture.0.join("repo");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "src"]);
+    git(
+        &root,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=local@example.invalid",
+            "commit",
+            "-qm",
+            "initial",
+        ],
+    );
+    let index = fixture.index();
+    let source = add(
+        &index,
+        Kind::Git,
+        root.clone(),
+        Scope::Meeting("aster".into()),
+        false,
+    );
+    let previous_revision = |index: &Index| {
+        index
+            .search(meeting("aster"), "BATCHREVISION25", false, 5)
+            .unwrap()
+            .into_iter()
+            .map(|hit| hit.id)
+            .collect::<Vec<_>>()
+    };
+    let citations = previous_revision(&index);
+    assert_eq!(citations.len(), 3);
+    let start = Instant::now();
+    assert!(index
+        .revisions_current(meeting("aster"), &citations)
+        .unwrap());
+    println!("Three Git revisions validated in {:?}", start.elapsed());
+    assert!(!index
+        .revisions_current(meeting("nebula"), &citations)
+        .unwrap());
+
+    fixture.write(
+        "repo/src/devices.rs",
+        "pub fn devices() { println!(\"BATCHREVISION25 updated\"); }\n",
+    );
+    assert!(!index
+        .revisions_current(meeting("aster"), &citations)
+        .unwrap());
+    index.refresh(&source.id).unwrap();
+    let current = previous_revision(&index);
+    assert_eq!(current.len(), 3);
+    assert!(index.revisions_current(meeting("aster"), &current).unwrap());
+
+    git(&root, &["rm", "--cached", "-f", "src/capture.rs"]);
+    assert!(!index.revisions_current(meeting("aster"), &current).unwrap());
+    index.revoke(&source.id).unwrap();
+    assert!(!index.revisions_current(meeting("aster"), &current).unwrap());
+}
+
+#[derive(Deserialize)]
+struct Pilot {
+    sources: Vec<PilotSource>,
+    cases: Vec<PilotCase>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PilotSource {
+    kind: Kind,
+    path: PathBuf,
+    scope: Scope,
+    allow_gemini: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PilotCase {
+    id: String,
+    kind: String,
+    query: String,
+    meeting_id: String,
+    profile: String,
+    cloud: bool,
+    expected: Vec<PilotExpected>,
+    absent: bool,
+}
+
+#[derive(Deserialize)]
+struct PilotExpected {
+    path: PathBuf,
+    heading: Option<String>,
+    contains: Option<String>,
+    dirty: Option<bool>,
+    commit: Option<String>,
+}
+
+impl PilotExpected {
+    fn matches(&self, found: &ContextHit) -> bool {
+        self.path == found.relative_path
+            && self
+                .heading
+                .as_ref()
+                .is_none_or(|heading| found.heading.as_ref() == Some(heading))
+            && self
+                .contains
+                .as_deref()
+                .is_none_or(|text| found.text.contains(text))
+            && self.dirty.is_none_or(|dirty| found.dirty == dirty)
+            && self
+                .commit
+                .as_ref()
+                .is_none_or(|commit| found.commit.as_ref() == Some(commit))
+    }
+}
+
+#[test]
+#[ignore = "requires the synthetic pilot manifest in WB_LOCAL_CONTEXT_PILOT"]
+fn local_context_pilot() {
+    let input = std::env::var_os("WB_LOCAL_CONTEXT_PILOT").expect("set WB_LOCAL_CONTEXT_PILOT");
+    let pilot: Pilot = serde_json::from_slice(&fs::read(input).unwrap()).unwrap();
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let start = Instant::now();
+    for source in pilot.sources {
+        add(
+            &index,
+            source.kind,
+            source.path,
+            source.scope,
+            source.allow_gemini,
+        );
+    }
+    let index_ms = start.elapsed().as_secs_f64() * 1000.0;
+    if let Some(output) = std::env::var_os("WB_LOCAL_CONTEXT_PILOT_DB") {
+        index
+            .open()
+            .unwrap()
+            .execute("VACUUM INTO ?1", [PathBuf::from(output).to_str().unwrap()])
+            .unwrap();
+    }
+    let mut rows = Vec::new();
+    let mut times = Vec::new();
+    let mut misses = Vec::new();
+    let mut top1 = 0;
+    let mut top5 = 0;
+    let mut positives = 0;
+    let mut negatives = 0;
+    for case in pilot.cases {
+        let scope = SearchScope {
+            meeting_id: &case.meeting_id,
+            profile: &case.profile,
+            project: None,
+        };
+        let mut hits = Vec::new();
+        let mut case_times = Vec::new();
+        for _ in 0..5 {
+            let started = Instant::now();
+            hits = index.search(scope, &case.query, case.cloud, 5).unwrap();
+            case_times.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        let rank = hits
+            .iter()
+            .position(|hit| case.expected.iter().any(|answer| answer.matches(hit)))
+            .map(|rank| rank + 1);
+        if case.absent {
+            negatives += 1;
+            if !hits.is_empty() {
+                misses.push(case.id.clone());
+            }
+        } else {
+            positives += 1;
+            top1 += usize::from(rank == Some(1));
+            top5 += usize::from(rank.is_some());
+        }
+        times.extend(case_times.iter().copied());
+        rows.push(json!({"id":case.id,"kind":case.kind,"rank":rank,"negative":case.absent,"retrieval_ms":case_times,"matches":hits.iter().map(|hit| json!({"path":hit.relative_path,"title":hit.title,"heading":hit.heading,"dirty":hit.dirty,"gold":case.expected.iter().any(|answer| answer.matches(hit))})).collect::<Vec<_>>() }));
+    }
+    times.sort_by(f64::total_cmp);
+    let p95 = times[times.len() * 95 / 100];
+    let report = json!({"index_ms":index_ms,"top1":top1,"top5":top5,"positive_cases":positives,"negative_cases":negatives,"negative_failures":misses,
+        "p50_ms":times[times.len()/2],"p95_ms":p95,"p99_ms":times[times.len()*99/100],"cases":rows});
+    if let Some(output) = std::env::var_os("WB_LOCAL_CONTEXT_PILOT_RESULT") {
+        fs::write(output, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+    }
+    println!("{}", serde_json::to_string(&report).unwrap());
+    assert!(misses.is_empty(), "scope or exclusion check failed");
+    assert!(top5 >= positives * 3 / 4, "too few expected citations");
+    assert!(p95 < 100.0, "p95 retrieval {p95} ms");
+}
+
+#[test]
+#[ignore = "writes and indexes a synthetic 10,000-note corpus"]
+fn local_context_scale() {
+    let fixture = Fixture::new();
+    for case in 0..10_000 {
+        fixture.write(&format!("vault/project/Note {case:05}.md"),&format!("# Reglas del proyecto\nProyecto Aster: contrato identificado como CASE{case:05} con contenido de prueba.\n\n## Detalles del control\nEs un ejemplo reutilizable para auditar persistencia.\n"));
+    }
+    let index = fixture.index();
+    let start = Instant::now();
+    add(
+        &index,
+        Kind::Obsidian,
+        fixture.0.join("vault/project"),
+        Scope::Meeting("aster".into()),
+        false,
+    );
+    let index_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let mut times = Vec::new();
+    for index_id in (0..10_000).step_by(101) {
+        let identifier = format!("CASE{index_id:05}");
+        let start = Instant::now();
+        let results = index
+            .search(meeting("aster"), &identifier, false, 5)
+            .unwrap();
+        times.push(start.elapsed().as_secs_f64() * 1000.0);
+        assert!(results[0].text.contains(&identifier));
+    }
+    times.sort_by(f64::total_cmp);
+    let p95 = times[times.len() * 95 / 100];
+    println!("10,000 Markdown · index {index_ms:.1} ms · query count {} · p50 {:.3} ms · p95 {p95:.3} ms",times.len(),times[times.len()/2]);
+    assert!(p95 < 100.0);
+}
+
+#[test]
+fn later_passes_skip_unchanged_files_and_still_notice_an_edit() {
+    let fixture = Fixture::new();
+    let kept = fixture.write("Obsidian/Notas/Kept.md", "# Alcance\nEl alcance incluye el portal.");
+    let edited = fixture.write("Obsidian/Notas/Edited.md", "# Plazo\nLa entrega es en abril.");
+    let index = fixture.index();
+    let source = add(&index, Kind::Obsidian, kept.parent().unwrap().to_owned(), Scope::Meeting("m".into()), false);
+    let stamps = |index: &Index| -> Vec<(String, Option<String>)> {
+        let connection = index.open().unwrap();
+        let mut stmt = connection.prepare("SELECT path,stamp FROM local_files ORDER BY path").unwrap();
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+        rows.collect::<rusqlite::Result<_>>().unwrap()
+    };
+    let first = stamps(&index);
+    assert_eq!(first.len(), 2);
+    assert!(first.iter().all(|(_, stamp)| stamp.is_some()));
+    assert_eq!(index.heads().get(&source.root_id), Some(&None));
+    fs::write(&edited, "# Plazo\nLa entrega se mueve a junio.").unwrap();
+    index.refresh(&source.id).unwrap();
+    let second = stamps(&index);
+    assert_eq!(second[1], first[1]);
+    assert_ne!(second[0], first[0]);
+    assert!(index.search(meeting("m"), "entrega junio", false, 3).unwrap()[0].text.contains("junio"));
+    assert_eq!(index.search(meeting("m"), "alcance portal", false, 3).unwrap().len(), 1);
+    fs::remove_file(&kept).unwrap();
+    index.refresh(&source.id).unwrap();
+    assert!(index.search(meeting("m"), "alcance portal", false, 3).unwrap().is_empty());
+}
+
+/// Upgrade a copy of a real index. Point `WB_LOCAL_INDEX_COPY` at a folder holding a
+/// copy of `local-context.sqlite3`, never at the application data folder.
+#[test]
+#[ignore = "needs a copy of a real index"]
+fn a_copy_of_a_real_index_upgrades_and_shrinks() {
+    let folder = PathBuf::from(std::env::var("WB_LOCAL_INDEX_COPY").expect("WB_LOCAL_INDEX_COPY"));
+    let database = folder.join("local-context.sqlite3");
+    let before = fs::metadata(&database).unwrap().len();
+    let index = Index::at(&folder);
+    let started = std::time::Instant::now();
+    let connection = index.open().unwrap();
+    let opened = started.elapsed();
+    let count = |sql: &str| -> i64 { connection.query_row(sql, [], |row| row.get(0)).unwrap() };
+    let grants = count("SELECT count(*) FROM local_sources");
+    let roots = count("SELECT count(DISTINCT root_id) FROM local_sources");
+    let files = count("SELECT count(*) FROM local_files");
+    let started = std::time::Instant::now();
+    let removed = index.sweep_orphans().unwrap();
+    let swept = started.elapsed();
+    let fragments = count("SELECT count(*) FROM local_fragments");
+    let after = fs::metadata(&database).unwrap().len();
+    println!("[eval] índice real: {grants} permisos sobre {roots} rutas, {files} archivos, {fragments} pasajes");
+    println!("[eval] índice real: migración {opened:?}, limpieza de {removed} pasajes {swept:?}, {} MB -> {} MB", before >> 20, after >> 20);
+    assert!(roots <= grants);
+    assert_eq!(count("SELECT count(*) FROM local_sources WHERE root_id IS NULL"), 0);
+    assert_eq!(
+        count("SELECT count(*) FROM local_fragments g LEFT JOIN local_files f ON f.id=g.file_id WHERE f.id IS NULL"),
+        0
+    );
+    connection.execute("INSERT INTO local_fts(local_fts) VALUES('integrity-check')", []).unwrap();
+    let healthy: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+    assert_eq!(healthy, "ok");
+    assert!(SCHEMA.contains(DELETE_TRIGGER));
+}
+
+#[test]
+fn a_large_clean_up_rebuilds_the_text_index_without_losing_passages() {
+    let fixture = Fixture::new();
+    let kept = fixture.write("Obsidian/Kept.md", "# Presupuesto\nEl presupuesto aprobado es de veinte mil euros.");
+    let index = fixture.index();
+    add(&index, Kind::Obsidian, kept, Scope::Meeting("m".into()), false);
+    assert!(SCHEMA.contains(DELETE_TRIGGER));
+    {
+        // Orphans can only be written with the foreign key switched off.
+        let mut raw = Connection::open(fixture.0.join("local-context.sqlite3")).unwrap();
+        raw.pragma_update(None, "foreign_keys", false).unwrap();
+        let tx = raw.transaction().unwrap();
+        {
+            let mut insert = tx.prepare("INSERT INTO local_fragments VALUES (?1,987654,'Huérfano',NULL,NULL,1,2,'','presupuesto obsoleto')").unwrap();
+            for number in 0..BULK_SWEEP + 10 {
+                insert.execute([format!("{number:064}")]).unwrap();
+            }
+        }
+        tx.commit().unwrap();
+    }
+    assert_eq!(index.sweep_orphans().unwrap() as i64, BULK_SWEEP + 10);
+    let hits = index.search(meeting("m"), "presupuesto", false, 5).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].text.contains("veinte mil"));
+    let connection = index.open().unwrap();
+    connection.execute("INSERT INTO local_fts(local_fts) VALUES('integrity-check')", []).unwrap();
+    // The trigger is back: removing the note removes its passages from the text index.
+    index.revoke(&index.sources(meeting("m")).unwrap()[0].id).unwrap();
+    let left: i64 = connection.query_row("SELECT count(*) FROM local_fts WHERE local_fts MATCH 'presupuesto'", [], |row| row.get(0)).unwrap();
+    assert_eq!(left, 0);
+}

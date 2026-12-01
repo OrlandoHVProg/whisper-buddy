@@ -1,0 +1,96 @@
+#import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
+
+bool wb_native_set_overlay_mode(void *window, bool enabled);
+NSRect wb_native_overlay_resize_rect(NSRect start, NSRect bounds, NSSize minimum,
+                                    NSPoint delta, bool upper, bool resizeHeight);
+extern int CGSMainConnectionID(void);
+extern CGError CGSGetWindowTags(int connection, CGWindowID window, uint64_t tags[2], size_t bitCount);
+
+@interface WBProbeWindow : NSWindow
+@property(nonatomic) BOOL focusable;
+@end
+
+@implementation WBProbeWindow
+- (BOOL)canBecomeMainWindow { return self.focusable; }
+- (BOOL)canBecomeKeyWindow { return self.focusable; }
+@end
+
+static bool check_state(const char *stage, NSWindow *window, bool nonactivating) {
+    [CATransaction flush];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    uint64_t tags[2] = {0};
+    CGError status = CGSGetWindowTags(CGSMainConnectionID(), (CGWindowID)window.windowNumber, tags, 64);
+    bool tagged = (tags[0] & (UINT64_C(1) << 16)) != 0;
+    printf("%s: WindowServer=%d preventsActivation=%d canBecomeKey=%d canBecomeMain=%d class=%s sharingType=%lu\n",
+           stage, status, tagged, window.canBecomeKeyWindow, window.canBecomeMainWindow,
+           class_getName(object_getClass(window)), (unsigned long)window.sharingType);
+    return window.sharingType == NSWindowSharingNone && status == kCGErrorSuccess && tagged == nonactivating
+        && window.canBecomeKeyWindow != nonactivating && window.canBecomeMainWindow != nonactivating;
+}
+
+static bool check_resize_geometry(void) {
+    const NSRect start = NSMakeRect(-800, 200, 690, 480);
+    const NSRect bounds = NSMakeRect(-1440, 40, 1440, 860);
+    const NSSize minimum = NSMakeSize(510, 365);
+    bool upper = NSEqualRects(
+        wb_native_overlay_resize_rect(start, bounds, minimum, NSMakePoint(-150, 100), true, true),
+        NSMakeRect(-950, 200, 840, 580));
+    bool lower = NSEqualRects(
+        wb_native_overlay_resize_rect(start, bounds, minimum, NSMakePoint(90, -60), false, true),
+        NSMakeRect(-710, 140, 600, 540));
+    bool maxScreen = NSEqualRects(
+        wb_native_overlay_resize_rect(start, bounds, minimum, NSMakePoint(-2000, 2000), true, true),
+        NSMakeRect(-1440, 200, 1330, 700));
+    bool minSize = NSEqualRects(
+        wb_native_overlay_resize_rect(start, bounds, minimum, NSMakePoint(1000, 1000), false, true),
+        NSMakeRect(-620, 315, 510, 365));
+    bool widthOnly = NSEqualRects(
+        wb_native_overlay_resize_rect(start, bounds, minimum, NSMakePoint(40, 90), false, false),
+        NSMakeRect(-760, 200, 650, 480));
+    printf("Resize geometry: upper=%d lower=%d screen=%d minimum=%d width-only=%d\n",
+           upper, lower, maxScreen, minSize, widthOnly);
+    return upper && lower && maxScreen && minSize && widthOnly;
+}
+
+int main(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        pid_t foreground = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+        NSRect rect = NSMakeRect(0, 0, 1, 1);
+        NSPanel *reference = [[NSPanel alloc] initWithContentRect:rect
+                                                      styleMask:NSWindowStyleMaskNonactivatingPanel
+                                                        backing:NSBackingStoreBuffered defer:NO];
+        reference.alphaValue = 0.01;
+        reference.sharingType = NSWindowSharingNone;
+        [reference orderFrontRegardless];
+        bool referencePassed = check_state("AppKit reference panel", reference, true);
+        [reference orderOut:nil];
+
+        WBProbeWindow *window = [[WBProbeWindow alloc] initWithContentRect:rect
+                                                          styleMask:NSWindowStyleMaskBorderless
+                                                            backing:NSBackingStoreBuffered defer:NO];
+        window.alphaValue = 0.01;
+        window.sharingType = NSWindowSharingNone;
+        window.focusable = YES;
+        [window orderFrontRegardless];
+        SEL selector = NSSelectorFromString(@"_setPreventsActivation:");
+        Method method = class_getInstanceMethod(object_getClass(window), selector);
+        printf("AppKit selector encoding=%s; BOOL=%s\n", method ? method_getTypeEncoding(method) : "missing", @encode(BOOL));
+        Class original = object_getClass(window);
+        NSWindowCollectionBehavior originalBehavior = window.collectionBehavior;
+        bool normal = check_state("Normal", window, false);
+        bool changed = wb_native_set_overlay_mode((__bridge void *)window, true);
+        window.focusable = NO;
+        bool compact = check_state("Floating", window, true) && object_getClass(window) == original;
+        bool restored = wb_native_set_overlay_mode((__bridge void *)window, false);
+        window.focusable = YES;
+        bool back = check_state("Restored", window, false) && object_getClass(window) == original
+            && window.collectionBehavior == originalBehavior;
+        bool sameForeground = foreground == NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+        printf("Foreground retained=%d\n", sameForeground);
+        return !(referencePassed && normal && changed && compact && restored && back && sameForeground && check_resize_geometry());
+    }
+}

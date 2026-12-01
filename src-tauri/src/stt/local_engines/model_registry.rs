@@ -1,5 +1,4 @@
-// Static metadata for all downloadable local STT models.
-// Supports whisper.cpp, sherpa-onnx, and ort streaming engines.
+// Static metadata for WhisperBuddy's downloadable capture models.
 
 use serde::Serialize;
 
@@ -19,205 +18,37 @@ pub struct ModelDefinition {
     pub is_archive: bool,
 }
 
-/// Whisper.cpp GGML models hosted on HuggingFace.
+pub(crate) const WHISPER_TURBO_ID: &str = "large-v3-turbo-q5_0";
+pub(crate) const PARAKEET_ULTRA_ID: &str = "parakeet-ultra-int8";
+
 static WHISPER_CPP_MODELS: &[ModelDefinition] = &[
     ModelDefinition {
         engine: "whisper_cpp",
-        model_id: "tiny",
-        display_name: "Whisper Tiny (75 MB)",
-        size_bytes: 75_000_000,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
-        sha256: "",
-        accuracy_rating: 2,
-        speed_rating: 5,
-        is_streaming: false,
-        filename: "ggml-tiny.bin",
-        is_archive: false,
-    },
-    ModelDefinition {
-        engine: "whisper_cpp",
-        model_id: "base",
-        display_name: "Whisper Base (142 MB)",
-        size_bytes: 142_000_000,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
-        sha256: "",
-        accuracy_rating: 3,
-        speed_rating: 4,
-        is_streaming: false,
-        filename: "ggml-base.bin",
-        is_archive: false,
-    },
-    ModelDefinition {
-        engine: "whisper_cpp",
-        model_id: "small",
-        display_name: "Whisper Small (488 MB)",
-        size_bytes: 488_000_000,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
-        sha256: "",
-        accuracy_rating: 4,
-        speed_rating: 3,
-        is_streaming: false,
-        filename: "ggml-small.bin",
-        is_archive: false,
-    },
-    ModelDefinition {
-        engine: "whisper_cpp",
-        model_id: "medium",
-        display_name: "Whisper Medium (1.5 GB)",
-        size_bytes: 1_500_000_000,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin",
-        sha256: "",
-        accuracy_rating: 4,
-        speed_rating: 2,
-        is_streaming: false,
-        filename: "ggml-medium.bin",
-        is_archive: false,
-    },
-    ModelDefinition {
-        engine: "whisper_cpp",
-        model_id: "distil-large-v3",
-        display_name: "Distil Whisper Large v3 (809 MB, fast+accurate)",
-        size_bytes: 809_000_000,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-distil-large-v3.bin",
-        sha256: "",
+        model_id: WHISPER_TURBO_ID,
+        display_name: "Whisper Turbo (574 MB)",
+        size_bytes: 574_041_195,
+        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+        sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
         accuracy_rating: 5,
         speed_rating: 3,
         is_streaming: false,
-        filename: "ggml-distil-large-v3.bin",
-        is_archive: false,
-    },
-    ModelDefinition {
-        engine: "whisper_cpp",
-        model_id: "large-v3-turbo",
-        display_name: "Whisper Large v3 Turbo (1.6 GB, best accuracy)",
-        size_bytes: 1_600_000_000,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
-        sha256: "",
-        accuracy_rating: 5,
-        speed_rating: 2,
-        is_streaming: false,
-        filename: "ggml-large-v3-turbo.bin",
+        filename: "ggml-large-v3-turbo-q5_0.bin",
         is_archive: false,
     },
 ];
 
-/// Sherpa-ONNX streaming transducer models.
-/// Uses in-process ONNX Runtime (same engine as ORT Streaming) — no separate binary needed.
-/// Note: "20M" in model names = 20 million parameters, NOT 20 megabytes.
-/// size_bytes values are the actual download sizes (tar.bz2 archive).
-static SHERPA_ONNX_MODELS: &[ModelDefinition] = &[
-    ModelDefinition {
-        engine: "sherpa_onnx",
-        model_id: "streaming-zipformer-en-20M",
-        display_name: "English Small (20M params, fastest)",
-        size_bytes: 310_414_022, // actual: 296 MB
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
-        sha256: "",
-        accuracy_rating: 3,
-        speed_rating: 5,
-        is_streaming: true,
-        filename: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
-        is_archive: true,
-    },
-    ModelDefinition {
-        engine: "sherpa_onnx",
-        model_id: "streaming-zipformer-en-compact",
-        display_name: "English Compact (20M params, balanced)",
-        size_bytes: 127_887_156, // actual: 122 MB
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2",
-        sha256: "",
-        accuracy_rating: 4,
-        speed_rating: 4,
-        is_streaming: true,
-        filename: "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
-        is_archive: true,
-    },
-    ModelDefinition {
-        engine: "sherpa_onnx",
-        model_id: "streaming-zipformer-multi",
-        display_name: "Chinese/Multilingual (zh-hans, NOT English)",
-        size_bytes: 310_380_628, // actual: 296 MB
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-multi-zh-hans-2023-12-12.tar.bz2",
-        sha256: "",
-        accuracy_rating: 3,
-        speed_rating: 3,
-        is_streaming: true,
-        filename: "sherpa-onnx-streaming-zipformer-multi-zh-hans-2023-12-12",
-        is_archive: true,
-    },
-    ModelDefinition {
-        engine: "sherpa_onnx",
-        model_id: "sense-voice-small",
-        display_name: "SenseVoice Small (Multilingual, ~200 MB, <80ms)",
-        size_bytes: 227_000_000, // actual: ~217 MB compressed
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2",
-        sha256: "",
-        accuracy_rating: 4,
-        speed_rating: 5,
-        is_streaming: false,
-        filename: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
-        is_archive: true,
-    },
-];
-
-/// ORT Streaming: same ONNX model files, loaded in-process via ort crate.
-/// size_bytes values are the actual download sizes (tar.bz2 archive).
-static ORT_STREAMING_MODELS: &[ModelDefinition] = &[
-    ModelDefinition {
-        engine: "ort_streaming",
-        model_id: "zipformer-en-20M",
-        display_name: "Zipformer English (20M params, GPU-accel)",
-        size_bytes: 310_414_022, // actual: 296 MB
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
-        sha256: "",
-        accuracy_rating: 3,
-        speed_rating: 5,
-        is_streaming: true,
-        filename: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
-        is_archive: true,
-    },
-    ModelDefinition {
-        engine: "ort_streaming",
-        model_id: "zipformer-en-compact",
-        display_name: "Zipformer English (20M params, compact)",
-        size_bytes: 127_887_156, // actual: 122 MB
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2",
-        sha256: "",
-        accuracy_rating: 4,
-        speed_rating: 4,
-        is_streaming: true,
-        filename: "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17",
-        is_archive: true,
-    },
-];
-
-/// NVIDIA Parakeet TDT models — CTC/TDT architecture, ONNX format.
-/// #1 on Open ASR Leaderboard (~6% WER).
 static PARAKEET_TDT_MODELS: &[ModelDefinition] = &[
     ModelDefinition {
         engine: "parakeet_tdt",
-        model_id: "parakeet-tdt-0.6b-v3-int8",
-        display_name: "Parakeet TDT 0.6B v3 (int8, best accuracy)",
-        size_bytes: 487_587_840, // 465 MB
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
-        sha256: "",
+        model_id: PARAKEET_ULTRA_ID,
+        display_name: "Parakeet Ultra (487 MB)",
+        size_bytes: 486_611_746,
+        download_url: "https://huggingface.co/dmk500/parakeet-ultra-sherpa-onnx-int8/resolve/4c3075af4dfee7dbd06a6a28d2f61f2d86382148/sherpa-onnx-parakeet-ultra-int8.tar.bz2",
+        sha256: "cc4f1cb2df74634515e2ae7ce2bc7a41fd91090b5a7e5f6634bf1f292fcd5587",
         accuracy_rating: 5,
         speed_rating: 3,
         is_streaming: false,
-        filename: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
-        is_archive: true,
-    },
-    ModelDefinition {
-        engine: "parakeet_tdt",
-        model_id: "parakeet-tdt-ctc-110m-int8",
-        display_name: "Parakeet CTC 110M (int8, fast & lightweight)",
-        size_bytes: 104_857_600, // 100 MB
-        download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2",
-        sha256: "",
-        accuracy_rating: 4,
-        speed_rating: 5,
-        is_streaming: false,
-        filename: "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8",
+        filename: "sherpa-onnx-parakeet-ultra-int8",
         is_archive: true,
     },
 ];
@@ -226,8 +57,6 @@ static PARAKEET_TDT_MODELS: &[ModelDefinition] = &[
 pub fn get_models_for_engine(engine: &str) -> &'static [ModelDefinition] {
     match engine {
         "whisper_cpp" => WHISPER_CPP_MODELS,
-        "sherpa_onnx" => SHERPA_ONNX_MODELS,
-        "ort_streaming" => ORT_STREAMING_MODELS,
         "parakeet_tdt" => PARAKEET_TDT_MODELS,
         _ => &[],
     }
@@ -254,22 +83,36 @@ pub fn get_engines() -> Vec<EngineInfo> {
         EngineInfo {
             engine: "whisper_cpp",
             name: "Whisper.cpp",
-            description: "OpenAI Whisper running locally via whisper.cpp. High accuracy, offline, free.",
-        },
-        EngineInfo {
-            engine: "sherpa_onnx",
-            name: "Sherpa-ONNX",
-            description: "Streaming transducer (Zipformer) + SenseVoice via in-process ONNX Runtime. Multilingual. Fully offline, free.",
-        },
-        EngineInfo {
-            engine: "ort_streaming",
-            name: "ORT Streaming",
-            description: "ONNX Runtime in-process streaming. Zero IPC overhead, GPU-accelerated. For advanced users.",
+            description: "Whisper Turbo running locally via whisper.cpp.",
         },
         EngineInfo {
             engine: "parakeet_tdt",
             name: "Parakeet TDT",
-            description: "NVIDIA Parakeet TDT 0.6B — #1 on Open ASR Leaderboard (~6% WER). CTC/TDT architecture via ONNX Runtime.",
+            description: "Parakeet Ultra running locally via ONNX Runtime.",
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_catalog_offers_only_the_two_capture_models() {
+        let models: Vec<_> = get_engines()
+            .into_iter()
+            .flat_map(|engine| get_models_for_engine(engine.engine))
+            .map(|model| (model.engine, model.model_id))
+            .collect();
+        assert_eq!(
+            models,
+            [
+                ("whisper_cpp", WHISPER_TURBO_ID),
+                ("parakeet_tdt", PARAKEET_ULTRA_ID),
+            ]
+        );
+        assert!(get_model("whisper_cpp", "base").is_none());
+        assert!(get_model("whisper_cpp", "small").is_none());
+        assert!(get_model("parakeet_tdt", "parakeet-tdt-0.6b-v3-int8").is_none());
+    }
 }

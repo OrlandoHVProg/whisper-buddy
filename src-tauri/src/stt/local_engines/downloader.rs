@@ -7,6 +7,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+pub(super) const CANCELLED: &str = "Download cancelled";
+
 #[derive(Debug, Clone, Serialize)]
 pub struct DownloadProgress {
     pub engine: String,
@@ -84,7 +86,7 @@ pub async fn download_file(
             drop(file);
             let _ = tokio::fs::remove_file(&tmp_path).await;
             emit(downloaded, total_size, "cancelled");
-            return Err("Download cancelled".to_string());
+            return Err(CANCELLED.to_string());
         }
 
         let chunk = chunk_result.map_err(|e| format!("Download stream error: {}", e))?;
@@ -228,7 +230,7 @@ mod tests {
 
     #[test]
     fn extracts_a_sherpa_style_tar_bz2_into_its_model_folder() {
-        let dir = std::env::temp_dir().join(format!("nexq-bz2-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("whisperbuddy-bz2-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let archive = dir.join("model.tar.bz2");

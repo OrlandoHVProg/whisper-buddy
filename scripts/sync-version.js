@@ -1,61 +1,45 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "fs";
-import { join, dirname } from "path";
-import { fileURLToPath } from "url";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const root = join(__dirname, "..");
+import { readFileSync, writeFileSync } from "node:fs";
 
-// Read version from package.json (single source of truth)
-const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const version = pkg.version;
-const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+const root = new URL("../", import.meta.url);
+const read = (filename) => readFileSync(new URL(filename, root), "utf8");
+const { name, version } = JSON.parse(read("package.json"));
 
-console.log(`Syncing version ${version} (build date: ${today}) to all files...`);
-
-// 1. Update src/lib/version.ts
-const versionTsPath = join(root, "src", "lib", "version.ts");
-let versionTs = readFileSync(versionTsPath, "utf8");
-versionTs = versionTs.replace(
-  /export const NEXQ_VERSION = ".*?";/,
-  `export const NEXQ_VERSION = "${version}";`
-);
-versionTs = versionTs.replace(
-  /export const NEXQ_BUILD_DATE = ".*?";/,
-  `export const NEXQ_BUILD_DATE = "${today}";`
-);
-writeFileSync(versionTsPath, versionTs);
-console.log(`  Updated src/lib/version.ts`);
-
-// 2. Update src-tauri/tauri.conf.json
-const tauriConfPath = join(root, "src-tauri", "tauri.conf.json");
-let tauriConf = readFileSync(tauriConfPath, "utf8");
-tauriConf = tauriConf.replace(
-  /"version": ".*?"/,
-  `"version": "${version}"`
-);
-writeFileSync(tauriConfPath, tauriConf);
-console.log(`  Updated src-tauri/tauri.conf.json`);
-
-// 3. Update src-tauri/Cargo.toml
-const cargoTomlPath = join(root, "src-tauri", "Cargo.toml");
-let cargoToml = readFileSync(cargoTomlPath, "utf8");
-cargoToml = cargoToml.replace(
-  /^(version = )".*?"/m,
-  `$1"${version}"`
-);
-writeFileSync(cargoTomlPath, cargoToml);
-console.log(`  Updated src-tauri/Cargo.toml`);
-
-// 4. Update the nexq package in src-tauri/Cargo.lock (else the next cargo
-// build rewrites it and the release commit leaves it stale)
-const cargoLockPath = join(root, "src-tauri", "Cargo.lock");
-const cargoLock = readFileSync(cargoLockPath, "utf8");
-const nexqPackage = /(\[\[package\]\]\r?\nname = "nexq"\r?\nversion = )".*?"/;
-if (!nexqPackage.test(cargoLock)) {
-  throw new Error("src-tauri/Cargo.lock: nexq package entry not found");
+if (name !== "whisperbuddy" || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)) {
+  throw new Error("package.json must declare a WhisperBuddy version.");
 }
-writeFileSync(cargoLockPath, cargoLock.replace(nexqPackage, `$1"${version}"`));
-console.log(`  Updated src-tauri/Cargo.lock`);
 
-console.log(`\nVersion sync complete.`);
+const files = [
+  ["package-lock.json", (text) => {
+    const lock = JSON.parse(text);
+    if (lock.name !== name || lock.packages?.[""]?.name !== name) {
+      throw new Error("package-lock.json must describe the WhisperBuddy package.");
+    }
+    lock.version = version;
+    lock.packages[""].version = version;
+    return JSON.stringify(lock, null, 2) + "\n";
+  }],
+  ["src-tauri/tauri.conf.json", (text) => {
+    const config = JSON.parse(text);
+    config.version = version;
+    return JSON.stringify(config, null, 2) + "\n";
+  }],
+  ["src-tauri/Cargo.toml", (text) => replaceVersion(text, /^(version = )"[^"]*"/m, "Cargo.toml")],
+  ["src-tauri/Cargo.lock", (text) => replaceVersion(text, /(\[\[package\]\]\r?\nname = "whisperbuddy"\r?\nversion = )"[^"]*"/, "Cargo.lock")],
+];
+
+function replaceVersion(text, pattern, filename) {
+  if (!pattern.test(text)) throw new Error(`Missing WhisperBuddy version in ${filename}.`);
+  return text.replace(pattern, (_, prefix) => `${prefix}"${version}"`);
+}
+
+const updates = files.map(([filename, update]) => {
+  const current = read(filename);
+  return [filename, current, update(current)];
+});
+
+for (const [filename, current, next] of updates) {
+  if (current !== next) writeFileSync(new URL(filename, root), next);
+}
+console.log(`WhisperBuddy version synchronized at ${version}.`);

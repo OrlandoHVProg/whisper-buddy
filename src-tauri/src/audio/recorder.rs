@@ -1,13 +1,10 @@
-// Sub-PRD 3: Audio recording to WAV file
-// Writes PCM data to file in a background thread
-// Saves to %APPDATA%/com.nexq.app/recordings/{meeting_id}.wav
+//! Writes PCM audio to a meeting-scoped WAV on a background thread.
 
 use hound::{SampleFormat, WavSpec, WavWriter};
 use std::fs;
 use std::io::BufWriter;
 use std::path::PathBuf;
 use std::sync::mpsc as std_mpsc;
-use std::sync::{Arc, Mutex};
 
 /// Sample rate for recorded audio (matches our pipeline target)
 const RECORDING_SAMPLE_RATE: u32 = 16000;
@@ -25,8 +22,6 @@ pub struct RecorderHandle {
     writer_thread: Option<std::thread::JoinHandle<Option<PathBuf>>>,
     /// Path where the recording will be saved
     output_path: PathBuf,
-    /// Unix epoch milliseconds when recording started
-    pub start_time_ms: u64,
 }
 
 enum RecorderMessage {
@@ -72,11 +67,6 @@ impl RecorderHandle {
             Ok(self.output_path.clone())
         }
     }
-
-    /// Get the output path (even before stopping).
-    pub fn path(&self) -> &PathBuf {
-        &self.output_path
-    }
 }
 
 impl Drop for RecorderHandle {
@@ -87,48 +77,6 @@ impl Drop for RecorderHandle {
         }
         // We don't join here to avoid blocking on drop
     }
-}
-
-/// Get the recordings directory path.
-/// Creates it if it doesn't exist.
-fn get_recordings_dir() -> Result<PathBuf, String> {
-    let app_data = std::env::var("APPDATA")
-        .map(PathBuf::from)
-        .or_else(|_| {
-            // Fallback for non-Windows or if APPDATA is not set
-            dirs_fallback()
-        })
-        .map_err(|e| format!("Failed to find app data directory: {}", e))?;
-
-    let recordings_dir = app_data.join("com.nexq.app").join("recordings");
-
-    fs::create_dir_all(&recordings_dir)
-        .map_err(|e| format!("Failed to create recordings directory: {}", e))?;
-
-    Ok(recordings_dir)
-}
-
-/// Fallback for getting a suitable data directory
-fn dirs_fallback() -> Result<PathBuf, String> {
-    // Try common locations
-    if let Ok(home) = std::env::var("HOME") {
-        Ok(PathBuf::from(home).join(".config"))
-    } else if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        Ok(PathBuf::from(local))
-    } else {
-        Err("Cannot determine data directory".to_string())
-    }
-}
-
-/// Start recording audio to a WAV file.
-///
-/// Creates a new WAV file at `%APPDATA%/com.nexq.app/recordings/{meeting_id}.wav`
-/// and spawns a background thread to write samples.
-///
-/// Returns a RecorderHandle for writing samples and stopping.
-pub fn start_recording(meeting_id: &str) -> Result<RecorderHandle, String> {
-    let recordings_dir = get_recordings_dir()?;
-    start_recording_at(recordings_dir.join(format!("{}.wav", meeting_id)))
 }
 
 /// Start recording to `output_path`.
@@ -152,16 +100,10 @@ pub fn start_recording_at(output_path: PathBuf) -> Result<RecorderHandle, String
         })
         .map_err(|e| format!("Failed to spawn recorder thread: {}", e))?;
 
-    let start_time_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
-
     Ok(RecorderHandle {
         sample_tx: Some(tx),
         writer_thread: Some(writer_thread),
         output_path,
-        start_time_ms,
     })
 }
 
@@ -228,58 +170,6 @@ fn recorder_thread_fn(
         Err(e) => {
             log::error!("Failed to finalize WAV file: {}", e);
             Some(path)
-        }
-    }
-}
-
-/// A thread-safe wrapper for RecorderHandle that allows concurrent writes.
-pub struct SharedRecorder {
-    inner: Arc<Mutex<Option<RecorderHandle>>>,
-    /// Unix epoch ms when recording started (copied at construction for lock-free reads).
-    pub start_time_ms: u64,
-}
-
-impl SharedRecorder {
-    pub fn new(handle: RecorderHandle) -> Self {
-        let start_time_ms = handle.start_time_ms;
-        Self {
-            inner: Arc::new(Mutex::new(Some(handle))),
-            start_time_ms,
-        }
-    }
-
-    /// Write samples to the recording (thread-safe).
-    pub fn write_samples(&self, samples: &[i16]) {
-        if let Ok(guard) = self.inner.lock() {
-            if let Some(ref handle) = *guard {
-                handle.write_samples(samples);
-            }
-        }
-    }
-
-    /// Stop the recording and return the file path.
-    pub fn stop(&self) -> Result<PathBuf, String> {
-        let mut guard = self.inner.lock().map_err(|_| "Recorder lock poisoned".to_string())?;
-        match guard.take() {
-            Some(handle) => handle.stop(),
-            None => Err("Recording already stopped".to_string()),
-        }
-    }
-
-    /// Check if the recording is still active.
-    pub fn is_active(&self) -> bool {
-        self.inner
-            .lock()
-            .map(|guard| guard.is_some())
-            .unwrap_or(false)
-    }
-}
-
-impl Clone for SharedRecorder {
-    fn clone(&self) -> Self {
-        Self {
-            inner: Arc::clone(&self.inner),
-            start_time_ms: self.start_time_ms,
         }
     }
 }

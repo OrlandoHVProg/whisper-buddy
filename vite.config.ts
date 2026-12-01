@@ -1,22 +1,12 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import path from "path";
 
 const host = process.env.TAURI_DEV_HOST;
 
-export default defineConfig(async () => ({
+export default defineConfig({
   plugins: [react()],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
   test: {
-    environment: "jsdom",
-    setupFiles: ["src/test/setup.ts"],
-    globals: true,
-    // Agent worktrees hold full copies of the repo.
-    exclude: ["**/node_modules/**", "**/dist/**", ".claude/**"],
+    include: ["src/whisperbuddy/**/*.test.ts", "scripts/**/*.test.ts"],
   },
   clearScreen: false,
   server: {
@@ -34,4 +24,4 @@ export default defineConfig(async () => ({
       ignored: ["**/src-tauri/**"],
     },
   },
-}));
+});

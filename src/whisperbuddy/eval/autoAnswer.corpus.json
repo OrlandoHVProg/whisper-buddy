@@ -1,0 +1,950 @@
+[
+ {
+  "text": "What's the expected volume of orders per day?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "How do you handle authentication for the mobile app today?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Which database are you planning to use for the reporting module?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "When do you need the first version delivered?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Who is going to approve the designs on your side?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Why did the last migration take so long?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Where are the invoices stored right now?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "How long would it take to add the export to Excel?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Is there a way to roll back the deployment if something fails?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Do we have a staging environment for the client demo?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Can the system send notifications by email and by SMS?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Are you using feature flags for this release?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Does the API support pagination?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Should we keep the audit logs for more than ninety days?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Would it be possible to integrate with our existing single sign-on?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Have you worked with event-driven architectures before?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "What happens if the payment provider is down?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "How many users do you expect in the first month?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "So what would be your recommendation for the caching layer?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "And how does that affect the timeline?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "What about the offline mode, is that in scope?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Is that included in the current estimate?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Could you walk us through the deployment process?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "Can you explain how the retry logic works?",
+  "expected": true,
+  "lang": "en",
+  "kind": "direct"
+ },
+ {
+  "text": "I was wondering if you could tell us how the permissions model works.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "I'd like to know what the plan is for data migration.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "I'm curious how you would approach the search feature.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "We need to understand how billing is calculated for each tenant.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "It would be great to hear your thoughts on the mobile architecture.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Tell me about a project where you had to deal with legacy code.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Give me an example of a difficult bug you fixed.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Describe how you would design a rate limiter.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Let me ask you about the reporting requirements, what do you need to see every week?",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Do you know if the vendor supports webhooks?",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Any idea how long the security review will take?",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Help me understand why we need two separate services.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Please explain the difference between the two pricing tiers.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "Talk me through your testing strategy.",
+  "expected": true,
+  "lang": "en",
+  "kind": "indirect"
+ },
+ {
+  "text": "¿Cuántos usuarios esperan tener el primer mes?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Cómo manejan hoy la autenticación en la app móvil?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Qué base de datos piensan usar para el módulo de reportes?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Cuándo necesitan la primera versión?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Quién va a aprobar los diseños de su lado?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Por qué tardó tanto la última migración?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Dónde se guardan las facturas actualmente?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Cuánto tardarían en agregar la exportación a Excel?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Hay alguna forma de revertir el despliegue si algo falla?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Tenemos un ambiente de pruebas para la demo con el cliente?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿El sistema puede enviar notificaciones por correo y por SMS?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Están usando feature flags para esta versión?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿La API soporta paginación?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Deberíamos conservar los registros de auditoría más de noventa días?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Sería posible integrarlo con nuestro inicio de sesión único?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Has trabajado antes con arquitecturas orientadas a eventos?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Qué pasa si el proveedor de pagos se cae?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "Entonces, ¿cuál sería tu recomendación para la capa de caché?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Y cómo afecta eso al cronograma?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Eso está incluido en la estimación actual?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "¿Nos puedes explicar cómo funciona la lógica de reintentos?",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "Cuánto cuesta el plan empresarial",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "Qué pasa con los datos cuando el usuario cancela la cuenta",
+  "expected": true,
+  "lang": "es",
+  "kind": "direct"
+ },
+ {
+  "text": "Me gustaría saber cómo funciona el modelo de permisos.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Quisiera saber cuál es el plan para la migración de datos.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Quería preguntarte cómo abordarías la búsqueda.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Necesitamos entender cómo se calcula la facturación por cliente.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Cuéntame de un proyecto donde tuviste que lidiar con código heredado.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Dame un ejemplo de un error difícil que hayas resuelto.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Explícanos cómo diseñarías un limitador de peticiones.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "¿Sabes si el proveedor soporta webhooks?",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "¿Tienes idea de cuánto va a tardar la revisión de seguridad?",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Ayúdame a entender por qué necesitamos dos servicios separados.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Por favor, explica la diferencia entre los dos planes.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Háblame de tu estrategia de pruebas.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Me interesa saber qué opinas de la arquitectura móvil.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "No me queda claro cómo se sincronizan los datos sin conexión, ¿me lo explicas?",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "Te quería consultar si es posible exportar los reportes en PDF.",
+  "expected": true,
+  "lang": "es",
+  "kind": "indirect"
+ },
+ {
+  "text": "We deployed the new version on Friday and it went fine.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "The client wants the dashboard to load in under two seconds.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "I think the main risk is the integration with the legacy system.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "Let me share my screen so you can see the flow.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "We agreed to keep the data for thirty days.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "That makes sense, thank you.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "I'll send you the document after the call.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "The budget was approved last week.",
+  "expected": false,
+  "lang": "en",
+  "kind": "statement"
+ },
+ {
+  "text": "Okay.",
+  "expected": false,
+  "lang": "en",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Right, right.",
+  "expected": false,
+  "lang": "en",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Yeah, exactly.",
+  "expected": false,
+  "lang": "en",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Mm-hmm.",
+  "expected": false,
+  "lang": "en",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Got it.",
+  "expected": false,
+  "lang": "en",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Sounds good.",
+  "expected": false,
+  "lang": "en",
+  "kind": "backchannel"
+ },
+ {
+  "text": "How are you doing today?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "Can you hear me okay?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "Can everyone see my screen?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "How was your weekend?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "Is everyone here?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "Shall we get started?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "Does that make sense?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "You know what I mean?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "Are we good on time?",
+  "expected": false,
+  "lang": "en",
+  "kind": "social"
+ },
+ {
+  "text": "That works for you, right?",
+  "expected": false,
+  "lang": "en",
+  "kind": "tag"
+ },
+ {
+  "text": "It's a lot of work, isn't it?",
+  "expected": false,
+  "lang": "en",
+  "kind": "tag"
+ },
+ {
+  "text": "Who would have thought it would be this complicated?",
+  "expected": false,
+  "lang": "en",
+  "kind": "tag"
+ },
+ {
+  "text": "We keep it for thirty days, okay?",
+  "expected": false,
+  "lang": "en",
+  "kind": "tag"
+ },
+ {
+  "text": "So what I wanted to ask is...",
+  "expected": false,
+  "lang": "en",
+  "kind": "fragment"
+ },
+ {
+  "text": "How do you think the...",
+  "expected": false,
+  "lang": "en",
+  "kind": "fragment"
+ },
+ {
+  "text": "What about the",
+  "expected": false,
+  "lang": "en",
+  "kind": "fragment"
+ },
+ {
+  "text": "Could you maybe",
+  "expected": false,
+  "lang": "en",
+  "kind": "fragment"
+ },
+ {
+  "text": "He asked me what the deadline was and I told him March.",
+  "expected": false,
+  "lang": "en",
+  "kind": "reported"
+ },
+ {
+  "text": "I don't know why the build failed yesterday.",
+  "expected": false,
+  "lang": "en",
+  "kind": "reported"
+ },
+ {
+  "text": "They wanted to know how much it would cost.",
+  "expected": false,
+  "lang": "en",
+  "kind": "reported"
+ },
+ {
+  "text": "The question is whether we can afford it.",
+  "expected": false,
+  "lang": "en",
+  "kind": "reported"
+ },
+ {
+  "text": "I'm not sure when the vendor will reply.",
+  "expected": false,
+  "lang": "en",
+  "kind": "reported"
+ },
+ {
+  "text": "Let me see, where did I put that file?",
+  "expected": false,
+  "lang": "en",
+  "kind": "logistics"
+ },
+ {
+  "text": "Hold on, what was I going to say?",
+  "expected": false,
+  "lang": "en",
+  "kind": "logistics"
+ },
+ {
+  "text": "Maria, can you mute your microphone?",
+  "expected": false,
+  "lang": "en",
+  "kind": "logistics"
+ },
+ {
+  "text": "Can you scroll down a little?",
+  "expected": false,
+  "lang": "en",
+  "kind": "logistics"
+ },
+ {
+  "text": "Could you repeat that?",
+  "expected": false,
+  "lang": "en",
+  "kind": "logistics"
+ },
+ {
+  "text": "Desplegamos la versión nueva el viernes y salió bien.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "El cliente quiere que el tablero cargue en menos de dos segundos.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "Creo que el riesgo principal es la integración con el sistema heredado.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "Déjame compartir pantalla para que veas el flujo.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "Acordamos conservar los datos treinta días.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "Tiene sentido, gracias.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "Te mando el documento después de la llamada.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "El presupuesto se aprobó la semana pasada.",
+  "expected": false,
+  "lang": "es",
+  "kind": "statement"
+ },
+ {
+  "text": "Vale.",
+  "expected": false,
+  "lang": "es",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Claro, claro.",
+  "expected": false,
+  "lang": "es",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Sí, exacto.",
+  "expected": false,
+  "lang": "es",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Ajá.",
+  "expected": false,
+  "lang": "es",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Entendido.",
+  "expected": false,
+  "lang": "es",
+  "kind": "backchannel"
+ },
+ {
+  "text": "Perfecto, me parece bien.",
+  "expected": false,
+  "lang": "es",
+  "kind": "backchannel"
+ },
+ {
+  "text": "¿Cómo estás?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Me escuchan bien?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Se ve mi pantalla?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Qué tal el fin de semana?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Estamos todos?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Empezamos?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Me explico?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Sabes a qué me refiero?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "¿Vamos bien de tiempo?",
+  "expected": false,
+  "lang": "es",
+  "kind": "social"
+ },
+ {
+  "text": "Te sirve así, ¿verdad?",
+  "expected": false,
+  "lang": "es",
+  "kind": "tag"
+ },
+ {
+  "text": "Es bastante trabajo, ¿no?",
+  "expected": false,
+  "lang": "es",
+  "kind": "tag"
+ },
+ {
+  "text": "¿Quién iba a pensar que sería tan complicado?",
+  "expected": false,
+  "lang": "es",
+  "kind": "tag"
+ },
+ {
+  "text": "Lo dejamos en treinta días, ¿vale?",
+  "expected": false,
+  "lang": "es",
+  "kind": "tag"
+ },
+ {
+  "text": "Entonces lo que quería preguntar es...",
+  "expected": false,
+  "lang": "es",
+  "kind": "fragment"
+ },
+ {
+  "text": "¿Cómo crees que el...",
+  "expected": false,
+  "lang": "es",
+  "kind": "fragment"
+ },
+ {
+  "text": "Y qué pasa con la",
+  "expected": false,
+  "lang": "es",
+  "kind": "fragment"
+ },
+ {
+  "text": "¿Podrías tal vez",
+  "expected": false,
+  "lang": "es",
+  "kind": "fragment"
+ },
+ {
+  "text": "Me preguntó cuál era la fecha límite y le dije que marzo.",
+  "expected": false,
+  "lang": "es",
+  "kind": "reported"
+ },
+ {
+  "text": "No sé por qué falló la compilación ayer.",
+  "expected": false,
+  "lang": "es",
+  "kind": "reported"
+ },
+ {
+  "text": "Querían saber cuánto iba a costar.",
+  "expected": false,
+  "lang": "es",
+  "kind": "reported"
+ },
+ {
+  "text": "La pregunta es si nos alcanza el presupuesto.",
+  "expected": false,
+  "lang": "es",
+  "kind": "reported"
+ },
+ {
+  "text": "No estoy seguro de cuándo va a responder el proveedor.",
+  "expected": false,
+  "lang": "es",
+  "kind": "reported"
+ },
+ {
+  "text": "A ver, ¿dónde dejé ese archivo?",
+  "expected": false,
+  "lang": "es",
+  "kind": "logistics"
+ },
+ {
+  "text": "Espera, ¿qué iba a decir?",
+  "expected": false,
+  "lang": "es",
+  "kind": "logistics"
+ },
+ {
+  "text": "María, ¿puedes silenciar tu micrófono?",
+  "expected": false,
+  "lang": "es",
+  "kind": "logistics"
+ },
+ {
+  "text": "¿Puedes bajar un poco?",
+  "expected": false,
+  "lang": "es",
+  "kind": "logistics"
+ },
+ {
+  "text": "¿Me lo repites?",
+  "expected": false,
+  "lang": "es",
+  "kind": "logistics"
+ }
+]

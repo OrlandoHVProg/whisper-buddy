@@ -1,0 +1,1684 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use cpal::traits::DeviceTrait;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::{mpsc, oneshot, watch, Mutex};
+use uuid::Uuid;
+
+use super::echo::RemoteSpeech;
+use super::memory::{self, Channel, Gap, SegmentInput, TranscriptionLanguage};
+use super::transcript_context::{TranscriptContext, RECENT_TURNS};
+use crate::audio::{self, AudioChunk, AudioSource};
+use crate::stt::local_engines::{
+    model_registry::{PARAKEET_ULTRA_ID, WHISPER_TURBO_ID},
+    ModelManager,
+};
+use crate::stt::provider::{DualPassConfig, STTProvider, TranscriptResult};
+use crate::stt::whisper_cpp::{ContextPrompt, WhisperCppSTT};
+
+const WATCH_INTERVAL: Duration = Duration::from_millis(500);
+const MISSING_AFTER: Duration = Duration::from_secs(3);
+const CHECKPOINT_EVERY: Duration = Duration::from_secs(5);
+const SOURCE_SWITCH_TIMEOUT: Duration = Duration::from_secs(30);
+const AUDIO_QUEUE: usize = 512;
+// Audio chunks use callback timestamps, which can differ slightly across devices.
+const SOURCE_SWITCH_GAP_MS: i64 = 100;
+// A transcriber that stops is started again after these waits. One that keeps failing
+// stays stopped, with its gap in the transcript, until the capture is paused and resumed.
+const RESTART_DELAYS: [Duration; 3] = [
+    Duration::from_secs(2),
+    Duration::from_secs(10),
+    Duration::from_secs(30),
+];
+const RESTART_HEALTHY_AFTER: Duration = Duration::from_secs(60);
+// Time given to the remote caption of the same moment to arrive before a microphone
+// turn is compared with it.
+const ECHO_WAIT: Duration = Duration::from_millis(350);
+
+type Echo = Arc<std::sync::Mutex<RemoteSpeech>>;
+
+#[derive(Default)]
+pub struct Capture {
+    run: Mutex<Option<Run>>,
+    audio: std::sync::Mutex<Option<RecentAudio>>,
+}
+
+impl Capture {
+    pub(super) fn with_inactive_meeting<T>(
+        &self,
+        meeting_id: &str,
+        operation: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let run = self.run.try_lock().map_err(|_| "Espera a que termine el cambio de captura")?;
+        if run.as_ref().is_some_and(|run| run.meeting_id == meeting_id) {
+            return Err("Termina la captura antes de borrar esta reunión".into());
+        }
+        let result = operation()?;
+        if let Ok(mut audio) = self.audio.lock() {
+            if audio.as_ref().is_some_and(|buffer| buffer.meeting_id == meeting_id) {
+                *audio = None;
+            }
+        }
+        Ok(result)
+    }
+}
+
+struct Run {
+    meeting_id: String,
+    origin: i64,
+    sources: [DeviceSource; 2],
+    devices: [Option<DeviceWorker>; 2],
+    changes: mpsc::Sender<SourceChange>,
+    task: tokio::task::JoinHandle<Result<(), String>>,
+}
+
+struct DeviceWorker {
+    stop: Arc<AtomicBool>,
+    missing_samples: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+type OpenDevice = (DeviceWorker, DeviceAudio);
+
+struct DeviceAudio {
+    receiver: mpsc::Receiver<AudioChunk>,
+    first: Option<AudioChunk>,
+    missing_samples: Arc<AtomicBool>,
+}
+
+impl DeviceAudio {
+    fn peek_start(&mut self) -> Option<i64> {
+        if self.first.is_none() {
+            self.first = self.receiver.try_recv().ok();
+        }
+        self.first.as_ref().map(chunk_start)
+    }
+
+    fn discard_old_candidate_audio(&mut self, now: i64) {
+        // The other replacement may have taken longer to open. Leave a small
+        // overlap for the handoff without replaying its startup backlog.
+        let recent = |chunk: &AudioChunk| chunk.timestamp_ms as i64 >= now - 250;
+        for _ in 0..AUDIO_QUEUE {
+            if self.first.as_ref().is_some_and(recent) {
+                break;
+            }
+            self.first = self.receiver.try_recv().ok();
+            if self.first.is_none() {
+                break;
+            }
+        }
+    }
+}
+
+struct SourceChange {
+    receivers: [Option<DeviceAudio>; 2],
+    retired: [Option<DeviceWorker>; 2],
+    applied: oneshot::Sender<()>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureOptions {
+    mic_device: String,
+    system_device: String,
+    system_is_input: bool,
+    process_id: Option<u32>,
+    model: String,
+    retain_audio: bool,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureStart {
+    global_shortcut: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shortcut_error: Option<String>,
+    screenshot_shortcut: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screenshot_shortcut_error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum DeviceSource {
+    Input(String),
+    Output {
+        device: Option<String>,
+        process: Option<u32>,
+    },
+}
+
+impl CaptureOptions {
+    fn sources(&self) -> Result<[DeviceSource; 2], String> {
+        let mic_device = if self.mic_device.is_empty() || self.mic_device == "default" {
+            audio::device_manager::find_input_device("default")
+                .ok()
+                .and_then(|device| device.name().ok())
+                .unwrap_or_else(|| "default".into())
+        } else {
+            self.mic_device.clone()
+        };
+        if self.system_is_input
+            && (self.system_device.is_empty()
+                || self.system_device == "default"
+                || self.system_device == mic_device)
+        {
+            return Err("Elige dos fuentes diferentes".into());
+        }
+        let mic = DeviceSource::Input(mic_device);
+        let remote = if self.system_is_input {
+            DeviceSource::Input(self.system_device.clone())
+        } else {
+            DeviceSource::Output {
+                device: if self.system_device.is_empty() || self.system_device == "default" {
+                    audio::device_manager::find_output_device("default")
+                        .ok()
+                        .and_then(|device| device.name().ok())
+                } else {
+                    Some(self.system_device.clone())
+                },
+                process: self.process_id,
+            }
+        };
+        Ok([mic, remote])
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CaptureStatus {
+    meeting_id: String,
+    channel: Channel,
+    state: &'static str,
+    detail: Option<String>,
+    level: f32,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Caption {
+    meeting_id: String,
+    segment: SegmentInput,
+    is_final: bool,
+}
+
+struct CaptionIdentity {
+    id: String,
+    start_ms: i64,
+    provisional: bool,
+    preview: Option<String>,
+}
+
+fn caption_identity<'a>(
+    captions: &'a mut HashMap<String, CaptionIdentity>,
+    result: &TranscriptResult,
+    time: i64,
+) -> Option<&'a mut CaptionIdentity> {
+    if result.text.trim().is_empty() {
+        if !result.is_final {
+            return None;
+        }
+        return captions
+            .get_mut(result.segment_id.as_deref()?)
+            .filter(|caption| caption.provisional);
+    }
+    let upstream = result
+        .segment_id
+        .clone()
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    Some(captions.entry(upstream).or_insert_with(|| CaptionIdentity {
+        id: Uuid::new_v4().to_string(),
+        start_ms: time,
+        provisional: false,
+        preview: None,
+    }))
+}
+
+struct Track {
+    channel: Channel,
+    provider: Box<dyn STTProvider>,
+    listener: tokio::task::JoinHandle<Result<(), String>>,
+    recorder: Option<audio::recorder::RecorderHandle>,
+    last: Option<(Instant, i64)>,
+    gap: Option<Gap>,
+    failed: Option<String>,
+    level_at: Instant,
+    peak_level: f32,
+    checkpoint_at: Option<Instant>,
+    source_boundary: Option<i64>,
+    /// Where a restarted transcriber sends its captions. Dropped to let the listener end.
+    results: Option<mpsc::Sender<TranscriptResult>>,
+    generation: u32,
+    restarts: usize,
+    restart_at: Option<Instant>,
+    restarted_at: Option<Instant>,
+}
+
+/// Captions of one run of a transcriber. A restarted one numbers its turns from zero
+/// again, so each run prefixes its identifiers and never rewrites a saved turn.
+fn forward(
+    results: mpsc::Sender<TranscriptResult>,
+    generation: u32,
+) -> mpsc::Sender<TranscriptResult> {
+    let (tx, mut rx) = mpsc::channel::<TranscriptResult>(128);
+    tokio::spawn(async move {
+        while let Some(mut result) = rx.recv().await {
+            result.segment_id = result
+                .segment_id
+                .map(|id| format!("r{generation}:{id}"));
+            if results.send(result).await.is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
+async fn restart_transcription(
+    app: &AppHandle,
+    track: &mut Track,
+    transcriber: &Transcriber,
+) -> Result<(), String> {
+    let results = track
+        .results
+        .clone()
+        .ok_or("La pista ya no admite subtítulos")?;
+    let _ = track.provider.stop_stream().await;
+    let mut provider = transcriber.provider(app);
+    track.generation += 1;
+    provider
+        .start_stream(forward(results, track.generation))
+        .await
+        .map_err(|err| err.to_string())?;
+    track.provider = provider;
+    track.failed = None;
+    track.restarted_at = Some(Instant::now());
+    Ok(())
+}
+
+struct RecentAudio {
+    meeting_id: String,
+    chunks: [std::collections::VecDeque<AudioChunk>; 2],
+}
+
+pub fn recent_pcm(app: &AppHandle, meeting_id: &str) -> Vec<i16> {
+    let state = app.state::<Capture>();
+    let Ok(audio) = state.audio.lock() else {
+        return Vec::new();
+    };
+    let Some(audio) = audio
+        .as_ref()
+        .filter(|buffer| buffer.meeting_id == meeting_id)
+    else {
+        return Vec::new();
+    };
+    let Some(end) = audio
+        .chunks
+        .iter()
+        .flat_map(|track| track.back())
+        .map(|chunk| chunk.timestamp_ms)
+        .max()
+    else {
+        return Vec::new();
+    };
+    let start = end.saturating_sub(12_000);
+    let mut mixed = vec![0i32; ((end - start) * 16) as usize];
+    for chunk in audio.chunks.iter().flatten() {
+        let first = (chunk.timestamp_ms as i64 - start as i64) * 16 - chunk.pcm_data.len() as i64;
+        for (i, &sample) in chunk.pcm_data.iter().enumerate() {
+            if let Some(output) = mixed.get_mut((first + i as i64) as usize) {
+                *output += i32::from(sample);
+            }
+        }
+    }
+    mixed
+        .into_iter()
+        .map(|sample| sample.clamp(i16::MIN as i32, i16::MAX as i32) as i16)
+        .collect()
+}
+
+fn epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+fn elapsed(origin: i64) -> i64 {
+    (epoch_ms() - origin).max(0)
+}
+
+fn chunk_start(chunk: &AudioChunk) -> i64 {
+    chunk.timestamp_ms as i64 - chunk.pcm_data.len() as i64 / 16
+}
+
+fn emit_status(
+    app: &AppHandle,
+    id: &str,
+    channel: Channel,
+    state: &'static str,
+    detail: Option<String>,
+    level: f32,
+) {
+    let _ = app.emit(
+        "wb-capture",
+        CaptureStatus {
+            meeting_id: id.into(),
+            channel,
+            state,
+            detail,
+            level,
+        },
+    );
+}
+
+fn error(app: &AppHandle, id: &str, message: &str) {
+    log::error!("Capture persistence: {message}");
+    let _ = app.emit(
+        "wb-capture-error",
+        serde_json::json!({"meetingId":id,"message":message}),
+    );
+}
+
+fn new_gap(channel: Channel, start_ms: i64, reason: impl Into<String>) -> Gap {
+    Gap {
+        id: Uuid::new_v4().to_string(),
+        channel,
+        start_ms,
+        end_ms: None,
+        reason: reason.into(),
+    }
+}
+
+fn save_gap(app: &AppHandle, id: &str, gap: &Gap) -> Result<(), String> {
+    memory::save_gap(app, id, gap.clone())?;
+    let _ = app.emit("wb-gap", serde_json::json!({ "meetingId": id }));
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CaptureModel {
+    Parakeet(&'static str),
+    Whisper(&'static str),
+}
+
+impl CaptureModel {
+    fn select(preferred: &str, language: TranscriptionLanguage) -> Result<Self, String> {
+        match preferred {
+            "parakeet-ultra" => Ok(Self::Parakeet(PARAKEET_ULTRA_ID)),
+            "whisper-turbo" => Ok(Self::Whisper(WHISPER_TURBO_ID)),
+            "parakeet" | "whisper" | "whisper-small" => Ok(match language {
+                TranscriptionLanguage::Auto => Self::Parakeet(PARAKEET_ULTRA_ID),
+                TranscriptionLanguage::English | TranscriptionLanguage::Spanish => {
+                    Self::Whisper(WHISPER_TURBO_ID)
+                }
+            }),
+            _ => Err("Selecciona un modelo local válido".into()),
+        }
+    }
+
+    fn decoder_language(&self, language: TranscriptionLanguage) -> TranscriptionLanguage {
+        match self {
+            // Parakeet infers the language from audio. Setting it here would only label the result.
+            Self::Parakeet(_) => TranscriptionLanguage::Auto,
+            Self::Whisper(_) => language,
+        }
+    }
+}
+
+struct Transcriber {
+    model: CaptureModel,
+    path: PathBuf,
+    language: TranscriptionLanguage,
+    context: Option<watch::Receiver<Option<ContextPrompt>>>,
+    transcript_context: Arc<std::sync::Mutex<TranscriptContext>>,
+}
+
+impl Transcriber {
+    fn resolve(
+        app: &AppHandle,
+        preferred: &str,
+        language: TranscriptionLanguage,
+    ) -> Result<Self, String> {
+        let model = CaptureModel::select(preferred, language)?;
+        let (engine, model_id) = match model {
+            CaptureModel::Parakeet(model_id) => ("parakeet_tdt", model_id),
+            CaptureModel::Whisper(model_id) => ("whisper_cpp", model_id),
+        };
+        let path = app
+            .state::<std::sync::Mutex<ModelManager>>()
+            .lock()
+            .map_err(|_| "Modelos no disponibles")?
+            .get_model_path(engine, model_id)
+            .ok_or("Descarga el modelo de transcripción seleccionado en Ajustes")?;
+        if matches!(model, CaptureModel::Parakeet(_)) {
+            crate::ort_runtime::ensure_loaded()?;
+        }
+        Ok(Self {
+            model,
+            path,
+            language,
+            context: None,
+            transcript_context: Arc::default(),
+        })
+    }
+
+    fn provider(&self, app: &AppHandle) -> Box<dyn STTProvider> {
+        let mut provider: Box<dyn STTProvider> = match self.model {
+            CaptureModel::Parakeet(_) => {
+                let mut stt = crate::stt::ort_streaming::OrtStreamingSTT::new(self.path.clone());
+                stt.set_app_handle(app.clone());
+                Box::new(stt)
+            }
+            CaptureModel::Whisper(_) => {
+                let mut stt = WhisperCppSTT::new(
+                    self.path.clone(),
+                    Arc::new(RwLock::new(DualPassConfig::default())),
+                );
+                if let Some(context) = self.context.clone() {
+                    stt.set_context_source(context);
+                }
+                Box::new(stt)
+            }
+        };
+        provider.set_language(self.model.decoder_language(self.language).as_str());
+        provider
+    }
+}
+
+async fn start_track(
+    app: &AppHandle,
+    id: &str,
+    channel: Channel,
+    origin: i64,
+    transcriber: &Transcriber,
+    recording: Option<PathBuf>,
+    echo: Echo,
+) -> Result<Track, String> {
+    let mut provider = transcriber.provider(app);
+    let (tx, mut rx) = mpsc::channel::<TranscriptResult>(128);
+    let recorder = recording
+        .map(audio::recorder::start_recording_at)
+        .transpose()?;
+    provider
+        .start_stream(forward(tx.clone(), 0))
+        .await
+        .map_err(|err| err.to_string())?;
+    let app = app.clone();
+    let id = id.to_owned();
+    let output_channel = channel;
+    let started = elapsed(origin);
+    let transcript_context = transcriber.transcript_context.clone();
+    let listener = tokio::spawn(async move {
+        let mut captions = HashMap::new();
+        let mut persistence_error = None;
+        while let Some(result) = rx.recv().await {
+            let duration = result.duration_ms.unwrap_or(0) as i64;
+            let time = if result.timestamp_ms > 1_000_000_000_000 {
+                result.timestamp_ms as i64 - origin
+            } else {
+                started + result.timestamp_ms as i64 - duration.max(1_000)
+            }
+            .max(0);
+            let upstream = result.segment_id.clone();
+            let Some(identity) = caption_identity(&mut captions, &result, time) else {
+                continue;
+            };
+            let preview = if result.is_final { identity.preview.take() } else { None };
+            let discarded = result.text.trim().is_empty();
+            let mut segment = SegmentInput {
+                id: identity.id.clone(),
+                start_ms: identity.start_ms,
+                end_ms: (time + duration).max(identity.start_ms),
+                channel: output_channel.clone(),
+                speaker: result.speaker.or_else(|| {
+                    Some(
+                        if matches!(output_channel, Channel::Mic) {
+                            "Tú"
+                        } else {
+                            "Invitado"
+                        }
+                        .into(),
+                    )
+                }),
+                language: result
+                    .language
+                    .filter(|language| language != "auto")
+                    .or_else(|| {
+                        whatlang::detect(&result.text)
+                            .filter(|info| info.confidence() >= 0.55)
+                            .and_then(|info| match info.lang() {
+                                whatlang::Lang::Eng => Some("en".into()),
+                                whatlang::Lang::Spa => Some("es".into()),
+                                _ => None,
+                            })
+                    }),
+                text: if discarded {
+                    String::new()
+                } else {
+                    result.text
+                },
+            };
+            if !discarded {
+                let heard = |check: &dyn Fn(&RemoteSpeech) -> bool| {
+                    echo.lock().is_ok_and(|remote| check(&remote))
+                };
+                let (start, end) = (segment.start_ms, segment.end_ms);
+                if matches!(output_channel, Channel::System) {
+                    if let Ok(mut remote) = echo.lock() {
+                        let key = upstream.as_deref().unwrap_or(&segment.id);
+                        remote.heard(key, start, end, &segment.text, result.is_final);
+                    }
+                } else {
+                    // Without headphones the microphone hears the remote side. Its final
+                    // caption may still be on its way, so give it a moment to arrive.
+                    if result.is_final && heard(&|remote| remote.unfinished(start, end)) {
+                        tokio::time::sleep(ECHO_WAIT).await;
+                    }
+                    if heard(&|remote| remote.echoes(start, end, &segment.text)) {
+                        if result.is_final {
+                            log::info!("Dropped a microphone turn that repeats remote speech");
+                            if std::mem::take(&mut identity.provisional) {
+                                let mut cleared = segment;
+                                cleared.text = String::new();
+                                let _ = app.emit(
+                                    "wb-caption",
+                                    Caption { meeting_id: id.clone(), segment: cleared, is_final: true },
+                                );
+                            }
+                        }
+                        continue;
+                    }
+                }
+            }
+            if result.is_final && !discarded {
+                let restored = transcript_context
+                    .lock()
+                    .ok()
+                    .and_then(|context| context.restore_with_preview(&segment.text, preview.as_deref()));
+                let original = restored.map(|text| std::mem::replace(&mut segment.text, text));
+                let save = || memory::save_confirmed(&app, &id, segment.clone(), original.as_deref());
+                let mut saved = save();
+                for _ in 0..2 {
+                    if saved.is_ok() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    saved = save();
+                }
+                if let Err(message) = saved {
+                    error(&app, &id, &message);
+                    persistence_error = Some(message);
+                    continue;
+                }
+                if let Ok(mut context) = transcript_context.lock() {
+                    // A restored turn can contain a decoding error in its raw text.
+                    let evidence = if original.is_none() && result.confidence >= 0.70 {
+                        &segment.text
+                    } else {
+                        ""
+                    };
+                    context.observe(evidence);
+                }
+            }
+            if !result.is_final && !discarded {
+                identity.preview = Some(segment.text.clone());
+            }
+            identity.provisional = !result.is_final;
+            let _ = app.emit(
+                "wb-caption",
+                Caption {
+                    meeting_id: id.clone(),
+                    segment,
+                    is_final: result.is_final,
+                },
+            );
+        }
+        persistence_error.map_or(Ok(()), Err)
+    });
+    Ok(Track {
+        channel,
+        provider,
+        listener,
+        recorder,
+        last: None,
+        gap: None,
+        failed: None,
+        level_at: Instant::now(),
+        peak_level: 0.0,
+        checkpoint_at: None,
+        source_boundary: None,
+        results: Some(tx),
+        generation: 0,
+        restarts: 0,
+        restart_at: None,
+        restarted_at: None,
+    })
+}
+
+async fn capture_loop(
+    app: AppHandle,
+    id: String,
+    origin: i64,
+    mut receivers: [Option<DeviceAudio>; 2],
+    mut changes: mpsc::Receiver<SourceChange>,
+    mut tracks: [Track; 2],
+    transcriber: Transcriber,
+) -> Result<(), String> {
+    let mut watch = tokio::time::interval(WATCH_INTERVAL);
+    let started = Instant::now();
+    let start_ms = elapsed(origin);
+    let mut failure = None;
+    let mut ending = false;
+    loop {
+        if ending && receivers.iter().all(Option::is_none) {
+            break;
+        }
+        tokio::select! {
+            next = next_audio(&mut receivers) => {
+                let (index, chunk) = next;
+                let Some(mut chunk) = chunk else {
+                    receivers[index] = None;
+                    if !changes.is_closed() {
+                        let track = &mut tracks[index];
+                        let time = track.last.map_or(start_ms, |(_, time)| time);
+                        mark_missing_device(&app, &id, track, time);
+                    }
+                    continue;
+                };
+                let track = &mut tracks[index];
+                if track.failed.is_some() { continue; }
+                if let Some(audio) = &receivers[index] {
+                    audio.missing_samples.store(false, Ordering::Release);
+                }
+                let gap_start = if let Some(boundary) = track.source_boundary {
+                    let Some(gap) = trim_source_overlap(&mut chunk, origin, boundary) else { continue; };
+                    track.source_boundary = None;
+                    gap
+                } else {
+                    None
+                };
+                let end = (chunk.timestamp_ms as i64 - origin).max(0);
+                let at = end.saturating_sub((chunk.pcm_data.len() as i64) / 16);
+                if let Some(mut gap) = track.gap.take() {
+                    gap.end_ms = Some(at.max(gap.start_ms));
+                    if let Err(message) = save_gap(&app, &id, &gap) {
+                        error(&app, &id, &message);
+                        track.gap = Some(gap);
+                    }
+                } else if let Some((boundary, reason)) = gap_start
+                    .map(|start| (start, "Interrupción al cambiar la fuente de audio"))
+                    .or_else(|| {
+                        track.last.map(|(_, last)| last)
+                            .filter(|&last| chunk.reopened && at.saturating_sub(last) > SOURCE_SWITCH_GAP_MS)
+                            .map(|start| (start, "Interrupción al recuperar el audio remoto"))
+                    })
+                {
+                    let mut gap = new_gap(track.channel, boundary, reason);
+                    gap.end_ms = Some(at);
+                    if let Err(message) = save_gap(&app, &id, &gap) { error(&app, &id, &message); }
+                }
+                let now = Instant::now();
+                track.last = Some((now, end));
+                if track.checkpoint_at.is_none_or(|last| now.duration_since(last) >= CHECKPOINT_EVERY) {
+                    track.checkpoint_at = Some(now);
+                    if let Err(message) = memory::checkpoint_capture(&app, &id, track.channel, end) {
+                        error(&app, &id, &message);
+                    }
+                }
+                track.peak_level = track.peak_level.max(audio::vad::calculate_rms(&chunk.pcm_data));
+                if now.duration_since(track.level_at) >= Duration::from_millis(150) {
+                    emit_status(&app, &id, track.channel, "live", None, std::mem::take(&mut track.peak_level));
+                    track.level_at = now;
+                }
+                if let Some(recorder) = &track.recorder { recorder.write_samples(&chunk.pcm_data); }
+                if let Ok(mut audio) = app.state::<Capture>().audio.lock() {
+                    if let Some(audio) = audio.as_mut().filter(|audio| audio.meeting_id == id) {
+                        let queue = &mut audio.chunks[index];
+                        while queue.front().is_some_and(|sample| sample.timestamp_ms < chunk.timestamp_ms.saturating_sub(12_000)) {
+                            queue.pop_front();
+                        }
+                        if queue.len() >= 4096 { queue.pop_front(); }
+                        queue.push_back(chunk.clone());
+                    }
+                }
+                if let Err(err) = track.provider.feed_audio(chunk).await {
+                    let reason = err.to_string();
+                    track.failed = Some(reason.clone());
+                    track.restart_at = RESTART_DELAYS
+                        .get(track.restarts)
+                        .map(|delay| Instant::now() + *delay);
+                    let gap = new_gap(track.channel.clone(), at, format!("Transcripción local interrumpida: {reason}"));
+                    if let Err(message) = save_gap(&app, &id, &gap) { error(&app, &id, &message); }
+                    else if let Err(message) = memory::clear_capture_checkpoint(&app, &id, track.channel) { error(&app, &id, &message); }
+                    track.gap = Some(gap);
+                    emit_status(&app, &id, track.channel.clone(), "gap", Some(reason), 0.0);
+                }
+            }
+            change = changes.recv(), if !ending => {
+                let Some(change) = change else {
+                    ending = true;
+                    continue;
+                };
+                for (index, receiver) in change.receivers.into_iter().enumerate() {
+                    if let Some(receiver) = receiver {
+                        let track = &mut tracks[index];
+                        // Commit the handoff where the last accepted audio ended.
+                        track.source_boundary = track.last.map(|(_, end)| end);
+                        track.level_at = Instant::now() - Duration::from_millis(150);
+                        track.peak_level = 0.0;
+                        receivers[index] = Some(receiver);
+                    }
+                }
+                drop(change.retired);
+                let _ = change.applied.send(());
+            }
+            _ = watch.tick() => {
+                for (track, audio) in tracks.iter_mut().zip(&receivers) {
+                    let (last, time) = track.last.unwrap_or((started, start_ms));
+                    if track.failed.is_none() && last.elapsed() >= MISSING_AFTER {
+                        if let Some(audio) = audio {
+                            audio.missing_samples.store(true, Ordering::Release);
+                        }
+                        mark_missing_device(&app, &id, track, time);
+                    }
+                }
+                for track in tracks.iter_mut() {
+                    if track.failed.is_some() && track.restart_at.is_some_and(|at| Instant::now() >= at) {
+                        track.restart_at = None;
+                        track.restarts += 1;
+                        match restart_transcription(&app, track, &transcriber).await {
+                            Ok(()) => {
+                                log::warn!("Restarted the local transcriber, attempt {}", track.restarts);
+                                emit_status(&app, &id, track.channel, "starting", None, 0.0);
+                            }
+                            Err(reason) => {
+                                log::error!("Could not restart the local transcriber: {reason}");
+                                track.restart_at = RESTART_DELAYS
+                                    .get(track.restarts)
+                                    .map(|delay| Instant::now() + *delay);
+                            }
+                        }
+                    } else if track.failed.is_none()
+                        && track.restarted_at.is_some_and(|at| at.elapsed() >= RESTART_HEALTHY_AFTER)
+                    {
+                        track.restarts = 0;
+                        track.restarted_at = None;
+                    }
+                }
+            }
+        }
+    }
+    for mut track in tracks {
+        if track.last.is_none() && track.gap.is_none() {
+            track.gap = Some(new_gap(
+                track.channel.clone(),
+                start_ms,
+                "Sin señal del dispositivo",
+            ));
+        }
+        if let Some(mut gap) = track.gap.take() {
+            gap.end_ms = Some(elapsed(origin).max(gap.start_ms));
+            if let Err(message) = save_gap(&app, &id, &gap) {
+                failure = Some(message);
+            }
+        }
+        if let Err(err) = track.provider.stop_stream().await {
+            failure = Some(err.to_string());
+        }
+        drop(track.provider);
+        drop(track.results.take());
+        if let Some(recorder) = track.recorder {
+            if let Err(message) = recorder.stop() {
+                failure = Some(message);
+            }
+        }
+        match track.listener.await {
+            Ok(Ok(())) => {}
+            Ok(Err(message)) => failure = Some(message),
+            Err(err) => failure = Some(err.to_string()),
+        }
+        if let Err(message) = memory::clear_capture_checkpoint(&app, &id, track.channel) {
+            failure = Some(message);
+        }
+        emit_status(&app, &id, track.channel, "idle", None, 0.0);
+    }
+    failure.map_or(Ok(()), Err)
+}
+
+fn mark_missing_device(app: &AppHandle, id: &str, track: &mut Track, time: i64) {
+    if track.gap.is_some() {
+        return;
+    }
+    let reason = "Sin señal del dispositivo";
+    let gap = new_gap(track.channel, time, reason);
+    if let Err(message) = save_gap(app, id, &gap) {
+        error(app, id, &message);
+    } else if let Err(message) = memory::clear_capture_checkpoint(app, id, track.channel) {
+        error(app, id, &message);
+    }
+    track.checkpoint_at = None;
+    track.gap = Some(gap);
+    emit_status(app, id, track.channel, "gap", Some(reason.into()), 0.0);
+}
+
+async fn receive_audio(receiver: &mut Option<DeviceAudio>) -> Option<AudioChunk> {
+    match receiver {
+        Some(audio) => match audio.first.take() {
+            Some(first) => Some(first),
+            None => audio.receiver.recv().await,
+        },
+        None => std::future::pending().await,
+    }
+}
+
+async fn next_audio(receivers: &mut [Option<DeviceAudio>; 2]) -> (usize, Option<AudioChunk>) {
+    let [mic, system] = receivers;
+    tokio::select! {
+        chunk = receive_audio(mic) => (0, chunk),
+        chunk = receive_audio(system) => (1, chunk),
+    }
+}
+
+/// Returns None while a staged chunk is wholly inside the audio already processed.
+/// A retained chunk may also reveal an actual gap after the last old sample.
+fn trim_source_overlap(chunk: &mut AudioChunk, origin: i64, boundary: i64) -> Option<Option<i64>> {
+    let end = chunk.timestamp_ms as i64 - origin;
+    if end <= boundary {
+        return None;
+    }
+    let keep_samples = (end - boundary) as usize * 16;
+    if keep_samples < chunk.pcm_data.len() {
+        let overlap = chunk.pcm_data.len() - keep_samples;
+        chunk.pcm_data.drain(..overlap);
+    }
+    let start = end - chunk.pcm_data.len() as i64 / 16;
+    Some((start - boundary > SOURCE_SWITCH_GAP_MS).then_some(boundary))
+}
+
+fn run_device(
+    device: DeviceSource,
+    source: AudioSource,
+    tx: mpsc::Sender<AudioChunk>,
+    stop: Arc<AtomicBool>,
+    ready: oneshot::Sender<Result<(), String>>,
+) {
+    match device {
+        DeviceSource::Input(device) => {
+            let on_disconnect = stop_device_callback(stop.clone(), std::thread::current());
+            match audio::mic_capture::start_mic_capture_with_disconnect(
+                &device,
+                tx,
+                source,
+                on_disconnect,
+            ) {
+                Ok(_stream) => {
+                    if ready.send(Ok(())).is_ok() {
+                        wait_for_device_stop(&stop);
+                    }
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
+            }
+        }
+        DeviceSource::Output { device, process } => {
+            let output = match process {
+                #[cfg(target_os = "macos")]
+                Some(pid) => {
+                    audio::system_capture::start_selected_process(tx, stop.clone(), device, pid)
+                }
+                #[cfg(not(target_os = "macos"))]
+                Some(_) => Err("La selección por aplicación requiere macOS".into()),
+                None => {
+                    audio::system_capture::start_system_capture_device(tx, stop.clone(), device)
+                }
+            };
+            match output {
+                Ok(thread) => {
+                    if ready.send(Ok(())).is_err() {
+                        stop.store(true, Ordering::Release);
+                    }
+                    let _ = thread.join();
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
+            }
+        }
+    }
+}
+
+fn stop_device_callback(
+    stop: Arc<AtomicBool>,
+    worker: std::thread::Thread,
+) -> impl Fn() + Send + 'static {
+    move || {
+        stop.store(true, Ordering::Release);
+        worker.unpark();
+    }
+}
+
+fn wait_for_device_stop(stop: &AtomicBool) {
+    while !stop.load(Ordering::Acquire) {
+        std::thread::park();
+    }
+}
+
+impl DeviceWorker {
+    async fn open(device: DeviceSource, source: AudioSource) -> Result<OpenDevice, String> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker_stop = stop.clone();
+        let (ready, response) = oneshot::channel();
+        let (tx, receiver) = mpsc::channel(AUDIO_QUEUE);
+        let thread = std::thread::Builder::new()
+            .name("whisperbuddy-audio".into())
+            .spawn(move || run_device(device, source, tx, worker_stop, ready))
+            .map_err(|err| format!("No se pudo abrir el dispositivo de audio: {err}"))?;
+        let worker = Self {
+            stop,
+            missing_samples: Arc::new(AtomicBool::new(false)),
+            thread: Some(thread),
+        };
+        response
+            .await
+            .map_err(|_| "El dispositivo de audio se cerró al iniciar")??;
+        let audio = DeviceAudio {
+            receiver,
+            first: None,
+            missing_samples: worker.missing_samples.clone(),
+        };
+        Ok((worker, audio))
+    }
+
+    async fn replacement(
+        worker: &Option<Self>,
+        current: &DeviceSource,
+        requested: &DeviceSource,
+        source: AudioSource,
+    ) -> Result<Option<OpenDevice>, String> {
+        if current == requested && worker.as_ref().is_some_and(Self::is_receiving) {
+            return Ok(None);
+        }
+        tokio::time::timeout(SOURCE_SWITCH_TIMEOUT, async {
+            let (worker, mut audio) = Self::open(requested.clone(), source).await?;
+            audio.first = Some(
+                audio
+                    .receiver
+                    .recv()
+                    .await
+                    .ok_or("La fuente de audio se cerró antes de entregar datos")?,
+            );
+            Ok(Some((worker, audio)))
+        })
+        .await
+        .map_err(|_| "La nueva fuente de audio no entregó datos a tiempo")?
+    }
+
+    fn is_receiving(&self) -> bool {
+        !self.stop.load(Ordering::Acquire)
+            && !self.missing_samples.load(Ordering::Acquire)
+            && self
+                .thread
+                .as_ref()
+                .is_some_and(|thread| !thread.is_finished())
+    }
+
+    fn signal_stop(&self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = &self.thread {
+            thread.thread().unpark();
+        }
+    }
+
+    async fn finish(mut self) -> Result<(), String> {
+        self.signal_stop();
+        if let Some(thread) = self.thread.take() {
+            tokio::task::spawn_blocking(move || thread.join())
+                .await
+                .map_err(|err| err.to_string())?
+                .map_err(|_| "El dispositivo de audio se cerró inesperadamente")?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for DeviceWorker {
+    fn drop(&mut self) {
+        self.signal_stop();
+    }
+}
+
+#[tauri::command]
+pub fn wb_output_processes() -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "macos")]
+    {
+        return serde_json::to_value(audio::system_capture::output_processes()?)
+            .map_err(|error| error.to_string());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Ok(serde_json::json!([]))
+}
+
+#[tauri::command]
+pub async fn wb_start_capture(
+    app: AppHandle,
+    state: State<'_, Capture>,
+    meeting_id: String,
+    options: CaptureOptions,
+) -> Result<CaptureStart, String> {
+    let mut run = state.run.lock().await;
+    if run.is_some() {
+        return Err("Ya hay una reunión en captura".into());
+    }
+    let record = memory::wb_meeting(app.clone(), meeting_id.clone())?;
+    if record.meeting.ended_at.is_some() {
+        return Err("La reunión ya terminó".into());
+    }
+    let sources = options.sources()?;
+    let mut transcriber = Transcriber::resolve(&app, &options.model, record.meeting.language)?;
+    if let Ok(mut context) = transcriber.transcript_context.lock() {
+        let start = record.segments.len().saturating_sub(RECENT_TURNS as usize);
+        for segment in &record.segments[start..] {
+            if segment.reviewed {
+                context.observe_reviewed(&segment.capture.text);
+            } else if segment.capture.text == segment.original_text {
+                context.observe_history(&segment.capture.text);
+            } else {
+                context.observe("");
+            }
+        }
+    }
+    if matches!(transcriber.model, CaptureModel::Whisper(_)) {
+        transcriber.context = super::vocabulary::prepare(&app, &record.meeting);
+    }
+    log::info!("Local transcription: {:?}, language {}", transcriber.model, record.meeting.language.as_str());
+    let dir = options
+        .retain_audio
+        .then(|| {
+            app.path()
+                .app_data_dir()
+                .map(|path| path.join("recordings").join(&meeting_id))
+        })
+        .transpose()
+        .map_err(|err| err.to_string())?;
+    if let Some(dir) = &dir {
+        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    }
+    let (mic, system) = tokio::join!(
+        DeviceWorker::open(sources[0].clone(), AudioSource::Mic),
+        DeviceWorker::open(sources[1].clone(), AudioSource::System),
+    );
+    let errors = [mic.as_ref().err().cloned(), system.as_ref().err().cloned()];
+    if let [Some(mic), Some(system)] = &errors {
+        return Err(format!("Micrófono: {mic}. Audio remoto: {system}"));
+    }
+    let [(mic_device, mic_rx), (system_device, system_rx)] =
+        [mic, system].map(|device| match device {
+            Ok((worker, audio)) => (Some(worker), Some(audio)),
+            Err(_) => (None, None),
+        });
+    let devices = [mic_device, system_device];
+    let mut receivers = [mic_rx, system_rx];
+    // Preserve the first callback and use its first sample as the timeline
+    // origin. Core Audio may prompt for consent or initialize slowly.
+    let origin = if let Some(origin) = record.meeting.capture_started_ms {
+        origin
+    } else {
+        let earliest = receivers
+            .iter_mut()
+            .flatten()
+            .filter_map(DeviceAudio::peek_start)
+            .min();
+        if let Some(start) = earliest {
+            start
+        } else if let Ok((index, Some(chunk))) =
+            tokio::time::timeout(Duration::from_millis(300), next_audio(&mut receivers)).await
+        {
+            let start = chunk_start(&chunk);
+            if let Some(audio) = &mut receivers[index] {
+                audio.first = Some(chunk);
+            }
+            start
+        } else {
+            epoch_ms()
+        }
+    };
+    let part = elapsed(origin);
+    let recording_id = Uuid::new_v4();
+    let recording = |name| {
+        dir.as_ref()
+            .map(|path| path.join(format!("{part:09}-{recording_id}-{name}.wav")))
+    };
+    let echo = Echo::default();
+    let mic = start_track(
+        &app,
+        &meeting_id,
+        Channel::Mic,
+        origin,
+        &transcriber,
+        recording("mic"),
+        echo.clone(),
+    )
+    .await;
+    let system = start_track(
+        &app,
+        &meeting_id,
+        Channel::System,
+        origin,
+        &transcriber,
+        recording("system"),
+        echo,
+    )
+    .await;
+    let mut tracks = match (mic, system) {
+        (Ok(mic), Ok(system)) => [mic, system],
+        (mic, system) => {
+            let message = mic
+                .as_ref()
+                .err()
+                .or(system.as_ref().err())
+                .cloned()
+                .unwrap_or_default();
+            for track in [mic, system].into_iter().flatten() {
+                stop_unstarted_track(track).await;
+            }
+            let _ = finish_devices(devices).await;
+            return Err(message);
+        }
+    };
+    if let Err(message) = memory::set_capture_origin(&app, &meeting_id, origin) {
+        let _ = finish_devices(devices).await;
+        for track in tracks {
+            stop_unstarted_track(track).await;
+        }
+        return Err(message);
+    }
+    // Every track closes any prior pause when its first real callback arrives.
+    for (track, problem) in tracks.iter_mut().zip(errors) {
+        track.gap = record
+            .gaps
+            .iter()
+            .find(|gap| gap.end_ms.is_none() && gap.channel == track.channel)
+            .cloned();
+        if let Some(reason) = problem {
+            if track.gap.is_none() {
+                let gap = new_gap(track.channel.clone(), part, reason.clone());
+                if let Err(message) = save_gap(&app, &meeting_id, &gap) {
+                    error(&app, &meeting_id, &message);
+                }
+                track.gap = Some(gap);
+            }
+            emit_status(
+                &app,
+                &meeting_id,
+                track.channel.clone(),
+                "gap",
+                Some(reason),
+                0.0,
+            );
+        } else {
+            emit_status(
+                &app,
+                &meeting_id,
+                track.channel.clone(),
+                "starting",
+                None,
+                0.0,
+            );
+        }
+    }
+    if let Ok(mut audio) = state.audio.lock() {
+        *audio = Some(RecentAudio {
+            meeting_id: meeting_id.clone(),
+            chunks: Default::default(),
+        });
+    }
+    let (changes, pending) = mpsc::channel(1);
+    let task = tokio::spawn(capture_loop(
+        app.clone(),
+        meeting_id.clone(),
+        origin,
+        receivers,
+        pending,
+        tracks,
+        transcriber,
+    ));
+    #[cfg(target_os = "macos")]
+    let shortcut_meeting = meeting_id.clone();
+    *run = Some(Run {
+        meeting_id,
+        origin,
+        sources,
+        devices,
+        changes,
+        task,
+    });
+    #[cfg(target_os = "macos")]
+    {
+        use super::answer_shortcut::Availability;
+
+        let registration = match super::answer_shortcut::register(&app, shortcut_meeting) {
+            Ok(completion) => completion.await.unwrap_or_else(|_| {
+                Availability::unavailable("No se pudieron activar los atajos globales.".into())
+            }),
+            Err(error) => Availability::unavailable(error),
+        };
+        let shortcut_error = registration.answer.err();
+        let screenshot_shortcut_error = registration.screenshot.err();
+        if let Some(error) = &shortcut_error {
+            log::warn!("Global answer shortcut unavailable: {error}");
+        }
+        if let Some(error) = &screenshot_shortcut_error {
+            log::warn!("Global screenshot shortcut unavailable: {error}");
+        }
+        return Ok(CaptureStart {
+            global_shortcut: shortcut_error.is_none(),
+            shortcut_error,
+            screenshot_shortcut: screenshot_shortcut_error.is_none(),
+            screenshot_shortcut_error,
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    Ok(CaptureStart::default())
+}
+
+#[tauri::command]
+pub async fn wb_change_capture_sources(
+    state: State<'_, Capture>,
+    meeting_id: String,
+    options: CaptureOptions,
+) -> Result<(), String> {
+    let mut active = state.run.lock().await;
+    let run = active
+        .as_mut()
+        .filter(|run| run.meeting_id == meeting_id && !run.task.is_finished())
+        .ok_or("La reunión no está capturando audio")?;
+    let sources = options.sources()?;
+    let (mic, system) = tokio::try_join!(
+        async {
+            DeviceWorker::replacement(
+                &run.devices[0],
+                &run.sources[0],
+                &sources[0],
+                AudioSource::Mic,
+            )
+            .await
+            .map_err(|error| format!("Micrófono: {error}"))
+        },
+        async {
+            DeviceWorker::replacement(
+                &run.devices[1],
+                &run.sources[1],
+                &sources[1],
+                AudioSource::System,
+            )
+            .await
+            .map_err(|error| format!("Audio remoto: {error}"))
+        },
+    )?;
+    if mic.is_none() && system.is_none() {
+        return Ok(());
+    }
+
+    let mut candidates = [mic, system];
+    let now = epoch_ms();
+    for (worker, audio) in candidates.iter_mut().flatten() {
+        if !worker.is_receiving() || audio.receiver.is_closed() {
+            return Err("La nueva fuente de audio se desconectó antes del cambio".into());
+        }
+        audio.discard_old_candidate_audio(now);
+    }
+    let slot = run
+        .changes
+        .reserve()
+        .await
+        .map_err(|_| "La captura se cerró durante el cambio de fuentes")?;
+    let (applied, confirmed) = oneshot::channel();
+    let mut change = SourceChange {
+        receivers: [None, None],
+        retired: [None, None],
+        applied,
+    };
+    for (index, candidate) in candidates.into_iter().enumerate() {
+        if let Some((worker, receiver)) = candidate {
+            change.retired[index] = run.devices[index].replace(worker);
+            change.receivers[index] = Some(receiver);
+        }
+    }
+    run.sources = sources;
+    slot.send(change);
+    confirmed
+        .await
+        .map_err(|_| "La captura se cerró durante el cambio de fuentes".into())
+}
+
+async fn finish_devices(devices: [Option<DeviceWorker>; 2]) -> Result<(), String> {
+    for device in devices.iter().flatten() {
+        device.signal_stop();
+    }
+    let mut result = Ok(());
+    for device in devices.into_iter().flatten() {
+        result = result.and(device.finish().await);
+    }
+    result
+}
+
+async fn stop_unstarted_track(mut track: Track) {
+    let _ = track.provider.stop_stream().await;
+    drop(track.provider);
+    drop(track.results.take());
+    if let Some(recorder) = track.recorder {
+        let _ = recorder.stop();
+    }
+    let _ = track.listener.await;
+}
+
+async fn stop_run(app: &AppHandle, state: &Capture, id: &str, pause: bool) -> Result<(), String> {
+    let mut active = state.run.lock().await;
+    if active.as_ref().is_some_and(|run| run.meeting_id != id) {
+        return Err("Otra reunión está capturando audio".into());
+    }
+    if let Some(run) = active.take() {
+        #[cfg(target_os = "macos")]
+        super::answer_shortcut::unregister(app);
+        let stopped_at = epoch_ms();
+        drop(run.changes);
+        let device_result = finish_devices(run.devices).await;
+        let result = run.task.await.map_err(|err| err.to_string())?;
+        if pause {
+            memory::save_pause(app, id, (stopped_at - run.origin).max(0))?;
+            let _ = app.emit("wb-gap", serde_json::json!({ "meetingId": id }));
+        }
+        device_result?;
+        result?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn wb_pause_capture(
+    app: AppHandle,
+    state: State<'_, Capture>,
+    meeting_id: String,
+) -> Result<(), String> {
+    stop_run(&app, &state, &meeting_id, true).await
+}
+
+#[tauri::command]
+pub async fn wb_end_capture(
+    app: AppHandle,
+    state: State<'_, Capture>,
+    meeting_id: String,
+) -> Result<(), String> {
+    stop_run(&app, &state, &meeting_id, false).await?;
+    memory::wb_end_meeting(app, meeting_id)
+}
+
+pub async fn shutdown(app: &AppHandle) {
+    let state = app.state::<Capture>();
+    let id = state
+        .run
+        .lock()
+        .await
+        .as_ref()
+        .map(|run| run.meeting_id.clone());
+    if let Some(id) = id {
+        let _ = stop_run(app, &state, &id, true).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        caption_identity, next_audio, stop_device_callback, trim_source_overlap,
+        wait_for_device_stop, Arc, AtomicBool, AudioChunk, AudioSource, Capture, CaptureModel,
+        DeviceAudio, DeviceSource, DeviceWorker, Duration, HashMap, Ordering, RecentAudio, Run,
+        TranscriptResult, TranscriptionLanguage,
+    };
+    use tokio::sync::mpsc;
+
+    #[tokio::test]
+    async fn a_restarted_transcriber_never_reuses_the_identity_of_a_saved_turn() {
+        let (results, mut received) = mpsc::channel(8);
+        let caption = |id: &str| TranscriptResult {
+            text: "hola".into(), is_final: true, confidence: 0.9, timestamp_ms: 0,
+            speaker: None, language: None, segment_id: Some(id.into()), duration_ms: None,
+        };
+        let first = super::forward(results.clone(), 0);
+        let second = super::forward(results, 1);
+        // Both runs call their first turn «ort_0».
+        first.send(caption("ort_0")).await.unwrap();
+        let before = received.recv().await.unwrap();
+        second.send(caption("ort_0")).await.unwrap();
+        let after = received.recv().await.unwrap();
+        assert_eq!(before.segment_id.as_deref(), Some("r0:ort_0"));
+        assert_eq!(after.segment_id.as_deref(), Some("r1:ort_0"));
+        let mut captions = HashMap::new();
+        let saved = caption_identity(&mut captions, &before, 1_000).unwrap().id.clone();
+        assert_ne!(caption_identity(&mut captions, &after, 9_000).unwrap().id, saved);
+        // The listener ends once every run has closed its side.
+        drop((first, second));
+        assert!(received.recv().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn lifecycle_blocks_active_capture_deletion_and_clears_only_its_recent_audio() {
+        let capture = Capture::default();
+        let (changes, _) = mpsc::channel(1);
+        let mut guard = capture.run.lock().await;
+        *guard = Some(Run {
+            meeting_id: "active".into(),
+            origin: 0,
+            sources: [DeviceSource::Input("unopened".into()), DeviceSource::Output { device: None, process: None }],
+            devices: [None, None],
+            changes,
+            task: tokio::spawn(async { Ok(()) }),
+        });
+        assert!(capture.with_inactive_meeting::<()>("active", || panic!("capture is transitioning")).is_err());
+        drop(guard);
+        assert!(capture.with_inactive_meeting::<()>("active", || panic!("capture is active")).is_err());
+
+        *capture.audio.lock().unwrap() = Some(RecentAudio {
+            meeting_id: "active".into(),
+            chunks: Default::default(),
+        });
+        capture.with_inactive_meeting("unrelated", || Ok(())).unwrap();
+        assert!(capture.audio.lock().unwrap().is_some());
+        let run = capture.run.lock().await.take().unwrap();
+        run.task.await.unwrap().unwrap();
+        capture.with_inactive_meeting("active", || Ok(())).unwrap();
+        assert!(capture.audio.lock().unwrap().is_none());
+    }
+
+    fn audio_chunk(source: AudioSource, end_ms: u64, length_ms: usize) -> AudioChunk {
+        AudioChunk {
+            source,
+            timestamp_ms: end_ms,
+            pcm_data: vec![1; 16 * length_ms],
+            is_speech: true,
+            reopened: false,
+        }
+    }
+
+    #[test]
+    fn empty_final_only_withdraws_an_existing_provisional_caption() {
+        let mut captions = HashMap::new();
+        let mut result = TranscriptResult {
+            text: String::new(),
+            is_final: true,
+            confidence: 0.0,
+            timestamp_ms: 0,
+            speaker: None,
+            language: None,
+            segment_id: Some("provider-turn".into()),
+            duration_ms: None,
+        };
+        assert!(caption_identity(&mut captions, &result, 500).is_none());
+        result.text = "Provisional".into();
+        result.is_final = false;
+        let interim = caption_identity(&mut captions, &result, 750).unwrap();
+        let stable_id = interim.id.clone();
+        interim.provisional = true;
+
+        result.text = " \n".into();
+        assert!(caption_identity(&mut captions, &result, 800).is_none());
+        result.is_final = true;
+        let withdrawal = caption_identity(&mut captions, &result, 900).unwrap();
+        assert_eq!(withdrawal.id, stable_id);
+        assert_eq!(withdrawal.start_ms, 750);
+        withdrawal.provisional = false;
+        assert!(caption_identity(&mut captions, &result, 950).is_none());
+        result.segment_id = None;
+        assert!(caption_identity(&mut captions, &result, 950).is_none());
+    }
+
+    #[test]
+    fn handoff_trims_overlapping_samples_and_marks_a_real_gap() {
+        let mut stale = audio_chunk(AudioSource::System, 1_200, 20);
+        assert_eq!(trim_source_overlap(&mut stale, 1_000, 200), None);
+
+        let mut overlapping = audio_chunk(AudioSource::System, 1_210, 20);
+        assert_eq!(
+            trim_source_overlap(&mut overlapping, 1_000, 200),
+            Some(None)
+        );
+        assert_eq!(overlapping.pcm_data.len(), 160);
+
+        let mut delayed = audio_chunk(AudioSource::System, 1_370, 20);
+        assert_eq!(
+            trim_source_overlap(&mut delayed, 1_000, 200),
+            Some(Some(200))
+        );
+        assert_eq!(delayed.pcm_data.len(), 320);
+    }
+
+    #[tokio::test]
+    async fn replacing_remote_discards_startup_backlog_and_keeps_mic_queue() {
+        let (mic_sender, mic) = mpsc::channel(4);
+        let (remote_sender, remote) = mpsc::channel(4);
+        let mut sources = [
+            Some(DeviceAudio {
+                receiver: mic,
+                first: None,
+                missing_samples: Arc::new(AtomicBool::new(false)),
+            }),
+            None,
+        ];
+        mic_sender
+            .send(audio_chunk(AudioSource::Mic, 1_140, 20))
+            .await
+            .unwrap();
+        remote_sender
+            .send(audio_chunk(AudioSource::System, 850, 20))
+            .await
+            .unwrap();
+        remote_sender
+            .send(audio_chunk(AudioSource::System, 1_120, 20))
+            .await
+            .unwrap();
+        let mut staged = DeviceAudio {
+            receiver: remote,
+            first: Some(audio_chunk(AudioSource::System, 600, 20)),
+            missing_samples: Arc::new(AtomicBool::new(false)),
+        };
+        staged.discard_old_candidate_audio(1_140);
+        sources[1] = Some(staged);
+
+        let mut chunks = Vec::new();
+        for _ in 0..2 {
+            let (channel, chunk) = next_audio(&mut sources).await;
+            chunks.push((channel, chunk.unwrap().timestamp_ms));
+        }
+        chunks.sort_unstable();
+        assert_eq!(chunks, [(0, 1_140), (1, 1_120)]);
+    }
+
+    #[tokio::test]
+    async fn unavailable_input_can_reopen_same_route_without_stopping_other_worker() {
+        fn fixture_worker() -> (DeviceWorker, std::sync::mpsc::Receiver<()>) {
+            let stop = Arc::new(AtomicBool::new(false));
+            let worker_stop = stop.clone();
+            let (exit, exited) = std::sync::mpsc::channel();
+            let thread = std::thread::spawn(move || {
+                wait_for_device_stop(&worker_stop);
+                let _ = exit.send(());
+            });
+            (
+                DeviceWorker {
+                    stop,
+                    missing_samples: Arc::new(AtomicBool::new(false)),
+                    thread: Some(thread),
+                },
+                exited,
+            )
+        }
+
+        let (mic, mic_exit) = fixture_worker();
+        let (remote, remote_exit) = fixture_worker();
+        let route = DeviceSource::Input("Unavailable WhisperBuddy fixture input".into());
+        assert!(mic.is_receiving() && remote.is_receiving());
+        let mic = Some(mic);
+        assert!(
+            DeviceWorker::replacement(&mic, &route, &route, AudioSource::Mic)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let worker = mic.as_ref().unwrap();
+        let disconnect = stop_device_callback(
+            worker.stop.clone(),
+            worker.thread.as_ref().unwrap().thread().clone(),
+        );
+        disconnect();
+        mic_exit.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(!worker.is_receiving() && remote.is_receiving());
+        // The named test input does not exist. Reaching its open error confirms
+        // an unchanged disconnected route is retried instead of returning no-op.
+        assert!(
+            DeviceWorker::replacement(&mic, &route, &route, AudioSource::Mic)
+                .await
+                .is_err()
+        );
+        assert!(remote_exit.try_recv().is_err());
+        remote.missing_samples.store(true, Ordering::Release);
+        assert!(!remote.is_receiving());
+    }
+
+    #[test]
+    fn capture_engine_selection_is_independent_of_meeting_language() {
+        use TranscriptionLanguage::{Auto, English, Spanish};
+
+        for language in [Auto, English, Spanish] {
+            let ultra = CaptureModel::select("parakeet-ultra", language).unwrap();
+            let turbo = CaptureModel::select("whisper-turbo", language).unwrap();
+            assert_eq!(ultra, CaptureModel::Parakeet("parakeet-ultra-int8"));
+            assert_eq!(turbo, CaptureModel::Whisper("large-v3-turbo-q5_0"));
+            assert_eq!(ultra.decoder_language(language), Auto);
+            assert_eq!(turbo.decoder_language(language), language);
+        }
+        assert!(CaptureModel::select("unknown", Auto).is_err());
+    }
+
+    #[test]
+    fn retired_capture_models_resolve_to_the_meeting_language_recommendation() {
+        use TranscriptionLanguage::{Auto, English, Spanish};
+
+        for retired in ["parakeet", "whisper", "whisper-small"] {
+            for (language, recommended) in [
+                (Auto, "parakeet-ultra"),
+                (English, "whisper-turbo"),
+                (Spanish, "whisper-turbo"),
+            ] {
+                assert_eq!(
+                    CaptureModel::select(retired, language).unwrap(),
+                    CaptureModel::select(recommended, language).unwrap()
+                );
+            }
+        }
+    }
+}

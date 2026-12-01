@@ -1,0 +1,77 @@
+# Pruebas reproducibles de WhisperBuddy
+
+Ejecuta la batería en un Mac con Apple Silicon. Los guiones generan contenido ficticio. Conserva los artefactos en una carpeta temporal. [Preparar el entorno](DEVELOPMENT.md).
+
+## Compilación y pruebas locales
+
+```sh
+npm ci
+npm test
+npm run build
+source scripts/macos-env.sh
+export MACOSX_DEPLOYMENT_TARGET=14.2 CARGO_INCREMENTAL=0
+node scripts/fetch-onnxruntime.mjs
+(cd src-tauri && cargo test --locked --tests)
+python3 docs/licenses/generate_runtime_notices.py --check
+```
+
+Rust comprueba captura, límites de voz, persistencia, permisos, transporte de proveedores, citas y exportación. Las pruebas ignoradas declaran el material adicional que necesitan. La transcripción de una llamada depende del motor y de la calidad de sus dos pistas.
+
+## Interfaz con datos ficticios
+
+Instala `uv`, FFmpeg y las voces de macOS que usa el [generador](call-fixture.md). Instala Chromium para Playwright y prepara el manifiesto desde la raíz.
+
+```sh
+uv run --python 3.12 --with playwright==1.61.0 python -m playwright install chromium
+fixture="$(mktemp -d /tmp/whisperbuddy-call.XXXXXX)"
+python3 scripts/whisperbuddy-call-fixture.py "$fixture"
+npm run preview -- --host 127.0.0.1 --port 5314
+```
+
+En otra terminal, conserva la ruta de `fixture` y ejecuta:
+
+```sh
+uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-ui.py "$fixture/schedule.json" --url http://127.0.0.1:5314 --artifacts "$fixture/ui"
+uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-summary.py --url http://127.0.0.1:5314 --artifacts "$fixture/summary"
+uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-meeting-lifecycle.py --url http://127.0.0.1:5314 --artifacts "$fixture/lifecycle"
+```
+
+Estas pruebas usan Chromium y simulan el puente nativo. Verifican el recorrido desde la preparación hasta la reapertura, los recorridos de error, los atajos, las citas y las exportaciones. El registro incluye el tiempo de cada caso.
+
+## Fuentes y permisos
+
+```sh
+uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-local-context.py --url http://127.0.0.1:5314 --artifacts "$fixture/context"
+```
+
+Comprueba que una consulta recupera una nota y código ficticio. Revoca un permiso y repite. Una cita obsoleta tiene que indicar el problema y la actualización debe poder ejecutarse desde el panel de fuentes.
+
+## Integraciones nativas y paquete
+
+```sh
+bash scripts/test-whisperbuddy-integrations.sh
+./build-mac.sh --bundles app
+codesign --verify --deep --strict src-tauri/target/release/bundle/macos/WhisperBuddy.app
+```
+
+El arnés prueba PDFs y OCR de Vision, PNG y un evento EventKit preparado en memoria. Para comprobar los permisos y la captura nativa, abre la aplicación empaquetada y sigue la [prueba ficticia de dos pistas](call-fixture.md) y el [recorrido de integraciones](integrations.md#validación). Para usar Gemini en un ensayo, envía únicamente la pregunta y las fuentes ficticias que hayas autorizado.
+
+## Archivo autoalojado
+
+La batería de Docker usa proyectos y volúmenes desechables para publicación, lectura autenticada, persistencia, copia y restauración. [Comandos del archivo](self-hosted.md#pruebas-reproducibles).
+
+## Resultados de la versión 0.1.37
+
+| Entorno | Batería | Resultado |
+| --- | --- | --- |
+| Apple Silicon | TypeScript y Vitest | Compilación correcta. 97 pasaron, 1 omitida |
+| Apple Silicon | Rust | 166 pasaron, 18 omitidas |
+| Chromium, puente nativo simulado | Reunión ficticia de 50 minutos | 45 casos pasaron. Recorrido completo en 56,7 s |
+| Chromium, puente nativo simulado | Ciclo de sesión, resumen y fuentes | 22 casos pasaron |
+| Chromium, puente nativo simulado | Entregables y Ajustes | Diálogo estable a 400 y 1280 px. Clave enmascarada y controles de cifrado operativos. Texto al 100 % con el fondo al 32 % |
+| Apple Silicon, entradas ficticias | Integraciones nativas | 5 casos pasaron. PDF de texto en 45 ms, OCR en 680 ms |
+| Docker Desktop y Chromium | Archivo privado | 11 casos pasaron. Copia en 214 ms y restauración en 3,1 s |
+
+| Mac con la aplicación instalada | DMG firmado, apertura e historial | Firma e integridad SQLite verificadas. La actualización conserva el historial y agrupa las sesiones en la biblioteca |
+
+Los tiempos corresponden al equipo de prueba. El recorrido en Chromium usa audio, permisos y proveedores simulados. Las pruebas nativas de la tabla ejecutan las integraciones con entradas ficticias.

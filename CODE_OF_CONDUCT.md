@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement by contacting the
-project maintainer, [@VahidAlizadeh](https://github.com/VahidAlizadeh), privately
+project maintainer, [@OrlandoHVProg](https://github.com/OrlandoHVProg), privately
 through the contact details on their GitHub profile. You can also use GitHub's
 [report content](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)
 feature on any issue, pull request, comment, or discussion.

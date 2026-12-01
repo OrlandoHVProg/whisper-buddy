@@ -1,0 +1,44 @@
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/assets/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.55 "Instrument Sans", -apple-system, system-ui, sans-serif;
+  color: light-dark(#292333, #f0eff5);
+  background: light-dark(#faf8fc, #13131a);
+  --accent: light-dark(#5f3788, #c6b1f4);
+  --line: light-dark(#dcd6e4, #353243);
+  --surface: light-dark(#eee9f4, #23212d);
+  --muted: light-dark(#635a70, #aaa7b8);
+}
+
+body { margin: 0; }
+header { border-bottom: 1px solid var(--line); padding: 1rem max(1.25rem, calc((100vw - 54rem) / 2)); }
+header .archive-brand { display: inline-flex; gap: .5rem; align-items: center; color: inherit; font-weight: 650; text-decoration: none; }
+.archive-brand img { display: block; border-radius: .375rem; }
+.archive-brand > span > span { color: var(--accent); }
+main { max-width: 54rem; padding: 1.5rem 1.25rem 4rem; margin: auto; }
+h1, h2, h3, h4 { line-height: 1.25; overflow-wrap: anywhere; }
+a { color: var(--accent); text-underline-offset: .17em; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+nav a { border: 1px solid transparent; padding: .375rem .625rem; border-radius: .375rem; color: var(--muted); text-decoration: none; }
+nav a:hover { background: var(--surface); }
+nav [aria-current="page"] { color: var(--accent); background: var(--surface); border-color: var(--line); font-weight: 650; }
+.download { display: inline-block; margin: 1rem 0; }
+.meetings { padding: 0; list-style: none; }
+.meetings li { display: flex; gap: 1rem; justify-content: space-between; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.meetings a { overflow-wrap: anywhere; }
+time { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+article { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+article p, article li, article blockquote { max-width: 72ch; }
+article p { white-space: pre-wrap; }
+.anchor { display: block; scroll-margin-top: 1rem; }
+.anchor:target + * { background: var(--surface); outline: 1px solid var(--accent); outline-offset: .25rem; }
+blockquote { border-left: 1px solid var(--line); margin-inline: 0; padding-inline-start: 1rem; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
+pre { overflow: auto; background: var(--surface); padding: .75rem; }

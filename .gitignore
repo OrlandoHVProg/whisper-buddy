@@ -4,15 +4,19 @@ target/
 
 # Build output
 dist/
+*.tsbuildinfo
 src-tauri/nsis/release-info.nsh
 .astro/
 
 # Environment & secrets
 .env
 .env.local
+.env.keys
 .env.*.local
 *.pem
 *.key
+*.p12
+*.pfx
 
 # IDE
 .vscode/
@@ -32,6 +36,10 @@ ehthumbs.db
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Tauri
 src-tauri/target/
@@ -44,6 +52,10 @@ src-tauri/.tauri-private-key
 
 # Recordings
 recordings/
+meeting-files/
+*.wav
+*.aiff
+*.dmg
 
 # Superpowers
 .superpowers/
@@ -66,3 +78,10 @@ npm-debug.log*
 yarn.lock
 pnpm-lock.yaml
 bun.lockb
+
+# Generated Python bytecode
+__pycache__/
+graphify-out/
+
+# Phrases from real meetings labelled for the evaluation corpus
+eval/local/

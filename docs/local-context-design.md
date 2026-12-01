@@ -1,0 +1,26 @@
+# Contexto local de Obsidian y Git
+
+WhisperBuddy incorpora notas de Obsidian y repositorios Git seleccionados desde **Fuentes locales**. Cada cita apunta al apartado de una nota o a un intervalo de líneas del código.
+
+## Permisos
+
+Vincula una ruta a una reunión o a un perfil. Cada vinculación tiene un permiso para los proveedores en la nube. El índice y los permisos residen en el Mac. Para Ollama, el asistente puede usar cualquier vínculo vigente de la reunión. Para Gemini, filtra antes de buscar y comprueba el permiso otra vez antes de enviar el contexto. Al revocar un vínculo o editar la fuente, se actualiza la disponibilidad de las citas.
+
+La ventana **Fuentes locales** muestra el estado del índice y permite actualizarlo. Las rutas pueden pertenecer a un vault que ya utilizas o a repositorios que ya tienes clonados. [Guía de uso](whisperbuddy.md#usar-notas-y-código-durante-la-reunión).
+
+## Qué se recupera
+
+| Fuente | Unidad | Cita |
+| --- | --- | --- |
+| Transcripción | Intervención guardada y turnos cercanos | Minuto y hablante disponible |
+| PDF | Página extraída con PDFKit u OCR de Vision | Página física |
+| Obsidian | Nota Markdown dividida por encabezados, con enlaces y alias | Nota y apartado |
+| Git | Fragmento de código o documentación, con ruta y símbolos cuando están disponibles | Archivo, intervalo de líneas y revisión |
+
+SQLite FTS5 busca pasajes por términos y familias bilingües. Al responder desde un turno, ese turno conserva la primera cita y aporta el tema de búsqueda. Un índice pequeño por tipo se puede consultar en memoria. Git prueba términos exactos antes de ampliar con prefijos. Notas y código comparten un plazo de 400 ms. Si vence, el asistente conserva los pasajes ya comprobados. **Detalles** muestra el contexto enviado por tipo y las citas abren la evidencia que el proveedor usó.
+
+## Graphify y comprobación de citas
+
+En un repo que ya tenga un artefacto Graphify compatible, WhisperBuddy puede seguir relaciones para consultas de arquitectura. La fuente debe seguir en la revisión que describe el grafo. Cuando falta el grafo o está desactualizado, la búsqueda sigue con FTS5. La cita se verifica contra el archivo actual antes de incorporar el pasaje.
+
+El vocabulario de un proyecto puede ayudar con su grafía en Whisper Turbo cuando la sesión fija el idioma. La sugerencia de vocabulario se genera en segundo plano desde fuentes vigentes y se aplica al confirmar una intervención de voz. [Arquitectura y persistencia](ARCHITECTURE.md) · [Ensayo de fuentes ficticias](validation.md#fuentes-y-permisos).

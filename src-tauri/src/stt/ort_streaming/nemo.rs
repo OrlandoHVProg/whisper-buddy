@@ -1,11 +1,19 @@
-use super::{AudioMessage, TranscriptResult, SAMPLE_RATE};
+use super::{AudioMessage, TranscriptResult};
+use crate::stt::speech::{AudioFramer, Speech, SpeechVerifier, Utterance};
 use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorRef, ValueType};
 use rustfft::{num_complex::Complex, FftPlanner};
 use std::collections::HashMap;
-use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
+
+const TURN_PAUSE_MS: u64 = 1_000;
+const MAX_TURN_MS: u64 = 20_000;
+const LONG_TURN_PAUSE_MS: u64 = 450;
+const PREVIEW_INTERVAL_MS: u64 = 750;
+const MAX_PREVIEW_INTERVAL_MS: u64 = 2_250;
 
 fn joiner_shape(dim: usize) -> [usize; 3] {
     [1, dim, 1]
@@ -180,13 +188,6 @@ fn recognize(
     Ok(decode_tokens(&tokens, vocab))
 }
 
-/// Mean power below this is silence (no decoding, counts toward a pause).
-const SILENCE_ENERGY: f64 = 1e-6;
-
-fn epoch_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
-}
-
 pub(super) fn run(
     encoder: &mut Session, decoder: &mut Session, joiner: &mut Session,
     vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
@@ -205,40 +206,58 @@ pub(super) fn run(
     drop(metadata);
     debug("info", "NeMo TDT: offline channel-major encoder, per-feature normalized 128-bin Slaney mel, recurrent decoder, five durations");
     let features = Features::new();
-    let mut samples = Vec::new();
-    let mut silence = 0;
-    // Whether the buffer holds any speech-energy frame (silent buffers aren't decoded).
-    let mut heard = false;
-    // Epoch ms of the buffer's first sample.
-    let mut segment_start_ms = 0u64;
+    let mut framer = AudioFramer::default();
+    let mut speech = Speech::default();
+    let mut verifier = SpeechVerifier::load()?;
     let mut received = Instant::now();
+    let mut previous_preview = 0;
+    let mut preview_interval_ms = PREVIEW_INTERVAL_MS;
+    let mut preview_emitted = false;
+    let mut emit = |audio: Utterance, is_final: bool, segment: u64| {
+        let text = if verifier.contains_speech(&audio.samples)? {
+            recognize(encoder, decoder, joiner, &features, &audio.samples, vocab, blank)?
+        } else {
+            String::new()
+        };
+        if !text.is_empty() || (is_final && preview_emitted) {
+            result_tx.blocking_send(TranscriptResult {
+                text, is_final, confidence: 0.9,
+                timestamp_ms: audio.timestamp_ms,
+                speaker: None, language: (language != "auto").then(|| language.to_owned()),
+                segment_id: Some(format!("ort_{segment}")),
+                duration_ms: Some(audio.duration_ms),
+            }).map_err(|e| e.to_string())?;
+            preview_emitted = !is_final;
+        }
+        Ok::<_, String>(())
+    };
     loop {
         let mut finished = false;
-        let mut flush = false;
-        // A stop request flushes only what is already buffered; queued audio is dropped.
-        let message = if stop.load(Ordering::SeqCst) {
-            Ok(AudioMessage::Stop)
-        } else {
-            audio_rx.recv_timeout(Duration::from_millis(100))
-        };
-        match message {
-            Ok(AudioMessage::Samples(audio)) => {
+        let flush;
+        match audio_rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(AudioMessage::Samples(chunk)) => {
                 received = Instant::now();
-                // The chunk just arrived: its first sample was captured `len / 16` ms ago.
-                let chunk_start_ms = epoch_ms().saturating_sub(audio.len() as u64 * 1000 / SAMPLE_RATE as u64);
-                for (i, chunk) in audio.chunks(160).enumerate() {
-                    if samples.is_empty() {
-                        segment_start_ms = chunk_start_ms + (i as u64 * 160 * 1000 / SAMPLE_RATE as u64);
-                    }
-                    let energy = chunk.iter().map(|&x| (x as f64 / 32768.0).powi(2)).sum::<f64>() / chunk.len() as f64;
-                    let speech = energy >= SILENCE_ENERGY;
-                    heard |= speech;
-                    silence = if speech { 0 } else { silence + chunk.len() };
-                    samples.extend(chunk.iter().map(|&x| x as f32 / 32768.0));
-                    if (silence >= 12800 && samples.len() >= SAMPLE_RATE as usize) || samples.len() >= SAMPLE_RATE as usize * 20 {
-                        flush = true;
-                    }
+                let mut finals = Vec::new();
+                if chunk.reopened {
+                    finals.extend(speech.take());
+                    speech = Speech::default();
+                    framer = AudioFramer::default();
                 }
+                framer.push(&chunk.pcm_data, chunk.timestamp_ms, |pcm, start| {
+                    speech.push(pcm, start);
+                    if speech.endpoint(TURN_PAUSE_MS, MAX_TURN_MS, LONG_TURN_PAUSE_MS) {
+                        if let Some(audio) = speech.take() {
+                            finals.push(audio);
+                        }
+                    }
+                });
+                for audio in finals {
+                    emit(audio, true, segment)?;
+                    segment += 1;
+                    previous_preview = 0;
+                    preview_interval_ms = PREVIEW_INTERVAL_MS;
+                }
+                flush = false;
             }
             Ok(AudioMessage::Stop) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 finished = true;
@@ -246,29 +265,29 @@ pub(super) fn run(
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 finished = stop.load(Ordering::SeqCst);
-                flush = finished || received.elapsed() >= Duration::from_millis(800);
+                flush = finished || received.elapsed() >= Duration::from_millis(TURN_PAUSE_MS);
             }
         }
-        if flush && !samples.is_empty() {
-            let text = if heard {
-                recognize(encoder, decoder, joiner, &features, &samples, vocab, blank)?
-            } else {
-                String::new()
-            };
-            let duration_ms = samples.len() as u64 * 1000 / SAMPLE_RATE as u64;
-            samples.clear();
-            silence = 0;
-            heard = false;
-            if !text.is_empty() {
-                result_tx.blocking_send(TranscriptResult {
-                    text, is_final: true, confidence: 0.9,
-                    timestamp_ms: segment_start_ms,
-                    speaker: None, language: Some(language.to_owned()), segment_id: Some(format!("ort_{segment}")),
-                    duration_ms: Some(duration_ms), speaker_tag: None,
-                    turn: None,
-                }).map_err(|e| e.to_string())?;
+        if flush {
+            if let Some(audio) = speech.take() {
+                emit(audio, true, segment)?;
                 segment += 1;
+                previous_preview = 0;
+                preview_interval_ms = PREVIEW_INTERVAL_MS;
             }
+        } else if speech.partial_ready(previous_preview, preview_interval_ms) {
+            let audio = speech.partial();
+            previous_preview = speech.voiced_samples();
+            let decode_start = Instant::now();
+            emit(audio, false, segment)?;
+            // Re-decoding the full prefix takes longer as a turn grows. Leave the
+            // worker enough time to consume audio between provisional results.
+            let decode_ms = decode_start
+                .elapsed()
+                .as_millis()
+                .min(u128::from(MAX_PREVIEW_INTERVAL_MS)) as u64;
+            preview_interval_ms =
+                (decode_ms * 2).clamp(PREVIEW_INTERVAL_MS, MAX_PREVIEW_INTERVAL_MS);
         }
         if finished { return Ok(()); }
     }
