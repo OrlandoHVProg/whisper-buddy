@@ -1388,7 +1388,8 @@ def run(page, manifest, url, artifact_dir, results):
     options_button = options.locator("summary")
     if not options.evaluate("node => node.open"):
         options_button.click()
-    expect(page.get_by_text("Envía la pregunta y los extractos autorizados.", exact=True)).to_be_visible()
+    expect(assistant_panel.get_by_role("checkbox", name="Auto-Answer")).to_be_visible()
+    expect(assistant_panel.get_by_text("Envía la pregunta y los extractos autorizados.", exact=True)).to_have_count(0)
     provider.select_option("gemini_live")
     expect(page.get_by_label("Enviar hasta 12 s de audio reciente")).not_to_be_checked()
     composer.fill("¿Qué acordamos para facturación?")
@@ -1399,12 +1400,11 @@ def run(page, manifest, url, artifact_dir, results):
     assert page.evaluate(asks_count) == before
     composer.fill("")
     provider.select_option("ollama")
-    expect(page.get_by_text("Envía la pregunta y los extractos autorizados.", exact=True)).not_to_be_visible()
     expect(page.get_by_label("Enviar hasta 12 s de audio reciente")).not_to_be_visible()
     if options.evaluate("node => node.open"):
         options_button.click()
     page.get_by_role("button", name="Descartar aviso").click()
-    check(results, "Gemini Live without audio consent keeps the unsent question", start)
+    check(results, "Provider options omit repeated Flash copy and enforce Live audio consent", start)
 
     start = perf_counter()
     toolbar = page.locator(".live-toolbar")

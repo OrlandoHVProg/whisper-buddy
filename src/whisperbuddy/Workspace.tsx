@@ -1406,7 +1406,6 @@ export function Workspace() {
                     }} /> Auto-Answer</label>
                     <label><input type="checkbox" checked={muted} onChange={(event) => setMuted(event.target.checked)} disabled={!auto} /> Silenciar</label>
                   </div>}
-                  {provider === "gemini_flash" && <p className="provider-note">Envía la pregunta y los extractos autorizados.</p>}
                   {provider === "gemini_live" && <label className="provider-note"><input type="checkbox" checked={audioConsent} onChange={(event) => { setAudioConsent(event.target.checked); saveOptions({ audioConsent: event.target.checked }); }} /> Enviar hasta 12 s de audio reciente</label>}
                   <p className="provider-note source-access-note" role="status">{localSourceAvailability(localSources, provider, { error: Boolean(localSourceError) })}</p>
                 </div>
