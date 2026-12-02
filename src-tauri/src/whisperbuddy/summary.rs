@@ -754,6 +754,169 @@ fn retain_assertion_evidence(points: &mut Vec<Point>, candidates: &[Point]) {
     });
 }
 
+fn explicit_summary_statement(text: &str) -> Option<(Status, String)> {
+    if text.contains(['?', '¿']) {
+        return None;
+    }
+    let openings = [
+        (
+            Status::Agreed,
+            &[
+                "acordamos ",
+                "hemos acordado ",
+                "se acordo ",
+                "queda acordado ",
+                "decidimos ",
+                "hemos decidido ",
+                "se decidio ",
+                "queda decidido ",
+                "aprobamos ",
+                "queda aprobado ",
+                "confirmamos ",
+                "we agree to ",
+                "we agree on ",
+                "we agreed to ",
+                "we agreed on ",
+                "we have agreed to ",
+                "we decided to ",
+                "we have decided to ",
+                "we approve ",
+                "we approved ",
+                "we confirmed ",
+            ][..],
+        ),
+        (Status::Requirement, &["es un requisito "][..]),
+        (
+            Status::Proposed,
+            &[
+                "propongo ",
+                "proponemos ",
+                "sugiero ",
+                "sugerimos ",
+                "i propose ",
+                "we propose ",
+                "i suggest ",
+                "we suggest ",
+                "let s propose ",
+            ][..],
+        ),
+    ];
+    text.split(". ")
+        .flat_map(|clause| clause.split("; "))
+        .find_map(|clause| {
+            let statement = fold(clause);
+            let heading = clause.split_once(':').and_then(|(label, subject)| {
+                let status = match fold(label).as_str() {
+                    "requisito" | "requirement" | "required" => Status::Requirement,
+                    "acuerdo" | "decision" => Status::Agreed,
+                    "propuesta" | "proposal" => Status::Proposed,
+                    _ => return None,
+                };
+                Some((status, fold(subject)))
+            });
+            let (status, subject) = heading.or_else(|| {
+                openings.iter().find_map(|(status, cues)| {
+                    cues.iter().find_map(|cue| {
+                        statement
+                            .strip_prefix(cue)
+                            .map(|subject| (*status, subject.to_owned()))
+                    })
+                })
+            })?;
+            if matches!(
+                subject.as_str(),
+                "" | "eso"
+                    | "esto"
+                    | "that"
+                    | "this"
+                    | "lo mismo"
+                    | "that proposal"
+                    | "esa propuesta"
+                    | "that change"
+                    | "ese cambio"
+            ) || (asserted(status) && uncertain(&statement))
+            {
+                return None;
+            }
+            Some((status, subject))
+        })
+}
+
+/// Restore clear decisions and proposals that the provider dropped, without reclassifying
+/// hesitation or making another remote request. Human reviews still render separately.
+fn preserve_explicit_statements(
+    points: &mut Vec<Point>,
+    segments: &[Segment],
+    evidence: &Evidence,
+) {
+    let superseded: HashSet<_> = segments
+        .iter()
+        .filter_map(|row| row.supersedes_id.as_deref())
+        .collect();
+    let was_replaced = |row: &Segment| {
+        row.status == Status::Superseded || superseded.contains(row.capture.id.as_str())
+    };
+    let reviewed: HashSet<_> = segments
+        .iter()
+        .filter(|row| row.reviewed)
+        .map(|row| fold(&row.capture.text))
+        .collect();
+    points.retain(|point| !was_replaced(&segments[point.turns[0] - 1]));
+
+    let mut statements = Vec::new();
+    let mut settled = HashMap::new();
+    for (index, row) in segments.iter().enumerate().rev() {
+        if was_replaced(row) {
+            continue;
+        }
+        let Some((status, subject)) = explicit_summary_statement(&row.capture.text) else {
+            continue;
+        };
+        let effective = if row.reviewed { row.status } else { status };
+        if matches!(effective, Status::Agreed | Status::Requirement) {
+            settled.entry(subject.clone()).or_insert(index + 1);
+        }
+        if !row.reviewed && !reviewed.contains(&fold(&row.capture.text)) {
+            statements.push((index + 1, status, subject));
+        }
+    }
+    let mut kept = Vec::new();
+    let mut seen = HashSet::new();
+    for (id, status, subject) in statements.into_iter().rev() {
+        if status == Status::Proposed && settled.get(&subject).is_some_and(|later| *later > id) {
+            points.retain(|point| point.turns[0] != id || point.status == Status::Action);
+            continue;
+        }
+        if !seen.insert((std::mem::discriminant(&status), subject)) {
+            points.retain(|point| point.turns[0] != id || point.status == Status::Action);
+            continue;
+        }
+        let same_statement = |point: &Point| point.turns[0] == id && point.status == status;
+        let existing = points
+            .iter()
+            .position(same_statement)
+            .map(|index| points.remove(index));
+        points.retain(|point| point.turns[0] != id || point.status == Status::Action);
+        kept.push(existing.unwrap_or_else(|| Point {
+            status,
+            text: excerpt(&segments[id - 1].capture.text, 340),
+            turns: vec![id],
+            quote: None,
+            owner: None,
+            due: None,
+        }));
+    }
+    evidence.reconcile(&mut kept, segments);
+    kept.truncate(FINAL_POINTS);
+    while points.len() + kept.len() > FINAL_POINTS {
+        let passive = points
+            .iter()
+            .rposition(|point| point.status == Status::Unreviewed);
+        points.remove(passive.unwrap_or(points.len() - 1));
+    }
+    points.extend(kept);
+}
+
 async fn summarize_with<F, Fut>(
     record: &MeetingRecord,
     request: F,
@@ -897,7 +1060,9 @@ fn draft(
     fallback_blocks: usize,
     synthesis_note: Option<&str>,
 ) -> Summary {
-    Evidence::gather(&record.segments).finish(&mut points, &record.segments);
+    let evidence = Evidence::gather(&record.segments);
+    evidence.finish(&mut points, &record.segments);
+    preserve_explicit_statements(&mut points, &record.segments, &evidence);
     let mut notes = Vec::new();
     if fallback_blocks > 0 {
         notes.push(format!(
@@ -1200,6 +1365,137 @@ mod tests {
             gaps: Vec::new(),
             documents: Vec::new(),
         }
+    }
+
+    #[tokio::test]
+    async fn partial_provider_summary_keeps_explicit_agreements_requirements_and_pending_proposals()
+    {
+        let record = fixture(vec![
+            segment(1, 180_000, "We agree to retain the customer data for 30 days. This is a confirmed requirement.".into(), Status::Agreed, false),
+            segment(2, 193_000, "Confirmado, lo anotamos como requisito aprobado.".into(), Status::Requirement, false),
+            segment(3, 240_000, "Requisito: verificar el checksum antes de publicar.".into(), Status::Requirement, false),
+            segment(4, 1_365_000, "Propongo ampliar la retención de los datos a 90 días. Es una propuesta para evaluar.".into(), Status::Proposed, false),
+            segment(5, 1_500_000, "El informe de auditoría contiene 27 incidencias.".into(), Status::Unreviewed, false),
+            segment(6, 1_600_000, "No creo que se haya decidido usar los datos en producción.".into(), Status::Agreed, false),
+            segment(7, 1_700_000, "¿Acordamos ampliar la retención".into(), Status::Agreed, false),
+        ]);
+        let calls = std::cell::Cell::new(0);
+        let summary = summarize_with(
+            &record,
+            |_, _| {
+                calls.set(calls.get() + 1);
+                std::future::ready(Ok(json!({
+                    "points": [
+                        point("topic", "El informe de auditoría contiene 27 incidencias.", &[5], None),
+                        point("topic", "Se habló de conservar los datos de clientes.", &[1], None),
+                    ],
+                }).to_string()))
+            },
+            &AtomicBool::new(false),
+        ).await.unwrap();
+
+        assert_eq!(calls.get(), 1);
+        assert_eq!(summary.suggested, 3);
+        let markdown = summary.markdown;
+        assert!(
+            markdown.contains("## Acuerdos\n\n- We agree to retain the customer data for 30 days.")
+        );
+        assert!(markdown.contains("[03:00 · Rocío](#wb-segment-turn-1) · por revisar"));
+        assert!(markdown.contains("## Requisitos\n\n- Requisito: verificar el checksum"));
+        assert!(markdown.contains("[04:00 · Rocío](#wb-segment-turn-3) · por revisar"));
+        assert!(markdown.contains(
+            "## Propuestas pendientes\n\n- Propongo ampliar la retención de los datos a 90 días."
+        ));
+        assert!(markdown.contains("[22:45 · Rocío](#wb-segment-turn-4) · por revisar"));
+        assert!(markdown.contains("El informe de auditoría contiene 27 incidencias."));
+        for absent in [
+            "Se habló de conservar",
+            "wb-segment-turn-2",
+            "wb-segment-turn-6",
+            "wb-segment-turn-7",
+        ] {
+            assert!(!markdown.contains(absent), "{absent}");
+        }
+    }
+
+    #[test]
+    fn restored_summary_points_respect_replacement_review_and_limits() {
+        let replaced = segment(
+            1,
+            1_000,
+            "Acordamos publicar el lunes.".into(),
+            Status::Superseded,
+            true,
+        );
+        let mut replacement = segment(
+            2,
+            2_000,
+            "Acordamos publicar el jueves.".into(),
+            Status::Agreed,
+            true,
+        );
+        replacement.summary = Some("Publicar el jueves tras la revisión.".into());
+        replacement.supersedes_id = Some(replaced.capture.id.clone());
+        let record = fixture(vec![
+            replaced,
+            replacement,
+            segment(
+                3,
+                3_000,
+                "Acordamos publicar el jueves.".into(),
+                Status::Agreed,
+                false,
+            ),
+            segment(
+                4,
+                4_000,
+                "Propongo bloquear la descarga.".into(),
+                Status::Proposed,
+                false,
+            ),
+            segment(
+                5,
+                5_000,
+                "Acordamos bloquear la descarga.".into(),
+                Status::Agreed,
+                false,
+            ),
+            segment(
+                6,
+                6_000,
+                "Propongo abrir una alternativa temporal.".into(),
+                Status::Proposed,
+                false,
+            ),
+            segment(
+                7,
+                7_000,
+                "Se completó la validación del sistema.".into(),
+                Status::Unreviewed,
+                false,
+            ),
+        ]);
+        let mut points = (0..FINAL_POINTS)
+            .map(|index| Point {
+                status: Status::Unreviewed,
+                text: format!("Punto neutral {index}"),
+                turns: vec![7],
+                quote: None,
+                owner: None,
+                due: None,
+            })
+            .collect::<Vec<_>>();
+        let evidence = Evidence::gather(&record.segments);
+        preserve_explicit_statements(&mut points, &record.segments, &evidence);
+        assert_eq!(points.len(), FINAL_POINTS);
+        let markdown = markdown(&record, points, None);
+        assert!(markdown.contains("Publicar el jueves tras la revisión."));
+        assert!(markdown.contains("Sustituye a [00:01 · Rocío](#wb-segment-turn-1)"));
+        assert!(!markdown.contains("#wb-segment-turn-3"));
+        assert!(!markdown.contains("#wb-segment-turn-4"));
+        assert!(markdown.contains("Acordamos bloquear la descarga."));
+        assert!(markdown
+            .contains("## Propuestas pendientes\n\n- Propongo abrir una alternativa temporal."));
     }
 
     #[test]

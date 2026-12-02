@@ -69,6 +69,10 @@ La batería de Docker usa proyectos y volúmenes desechables para publicación, 
 
 [Validación de los fallos detectados en 0.1.40](validacion-mac-0.1.41.md) · [Mediciones por consulta de Ollama](validacion-ollama-0.1.41.md).
 
+## Resultados de la versión 0.1.42
+
+[Regresión del resumen y revisión de integraciones](validacion-mac-0.1.42.md).
+
 ## Resultados de la versión 0.1.37
 
 | Entorno | Batería | Resultado |

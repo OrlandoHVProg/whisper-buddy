@@ -1,6 +1,6 @@
 [package]
 name = "whisperbuddy"
-version = "0.1.41"
+version = "0.1.42"
 description = "Local meeting copilot"
 authors = ["WhisperBuddy contributors"]
 license = "MIT"

@@ -1,5 +1,9 @@
 # Cambios de WhisperBuddy
 
+## 0.1.42
+
+El resumen recupera acuerdos, requisitos y propuestas explícitos con sus citas cuando el borrador los omite. Los puntos recuperados quedan por revisar y se tienen en cuenta las sustituciones y las revisiones guardadas. [Validación](docs/validacion-mac-0.1.42.md).
+
 ## 0.1.41
 
 Las consultas factuales de Ollama y las preguntas explícitas sobre acuerdos en Flash-Lite enlazan los extractos originales. Los seguimientos de inserciones concurrentes en PostgreSQL conservan la operación atómica cuando figura en las fuentes. El flotante restaura el tamaño y la posición al pasar entre pantallas de distinta escala. [Validación](docs/validacion-mac-0.1.41.md).

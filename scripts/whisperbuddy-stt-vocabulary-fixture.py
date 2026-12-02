@@ -28,8 +28,8 @@ CONTEXTS = {
     ),
 }
 
-# The fictitious Vektaro project is spoken as "vector" in this fixture. The
-# glossary provides the intended name, with ordinary uses of vector as controls.
+# Use the phonetic spelling Vectaro for synthesis and keep Vektaro as the
+# expected spelling. The ordinary word vector is a separate control.
 # Nova Relay is a synthetic distractor present solely in the glossary.
 TURNS = {
     "es": (
@@ -55,8 +55,8 @@ TURNS = {
 }
 
 
-def speak(work, voice, name, text, lang):
-    spoken = text.replace("Vektaro", "Véctor" if lang == "es" else "Vector")
+def speak(work, voice, name, text):
+    spoken = text.replace("Vektaro", "Vectaro")
     spoken = spoken.replace("WhisperBuddy", "Whisper Buddy")
     source = work / f"{name}.aiff"
     fixture.run("say", "-v", voice, "-r", "168", "-o", str(source), spoken)
@@ -73,7 +73,7 @@ def pair(output, scratch, lang, turns, rounds):
         for channel, (case, reference) in enumerate(round_turns):
             track = tracks[channel]
             voice = VOICES[lang][channel]
-            samples, spoken = speak(scratch, voice, f"{lang}-{channel}-{index}", reference, lang)
+            samples, spoken = speak(scratch, voice, f"{lang}-{channel}-{index}", reference)
             if channel:
                 samples = audio["degraded"](samples, index, scratch)
             start = cursor + (400 if channel else 0)
