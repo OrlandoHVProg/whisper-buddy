@@ -18,3 +18,11 @@
 3. Desactiva el ajuste y repite las dos capturas. Comprueba si se ve la ventana de WhisperBuddy. Ciérrala y ábrela para comprobar que el ajuste sigue desactivado. Reactívalo y repite ambas capturas para verificar que se recuperó la exclusión.
 
 Para validar Meet, repite el recorrido con una sesión ficticia y un receptor independiente. Comprueba pestaña, ventana y pantalla completa por separado. [AppKit](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none?language=objc).
+
+## Evidencia del segundo cliente en macOS 26.6.2
+
+En el ensayo de Google Meet con dos clientes de Chrome 157.0.8103.79, el receptor vio un fondo ficticio en la pantalla Retina completa. Con privacidad activa, el flotante quedó excluido. En la misma presentación apareció al desactivar el ajuste y desapareció al reactivarlo. Al compartir solo una ventana de prueba, el receptor vio esa ventana durante ambos estados. En el ensayo de pestaña recibió solo el contenido de la pestaña elegida, incluso con la privacidad desactivada. La captura nativa de la pantalla Retina confirmó la exclusión con el ajuste activado y mostró el flotante con el ajuste desactivado.
+
+La compilación final de 0.1.41 repitió el control con pantalla completa mientras grababa ambas pistas. El segundo cliente vio el flotante sobre el fondo de prueba con el ajuste desactivado y vio solo el fondo al activarlo durante la misma presentación.
+
+La comprobación se limita a estas rutas de captura y versiones. Apple desaconseja usar la opción heredada de AppKit como garantía general de exclusión. [Documentación de Apple](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none) · [Informe de la prueba](validacion-mac-0.1.41.md).

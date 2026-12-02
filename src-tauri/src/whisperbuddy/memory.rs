@@ -338,6 +338,16 @@ pub struct Segment {
 
 impl Segment {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        let text: String = row.get(6)?;
+        let reviewed: bool = row.get(14)?;
+        let saved_status = Status::from_db(&row.get::<_, String>(9)?);
+        // Earlier versions inferred agreement from unqualified mentions of a decision.
+        // Re-evaluate those automatic labels without changing a human review or the stored row.
+        let status = if !reviewed && saved_status == Status::Agreed {
+            initial_status(&text)
+        } else {
+            saved_status
+        };
         Ok(Self {
             capture: SegmentInput {
                 id: row.get(0)?,
@@ -346,16 +356,16 @@ impl Segment {
                 channel: Channel::from_db(&row.get::<_, String>(3)?),
                 speaker: row.get(4)?,
                 language: row.get(5)?,
-                text: row.get(6)?,
+                text,
             },
             original_text: row.get(7)?,
             original_speaker: row.get(8)?,
-            status: Status::from_db(&row.get::<_, String>(9)?),
+            status,
             summary: row.get(10)?,
             owner: row.get(11)?,
             due: row.get(12)?,
             supersedes_id: row.get(13)?,
-            reviewed: row.get(14)?,
+            reviewed,
         })
     }
 
@@ -367,7 +377,7 @@ impl Segment {
             start_ms: Some(self.capture.start_ms),
             speaker: self.capture.speaker,
             status: Some(self.status),
-            summary: self.summary,
+            summary: self.summary.filter(|_| self.reviewed),
             document_id: None,
             document_name: None,
             page: None,
@@ -835,7 +845,7 @@ fn load_meeting(connection: &mut Connection, meeting_id: &str) -> Result<Meeting
     })
 }
 
-fn fold(text: &str) -> String {
+pub(super) fn fold(text: &str) -> String {
     text.to_lowercase()
         .replace(['á', 'à', 'ä'], "a")
         .replace(['é', 'è', 'ë'], "e")
@@ -918,6 +928,11 @@ pub(super) fn initial_status(text: &str) -> Status {
         "si se acuerda",
         "no se si ",
         "no sabemos si ",
+        "no creo que se haya decidido",
+        "no creo que hayamos acordado",
+        "no creo que ya este decidido",
+        "no parece que se haya decidido",
+        "don't think we decided",
         "i don't know if ",
         "i am not sure if ",
         "i'm not sure if ",
@@ -952,7 +967,16 @@ pub(super) fn initial_status(text: &str) -> Status {
     ]) {
         return Status::Proposed;
     }
-    if has(&[
+    let asserts_agreement = |cue: &str| {
+        text.match_indices(cue).any(|(offset, _)| {
+            let prefix = text[..offset].trim_end();
+            // A reference to a past decision does not state a new one.
+            ![" lo que", " lo que ya", " what", " what we", " what we already"]
+                .iter()
+                .any(|relative| prefix.ends_with(relative))
+        })
+    };
+    if [
         " acordamos ",
         " hemos acordado ",
         " se acuerda ",
@@ -968,7 +992,8 @@ pub(super) fn initial_status(text: &str) -> Status {
         " decidimos ",
         " hemos decidido ",
         " se decide ",
-        " decidido",
+        " decidido:",
+        " ya esta decidido",
         " queda decidido",
         " queda aprobado",
         " vamos con ",
@@ -995,7 +1020,7 @@ pub(super) fn initial_status(text: &str) -> Status {
         " agreed ",
         " that's decided",
         " works for us",
-    ]) {
+    ].into_iter().any(asserts_agreement) {
         return Status::Agreed;
     }
     if has(&[
@@ -1488,11 +1513,15 @@ impl FocusTopic {
     }
 
     pub(super) fn matches(&self, source: &Source) -> bool {
+        self.relevance(source) > 0
+    }
+
+    pub(super) fn relevance(&self, source: &Source) -> i64 {
         let local = source.local.as_ref();
         let heading = local.and_then(|citation| citation.heading.as_deref());
         let path = local.and_then(|citation| citation.path.to_str());
         [Some(source.text.as_str()), source.summary.as_deref(), heading, path]
-            .into_iter().flatten().any(|text| self.0.score_text(text).0 > 0)
+            .into_iter().flatten().map(|text| self.0.score_text(text).0).max().unwrap_or(0)
     }
 }
 
@@ -1940,6 +1969,17 @@ fn retrieve_with_focus(
 
 pub fn context_for(app: &AppHandle, meeting_id: &str, query: &str) -> Result<Vec<Source>> {
     retrieve(&mut connect(app)?, meeting_id, query, true)
+}
+
+pub(super) fn current_turn_source(app: &AppHandle, meeting_id: &str, segment_id: &str) -> Result<Option<Source>> {
+    connect(app)?.query_row(
+        &format!("SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"),
+        params![meeting_id, segment_id],
+        Segment::from_row,
+    )
+    .optional()
+    .map(|segment| segment.map(Segment::source))
+    .map_err(db_error)
 }
 
 pub(super) fn context_for_turn(app: &AppHandle, meeting_id: &str, segment_id: &str, include_following: bool) -> Result<(Vec<Source>, String)> {

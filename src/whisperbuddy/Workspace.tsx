@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { isTauri } from "@tauri-apps/api/core";
-import { currentMonitor, getCurrentWindow, LogicalSize, PhysicalPosition, type PhysicalSize } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { ExportSnapshot, Screenshot } from "./api";
 import { ArrowLeft, CalendarDays, CalendarPlus, ChevronRight, Circle, Clipboard, Ellipsis, ExternalLink, FileText, FolderDown, FolderOpen, ListChecks, Maximize2, MessageSquare, Play, Plus, Search, Send, Settings2, Shield, Square, Trash2, X } from "lucide-react";
@@ -349,8 +349,7 @@ export function Workspace() {
   const expandedInput = useRef<"transcript" | "assistant">();
   const liveShell = useRef<HTMLElement>(null);
   const workspaceBanner = useRef<HTMLDivElement>(null);
-  const previousSize = useRef<PhysicalSize>();
-  const previousPosition = useRef<PhysicalPosition>();
+  const previousWindow = useRef<{ size: LogicalSize; position: LogicalPosition }>();
   const floatingSize = useRef<{ meetingId: string; width: number; height: number; panelOpen: boolean; applied?: LogicalSize }>();
   const previousPanel = useRef<LivePanel>("split");
   const appliedWindow = useRef(false);
@@ -629,11 +628,11 @@ export function Workspace() {
           await commands.overlayMode(false, focus);
           await window.setDecorations(true);
           await window.setShadow(true);
-          if (previousSize.current) await window.setSize(previousSize.current);
+          const previous = previousWindow.current;
+          if (previous) await window.setSize(previous.size);
           await window.setMinSize(normalWindowMinimum);
-          if (previousPosition.current) await window.setPosition(previousPosition.current);
-          previousSize.current = undefined;
-          previousPosition.current = undefined;
+          if (previous) await window.setPosition(previous.position);
+          previousWindow.current = undefined;
           appliedWindow.current = false;
           focusExpandedInput();
           return;
@@ -641,7 +640,12 @@ export function Workspace() {
         try {
           const entering = !appliedWindow.current;
           if (entering) {
-            [previousSize.current, previousPosition.current] = await Promise.all([window.innerSize(), window.outerPosition()]);
+            const [size, position, scale] = await Promise.all([
+              window.innerSize(), window.outerPosition(), window.scaleFactor(),
+            ]);
+            // Physical coordinates would be interpreted using the scale of the
+            // display where the user leaves the floating window.
+            previousWindow.current = { size: size.toLogical(scale), position: position.toLogical(scale) };
             appliedWindow.current = true;
             await window.setMinSize(overlayWindowMinimum);
             await window.setDecorations(false);
@@ -663,8 +667,9 @@ export function Workspace() {
             if (saved.panelOpen && size.height >= overlayPanelMinimumHeight &&
               (!saved.applied || Math.abs(size.height - saved.applied.height) > 1)) saved.height = size.height;
           }
-          const availableWidth = monitor ? monitor.workArea.size.width / scale : saved.width;
-          const availableHeight = monitor ? monitor.workArea.size.height / scale : Math.max(saved.height, 455);
+          const workSize = monitor?.workArea.size.toLogical(monitor.scaleFactor);
+          const availableWidth = workSize?.width ?? saved.width;
+          const availableHeight = workSize?.height ?? Math.max(saved.height, 455);
           const width = Math.min(availableWidth, Math.max(overlayWindowMinimum.width, saved.width));
           const panelOpen = panel !== "none" || Boolean(modal || review || preview);
           const shellHeight = Math.ceil(liveShell.current?.getBoundingClientRect().height ?? 103);
@@ -677,11 +682,12 @@ export function Workspace() {
             saved.applied = new LogicalSize(width, height);
             saved.panelOpen = panelOpen;
             if (change !== latestWindowChange.current) return;
-            if (monitor) {
-              const workArea = monitor.workArea;
-              const x = Math.round(Math.max(workArea.position.x, Math.min(position.x, workArea.position.x + workArea.size.width - width * scale)));
-              const y = Math.round(Math.max(workArea.position.y, Math.min(position.y, workArea.position.y + workArea.size.height - height * scale)));
-              await window.setPosition(new PhysicalPosition(x, y));
+            if (monitor && workSize) {
+              const origin = monitor.workArea.position.toLogical(monitor.scaleFactor);
+              const location = position.toLogical(scale);
+              const x = Math.max(origin.x, Math.min(location.x, origin.x + workSize.width - width));
+              const y = Math.max(origin.y, Math.min(location.y, origin.y + workSize.height - height));
+              await window.setPosition(new LogicalPosition(x, y));
             }
           }
           saved.applied = new LogicalSize(width, height);
@@ -1073,16 +1079,19 @@ export function Workspace() {
     const window = getCurrentWindow();
     windowOperations.current = windowOperations.current.catch(() => {}).then(async () => {
       if (!appliedWindow.current) return;
-      const [position, size, scale, monitor] = await Promise.all([
+      const [physicalPosition, physicalSize, scale, monitor] = await Promise.all([
         window.outerPosition(), window.innerSize(), window.scaleFactor(), currentMonitor(),
       ]);
-      const dx = Math.round(horizontal * 24 * scale);
-      const dy = Math.round(vertical * 24 * scale);
-      const area = monitor?.workArea;
+      const position = physicalPosition.toLogical(scale);
+      const size = physicalSize.toLogical(scale);
+      const x = position.x + horizontal * 24;
+      const y = position.y + vertical * 24;
+      const origin = monitor?.workArea.position.toLogical(monitor.scaleFactor);
+      const bounds = monitor?.workArea.size.toLogical(monitor.scaleFactor);
       const clamp = (value: number, start: number, end: number) => Math.max(start, Math.min(value, end));
-      await window.setPosition(new PhysicalPosition(
-        area ? clamp(position.x + dx, area.position.x, area.position.x + area.size.width - size.width) : position.x + dx,
-        area ? clamp(position.y + dy, area.position.y, area.position.y + area.size.height - size.height) : position.y + dy,
+      await window.setPosition(new LogicalPosition(
+        origin && bounds ? clamp(x, origin.x, origin.x + bounds.width - size.width) : x,
+        origin && bounds ? clamp(y, origin.y, origin.y + bounds.height - size.height) : y,
       ));
     }).catch(report);
   }

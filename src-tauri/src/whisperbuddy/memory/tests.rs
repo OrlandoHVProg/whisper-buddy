@@ -673,9 +673,43 @@ fn questions_about_suggestions_are_open_questions() {
         "I don't know if we agreed to 90 days.",
         "Si acordamos ampliar la retención, avisaremos.",
         "Did we agree to change the limit.",
+        "No creo que se haya decidido que nos quedamos en 90 días.",
+        "No podemos dar esto por decidido.",
+        "Nos quedan unos minutos, quiero separar lo que ya decidimos de lo que sigue abierto.",
+        "Let's review what we decided and what is still open.",
+        "I want to separate what we already agreed from the open issues.",
     ] {
         assert_eq!(initial_status(text), Status::Unreviewed);
     }
+    assert_eq!(initial_status("Queda decidido que guardaremos los datos 30 días."), Status::Agreed);
+    assert_eq!(initial_status("Revisemos lo que ya decidimos. Acordamos conservar los datos 30 días."), Status::Agreed);
+}
+
+#[test]
+fn legacy_automatic_agreement_is_corrected_on_read_without_overwriting_review() {
+    let mut connection = database();
+    let meeting = meeting(&connection, Profile::Meeting);
+    let uncertainty = "No creo que se haya decidido conservar los datos 90 días.";
+    save_segments(&mut connection, &meeting.id, vec![
+        turn("legacy", 3_000, Channel::Mic, "es", uncertainty),
+        turn("legacy-framing", 4_000, Channel::Mic, "es", "Nos quedan unos minutos, quiero separar lo que ya decidimos de lo que sigue abierto."),
+        turn("reviewed", 6_000, Channel::Mic, "es", "Acordado."),
+    ]).unwrap();
+    connection.execute(
+        "UPDATE segments SET status='agreed' WHERE meeting_id=?1 AND id IN ('legacy', 'legacy-framing')",
+        [&meeting.id],
+    ).unwrap();
+    let mut review = patch("Acordado.", Status::Agreed);
+    review.summary = Some("Conservaremos los datos 30 días.".into());
+    review_segment(&mut connection, &meeting.id, "reviewed", review).unwrap();
+    let restored = load_meeting(&mut connection, &meeting.id).unwrap();
+    for segment in &restored.segments[..2] {
+        assert_eq!(segment.status, Status::Unreviewed);
+        assert!(!segment.reviewed);
+    }
+    assert_eq!(restored.segments[2].status, Status::Agreed);
+    assert!(restored.segments[2].reviewed);
+    assert_eq!(restored.segments[2].clone().source().summary.as_deref(), Some("Conservaremos los datos 30 días."));
 }
 
 #[test]

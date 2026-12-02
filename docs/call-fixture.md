@@ -59,3 +59,5 @@ python3 scripts/whisperbuddy-native-timing.py align "$fixture/schedule.json" \
 ```
 
 El resultado detalla cada intervención, la diferencia de posición tras el ajuste y el intervalo entre fin de habla y persistencia. El observador sondea cada 250 ms. El recuento de palabras compara formas escritas y puede marcar como cambio una cifra o sigla reconocida correctamente en otro formato.
+
+Para repetir las consultas sobre el texto que capturó Meet, prepara una carpeta nueva y añade `--pilot-output /ruta/nueva/pilot.json` al comando de alineación. Conserva los identificadores reales y ajusta el reloj al inicio de las pistas. Usa esa carpeta como `WB_PILOT_OUTPUT` al [ejecutar la comprobación de Ollama](validacion-ollama-0.1.41.md#repetición).

@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "WhisperBuddy",
-  "version": "0.1.40",
+  "version": "0.1.41",
   "identifier": "com.orlandohurtado.whisperbuddy",
   "build": {
     "beforeDevCommand": "node scripts/fetch-onnxruntime.mjs && npm run dev",

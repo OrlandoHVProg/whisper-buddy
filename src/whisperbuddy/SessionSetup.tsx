@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Cpu, FileText, History, Languages, Plus, SlidersHorizontal, Users, UserRound, X } from "lucide-react";
 import type { CalendarEvent, Document, Download, Profile, Provider, TranscriptionLanguage } from "./api";
 import { localSourceAvailability, SetupLocalSources, useProfileLocalSources, type DraftLocalSource } from "./LocalSources";
@@ -215,17 +215,14 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
   const addPdf = useRef<HTMLButtonElement>(null);
   const calendarButton = useRef<HTMLButtonElement>(null);
   const restorePdfFocus = useRef(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (step === 1 && focusSources.current) {
-        focusSources.current = false;
-        sourceSummary.current?.focus();
-        return;
-      }
-      const target = step === 1 ? titleField.current : stepHeading.current;
-      target?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
+  useLayoutEffect(() => {
+    if (step === 1 && focusSources.current) {
+      focusSources.current = false;
+      sourceSummary.current?.focus();
+      return;
+    }
+    const target = step === 1 ? titleField.current : stepHeading.current;
+    target?.focus({ preventScroll: true });
   }, [step]);
   useEffect(() => {
     if (!busy && restorePdfFocus.current) {
@@ -282,7 +279,7 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
               <Icon aria-hidden="true" size={19} /><span>{label}</span>
             </label>)}
           </fieldset>
-          <label>Nombre<input ref={titleField} autoFocus name="session-title" required value={draft.title}
+          <label>Nombre<input ref={titleField} data-dialog-focus name="session-title" required value={draft.title}
             onChange={(event) => update({ title: event.target.value })} /></label>
           <div className="session-calendar" data-linked={Boolean(selectedEvent)}>
             {selectedEvent && <div className="session-calendar-linked">

@@ -787,7 +787,7 @@ fn expected_answer(
 #[ignore = "requires real Ollama on loopback and previous accelerated ASR output"]
 fn real_ollama_answers_from_fifty_minute_pilot() {
     use super::super::providers::{
-        citation_indices, meeting_prompt, ollama_request, OLLAMA_ENDPOINT,
+        citation_indices, ollama_lookup_prompt, ollama_request, render_factual_lookup, OLLAMA_ENDPOINT,
     };
     let fixtures =
         PathBuf::from(std::env::var_os("WB_PILOT_FIXTURES").expect("set WB_PILOT_FIXTURES"));
@@ -840,8 +840,10 @@ fn real_ollama_answers_from_fifty_minute_pilot() {
         save_segments(&mut connection, &meeting.id, prior).unwrap();
         let started = Instant::now();
         let sources = retrieve(&mut connection, &meeting.id, &question, true).unwrap();
-        let prompt = meeting_prompt(&question, &meeting, &sources);
-        let (answer, first_ms, usage, done_reason) = runtime.block_on(async {
+        let prompt = ollama_lookup_prompt(&question, &sources, false).unwrap_or_else(|| {
+            panic!("factual lookup route not selected for {}: {question}", turn.tag)
+        });
+        let (raw, first_ms, usage, done_reason) = runtime.block_on(async {
             use futures::StreamExt;
             let response = client.post(OLLAMA_ENDPOINT).json(&ollama_request(&model, &prompt, 1024)).send().await.unwrap().error_for_status().unwrap();
             let mut chunks = response.bytes_stream();
@@ -871,6 +873,7 @@ fn real_ollama_answers_from_fifty_minute_pilot() {
             }
             (answer, first_ms, usage, done_reason)
         });
+        let answer = render_factual_lookup(&prompt, &raw, &sources, false);
         let elapsed = started.elapsed().as_millis();
         let cited: Vec<&Source> = citation_indices(&answer, sources.len())
             .into_iter()
@@ -888,9 +891,10 @@ fn real_ollama_answers_from_fifty_minute_pilot() {
         );
         result.push(serde_json::json!({
             "case": turn.tag, "question": question, "answer": answer, "firstTokenMs": first_ms,
+            "selectedSources": raw,
             "elapsedMs": elapsed, "passesContentAndCitationCheck": useful,
             "passesFiveSecondTarget": useful && elapsed <= 5000,
-            "citations": cited, "usage": usage, "doneReason": done_reason,
+            "citations": cited, "retrievedSources": sources, "usage": usage, "doneReason": done_reason,
         }));
     }
     assert_eq!(result.len(), 10);
@@ -913,4 +917,5 @@ fn real_ollama_answers_from_fifty_minute_pilot() {
         result.iter().all(|row| row["firstTokenMs"].is_number()),
         "No tokens from Ollama"
     );
+    assert_eq!(useful, 10, "All answers must contain evidence for the requested facts");
 }

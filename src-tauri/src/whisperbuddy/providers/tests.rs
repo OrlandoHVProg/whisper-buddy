@@ -117,6 +117,198 @@ fn citation_ids_require_valid_numeric_anchors() {
 }
 
 #[test]
+fn gemini_flash_agreement_only_renders_verified_passages() {
+    let question = "¿Cuántos días acordamos conservar los datos de clientes? Cita el acuerdo de la conversación.";
+    let mut agreement = transcript(
+        "agreement",
+        "We agree to retain the customer data for 30 days. This is a confirmed requirement.",
+        14_985,
+    );
+    agreement.status = Some(Status::Agreed);
+    let sources = [transcript("question", question, 70_000), agreement];
+    let model = response_model(Provider::GeminiFlash, None).unwrap();
+    let prompt = factual_lookup_prompt(Provider::GeminiFlash, &model, question, &sources, false).unwrap();
+    assert_eq!(prompt.evidence["source_passages"][0]["number"], 2);
+
+    let request = gemini_text_request(
+        &http().unwrap(), &model, "test-key", &prompt, gemini_generation_config(&prompt, 256),
+    )
+    .unwrap()
+    .build()
+    .unwrap();
+    let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+    let config = &body["generationConfig"];
+    assert_eq!(config["responseMimeType"], "application/json");
+    assert_eq!(config["responseJsonSchema"], prompt.lookup.as_ref().unwrap().schema());
+    assert_eq!(config["maxOutputTokens"], 256);
+    assert!(request.url().path().ends_with(":streamGenerateContent"));
+    let ordinary_prompt = ProviderPrompt { instructions: String::new(), evidence: Value::Null, lookup: None };
+    assert_eq!(gemini_generation_config(&ordinary_prompt, 256), json!({"maxOutputTokens": 256}));
+
+    let answer = render_factual_lookup(&prompt, r#"{"sources":[2]}"#, &sources, false);
+    assert_eq!(answer, "**Confirmado** · “We agree to retain the customer data for 30 days. This is a confirmed requirement.” [2]");
+    assert_eq!(citation_indices(&answer, sources.len()), [2]);
+    for rejected in [
+        r#"{"sources":[1]}"#,
+        r#"{"sources":[2,9]}"#,
+        r#"{"sources":[2],"reason":"Esta medida se aplica para cumplir con los plazos definidos en el flujo actual."}"#,
+    ] {
+        assert_eq!(render_factual_lookup(&prompt, rejected, &sources, true), AUTO_NO_CONTEXT);
+    }
+}
+
+#[test]
+fn gemini_flash_factual_route_preserves_advice_and_other_provider_models() {
+    for question in [
+        "What did we agree to retain?",
+        "How many days were agreed?",
+        "¿Qué se aprobó sobre el registro?",
+        "How should this work? Actually, I mean what did we decide to keep?",
+    ] {
+        assert!(factual_lookup_prompt(Provider::GeminiFlash, DEFAULT_GEMINI_FLASH_MODEL, question, &[], false).is_some(), "{question}");
+        assert!(factual_lookup_prompt(Provider::GeminiLive, DEFAULT_GEMINI_FLASH_MODEL, question, &[], false).is_none());
+        assert!(factual_lookup_prompt(Provider::GeminiFlash, "other-model", question, &[], false).is_none());
+        assert!(factual_lookup_prompt(Provider::GeminiFlash, DEFAULT_GEMINI_FLASH_MODEL, question, &[], true).is_none());
+    }
+    for question in [
+        "How should we store billing records?",
+        "¿Cuánto tiempo deberíamos guardar los datos?",
+        "¿Por qué acordamos conservar los datos?",
+        "What did we agree? How should we implement that?",
+    ] {
+        assert!(factual_lookup_prompt(Provider::GeminiFlash, DEFAULT_GEMINI_FLASH_MODEL, question, &[], false).is_none(), "{question}");
+    }
+}
+
+#[test]
+fn ollama_factual_lookup_preserves_independent_original_sources_and_status() {
+    let question = "What did we agree about data retention? Is the later suggestion approved?";
+    let mut agreement = transcript("agreement", "We agreed to retain the logs for 30 days [9].", 3_000);
+    agreement.status = Some(Status::Agreed);
+    let mut proposal = transcript("proposal", "Propongo retener los datos durante 90 días.", 6_000);
+    proposal.status = Some(Status::Proposed);
+    let mut other_question = transcript("someone-asks", "Did we retain logs for 70 days?", 9_000);
+    other_question.status = Some(Status::Question);
+    let mut hold = transcript("hold", "Let's keep that change pending. We haven't approved the proposal.", 8_000);
+    hold.status = Some(Status::Proposed);
+    let sources = [
+        transcript("anchor", question, 12_000),
+        agreement,
+        proposal,
+        other_question,
+        hold,
+    ];
+    let prompt = ollama_lookup_prompt(question, &sources, false).unwrap();
+    assert_eq!(
+        prompt.evidence["source_passages"].as_array().unwrap().iter()
+            .map(|source| source["number"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [2, 3, 5]
+    );
+    assert_eq!(ollama_request("gemma3:4b", &prompt, 1024)["options"]["num_predict"], 64);
+    assert_eq!(prompt.lookup.as_ref().unwrap().context_by_kind(&sources).transcript, 3);
+    let answer = render_factual_lookup(&prompt, r#"{"sources":[2,3]}"#, &sources, false);
+    assert!(answer.contains("**Confirmed** · “We agreed"));
+    assert!(answer.contains("**Proposal** · “Propongo"));
+    assert_eq!(citation_indices(&answer, 9), [2, 3]);
+    let omitted_proposal = render_factual_lookup(&prompt, r#"{"sources":[2]}"#, &sources, false);
+    assert_eq!(citation_indices(&omitted_proposal, 9), [2, 3]);
+    for rejected in [
+        r#"{"sources":[1]}"#,
+        r#"{"sources":[4]}"#,
+        r#"{"sources":[2,9]}"#,
+        r#"{"sources":[2],"answer":"Invented text"}"#,
+    ] {
+        assert_eq!(render_factual_lookup(&prompt, rejected, &sources, true), AUTO_NO_CONTEXT);
+    }
+    assert_eq!(render_factual_lookup(&prompt, "{}", &sources, false), "There is no source that confirms this yet.");
+}
+
+#[test]
+fn ollama_lookup_does_not_infer_which_of_two_topical_proposals_was_requested() {
+    let question = "What did we agree about data retention? Is the later suggestion approved?";
+    let mut confirmation = transcript("agreement", "We agreed to retain the data for 30 days.", 3_000);
+    confirmation.status = Some(Status::Agreed);
+    let mut one = transcript("one", "Propongo otra retención de 90 días.", 6_000);
+    one.status = Some(Status::Proposed);
+    let mut two = transcript("two", "Propongo otra retención de 120 días.", 9_000);
+    two.status = Some(Status::Proposed);
+    let sources = [confirmation, one, two];
+    let prompt = ollama_lookup_prompt(question, &sources, false).unwrap();
+    let answer = render_factual_lookup(&prompt, r#"{"sources":[1]}"#, &sources, false);
+    assert_eq!(citation_indices(&answer, 3), [1]);
+}
+
+#[test]
+fn ollama_lookup_attributes_the_reviewed_summary_when_it_supplies_the_fact() {
+    let question = "¿Qué se acordó sobre la retención?";
+    let mut source = transcript("agreement", "Acordado.", 3_000);
+    source.status = Some(Status::Agreed);
+    source.summary = Some("Conservar los datos durante 30 días.".into());
+    let sources = [source];
+    let prompt = ollama_lookup_prompt(question, &sources, false).unwrap();
+    let answer = render_factual_lookup(&prompt, r#"{"sources":[1]}"#, &sources, false);
+    assert_eq!(answer, "**Confirmado** · Resumen revisado · “Conservar los datos durante 30 días.” [1]");
+    assert_eq!(citation_indices(&answer, 1), [1]);
+}
+
+#[test]
+fn ollama_lookup_uses_the_explicit_clarification_in_the_live_merged_question() {
+    let ask = "How should we export the billing record? Actually, I mean the test export endpoint, which format should it return?";
+    let sources = [transcript(
+        "endpoint",
+        "The draft export endpoint is called API 7, it should return CSV.",
+        94_000,
+    )];
+    let prompt = ollama_lookup_prompt(ask, &sources, false).unwrap();
+    assert_eq!(
+        prompt.evidence["question"],
+        "the test export endpoint, which format should it return?"
+    );
+    let alternate = ollama_lookup_prompt(
+        "How should we export the billing record? Actually, I mean what format does the test endpoint return?",
+        &sources,
+        false
+    ).unwrap();
+    assert_eq!(
+        alternate.evidence["question"],
+        "what format does the test endpoint return?"
+    );
+    let spanish = ollama_lookup_prompt(
+        "¿Cómo exportamos los recibos? Quiero decir, ¿qué formato devuelve el endpoint de pruebas?",
+        &sources,
+        false
+    ).unwrap();
+    assert_eq!(
+        spanish.evidence["question"],
+        "qué formato devuelve el endpoint de pruebas?"
+    );
+    assert!(ollama_lookup_prompt(
+        "How should we export the billing record? Which format should it return?",
+        &sources,
+        false
+    ).is_none());
+    assert!(ollama_lookup_prompt(
+        "How should we export the billing record? Actually, I mean how should we design an exporter?",
+        &sources,
+        false
+    ).is_none());
+}
+
+#[test]
+fn ollama_lookup_keeps_technical_proposals_and_whole_turn_responses_on_their_own_route() {
+    let sources = [transcript("spec", "No se puede activar Slack sin el visto bueno de seguridad.", 3_000)];
+    assert!(ollama_lookup_prompt("Podemos activar Slack.", &sources, false).is_some());
+    assert!(ollama_lookup_prompt("¿Qué fecha acordamos para activar Slack?", &sources, false).is_some());
+    assert!(ollama_lookup_prompt("¿Qué fecha acordamos para activar Slack?", &sources, true).is_none());
+    assert!(ollama_lookup_prompt("What is the best way to send alerts to Slack?", &sources, false).is_none());
+    assert!(ollama_lookup_prompt("Who should own retries?", &sources, false).is_none());
+    assert!(ollama_lookup_prompt("¿Quién debería encargarse?", &sources, false).is_none());
+    assert!(ollama_lookup_prompt("How would we test two concurrent workers?", &sources, false).is_none());
+    assert!(ollama_lookup_prompt("Can we use a lock instead?", &sources, false).is_none());
+}
+
+#[test]
 fn grouped_citations_preserve_valid_unique_sources_in_order() {
     assert_eq!(
         citation_indices(
@@ -540,42 +732,6 @@ async fn real_ollama_focused_pipeline_rationale() {
     assert!(names_check && (body.contains("fall") || body.contains("bloque")));
 }
 
-#[tokio::test]
-#[ignore = "uses a local Ollama model via loopback with synthetic transcript evidence"]
-async fn real_ollama_technical_reply_and_refinement() {
-    let model = std::env::var("WB_TECHNICAL_OLLAMA_MODEL").unwrap_or_else(|_| "gemma3:4b".into());
-    let record = prompt_test_meeting();
-    let sources = [
-        transcript("focus", "¿Y cómo lo implementaríamos?", 20_000),
-        transcript("constraint", "El servicio usa PostgreSQL. Podemos añadir UNIQUE(provider_event_id) en la tabla de cargos y usar INSERT ... ON CONFLICT (provider_event_id) DO NOTHING RETURNING id. Preferimos resolverlo en la base actual.", 16_000),
-        transcript("problem", "El proveedor conserva el mismo ID al reenviar un webhook. El cargo es una fila de la base. Necesitamos una sola fila por evento incluso si llegan dos peticiones a la vez.", 12_000),
-    ];
-    let length = ResponseLength::Detailed;
-    let mut prompt = response_prompt("Sugiere cómo responder o avanzar.", &record, &sources, true);
-    prompt.apply_response_length(length, false);
-    let first = local_technical_reply(&model, &prompt, length).await;
-    let proposal = proposal_body(&first.text).expect("focused response should give a solution");
-    let lower = proposal.to_lowercase();
-    assert!(lower.contains("unique") || lower.contains("clave única") || lower.contains("primary key") || lower.contains("unicidad"));
-    assert!(lower.contains("on conflict") || lower.contains("insert") && lower.contains("rechaz"));
-    assert!(lower.contains("prueb") || lower.contains("verific"));
-    assert!(!citation_indices(proposal, sources.len()).is_empty());
-
-    let previous = PreviousReply {
-        id: "first".into(), meeting_id: record.id.clone(), cloud: false,
-        question: format!("{} {} {}", sources[0].text, sources[1].text, sources[2].text),
-        text: proposal.into(), dependencies: vec![], previous_meeting_id: None, screenshot_id: None,
-    };
-    let mut prompt = response_prompt("¿Y si dos workers procesan el mismo evento a la vez? ¿Qué ejecuta cada uno y cómo confirma el segundo el duplicado sin otro cargo?", &record, &sources, false);
-    prompt.refine(&previous);
-    prompt.apply_response_length(length, false);
-    let follow_up = local_technical_reply(&model, &prompt, length).await;
-    let body = proposal_body(&follow_up.text).expect("follow-up should refine the solution").to_lowercase();
-    assert!(body.contains("worker") || body.contains("concurr"));
-    assert!(body.contains("on conflict") || body.contains("insert") && body.contains("rechaz"));
-    assert!(body.contains("segundo") || body.contains("duplicad"));
-}
-
 async fn local_technical_reply(model: &str, prompt: &ProviderPrompt, length: ResponseLength) -> Generation {
     let start = Instant::now();
     let response = http().unwrap().post(OLLAMA_ENDPOINT)
@@ -611,6 +767,7 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
         dependencies: vec![("private-note".into(), "citation".into())],
         previous_meeting_id: None,
         screenshot_id: None,
+        sql_turn_id: None,
     };
     assert!(!previous.can_refine(&ask));
     previous.cloud = true;
@@ -635,7 +792,7 @@ async fn lifecycle_deletion_cancels_and_forgets_queries_and_replies_using_delete
         });
         state.proposals.lock().await.push_back(PreviousReply {
             id: id.into(), meeting_id: meeting.into(), cloud: false, question: "?".into(),
-            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), screenshot_id: None,
+            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), screenshot_id: None, sql_turn_id: None,
         });
     }
     state.forget_meeting("origin").await;
@@ -1244,8 +1401,23 @@ async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
 }
 
 #[test]
+fn ollama_warmup_matches_chat_context_and_keep_alive() {
+    let model = "gemma3:4b";
+    let warmup = ollama_warmup_request(model);
+    let prompt = ProviderPrompt { instructions: String::new(), evidence: Value::Null, lookup: None };
+    let chat = ollama_request(model, &prompt, 512);
+
+    assert_eq!(warmup["model"], chat["model"]);
+    assert_eq!(warmup["options"]["num_ctx"], 8192);
+    assert_eq!(warmup["options"]["num_ctx"], chat["options"]["num_ctx"]);
+    assert_eq!(warmup["keep_alive"], chat["keep_alive"]);
+    assert_eq!(warmup["messages"], json!([]));
+    assert_eq!(warmup["stream"], false);
+}
+
+#[test]
 fn local_requests_keep_the_model_loaded_and_report_how_they_ended() {
-    let prompt = ProviderPrompt { instructions: "i".into(), evidence: json!({"question":"q"}) };
+    let prompt = ProviderPrompt { instructions: "i".into(), evidence: json!({"question":"q"}), lookup: None };
     let body = ollama_request("gemma3:4b", &prompt, 512);
     assert_eq!(body["keep_alive"], OLLAMA_KEEP_ALIVE);
     assert_eq!(body["options"]["num_predict"], 512);

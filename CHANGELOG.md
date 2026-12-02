@@ -1,5 +1,13 @@
 # Cambios de WhisperBuddy
 
+## 0.1.41
+
+Las consultas factuales de Ollama y las preguntas explícitas sobre acuerdos en Flash-Lite enlazan los extractos originales. Los seguimientos de inserciones concurrentes en PostgreSQL conservan la operación atómica cuando figura en las fuentes. El flotante restaura el tamaño y la posición al pasar entre pantallas de distinta escala. [Validación](docs/validacion-mac-0.1.41.md).
+
+## 0.1.40
+
+Guarda el proveedor y el motor de voz por reunión. Recupera la transcripción por pista sin cortar el WAV. Añade OCR con citas para las capturas, revisiones para entregables y borradores, y agrupación por ocurrencias de calendario. [Validación](docs/validacion-mac-0.1.40.md).
+
 ## 0.1.39
 
 La biblioteca permite plegar las sesiones de cada reunión y recuerda el estado de cada grupo.

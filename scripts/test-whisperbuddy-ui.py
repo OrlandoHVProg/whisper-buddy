@@ -43,8 +43,14 @@ MOCK = r"""
   let setupPdf = "/tmp/requirements.pdf";
   let windowSize = {width:1280,height:900};
   let windowPosition = {x:84,y:52};
-  const screen = {name:"Desktop fixture",scaleFactor:1,position:{x:0,y:0},size:{width:1440,height:1000},
+  let screen = {name:"Desktop fixture",scaleFactor:1,position:{x:0,y:0},size:{width:1440,height:1000},
     workArea:{position:{x:0,y:28},size:{width:1440,height:972}}};
+  const scaleGeometry = (geometry, scale) =>
+    Object.fromEntries(Object.entries(geometry).map(([key, value]) => [key, value * scale]));
+  const logicalGeometry = (value) => {
+    const encoded = value.toJSON?.() ?? value;
+    return encoded.Logical ?? scaleGeometry(encoded.Physical, 1 / screen.scaleFactor);
+  };
   const realNow = Date.now.bind(Date);
   let virtualOffset = 0;
   Date.now = () => realNow() + virtualOffset;
@@ -365,12 +371,12 @@ MOCK = r"""
       }
       if (name === "plugin:event|unlisten") {listeners.get(args.event)?.delete(args.eventId); return;}
       calls.push({name,args:args && JSON.parse(JSON.stringify(args))});
-      if (name === "plugin:window|inner_size" || name === "plugin:window|outer_size") return windowSize;
-      if (name === "plugin:window|outer_position") return windowPosition;
+      if (name === "plugin:window|inner_size" || name === "plugin:window|outer_size") return scaleGeometry(windowSize, screen.scaleFactor);
+      if (name === "plugin:window|outer_position") return scaleGeometry(windowPosition, screen.scaleFactor);
       if (name === "plugin:window|current_monitor") return screen;
-      if (name === "plugin:window|scale_factor") return 1;
-      if (name === "plugin:window|set_size") windowSize = args.value.Logical ?? args.value.Physical ?? args.value.toJSON().Logical ?? args.value.toJSON().Physical;
-      if (name === "plugin:window|set_position") windowPosition = args.value.Logical ?? args.value.Physical ?? args.value.toJSON().Logical ?? args.value.toJSON().Physical;
+      if (name === "plugin:window|scale_factor") return screen.scaleFactor;
+      if (name === "plugin:window|set_size") windowSize = logicalGeometry(args.value);
+      if (name === "plugin:window|set_position") windowPosition = logicalGeometry(args.value);
       if (name.startsWith("plugin:window|")) return;
       if (!(name in handlers)) throw new Error(`Missing mock: ${name}`);
       return structuredClone(await handlers[name](args));
@@ -400,6 +406,15 @@ MOCK = r"""
     failSourceChange: (enabled) => {failSourceChange = enabled;},
     size: () => windowSize,
     position: () => windowPosition,
+    moveToDisplay: ({scale, origin, area, position}) => {
+      screen = {
+        scaleFactor: scale,
+        position: scaleGeometry(origin, scale),
+        size: scaleGeometry(area, scale),
+        workArea: {position: scaleGeometry(origin, scale), size: scaleGeometry(area, scale)},
+      };
+      windowPosition = position;
+    },
     setCalendar: (mode) => {calendarMode = mode;},
     setGeminiAccess: (access) => {geminiAccess = access;},
     completeCalendarPermission: (mode) => {
@@ -1068,6 +1083,55 @@ def check_calendar_permissions(browser, manifest, url, results):
     finally:
         page.close()
 
+
+
+def check_mixed_scale_window(browser, url, results):
+    meeting = {"id": "geometry-fixture", "title": "Pantallas de prueba", "profile": "meeting",
+               "language": "auto", "createdAt": "2026-11-27T14:00:00Z",
+               "options": {"captureModel": "parakeet-ultra", "provider": "ollama"}}
+    manifest = {"turns": [], "controls": [], "savedMeetings": [meeting]}
+    full_size = {"width": 1280, "height": 900}
+    for initial_scale, target_scale in ((1, 2), (2, 1)):
+        start = perf_counter()
+        page = browser.new_page(viewport=full_size)
+        try:
+            page.set_default_timeout(5000)
+            page.add_init_script(f"({MOCK})({json.dumps(manifest)})")
+            page.goto(url, wait_until="networkidle")
+            initial_origin = {"x": -1728 if initial_scale == 2 else 0, "y": 30}
+            initial_position = {"x": initial_origin["x"] + 84, "y": 52}
+            page.evaluate("display => fixture.moveToDisplay(display)", {
+                "scale": initial_scale, "origin": initial_origin,
+                "area": {"width": 1728, "height": 1000}, "position": initial_position,
+            })
+            page.get_by_role("button", name=meeting["title"]).click()
+            page.get_by_role("button", name="Iniciar captura").click()
+            compact = page.get_by_role("button", name="Modo compacto")
+            compact.click()
+            page.wait_for_function("fixture.size().width === 690")
+            target_origin = {"x": -620 if target_scale == 2 else 0, "y": 40}
+            page.evaluate("display => fixture.moveToDisplay(display)", {
+                "scale": target_scale, "origin": target_origin, "area": {"width": 620, "height": 490},
+                "position": {"x": target_origin["x"] + 300, "y": 300},
+            })
+            page.locator(".live-toolbar").get_by_role("button", name="Asistencia").click()
+            page.wait_for_function("fixture.size().width === 620")
+            page.wait_for_function("(x) => fixture.position().x === x", arg=target_origin["x"])
+            assert page.evaluate("fixture.position().y + fixture.size().height") <= 530
+            previous_y = page.evaluate("fixture.position().y")
+            page.get_by_role("button", name="Mover la ventana").press("ArrowUp")
+            page.wait_for_function("(y) => fixture.position().y === y - 24", arg=previous_y)
+            moves = "fixture.calls.filter(({name}) => name === 'plugin:window|set_position').length"
+            previous_moves = page.evaluate(moves)
+            compact.click()
+            page.wait_for_function("""fixture.calls.filter(({name}) =>
+                name === 'plugin:window|set_decorations').at(-1)?.args.value === true""")
+            page.wait_for_function(f"(count) => {moves} > count", arg=previous_moves)
+            assert page.evaluate("fixture.size()") == full_size
+            assert page.evaluate("fixture.position()") == initial_position
+            check(results, f"Normal window restores its size and location after moving {initial_scale}× to {target_scale}×", start)
+        finally:
+            page.close()
 
 
 def check_delivery_geometry(browser, url, results):
@@ -2239,6 +2303,7 @@ if __name__ == "__main__":
             check_meeting_provider_policy(browser, manifest, args.url, results)
             check_local_gemini_storage(browser, manifest, args.url, results)
             check_calendar_permissions(browser, manifest, args.url, results)
+            check_mixed_scale_window(browser, args.url, results)
             check_delivery_geometry(browser, args.url, results)
             run(browser.new_page(viewport={"width": 1280, "height": 900}), manifest, args.url, args.artifacts, results)
         finally:

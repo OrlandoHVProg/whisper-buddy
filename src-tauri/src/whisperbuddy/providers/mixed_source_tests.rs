@@ -2,7 +2,9 @@ use super::{local_technical_reply, prompt_test_meeting};
 use crate::whisperbuddy::local_context::{Index, Kind, NewSource, Scope, SearchScope};
 use std::path::{Path, PathBuf};
 
-use super::super::{citation_indices, response_prompt, ResponseLength, Source};
+use super::super::{
+    citation_indices, ollama_lookup_prompt, render_factual_lookup, ResponseLength, Source,
+};
 
 #[tokio::test]
 #[ignore = "requires the synthetic local-context fixture and a loopback Ollama model"]
@@ -40,13 +42,14 @@ async fn real_ollama_cites_the_note_and_working_checkout() {
     assert!(index.search(scope, question, true, 5).unwrap().is_empty());
     let sources: Vec<Source> = hits.iter().cloned().map(Source::from).collect();
     let length = ResponseLength::Brief;
-    let mut prompt = response_prompt(question, &record, &sources, false);
-    prompt.apply_response_length(length, false);
+    let prompt = ollama_lookup_prompt(question, &sources, false)
+        .expect("local note and code should route to factual evidence");
     let model = std::env::var("WB_TECHNICAL_OLLAMA_MODEL").unwrap_or_else(|_| "gemma3:4b".into());
-    let answer = local_technical_reply(&model, &prompt, length).await;
+    let selection = local_technical_reply(&model, &prompt, length).await;
+    let answer = render_factual_lookup(&prompt, &selection.text, &sources, false);
     let mut cited_note = false;
     let mut cited_code = false;
-    for number in citation_indices(&answer.text, hits.len()) {
+    for number in citation_indices(&answer, hits.len()) {
         let hit = &hits[number - 1];
         let open = index.resolve(scope, &hit.id).unwrap();
         assert!(!open.changed);
@@ -55,7 +58,7 @@ async fn real_ollama_cites_the_note_and_working_checkout() {
             && (open.hit.start_line..=open.hit.end_line).contains(&1)
             && open.hit.text.contains("attempts: 3");
     }
-    assert!(answer.text.contains("37") && answer.text.contains('3'));
+    assert!(answer.contains("37") && answer.contains('3'));
     assert!(
         cited_note && cited_code,
         "the answer must cite both verified facts"
