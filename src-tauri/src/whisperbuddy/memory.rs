@@ -12,14 +12,17 @@ use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use super::local_context::{self, ContextHit, Kind, SearchScope};
+use super::providers::{response_model, Provider, Requests};
 
 mod answers;
 mod exports;
 mod lifecycle;
+pub(crate) mod screenshots;
 pub use answers::SavedAnswer;
 pub(super) use answers::{save_answer, unanswered_retry_origin};
 pub use exports::Exports;
 pub use lifecycle::resume_pending_deletions;
+pub(super) use screenshots::{capture_context, screenshot_allowed};
 pub(super) use lifecycle::{authorized_previous_meeting, with_meeting_write};
 use exports::{render, save_snapshot};
 
@@ -114,7 +117,7 @@ CREATE TRIGGER pages_delete AFTER DELETE ON pages BEGIN
 END;
 ";
 
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 12;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -230,12 +233,18 @@ impl Status {
 }
 
 /// Choices made while preparing a meeting. They are restored whenever it is reopened.
-#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MeetingOptions {
     pub auto_answer: bool,
     pub retain_audio: bool,
     pub audio_consent: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capture_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_model: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -255,6 +264,12 @@ pub struct Meeting {
     pub previous_meeting_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar_series: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar_occurrence: Option<String>,
     #[serde(default)]
     pub use_previous_context: bool,
     #[serde(default)]
@@ -282,8 +297,14 @@ impl Meeting {
                 auto_answer: row.get(12)?,
                 retain_audio: row.get(13)?,
                 audio_consent: row.get(14)?,
+                capture_model: row.get(16)?,
+                provider: row.get::<_, Option<String>>(17)?.as_deref().and_then(Provider::from_db),
+                response_model: row.get(18)?,
             },
             series_id: row.get(15)?,
+            series_title: row.get(19)?,
+            calendar_series: row.get(20)?,
+            calendar_occurrence: row.get(21)?,
         })
     }
 }
@@ -404,6 +425,7 @@ pub struct Page {
 pub enum SourceKind {
     Transcript,
     Pdf,
+    Screenshot,
     Obsidian,
     Git,
 }
@@ -495,7 +517,8 @@ pub struct MeetingRecord {
 const MEETING_COLUMNS: &str =
     "id, title, profile, created_at, calendar_event, brief, ended_at, capture_started_ms, language,
      previous_meeting_id, use_previous_context, allow_previous_context_in_gemini,
-     auto_answer, retain_audio, audio_consent, series_id";
+     auto_answer, retain_audio, audio_consent, series_id, capture_model, response_provider, response_model,
+     series_title, calendar_series, calendar_occurrence";
 const SEGMENT_COLUMNS: &str = "s.id, s.start_ms, s.end_ms, s.channel, s.speaker, s.language, s.text,
     s.original_text, s.original_speaker, s.status, s.summary, s.owner, s.due, s.supersedes_id, s.reviewed";
 
@@ -565,6 +588,26 @@ fn init(connection: &mut Connection) -> Result<()> {
     }
     if version < 8 {
         lifecycle::migrate_series(&tx)?;
+    }
+    if version < 9 {
+        tx.execute_batch(
+            "ALTER TABLE meetings ADD COLUMN capture_model TEXT
+                 CHECK(capture_model IN ('parakeet-ultra', 'whisper-turbo'));
+             ALTER TABLE meetings ADD COLUMN response_provider TEXT
+                 CHECK(response_provider IN ('ollama', 'gemini_flash', 'gemini_live', 'demo'));
+             ALTER TABLE meetings ADD COLUMN response_model TEXT;
+             UPDATE meetings SET audio_consent=0 WHERE audio_consent<>0;",
+        ).map_err(db_error)?;
+    }
+    if version < 10 {
+        lifecycle::migrate_calendar(&tx)?;
+    }
+    if version < 11 {
+        screenshots::migrate(&tx)?;
+    }
+    if version < 12 {
+        tx.execute_batch("ALTER TABLE meeting_summary_drafts ADD COLUMN previous_markdown TEXT;")
+            .map_err(db_error)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(db_error)?;
@@ -659,6 +702,9 @@ fn create_meeting(
         language,
         previous_meeting_id: None,
         series_id: None,
+        series_title: None,
+        calendar_series: None,
+        calendar_occurrence: None,
         use_previous_context: false,
         allow_previous_context_in_gemini: false,
         options: MeetingOptions::default(),
@@ -1952,24 +1998,55 @@ pub(super) fn local_scope(record: &Meeting) -> SearchScope<'_> {
 /// so an answer with its evidence is worth the wait.
 const LOCAL_SEARCH_BUDGET: Duration = Duration::from_millis(400);
 
-/// Verified passages and whether the remaining search ran out of time.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LocalSearchIssue {
+    PartialTimeout,
+    IndexUnavailable,
+}
+
+#[derive(Default)]
+pub(super) struct LocalSearch {
+    pub sources: Vec<Source>,
+    pub timed_out: bool,
+    pub failed: bool,
+}
+
+impl LocalSearch {
+    fn issue(&self) -> Option<LocalSearchIssue> {
+        if self.failed {
+            Some(LocalSearchIssue::IndexUnavailable)
+        } else if self.timed_out {
+            Some(LocalSearchIssue::PartialTimeout)
+        } else {
+            None
+        }
+    }
+}
+
+/// Keep verified passages from either index when the other one is incomplete.
 pub(super) async fn local_search(
     app: &AppHandle,
     meeting: &Meeting,
     query: &str,
     cloud: bool,
     limit: usize,
-) -> (Vec<Source>, bool) {
+) -> LocalSearch {
     let Some(index) = app.try_state::<local_context::Index>() else {
-        return (Vec::new(), false);
+        return LocalSearch { failed: true, ..Default::default() };
     };
     let index = index.inner().clone();
     let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
     let search = |kind| search_local_kind(index.clone(), meeting.id.clone(), meeting.profile.as_str(), query.to_owned(), cloud, kind, limit, deadline);
-    let ((mut notes, notes_timed_out), (code, code_timed_out)) = tokio::join!(search(Kind::Obsidian), search(Kind::Git));
+    let ((mut notes, notes_issue), (code, code_issue)) = tokio::join!(search(Kind::Obsidian), search(Kind::Git));
     notes.extend(code);
     let hits = local_context::merge_verified_hits(query, notes, limit);
-    (hits.into_iter().map(Source::from).collect(), notes_timed_out || code_timed_out)
+    let issues = [notes_issue, code_issue];
+    LocalSearch {
+        sources: hits.into_iter().map(Source::from).collect(),
+        timed_out: issues.contains(&Some(LocalSearchIssue::PartialTimeout)),
+        failed: issues.contains(&Some(LocalSearchIssue::IndexUnavailable)),
+    }
 }
 
 async fn search_local_kind(
@@ -1981,7 +2058,7 @@ async fn search_local_kind(
     kind: Kind,
     limit: usize,
     deadline: Instant,
-) -> (Vec<ContextHit>, bool) {
+) -> (Vec<ContextHit>, Option<LocalSearchIssue>) {
     let (progress, partial) = tokio::sync::watch::channel(Vec::new());
     let search = tokio::task::spawn_blocking(move || {
         let mut published = 0;
@@ -2008,24 +2085,27 @@ async fn search_local_kind(
         )?;
         Ok::<_, String>((hits, timed_out))
     });
-    let (hits, timed_out) = match tokio::time::timeout_at(deadline.into(), search).await {
-        Ok(Ok(Ok(result))) => result,
-        Ok(Ok(Err(_))) if Instant::now() >= deadline => (partial.borrow().clone(), true),
+    let (hits, issue) = match tokio::time::timeout_at(deadline.into(), search).await {
+        Ok(Ok(Ok((hits, timed_out)))) => (hits, timed_out.then_some(LocalSearchIssue::PartialTimeout)),
+        Ok(Ok(Err(_))) if Instant::now() >= deadline => (partial.borrow().clone(), Some(LocalSearchIssue::PartialTimeout)),
         Ok(Ok(Err(error))) => {
             log::warn!("Local context {kind:?} search failed: {error}");
-            (partial.borrow().clone(), false)
+            (partial.borrow().clone(), Some(LocalSearchIssue::IndexUnavailable))
         }
-        Ok(Err(_)) => (partial.borrow().clone(), false),
-        Err(_) => (partial.borrow().clone(), true),
+        Ok(Err(error)) => {
+            log::warn!("Local context {kind:?} search worker failed: {error}");
+            (partial.borrow().clone(), Some(LocalSearchIssue::IndexUnavailable))
+        }
+        Err(_) => (partial.borrow().clone(), Some(LocalSearchIssue::PartialTimeout)),
     };
-    if timed_out {
+    if issue == Some(LocalSearchIssue::PartialTimeout) {
         log::warn!(
             "Local context {kind:?} search exceeded {} ms with {} verified hits",
             LOCAL_SEARCH_BUDGET.as_millis(),
             hits.len()
         );
     }
-    (hits, timed_out)
+    (hits, issue)
 }
 
 pub(super) fn blend_context(
@@ -2068,8 +2148,15 @@ pub(super) fn save_confirmed(
     meeting_id: &str,
     segment: SegmentInput,
     original_text: Option<&str>,
-) -> Result<()> {
-    write_segments(&mut connect(app)?, meeting_id, [(segment, original_text)])
+) -> Result<Segment> {
+    let mut connection = connect(app)?;
+    let id = segment.id.clone();
+    write_segments(&mut connection, meeting_id, [(segment, original_text)])?;
+    connection.query_row(
+        &format!("SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"),
+        params![meeting_id, id],
+        Segment::from_row,
+    ).map_err(db_error)
 }
 
 pub fn save_gap(app: &AppHandle, meeting_id: &str, gap: Gap) -> Result<()> {
@@ -2163,6 +2250,7 @@ pub fn wb_create_meeting(
     reuse_document_ids: Option<Vec<String>>,
     use_previous_context: Option<bool>,
     allow_previous_context_in_gemini: Option<bool>,
+    options: Option<MeetingOptions>,
 ) -> Result<Meeting> {
     let mut connection = connect(&app)?;
     let tx = connection
@@ -2177,6 +2265,10 @@ pub fn wb_create_meeting(
         use_previous_context.unwrap_or(false),
         allow_previous_context_in_gemini.unwrap_or(false),
     )?;
+    lifecycle::link_calendar_occurrence(&tx, &mut meeting)?;
+    if let Some(options) = options {
+        meeting.options = set_meeting_options(&tx, &meeting.id, options)?;
+    }
     tx.commit().map_err(db_error)?;
     Ok(meeting)
 }
@@ -2215,32 +2307,51 @@ pub(super) fn answered_questions(segments: &[Segment]) -> HashSet<usize> {
 fn set_meeting_options(
     connection: &Connection,
     meeting_id: &str,
-    options: MeetingOptions,
-) -> Result<()> {
+    mut options: MeetingOptions,
+) -> Result<MeetingOptions> {
+    if options.capture_model.as_deref().is_some_and(|model| !matches!(model, "parakeet-ultra" | "whisper-turbo")) {
+        return Err("Elige un modelo de transcripción disponible".into());
+    }
+    if let Some(provider) = options.provider {
+        options.response_model = Some(response_model(provider, options.response_model.as_deref())?);
+    } else {
+        options.response_model = None;
+    }
+    options.audio_consent &= options.provider == Some(Provider::GeminiLive);
     let changed = connection
         .execute(
-            "UPDATE meetings SET auto_answer=?2, retain_audio=?3, audio_consent=?4 WHERE id=?1",
+            "UPDATE meetings SET auto_answer=?2, retain_audio=?3, audio_consent=?4,
+             capture_model=?5, response_provider=?6, response_model=?7 WHERE id=?1",
             params![
                 meeting_id,
                 options.auto_answer,
                 options.retain_audio,
-                options.audio_consent
+                options.audio_consent,
+                options.capture_model,
+                options.provider.map(Provider::as_str),
+                options.response_model
             ],
         )
         .map_err(db_error)?;
     if changed == 0 {
         return Err("No se encuentra la reunión".into());
     }
-    Ok(())
+    Ok(options)
 }
 
 #[tauri::command]
-pub fn wb_set_meeting_options(
+pub async fn wb_set_meeting_options(
     app: AppHandle,
+    state: tauri::State<'_, Requests>,
     meeting_id: String,
     options: MeetingOptions,
-) -> Result<()> {
-    set_meeting_options(&connect(&app)?, &meeting_id, options)
+) -> Result<MeetingOptions> {
+    state.update_meeting_options(&meeting_id, || {
+        let connection = connect(&app)?;
+        let previous = meeting_by_id(&connection, &meeting_id)?.options;
+        let saved = set_meeting_options(&connection, &meeting_id, options)?;
+        Ok((previous, saved))
+    }).await
 }
 
 #[tauri::command]
@@ -2331,22 +2442,34 @@ pub fn wb_review_segment(
     review_segment(&mut connect(&app)?, &meeting_id, &segment_id, review)
 }
 
+#[derive(Serialize)]
+pub struct SearchResult {
+    sources: Vec<Source>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    issue: Option<LocalSearchIssue>,
+}
+
 #[tauri::command]
-pub async fn wb_search(app: AppHandle, meeting_id: String, query: String) -> Result<Vec<Source>> {
+pub async fn wb_search(app: AppHandle, meeting_id: String, query: String) -> Result<SearchResult> {
     let record = meeting_for(&app, &meeting_id)?;
     let mut results = retrieve(&mut connect(&app)?, &meeting_id, &query, false)?;
-    results.extend(local_search(&app, &record, &query, false, 12).await.0);
+    let local = local_search(&app, &record, &query, false, 12).await;
+    let issue = local.issue();
+    results.extend(local.sources);
     results.extend(previous_sources_for(&app, &meeting_id, &query, false, false)?);
-    Ok(results)
+    results.extend(capture_context(&app, &meeting_id, &query, false)?);
+    Ok(SearchResult { sources: results, issue })
 }
 
 #[tauri::command]
 pub async fn wb_context(app: AppHandle, meeting_id: String, query: String) -> Result<Vec<Source>> {
     let record = meeting_for(&app, &meeting_id)?;
     let sources = context_for(&app, &meeting_id, &query)?;
-    let locals = local_search(&app, &record, &query, false, 5).await.0;
+    let locals = local_search(&app, &record, &query, false, 5).await.sources;
     let previous = previous_context_for(&app, &meeting_id, &query, false)?;
-    Ok(blend_context(sources, locals, previous, false))
+    let mut sources = blend_context(sources, locals, previous, false);
+    sources.extend(capture_context(&app, &meeting_id, &query, false)?);
+    Ok(sources)
 }
 
 #[tauri::command]
@@ -2392,32 +2515,73 @@ pub fn wb_document_page(
         .ok_or_else(|| "No se encuentra una página autorizada".into())
 }
 
-#[tauri::command]
-pub fn wb_preview_exports(app: AppHandle, meeting_id: String) -> Result<Exports> {
-    let record = load_meeting(&mut connect(&app)?, &meeting_id)?;
-    Ok(render(&record))
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSnapshot {
+    meeting_id: String,
+    cutoff_ms: i64,
+    documents: Exports,
+}
+
+pub(super) fn snapshot_documents(meeting_id: &str, snapshot: ExportSnapshot) -> Result<Exports> {
+    if snapshot.meeting_id != meeting_id {
+        return Err("Vuelve a preparar los entregables de esta reunión".into());
+    }
+    Ok(snapshot.documents)
 }
 
 #[tauri::command]
-pub fn wb_export(app: AppHandle, meeting_id: String, directory: PathBuf) -> Result<Vec<String>> {
+pub fn wb_preview_exports(app: AppHandle, meeting_id: String) -> Result<ExportSnapshot> {
     let record = load_meeting(&mut connect(&app)?, &meeting_id)?;
-    save_snapshot(&directory, &record.meeting.id, &render(&record))
+    let cutoff_ms = record.segments.iter().map(|segment| segment.capture.end_ms).max().unwrap_or(0);
+    Ok(ExportSnapshot { meeting_id, cutoff_ms, documents: render(&record) })
 }
 
-fn load_summary_draft(connection: &Connection, meeting_id: &str) -> Result<Option<String>> {
+#[tauri::command]
+pub async fn wb_export(app: AppHandle, meeting_id: String, directory: PathBuf, snapshot: ExportSnapshot) -> Result<Vec<String>> {
+    let meeting = meeting_for(&app, &meeting_id)?;
+    let documents = snapshot_documents(&meeting.id, snapshot)?;
+    tokio::task::spawn_blocking(move || save_snapshot(&directory, &meeting.id, &documents))
+        .await.map_err(|_| "No se pudo guardar la exportación".to_owned())?
+}
+
+#[tauri::command]
+pub async fn wb_reveal_export(path: PathBuf) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let is_export = path.file_name().is_some_and(|name| name == "transcripcion.md")
+            && path.parent().and_then(Path::file_name).and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("WhisperBuddy-"));
+        if is_export && path.is_file()
+            && tokio::process::Command::new("/usr/bin/open").args(["-R", "--"]).arg(&path).status()
+                .await.is_ok_and(|status| status.success())
+        {
+            return Ok(());
+        }
+    }
+    Err("No se pudo mostrar la exportación. Comprueba que siga en la carpeta elegida.".into())
+}
+
+#[derive(Debug, Serialize)]
+pub struct SummaryDraft {
+    markdown: Option<String>,
+    previous: Option<String>,
+}
+
+fn load_summary_draft(connection: &Connection, meeting_id: &str) -> Result<SummaryDraft> {
     connection
         .query_row(
-            "SELECT d.markdown FROM meetings m LEFT JOIN meeting_summary_drafts d ON d.meeting_id=m.id
+            "SELECT d.markdown, d.previous_markdown FROM meetings m LEFT JOIN meeting_summary_drafts d ON d.meeting_id=m.id
              WHERE m.id=?1 AND m.ended_at IS NOT NULL",
             [meeting_id],
-            |row| row.get(0),
+            |row| Ok(SummaryDraft { markdown: row.get(0)?, previous: row.get(1)? }),
         )
         .optional()
         .map_err(db_error)?
         .ok_or_else(|| "Termina la reunión para revisar su resumen".into())
 }
 
-fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str) -> Result<()> {
+fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str, preserve_previous: bool) -> Result<()> {
     if markdown.len() > 512 * 1024 {
         return Err("El borrador supera el tamaño máximo de 512 KB".into());
     }
@@ -2425,8 +2589,10 @@ fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str)
         .execute(
             "INSERT INTO meeting_summary_drafts(meeting_id, markdown)
              SELECT id, ?2 FROM meetings WHERE id=?1 AND ended_at IS NOT NULL
-             ON CONFLICT(meeting_id) DO UPDATE SET markdown=excluded.markdown",
-            params![meeting_id, markdown],
+             ON CONFLICT(meeting_id) DO UPDATE SET
+                previous_markdown=CASE WHEN ?3 AND markdown<>excluded.markdown THEN markdown ELSE previous_markdown END,
+                markdown=excluded.markdown",
+            params![meeting_id, markdown, preserve_previous],
         )
         .map_err(db_error)?;
     if saved == 0 {
@@ -2436,13 +2602,13 @@ fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str)
 }
 
 #[tauri::command]
-pub fn wb_summary_draft(app: AppHandle, meeting_id: String) -> Result<Option<String>> {
+pub fn wb_summary_draft(app: AppHandle, meeting_id: String) -> Result<SummaryDraft> {
     load_summary_draft(&connect(&app)?, &meeting_id)
 }
 
 #[tauri::command]
-pub fn wb_save_summary_draft(app: AppHandle, meeting_id: String, markdown: String) -> Result<()> {
-    save_summary_draft(&connect(&app)?, &meeting_id, &markdown)
+pub fn wb_save_summary_draft(app: AppHandle, meeting_id: String, markdown: String, preserve_previous: Option<bool>) -> Result<()> {
+    save_summary_draft(&connect(&app)?, &meeting_id, &markdown, preserve_previous.unwrap_or_default())
 }
 
 #[cfg(test)]

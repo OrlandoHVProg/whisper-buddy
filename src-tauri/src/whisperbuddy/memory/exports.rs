@@ -60,7 +60,7 @@ fn speaker(segment: &Segment) -> String {
             .as_deref()
             .unwrap_or(match segment.capture.channel {
                 Channel::Mic => "Yo",
-                Channel::System => "Invitado",
+                Channel::System => "Audio remoto",
             }),
     )
 }
@@ -165,13 +165,14 @@ fn transcript(record: &MeetingRecord) -> String {
             .as_deref()
             .map(|value| format!(" · {}", plain(value)))
             .unwrap_or_default();
+        let speaker = speaker(segment);
+        let channel = channel(segment.capture.channel);
+        let track = if speaker == channel { String::new() } else { format!(" · {channel}") };
         writeln!(
             body,
-            "\n<a id=\"segment-{}\"></a>\n\n**{} · {}** · {}{language}\n\n{}",
+            "\n<a id=\"segment-{}\"></a>\n\n**{} · {speaker}**{track}{language}\n\n{}",
             segment.capture.id,
             time(segment.capture.start_ms),
-            speaker(segment),
-            channel(segment.capture.channel),
             plain(&segment.capture.text)
         )
         .expect("format into String");

@@ -16,6 +16,7 @@ export function Modal({ title, children, close, className = "", header = true, c
     const dialog = ref.current;
     if (!dialog) return;
     const opener = restoreFocusTo ?? document.activeElement;
+    if (opener instanceof HTMLButtonElement && !opener.matches(":focus-visible")) dialog.dataset.pointerOpen = "";
     if (!dialog.open) dialog.showModal();
     const initial = dialog.querySelector<HTMLElement>("[data-dialog-focus]");
     initial?.focus({ preventScroll: true });
@@ -24,7 +25,11 @@ export function Modal({ title, children, close, className = "", header = true, c
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [restoreFocusTo]);
-  return <dialog ref={ref} className={`modal ${className}`} aria-label={header ? undefined : title} aria-labelledby={header ? heading : undefined} onCancel={(event) => { event.preventDefault(); if (!closeDisabled) close(); }}>
+  return <dialog ref={ref} className={`modal ${className}`} aria-label={header ? undefined : title} aria-labelledby={header ? heading : undefined} onCancel={(event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!closeDisabled) close();
+  }}>
     {header && <header><h2 id={heading}>{title}</h2><button type="button" className="icon-button" aria-label="Cerrar" disabled={closeDisabled} onClick={close}><X size={19} /></button></header>}
     {children}
   </dialog>;

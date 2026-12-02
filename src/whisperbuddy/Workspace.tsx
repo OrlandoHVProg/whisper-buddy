@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow, LogicalSize, PhysicalPosition, type PhysicalSize } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { ExportSnapshot, Screenshot } from "./api";
 import { ArrowLeft, CalendarDays, CalendarPlus, ChevronRight, Circle, Clipboard, Ellipsis, ExternalLink, FileText, FolderDown, FolderOpen, ListChecks, Maximize2, MessageSquare, Play, Plus, Search, Send, Settings2, Shield, Square, Trash2, X } from "lucide-react";
 import { commands, on, type Answer, type CalendarEvent, type Caption, type CaptionEvent, type CaptureOptions, type CaptureStatus, type Device, type Download, type Exports, type GeminiAccess, type LocalGeminiStatus, type LocalSourceKind, type Meeting, type MeetingOptions, type MeetingRecord, type Provider, type ResolvedCitation, type ResponseLength, type Review, type Segment, type Source, type Status } from "./api";
 import { AutoAnswer } from "./autoAnswer";
@@ -13,6 +14,7 @@ import { GeminiLocalStorageSetting } from "./GeminiLocalStorageSetting";
 import { DialogFeedback, Modal, TranscriptCitation, type Feedback } from "./Dialog";
 import { SummaryReview } from "./SummaryReview";
 import { AudioTrack, LiveSession, toggleLivePanel, type LivePanel } from "./LiveSession";
+import { applyConfirmedTurn, createLiveTracks } from "./liveCapture";
 import { countLocalSources, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources } from "./LocalSources";
 import { CaptureModelDownload, CaptureModelOptions, ResponseModelSetting, SessionSetup, captureModelFor, captureModels, modelDefaults, modelDownloadActive, providers, transcriptionLanguages, type CaptureModel, type SessionDraft } from "./SessionSetup";
 
@@ -21,7 +23,9 @@ const responseLengths: Record<ResponseLength, string> = { brief: "Breve", standa
 const statuses: Record<Status, string> = { unreviewed: "Sin clasificar", requirement: "Requisito", agreed: "Acuerdo", proposed: "Propuesta pendiente", superseded: "Sustituido", action: "Acción", question: "Pregunta pendiente" };
 const exportNames: Record<keyof Exports, string> = { transcript: "transcripcion.md", minutes: "acta.md", tickets: "tickets.md", brief: "brief-claude.md" };
 const exportLabels: Record<keyof Exports, string> = { transcript: "Transcripción", minutes: "Acta", tickets: "Tickets", brief: "Brief" };
+const exportTabs = Object.keys(exportLabels) as (keyof Exports)[];
 const defaultCapture: CaptureOptions = { micDevice: "default", systemDevice: "default", systemIsInput: false, model: "parakeet-ultra", retainAudio: false };
+const defaultMeetingOptions: MeetingOptions = { autoAnswer: false, retainAudio: false, audioConsent: false };
 const fmt = (ms = 0) => `${Math.floor(ms / 60000).toString().padStart(2, "0")}:${(Math.floor(ms / 1000) % 60).toString().padStart(2, "0")}`;
 const fmtDate = (value: string | number) => new Date(value).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -36,6 +40,7 @@ function sourceLabel(source: Source) {
       return source.meetingTitle ? `${source.meetingTitle} · ${timeAndSpeaker}` : timeAndSpeaker;
     }
     case "pdf": return `${source.documentName} · p. ${source.page}`;
+    case "screenshot": return `Captura · ${fmt(source.startMs)}`;
     case "obsidian": return `${source.title} · ${source.heading ?? (source.block ? `^${source.block}` : sourceLines(source.startLine, source.endLine))}`;
     case "git": return `${source.label ?? source.title}:${source.path} · ${sourceLines(source.startLine, source.endLine)}${source.dirty ? " · Cambios locales" : ""}`;
   }
@@ -87,14 +92,15 @@ function answerWarnings(answer: Answer) {
   return [
     answer.uncited && "Sin cita verificable. Contrasta el dato antes de usarlo.",
     answer.truncated && "El modelo llegó a su límite y la respuesta quedó cortada.",
-    answer.localSearchTimedOut && "La búsqueda en notas y repositorios quedó incompleta.",
+    (answer.localSearchTimedOut || answer.localSearchFailed) && "Búsqueda local incompleta.",
   ].filter((warning): warning is string => Boolean(warning));
 }
 
-function sentContext({ transcript, pdf, obsidian, git }: NonNullable<Answer["contextByKind"]>) {
+function sentContext({ transcript, pdf, screenshot = 0, obsidian, git }: NonNullable<Answer["contextByKind"]>) {
   const counts = [
     [transcript, "turno", "turnos"],
     [pdf, "página de PDF", "páginas de PDF"],
+    [screenshot, "extracto de captura", "extractos de capturas"],
     [obsidian, "extracto de nota", "extractos de notas"],
     [git, "extracto de repositorio", "extractos de repositorios"],
   ] as const;
@@ -113,6 +119,7 @@ interface Suggestion {
   createdAt?: string;
   error?: string;
   pending: boolean;
+  arrived?: boolean;
   retryContext?: { question: string; focusSegmentId?: string; focusedQuestion?: boolean; previousReplyId?: string; retryOf?: string };
 }
 
@@ -255,6 +262,8 @@ export function Workspace() {
   const [deleteTarget, setDeleteTarget] = useState<Meeting>();
   const [setup, setSetup] = useState<SessionDraft>();
   const [setupStep, setSetupStep] = useState<1 | 2>(1);
+  const setupBaseline = useRef<string>();
+  const [setupExit, setSetupExit] = useState<{ meeting?: Meeting }>();
   const [calendarFromSetup, setCalendarFromSetup] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [expandedLibrarySeries, setExpandedLibrarySeries] = useState<string[]>(() =>
@@ -270,48 +279,59 @@ export function Workspace() {
   const [privacyUpdating, setPrivacyUpdating] = useState(false);
   const [privacyError, setPrivacyError] = useState("");
   const [chatActivity, setChatActivity] = useState(false);
-  const [clock, setClock] = useState(Date.now);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent>();
   const [capture, setCapture] = useState<CaptureOptions>(() => ({ ...defaultCapture, ...preferences.capture, processId: undefined, retainAudio: false }));
   const [sourceDraft, setSourceDraft] = useState<AudioSources>();
   const [active, setActive] = useState<string>();
   const [globalShortcut, setGlobalShortcut] = useState(false);
   const [screenshotShortcut, setScreenshotShortcut] = useState(false);
-  const [captureState, setCaptureState] = useState<Partial<Record<CaptureStatus["channel"], CaptureStatus>>>({});
+  const [liveTracks] = useState(createLiveTracks);
   const [devices, setDevices] = useState<{ inputs: Device[]; outputs: Device[] }>({ inputs: [], outputs: [] });
   const [processes, setProcesses] = useState<{ pid: number; name: string }[]>([]);
   const [readyModels, setReadyModels] = useState<string[]>([]);
   const [download, setDownload] = useState<Download>();
   const downloadRequest = useRef<Download>();
-  const [provider, setProvider] = useState<Provider>(preferences.provider ?? "ollama");
+  const [defaultProvider, setDefaultProvider] = useState<Provider>(preferences.provider ?? "ollama");
   const [modelProvider, setModelProvider] = useState<ConfigurableProvider>("ollama");
   const [modelNames, setModelNames] = useState<Partial<Record<Provider, string>>>(preferences.models ?? {});
+  const [meetingOptions, setMeetingOptions] = useState(defaultMeetingOptions);
+  const [savingOptions, setSavingOptions] = useState(false);
+  const optionsWrite = useRef<string>();
+  const [failedAudioGrant, setFailedAudioGrant] = useState<boolean>();
+  const [responseModelDraft, setResponseModelDraft] = useState<string>();
+  const [providerFailure, setProviderFailure] = useState("");
+  const [providerKeyReady, setProviderKeyReady] = useState(false);
+  const [providerCheckAttempt, setProviderCheckAttempt] = useState(0);
+  const providerCheckRevision = useRef(0);
+  const responseProviderSelect = useRef<HTMLSelectElement>(null);
   const [responseLength, setResponseLength] = useState<ResponseLength>(() => {
     const saved = preferences.responseLength;
     return saved === "brief" || saved === "detailed" ? saved : "standard";
   });
-  const [audioConsent, setAudioConsent] = useState(false);
-  const [auto, setAuto] = useState(false);
   const [muted, setMuted] = useState(false);
   const [question, setQuestion] = useState("");
   const [drafts, setDrafts] = useState<Suggestion[]>([]);
   const [captions, setCaptions] = useState<Record<string, Caption>>({});
   const [query, setQuery] = useState("");
-  const [search, setSearch] = useState<{ query: string; sources: Source[] }>();
+  const [search, setSearch] = useState<{ query: string; sources: Source[]; issue?: "partial_timeout" | "index_unavailable"; error?: boolean }>();
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [sourceRevision, setSourceRevision] = useState(0);
   const [focus, setFocus] = useState<{ id: string }>();
   const [citationReturn, setCitationReturn] = useState<{ suggestionId: string; query: string; panel: LivePanel; bottom: boolean }>();
   const [historyAssistant, setHistoryAssistant] = useState(false);
   const [review, setReview] = useState<Segment>();
-  const [preview, setPreview] = useState<{ title: string; text?: string; image?: string; pending?: boolean; citation?: CitationPreview }>();
-  const [screenshot, setScreenshot] = useState<string | null>();
-  const [exports, setExports] = useState<Exports>();
+  const [preview, setPreview] = useState<{ title: string; text?: string; image?: string; pending?: boolean; observedAt?: number; attachment?: Screenshot; citation?: CitationPreview }>();
+  const [screenshot, setScreenshot] = useState<Screenshot | null>();
+  const [profilePdfRemoval, setProfilePdfRemoval] = useState<{ id: string; name: string }>();
+  const [exports, setExports] = useState<ExportSnapshot>();
+  const [savedExportPath, setSavedExportPath] = useState<string>();
   const [exportTab, setExportTab] = useState<keyof Exports>("transcript");
   const [exportRaw, setExportRaw] = useState(false);
   const [exportExcerpt, setExportExcerpt] = useState<{ segment: Segment; returnTo: string }>();
   const [deliveryFeedback, setDeliveryFeedback] = useState<Feedback>();
   const exportsTrigger = useRef<HTMLButtonElement | null>(null);
   const summaryTrigger = useRef<HTMLButtonElement>(null);
+  const calendarTrigger = useRef<HTMLButtonElement | null>(null);
   const [secretValues, setSecretValues] = useState({ gemini: "", self_hosted: "" });
   const [geminiAccess, setGeminiAccess] = useState<GeminiAccess>();
   const [localGemini, setLocalGemini] = useState<LocalGeminiStatus>();
@@ -331,6 +351,7 @@ export function Workspace() {
   const workspaceBanner = useRef<HTMLDivElement>(null);
   const previousSize = useRef<PhysicalSize>();
   const previousPosition = useRef<PhysicalPosition>();
+  const floatingSize = useRef<{ meetingId: string; width: number; height: number; panelOpen: boolean; applied?: LogicalSize }>();
   const previousPanel = useRef<LivePanel>("split");
   const appliedWindow = useRef(false);
   const focusOnExpand = useRef(false);
@@ -345,8 +366,7 @@ export function Workspace() {
   const currentAuto = useRef(false);
   const request = useRef<{ id: string; automatic: boolean }>();
   const askRef = useRef<(text: string, automatic: boolean, focusSegmentId?: string) => void>(() => {});
-  const captionRevision = useRef(0);
-  const refreshTimer = useRef<ReturnType<typeof setTimeout>>();
+  const loadingTurns = useRef<{ meetingId: string; confirmed: Map<string, Segment> }>();
   const finishTimer = useRef<ReturnType<typeof setTimeout>>();
   const [confirmFinish, setConfirmFinish] = useState(false);
   const automaton = useRef<AutoAnswer>();
@@ -360,6 +380,12 @@ export function Workspace() {
   });
 
   const selected = record?.meeting.id;
+  const provider = selected ? meetingOptions.provider ?? "ollama" : defaultProvider;
+  const responseModel = selected ? meetingOptions.responseModel : modelNames[provider];
+  const editingMeetingModel = Boolean(selected && modelProvider === provider);
+  const settingsModel = editingMeetingModel ? responseModel : modelNames[modelProvider];
+  const audioConsent = Boolean(selected && meetingOptions.audioConsent && failedAudioGrant === undefined);
+  const auto = Boolean(selected && !record?.meeting.endedAt && meetingOptions.autoAnswer);
   const { sources: localSources, listError: localSourceError } = useMeetingLocalSources(selected, sourceRevision, modal === "local-sources");
   const localSourceCount = localSources && !localSourceError ? countLocalSources(localSources) : undefined;
   const attachmentCount = record && localSourceCount !== undefined && screenshot !== undefined
@@ -368,24 +394,39 @@ export function Workspace() {
   const searchQuery = query.trim();
   activeMeeting.current = active;
   const language = record?.meeting.language ?? "auto";
-  const captureModel = captureModelFor(capture.model, language);
+  const captureModel = captureModelFor(selected ? meetingOptions.captureModel ?? "" : capture.model, language);
   const sourceSelection = active && active === selected ? sourceDraft ?? capture : capture;
   const defaultInput = devices.inputs.find((device) => device.is_default);
   const defaultOutput = devices.outputs.find((device) => device.is_default);
   const selectedMic = (sourceSelection.micDevice === "default" ? defaultInput?.id : sourceSelection.micDevice) ?? "default";
   const invalidRemote = sourceSelection.systemIsInput && (!sourceSelection.systemDevice || sourceSelection.systemDevice === selectedMic);
-  const reconnectSource = Object.values(captureState).some((status) => status.state === "gap");
-  currentAuto.current = auto && !muted && Boolean(selected && selected === active);
+  const reconnectSource = useSyncExternalStore(liveTracks.subscribe, liveTracks.hasMissingSignal);
+  currentAuto.current = auto && !muted && !savingOptions && (provider !== "gemini_live" || audioConsent) && Boolean(selected && selected === active);
   const report = useCallback((error: unknown) => setFailure(errorText(error)), []);
   const requestLatestReply = useCallback((meetingId: string) => {
     if (meetingId !== activeMeeting.current) return;
     void commands.meeting(meetingId).then(({ segments }) => answerLatest.current?.(meetingId, segments)).catch(report);
   }, [report]);
   const load = useCallback(async (id: string) => {
-    const revision = ++captionRevision.current;
-    const next = await commands.meeting(id);
-    if (currentId.current === id && revision === captionRevision.current) {
+    const loading = { meetingId: id, confirmed: new Map<string, Segment>() };
+    loadingTurns.current = loading;
+    try {
+      const next = await commands.meeting(id);
+      if (currentId.current !== id || loadingTurns.current !== loading) return;
+      for (const turn of loading.confirmed.values()) next.segments = applyConfirmedTurn(next.segments, turn);
       setRecord(next);
+      setCaptions((previous) => {
+        const keys = Object.keys(previous);
+        if (!keys.length) return previous;
+        const ids = new Set(next.segments.map((turn) => turn.id));
+        const matched = keys.filter((key) => ids.has(key));
+        if (!matched.length) return previous;
+        const remaining = { ...previous };
+        for (const key of matched) delete remaining[key];
+        return remaining;
+      });
+    } finally {
+      if (loadingTurns.current === loading) loadingTurns.current = undefined;
     }
   }, []);
   const list = useCallback(async () => {
@@ -407,11 +448,25 @@ export function Workspace() {
     try {
       // A process ID and consent to retain audio are specific to this session.
       const savedCapture = { ...capture, processId: undefined, retainAudio: false };
-      localStorage.setItem(preferencesKey, JSON.stringify({ capture: savedCapture, provider, models: modelNames, responseLength, server, overlayOpacity, expandedLibrarySeries }));
+      localStorage.setItem(preferencesKey, JSON.stringify({ capture: savedCapture, provider: defaultProvider, models: modelNames, responseLength, server, overlayOpacity, expandedLibrarySeries }));
     } catch {
       // Preferences remain available during this run if the storage is unavailable.
     }
-  }, [capture, provider, modelNames, responseLength, server, overlayOpacity, expandedLibrarySeries]);
+  }, [capture, defaultProvider, modelNames, responseLength, server, overlayOpacity, expandedLibrarySeries]);
+
+  useEffect(() => {
+    setProviderFailure("");
+    setProviderKeyReady(false);
+    if (!selected || active !== selected) return;
+    const revision = ++providerCheckRevision.current;
+    const current = () => providerCheckRevision.current === revision && currentId.current === selected;
+    void commands.prepareProvider(provider, responseModel).then(() => {
+      if (current() && (provider === "gemini_flash" || provider === "gemini_live")) setProviderKeyReady(true);
+    }).catch((error) => {
+      if (current()) setProviderFailure(`El asistente no está disponible. ${errorText(error)}`);
+    });
+    return () => { providerCheckRevision.current++; };
+  }, [active, selected, provider, responseModel, providerCheckAttempt]);
 
   useEffect(() => {
     if (windowPrivacy !== undefined) return;
@@ -434,22 +489,42 @@ export function Workspace() {
     const unlisten = [
       on<CaptureStatus>("wb-capture", (status) => {
         if (status.meetingId !== currentId.current) return;
-        setCaptureState((previous) => ({ ...previous, [status.channel]: status }));
-
+        const interrupted = status.transcription?.state === "failed"
+          && liveTracks.get(status.channel)?.transcription?.state !== "failed";
+        liveTracks.update(status);
+        if (interrupted) setCaptions((previous) => Object.fromEntries(
+          Object.entries(previous).filter(([, caption]) => caption.channel !== status.channel)));
       }),
       on<{ meetingId: string }>("wb-gap", ({ meetingId }) => { if (meetingId === currentId.current) void load(meetingId).catch(report); }),
-      on<CaptionEvent>("wb-caption", ({ meetingId, segment, isFinal }) => {
+      on<CaptionEvent>("wb-caption", ({ meetingId, segment, isFinal, confirmed }) => {
         if (meetingId !== currentId.current) return;
-        setCaptions((previous) => {
+        const updateCaption = () => setCaptions((previous) => {
+          if (!isFinal) return { ...previous, [segment.id]: segment };
+          if (!Object.prototype.hasOwnProperty.call(previous, segment.id)) return previous;
           const next = { ...previous };
-          if (isFinal) delete next[segment.id]; else next[segment.id] = segment;
+          delete next[segment.id];
           return next;
         });
-        if (currentAuto.current && segment.text.trim()) automaton.current?.feed(segment, isFinal);
-        if (isFinal) {
-          clearTimeout(refreshTimer.current);
-          refreshTimer.current = setTimeout(() => void load(meetingId).catch(report), 50);
+        if (confirmed) {
+          const loading = loadingTurns.current;
+          if (loading?.meetingId === meetingId) {
+            const previous = loading.confirmed.get(confirmed.id);
+            const [current] = applyConfirmedTurn(previous ? [previous] : [], confirmed);
+            loading.confirmed.set(confirmed.id, current);
+          }
+          setRecord((previous) => {
+            if (previous?.meeting.id !== meetingId) return previous;
+            const segments = applyConfirmedTurn(previous.segments, confirmed);
+            return segments === previous.segments ? previous : { ...previous, segments };
+          });
+          updateCaption();
+        } else if (isFinal && segment.text.trim()) {
+          // A legacy event has no committed row. Keep its provisional text while reconciling.
+          void load(meetingId).catch(report);
+        } else {
+          updateCaption();
         }
+        if (currentAuto.current && segment.text.trim()) automaton.current?.feed(segment, isFinal);
       }),
       on<{ meetingId: string; message: string }>("wb-capture-error", ({ meetingId, message }) => { if (meetingId === currentId.current) report(message); }),
       on<{ meetingId: string }>("wb-answer-latest", ({ meetingId }) => {
@@ -471,26 +546,22 @@ export function Workspace() {
     for (const listener of unlisten) void listener.catch(report);
     return () => {
       for (const listener of unlisten) void listener.then((dispose) => dispose(), () => {});
-      clearTimeout(refreshTimer.current);
       automaton.current?.reset();
     };
-  }, [list, load, report, requestLatestReply, updateModels]);
+  }, [list, liveTracks, load, report, requestLatestReply, updateModels]);
 
   useEffect(() => {
     if (!selected || !searchQuery) { setSearch(undefined); return; }
     let current = true;
     const timer = setTimeout(() => {
-      void commands.search(selected, searchQuery).then((sources) => {
-        if (current) setSearch({ query: searchQuery, sources });
-      }).catch((error) => {
-        if (current) {
-          setSearch({ query: searchQuery, sources: [] });
-          report(error);
-        }
+      void commands.search(selected, searchQuery).then(({ sources, issue }) => {
+        if (current) setSearch({ query: searchQuery, sources, issue });
+      }).catch(() => {
+        if (current) setSearch({ query: searchQuery, sources: [], error: true });
       });
     }, 180);
     return () => { current = false; clearTimeout(timer); };
-  }, [selected, searchQuery, record?.segments.length, sourceRevision, report]);
+  }, [selected, searchQuery, record?.segments.length, sourceRevision, searchAttempt]);
 
   useEffect(() => {
     if (bottom && feed.current && !query) feed.current.scrollTop = feed.current.scrollHeight;
@@ -518,13 +589,6 @@ export function Workspace() {
     return () => window.removeEventListener("keydown", onKey);
   }, [active]);
 
-  useEffect(() => {
-    if (!active) return;
-    setClock(Date.now());
-    const timer = setInterval(() => setClock(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [active]);
-
   const focusExpandedInput = useCallback(() => {
     const target = expandedInput.current;
     if (!target) return;
@@ -538,18 +602,27 @@ export function Workspace() {
       if (!compact) focusExpandedInput();
       return;
     }
-    const shouldBeCompact = Boolean(active) && compact;
+    const compactMeeting = compact ? active : undefined;
     const window = getCurrentWindow();
     function syncWindow() {
       const change = ++latestWindowChange.current;
       windowOperations.current = windowOperations.current.catch(() => {}).then(async () => {
         if (change !== latestWindowChange.current) return;
-        if (!shouldBeCompact && !appliedWindow.current) {
+        if (!compactMeeting && !appliedWindow.current) {
           focusOnExpand.current = false;
           focusExpandedInput();
           return;
         }
-        if (!shouldBeCompact) {
+        if (!compactMeeting) {
+          const saved = floatingSize.current;
+          if (saved && saved.meetingId === active) {
+            const [size, scale] = await Promise.all([window.innerSize(), window.scaleFactor()]);
+            const logical = size.toLogical(scale);
+            if (!saved.applied || Math.abs(logical.width - saved.applied.width) > 1) saved.width = logical.width;
+            if (saved.panelOpen && logical.height >= overlayPanelMinimumHeight &&
+              (!saved.applied || Math.abs(logical.height - saved.applied.height) > 1)) saved.height = logical.height;
+          }
+          if (change !== latestWindowChange.current) return;
           await window.setAlwaysOnTop(false);
           const focus = focusOnExpand.current;
           focusOnExpand.current = false;
@@ -578,18 +651,32 @@ export function Workspace() {
           const [scale, physicalSize, monitor, position] = await Promise.all([
             window.scaleFactor(), window.innerSize(), currentMonitor(), window.outerPosition(),
           ]);
+          if (change !== latestWindowChange.current) return;
           const size = physicalSize.toLogical(scale);
-          const availableWidth = monitor ? monitor.workArea.size.width / scale : 690;
-          const availableHeight = monitor ? monitor.workArea.size.height / scale : 455;
-          const width = Math.max(510, Math.min(entering ? 690 : size.width, availableWidth));
+          if (!floatingSize.current || floatingSize.current.meetingId !== compactMeeting) {
+            floatingSize.current = { meetingId: compactMeeting, width: 690, height: 400, panelOpen: false };
+          }
+          const saved = floatingSize.current;
+          // Read the user's resize before applying a panel change. Ignore the size we set ourselves.
+          if (!entering) {
+            if (!saved.applied || Math.abs(size.width - saved.applied.width) > 1) saved.width = size.width;
+            if (saved.panelOpen && size.height >= overlayPanelMinimumHeight &&
+              (!saved.applied || Math.abs(size.height - saved.applied.height) > 1)) saved.height = size.height;
+          }
+          const availableWidth = monitor ? monitor.workArea.size.width / scale : saved.width;
+          const availableHeight = monitor ? monitor.workArea.size.height / scale : Math.max(saved.height, 455);
+          const width = Math.min(availableWidth, Math.max(overlayWindowMinimum.width, saved.width));
           const panelOpen = panel !== "none" || Boolean(modal || review || preview);
           const shellHeight = Math.ceil(liveShell.current?.getBoundingClientRect().height ?? 103);
           const bannerHeight = workspaceBanner.current ? workspaceBanner.current.offsetHeight + 6 : 0;
           const height = panelOpen
-            ? Math.min(availableHeight, Math.max(overlayPanelMinimumHeight, size.height > 200 && !entering ? size.height : 400))
+            ? Math.min(availableHeight, Math.max(overlayPanelMinimumHeight, saved.height))
             : Math.min(availableHeight, Math.max(60, shellHeight + bannerHeight + 14));
           if (Math.abs(size.width - width) > 1 || Math.abs(size.height - height) > 1) {
             await window.setSize(new LogicalSize(width, height));
+            saved.applied = new LogicalSize(width, height);
+            saved.panelOpen = panelOpen;
+            if (change !== latestWindowChange.current) return;
             if (monitor) {
               const workArea = monitor.workArea;
               const x = Math.round(Math.max(workArea.position.x, Math.min(position.x, workArea.position.x + workArea.size.width - width * scale)));
@@ -597,21 +684,26 @@ export function Workspace() {
               await window.setPosition(new PhysicalPosition(x, y));
             }
           }
+          saved.applied = new LogicalSize(width, height);
+          saved.panelOpen = panelOpen;
+          if (change !== latestWindowChange.current) return;
           await window.setAlwaysOnTop(overlayPinned);
         } catch (error) {
-          setCompact(false);
-          setPanel(previousPanel.current);
+          if (change === latestWindowChange.current) {
+            setCompact(false);
+            setPanel(previousPanel.current);
+          }
           throw error;
         }
       }).catch(report);
     }
     syncWindow();
-    if (!shouldBeCompact || !liveShell.current || panel !== "none") return;
+    if (!compactMeeting || !liveShell.current || panel !== "none") return;
     const observer = new ResizeObserver(syncWindow);
     observer.observe(liveShell.current);
     if (workspaceBanner.current) observer.observe(workspaceBanner.current);
     return () => observer.disconnect();
-  }, [active, compact, overlayPinned, panel, showExcerpt, modal, review, preview, failure, notice, busy, focusExpandedInput, report]);
+  }, [active, compact, overlayPinned, panel, showExcerpt, modal, review, preview, failure, notice, providerFailure, busy, focusExpandedInput, report]);
 
   async function run(label: string, action: () => Promise<void>, onError = report) {
     setFailure(""); setNotice(""); setBusy(label);
@@ -627,13 +719,13 @@ export function Workspace() {
     if (request.current) void commands.cancel(request.current.id).catch(() => {});
     request.current = undefined;
     currentId.current = meeting.id;
-    setCaptions({}); setDrafts([]); setCaptureState({}); setFocus(undefined); setQuery(""); setBottom(true);
+    setCaptions({}); setDrafts([]); liveTracks.reset(); setFocus(undefined); setQuery(""); setBottom(true);
     setCitationReturn(undefined); setHistoryAssistant(false);
     // What was chosen while preparing the meeting applies again when it is reopened.
-    setAuto(Boolean(meeting.options?.autoAnswer) && !meeting.endedAt); setMuted(false); setAudioConsent(Boolean(meeting.options?.audioConsent));
+    setMeetingOptions({ ...defaultMeetingOptions, ...meeting.options });
+    setMuted(false); setFailedAudioGrant(undefined); setResponseModelDraft(undefined);
     setConfirmFinish(false); setScreenshot(undefined); setPreview(undefined); setPanel("split"); setCompact(false);
     setOverlayPinned(true); setShowExcerpt(true); setChatActivity(false);
-    setCapture((settings) => ({ ...settings, retainAudio: Boolean(meeting.options?.retainAudio) }));
     setRecord({ meeting, segments: [], gaps: [], documents: [] });
     await load(meeting.id);
     await Promise.all([
@@ -662,26 +754,31 @@ export function Workspace() {
   }
 
   function beginSetup(event?: CalendarEvent, values?: Partial<SessionDraft>) {
-    setSetup({
+    const draft: SessionDraft = {
       title: event?.title ?? "", profile: "meeting", language: "auto", brief: "", captureModel: capture.model,
-      provider, model: modelNames[provider] ?? "", auto: false, retainAudio: false,
+      provider: defaultProvider, model: modelNames[defaultProvider] ?? "", auto: false, retainAudio: false,
       audioConsent: false, pdfPaths: [], localSources: [], ...values,
-    });
+    };
+    setupBaseline.current = JSON.stringify([draft, event]);
+    setSetup(draft);
+    setSetupExit(undefined);
     setSetupStep(1);
     setSelectedEvent(event);
     setFailure("");
     setModal("new");
   }
 
-  function beginReuse(meeting: Meeting) {
+  function beginReuse(meeting: Meeting, event?: CalendarEvent) {
     void run("Cargando preparación", async () => {
       const [previous, sources] = await Promise.all([
         commands.meeting(meeting.id),
         commands.localSources({ meetingId: meeting.id, profile: meeting.profile }),
       ]);
-      beginSetup(undefined, {
-        title: previous.meeting.title, profile: previous.meeting.profile,
+      beginSetup(event, {
+        title: event?.title ?? previous.meeting.title, profile: previous.meeting.profile,
         language: previous.meeting.language ?? "auto", brief: previous.meeting.brief ?? "",
+        captureModel: previous.meeting.options?.captureModel ?? captureModelFor("", previous.meeting.language ?? "auto"),
+        provider: previous.meeting.options?.provider ?? "ollama", model: previous.meeting.options?.responseModel ?? "",
         localSources: sources.filter((source) => source.scope.kind === "meeting" && source.scope.id === meeting.id)
           .map(({ kind, path, allowGemini }) => ({ kind, path, scope: "meeting", allowGemini: false, previouslyAllowedGemini: allowGemini })),
         reuse: {
@@ -691,6 +788,52 @@ export function Workspace() {
         },
       });
     });
+  }
+
+  function finishSetupExit(meeting?: Meeting) {
+    setSetupExit(undefined);
+    setSetup(undefined);
+    setSelectedEvent(undefined);
+    setFailure("");
+    setModal(undefined);
+    if (meeting) void run("Abriendo reunión", () => choose(meeting));
+  }
+
+  function closeSetup(meeting?: Meeting) {
+    if (busy) return;
+    if (JSON.stringify([setup, selectedEvent]) !== setupBaseline.current) setSetupExit({ meeting });
+    else finishSetupExit(meeting);
+  }
+
+  function sessionForEvent(event: CalendarEvent) {
+    return meetings.find((meeting) => {
+      if (meeting.calendarOccurrence && event.occurrenceKey) return meeting.calendarOccurrence === event.occurrenceKey;
+      try {
+        const previous = JSON.parse(meeting.calendarEvent ?? "null") as CalendarEvent | null;
+        return previous?.id === event.id && previous.startMs === event.startMs;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  function sessionInCalendarSeries(event: CalendarEvent) {
+    return event.seriesKey ? meetings.find(({ calendarSeries }) => calendarSeries === event.seriesKey) : undefined;
+  }
+
+  function chooseCalendarEvent(event: CalendarEvent) {
+    const existing = sessionForEvent(event);
+    if (existing) {
+      if (calendarFromSetup) closeSetup(existing);
+      else finishSetupExit(existing);
+    } else if (calendarFromSetup && setup) {
+      const title = !setup.title.trim() || setup.title === selectedEvent?.title ? event.title : setup.title;
+      setSelectedEvent(event); setSetup({ ...setup, title }); setModal("new");
+    } else {
+      const previous = sessionInCalendarSeries(event);
+      if (previous) beginReuse(previous, event);
+      else beginSetup(event);
+    }
   }
 
   function closeDelete() {
@@ -740,6 +883,12 @@ export function Workspace() {
       const created = await commands.create({
         title: draft.title.trim(), profile: draft.profile, language: draft.language, brief: draft.brief.trim() || undefined,
         calendarEvent: selectedEvent ? JSON.stringify(selectedEvent) : undefined,
+        options: {
+          captureModel: captureModelFor(draft.captureModel, draft.language),
+          provider: draft.provider, responseModel: draft.model.trim() || undefined,
+          autoAnswer: draft.auto, retainAudio: draft.retainAudio,
+          audioConsent: draft.provider === "gemini_live" && draft.audioConsent,
+        },
         ...(draft.reuse && {
           sourceMeetingId: draft.reuse.meetingId,
           reuseDocumentIds: draft.reuse.documents.map((document) => document.id),
@@ -749,12 +898,6 @@ export function Workspace() {
       });
       setModal(undefined); setSetup(undefined); setSelectedEvent(undefined);
       await choose(created);
-      setProvider(draft.provider);
-      setModelNames((previous) => ({ ...previous, [draft.provider]: draft.model.trim() || undefined }));
-      setCapture((previous) => ({ ...previous, model: captureModelFor(draft.captureModel, draft.language), retainAudio: draft.retainAudio }));
-      const audioConsent = draft.provider === "gemini_live" && draft.audioConsent;
-      setAuto(draft.auto); setAudioConsent(audioConsent);
-      await commands.setMeetingOptions(created.id, { autoAnswer: draft.auto, retainAudio: draft.retainAudio, audioConsent });
       await list();
       const failed: string[] = [];
       for (const { name, pages } of attachments) {
@@ -773,36 +916,65 @@ export function Workspace() {
   }
 
   function startCapture() {
-    if (!selected) return;
+    if (!selected || optionsWrite.current) return;
     void run("Iniciando captura", async () => {
       if (!readyModels.includes(captureModel)) {
-        await settings();
         throw new Error(`Descarga ${captureModels[captureModel].label} para iniciar la captura.`);
       }
-      const shortcut = await commands.start(selected, { ...capture, model: captureModel });
+      const shortcut = await commands.start(selected, { ...capture, model: captureModel, retainAudio: meetingOptions.retainAudio });
       setGlobalShortcut(shortcut?.globalShortcut ?? false);
       setScreenshotShortcut(shortcut?.screenshotShortcut ?? false);
       const errors = [shortcut?.shortcutError, shortcut?.screenshotShortcutError].filter(Boolean);
       if (errors.length) setNotice(errors.join(" "));
-      checkProvider(provider, selected);
       setActive(selected);
       setPanel("split");
-      setClock(Date.now());
       await load(selected);
     });
   }
 
-  // The first question of a call should not be the one that finds the assistant
-  // unavailable, or waits for the local model to load.
-  function checkProvider(choice: Provider, meetingId: string) {
-    void commands.prepareProvider(choice, modelNames[choice]).catch((error) => {
-      if (currentId.current === meetingId) setNotice(`El asistente no está disponible. ${errorText(error)}`);
-    });
-  }
-
   function saveOptions(change: Partial<MeetingOptions>) {
-    if (!selected) return;
-    void commands.setMeetingOptions(selected, { autoAnswer: auto, retainAudio: capture.retainAudio, audioConsent, ...change }).catch(report);
+    if (!selected || optionsWrite.current) return;
+    const meetingId = selected;
+    const next = { ...meetingOptions, ...change };
+    const changingProvider = change.provider !== undefined && change.provider !== provider;
+    const changingModel = "responseModel" in change;
+    if (changingProvider || changingModel) {
+      providerCheckRevision.current++;
+      setProviderFailure("");
+      setProviderKeyReady(false);
+    }
+    const pending = request.current;
+    if (pending && (changingProvider || changingModel || change.audioConsent === false || pending.automatic && change.autoAnswer === false)) {
+      request.current = undefined;
+      void commands.cancel(pending.id).catch(() => {});
+      const reason = changingProvider || changingModel || change.autoAnswer === false
+        ? "Consulta cancelada al cambiar la configuración de asistencia."
+        : "Consulta cancelada al retirar el permiso de audio.";
+      setDrafts((items) => items.map((item) => item.id === pending.id ? { ...item, text: "", pending: false, error: reason } : item));
+      automaton.current?.settled();
+    }
+    optionsWrite.current = meetingId;
+    setSavingOptions(true);
+    setFailure("");
+    void commands.setMeetingOptions(meetingId, next).then((saved) => {
+      setMeetings((items) => items.map((meeting) => meeting.id === meetingId ? { ...meeting, options: saved } : meeting));
+      if (currentId.current !== meetingId) return;
+      setMeetingOptions(saved);
+      setRecord((entry) => entry?.meeting.id === meetingId ? { ...entry, meeting: { ...entry.meeting, options: saved } } : entry);
+      if (change.audioConsent !== undefined || changingProvider) setFailedAudioGrant(undefined);
+      if (change.autoAnswer) setMuted(false);
+    }).catch((error) => {
+      if (currentId.current !== meetingId) return;
+      if (changingProvider || changingModel) setProviderCheckAttempt((value) => value + 1);
+      if (changingProvider || change.audioConsent === undefined) report(error);
+      if (provider === "gemini_live" && change.audioConsent === false || !changingProvider && change.audioConsent === true) {
+        setFailedAudioGrant(change.audioConsent);
+      }
+    }).finally(() => {
+      optionsWrite.current = undefined;
+      setSavingOptions(false);
+      if (currentId.current === meetingId && changingModel) setResponseModelDraft(undefined);
+    });
   }
 
   // Ending a meeting cannot be undone, and its button sits next to Pause.
@@ -825,7 +997,7 @@ export function Workspace() {
         if (finish) await commands.end(selected);
         else await commands.pause(selected);
       } finally {
-        setActive(undefined); setGlobalShortcut(false); setScreenshotShortcut(false); setCaptureState({}); setCaptions({}); setCompact(false); setPanel("split");
+        setActive(undefined); setGlobalShortcut(false); setScreenshotShortcut(false); liveTracks.reset(); setCaptions({}); setCompact(false); setPanel("split");
         await load(selected).catch(report);
       }
       if (finish) await list();
@@ -837,9 +1009,22 @@ export function Workspace() {
     exportsTrigger.current = event.currentTarget;
     void run("Preparando archivos", async () => {
       setExports(await commands.exports(selected));
+      setSavedExportPath(undefined);
       setDeliveryFeedback(undefined);
       setExportTab("transcript"); setExportRaw(false); setModal("exports");
     });
+  }
+
+  function navigateExportTabs(event: ReactKeyboardEvent, tab: keyof Exports) {
+    const position = exportTabs.indexOf(tab);
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = event.key === "Home" ? 0 : event.key === "End" ? exportTabs.length - 1
+      : (position + step + exportTabs.length) % exportTabs.length;
+    const next = exportTabs[index];
+    setExportTab(next);
+    document.getElementById(`delivery-tab-${next}`)?.focus();
   }
 
   function captureScreen() {
@@ -850,9 +1035,14 @@ export function Workspace() {
       const image = await commands.screenshotPreview();
       if (image && currentId.current === meetingId) {
         setDeliveryFeedback(undefined);
-        setPreview({ title: "Vista previa de la captura", image, pending: true });
+        setPreview({ title: "Vista previa de la captura", image, pending: true, observedAt: Date.now() });
       }
     }).finally(() => { pickingScreen.current = false; });
+  }
+
+  function showAttachedScreenshot(attached: Screenshot) {
+    setDeliveryFeedback(undefined);
+    setPreview({ title: attached.startMs == null ? "Captura adjunta" : `Captura · ${fmt(attached.startMs)}`, image: attached.preview, attachment: attached });
   }
 
   function toggleCompact() {
@@ -907,7 +1097,7 @@ export function Workspace() {
   }
 
   function submit(text: string, automatic = false, focusSegmentId?: string, retryOf?: Suggestion) {
-    if (!text.trim() || !selected || (automatic && request.current && !request.current.automatic)) {
+    if (!text.trim() || !selected || optionsWrite.current || (automatic && request.current && !request.current.automatic)) {
       if (automatic) automaton.current?.settled();
       return false;
     }
@@ -936,7 +1126,7 @@ export function Workspace() {
       ...previous.filter((draft) => draft.id !== retryOf?.id || draft.answer?.automaticOutcome === "unanswered"),
     ]);
     if (retryOf) focusSuggestion(id);
-    void commands.ask({ requestId: id, meetingId: selected, provider, model: modelNames[provider], question: requestQuestion, audioConsent, focusSegmentId, focusedQuestion: retryContext.focusedQuestion || undefined, automatic: automatic || undefined, previousReplyId: retryContext.previousReplyId, responseLength, retryOf: retryContext.retryOf }).then((answer) => {
+    void commands.ask({ requestId: id, meetingId: selected, provider, model: responseModel, question: requestQuestion, audioConsent, focusSegmentId, focusedQuestion: retryContext.focusedQuestion || undefined, automatic: automatic || undefined, previousReplyId: retryContext.previousReplyId, responseLength, retryOf: retryContext.retryOf }).then((answer) => {
       if (request.current?.id === id) {
         const unanswered = answer.automaticOutcome === "unanswered";
         const hasAnswer = answer.text.trim() && (answer.proposal || answer.sources.length);
@@ -944,8 +1134,10 @@ export function Workspace() {
           setDrafts((previous) => previous.filter((draft) => draft.id !== id));
           return;
         }
+        const arrived = Boolean(!unanswered && answer.text.trim() && !matchMedia("(prefers-reduced-motion: reduce)").matches
+          && document.getElementById(`suggestion-${id}`)?.getClientRects().length);
         setDrafts((previous) => previous.map((draft) => draft.id === id
-          ? { ...draft, answer, pending: false, text: unanswered ? "" : answer.text }
+          ? { ...draft, answer, pending: false, arrived, text: unanswered ? "" : answer.text }
           : draft));
         if (automatic) setChatActivity(true);
       }
@@ -975,6 +1167,13 @@ export function Workspace() {
       void run("Abriendo cita", async () => {
         const page = await commands.page(selected, source.documentId!, source.page!);
         setPreview({ title: sourceLabel(source), text: page.text });
+      });
+    } else if (selected && source.kind === "screenshot") {
+      void run("Abriendo cita", async () => {
+        const attached = await commands.screenshot(selected, source.id);
+        if (currentId.current !== selected) return;
+        if (!attached) throw new Error("La captura citada se retiró o fue reemplazada.");
+        showAttachedScreenshot(attached);
       });
     } else if (selected && (source.kind === "obsidian" || source.kind === "git")) {
       const { id, kind } = source;
@@ -1019,6 +1218,7 @@ export function Workspace() {
 
   async function settings() {
     setFailure("");
+    setResponseModelDraft(undefined);
     setConfiguringLocalGemini(false);
     setModelProvider(provider === "demo" ? "ollama" : provider);
     setModal("settings");
@@ -1118,9 +1318,17 @@ export function Workspace() {
     const label = gemini ? "Clave de Gemini" : "Token de publicación";
     const localLocked = gemini && localGemini?.enabled && !localGemini.unlocked;
     const configured = gemini ? !localLocked && (geminiAccess === "ready" || geminiAccess === "locked") : selfHostedConfigured;
+    const recheckKey = () => {
+      if (provider !== "gemini_flash" && provider !== "gemini_live") return;
+      providerCheckRevision.current++;
+      setProviderKeyReady(false);
+      setProviderCheckAttempt((value) => value + 1);
+    };
     const setConfigured = (saved: boolean) => {
-      if (gemini) setGeminiAccess(saved ? "ready" : "missing");
-      else setSelfHostedConfigured(saved);
+      if (gemini) {
+        setGeminiAccess(saved ? "ready" : "missing");
+        recheckKey();
+      } else setSelfHostedConfigured(saved);
     };
     const legacyLocked = gemini && !localGemini?.enabled && geminiAccess === "locked";
     const localSetup = gemini && configuringLocalGemini && !localGemini?.enabled;
@@ -1144,6 +1352,7 @@ export function Workspace() {
       {legacyLocked && !localSetup && <button type="button" disabled={Boolean(busy)} onClick={() => void run("Autorizando Gemini", async () => {
         await commands.authorizeGemini();
         setGeminiAccess("ready");
+        recheckKey();
       })}>Autorizar acceso</button>}
       {configured && !localSetup && <button type="button" disabled={Boolean(busy)} onClick={() => void run("Quitando credencial", async () => {
         await commands.setSecret(kind, "");
@@ -1163,15 +1372,18 @@ export function Workspace() {
           setConfiguringLocalGemini(false);
           setSecretValues((values) => ({ ...values, gemini: "" }));
           await refreshGeminiCredentials();
+          recheckKey();
         })}
         onUnlock={(passphrase) => void run("Desbloqueando clave", async () => {
           await commands.unlockLocalGemini(passphrase);
           await refreshGeminiCredentials();
+          recheckKey();
         })}
         onLock={() => void run("Bloqueando clave", async () => {
           await commands.lockLocalGemini();
           setSecretValues((values) => ({ ...values, gemini: "" }));
           await refreshGeminiCredentials();
+          recheckKey();
         })} />}
     </div>;
   }
@@ -1190,22 +1402,34 @@ export function Workspace() {
   }
   const assistantAnnouncement = latestAnswer?.automaticOutcome === "unanswered"
     ? "Auto-Answer: Sin respuesta" : latestAnswer ? "Respuesta disponible" : "";
-  const chronological = record ? [
-    ...record.segments.map((segment) => ({ type: "segment" as const, time: segment.startMs, item: segment })),
-    ...record.gaps.map((gap) => ({ type: "gap" as const, time: gap.startMs, item: gap })),
-    ...Object.values(captions).map((caption) => ({ type: "partial" as const, time: caption.startMs, item: caption })),
-  ].sort((first, second) => first.time - second.time) : [];
+  const confirmedSegments = record?.segments;
+  const transcriptGaps = record?.gaps;
+  const chronological = useMemo(() => {
+    if (!confirmedSegments || !transcriptGaps) return [];
+    const confirmedIds = new Set(confirmedSegments.map(({ id }) => id));
+    return [
+      ...confirmedSegments.map((segment) => ({ type: "segment" as const, time: segment.startMs, item: segment })),
+      ...transcriptGaps.map((gap) => ({ type: "gap" as const, time: gap.startMs, item: gap })),
+      ...Object.values(captions).filter(({ id }) => !confirmedIds.has(id))
+        .map((caption) => ({ type: "partial" as const, time: caption.startMs, item: caption })),
+    ].sort((first, second) => first.time - second.time);
+  }, [captions, confirmedSegments, transcriptGaps]);
 
   const libraryNeedle = searchText(libraryQuery);
-  const library = meetings.filter((meeting) => !libraryNeedle || [meeting.title, meeting.brief].some((value) => value && searchText(value).includes(libraryNeedle)));
   const libraryGroups = new Map<string, Meeting[]>();
-  for (const meeting of library) {
+  for (const meeting of meetings) {
     const id = meeting.seriesId ?? meeting.id;
     const group = libraryGroups.get(id);
     if (group) group.push(meeting);
     else libraryGroups.set(id, [meeting]);
   }
-  const meetingCount = libraryGroups.size;
+  const library = Array.from(libraryGroups).flatMap(([id, allSessions]) => {
+    const seriesTitle = allSessions.find(({ seriesTitle }) => seriesTitle)?.seriesTitle ?? allSessions[allSessions.length - 1].title;
+    const sessions = !libraryNeedle || searchText(seriesTitle).includes(libraryNeedle) ? allSessions : allSessions.filter((meeting) =>
+      [meeting.title, meeting.brief].some((value) => value && searchText(value).includes(libraryNeedle)));
+    return sessions.length ? [{ id, sessions, total: allSessions.length, groupTitle: allSessions.length > 1 ? seriesTitle : undefined }] : [];
+  });
+  const meetingCount = library.length;
   const toggleLibrarySeries = (id: string) => {
     const update = libraryNeedle ? setFoldedLibraryResults : setExpandedLibrarySeries;
     update((series) => series.includes(id) ? series.filter((key) => key !== id) : [...series, id]);
@@ -1214,10 +1438,9 @@ export function Workspace() {
     ? meetings.find(({ id }) => id === record.meeting.previousMeetingId)
     : undefined;
   const interim = Object.values(captions).filter((caption) => caption.channel === "system").sort((a, b) => b.startMs - a.startMs)[0];
-  const remote = [...(record?.segments ?? [])].reverse().find((segment) => segment.channel === "system");
+  const remote = useMemo(() => confirmedSegments?.slice().reverse().find((segment) => segment.channel === "system"), [confirmedSegments]);
   const newestInterim = interim && (!remote || interim.startMs >= remote.startMs) ? interim : undefined;
   const latestRemote = newestInterim ?? remote;
-  const elapsedSeconds = (clock - (record?.meeting.captureStartedMs ?? clock)) / 1000;
   shortcutActions.current = (event) => {
     if (event.defaultPrevented || event.repeat || event.isComposing || modal || review || preview || !event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "Enter" && !busy) {
@@ -1250,11 +1473,13 @@ export function Workspace() {
         void commands.startOverlayResize(edge === "top", overlayResizeHeight).catch(report);
       }} />)}
     <section className="main-area">
-      {live && record ? <LiveSession title={record.meeting.title} elapsedSeconds={elapsedSeconds} tracks={captureState}
+      {live && record ? <LiveSession title={record.meeting.title} startedAt={record.meeting.captureStartedMs} tracks={liveTracks}
+        onRetryTranscription={(channel) => void commands.retryTranscription(record.meeting.id, channel).catch(report)}
         auto={auto} muted={muted} compact={compact} pinned={overlayPinned} showExcerpt={showExcerpt} chatActivity={chatActivity} panel={panel} shellRef={liveShell} busy={Boolean(busy)}
         privacyOff={windowPrivacy === false} onToggleAutoMute={() => {
+          if (optionsWrite.current) return;
           if (auto) setMuted(!muted);
-          else { setAuto(true); setMuted(false); saveOptions({ autoAnswer: true }); }
+          else saveOptions({ autoAnswer: true });
         }}
         excerpt={latestRemote ? { text: latestRemote.text, provisional: Boolean(newestInterim) } : undefined}
         onPanel={setPanel} onAnswer={() => requestLatestReply(record.meeting.id)} onScreenshot={captureScreen}
@@ -1281,19 +1506,21 @@ export function Workspace() {
           <div className="top-actions">
             {record ? <>
               {!record.meeting.endedAt && <>
-                <button className="primary" disabled={Boolean(busy)} onClick={startCapture}><Play size={15} /> {record.meeting.captureStartedMs != null ? "Reanudar" : "Iniciar captura"}</button>
+                <CaptureModelDownload className="capture-start-download" model={captureModel} available={readyModels.includes(captureModel)} download={download}
+                  buttonLabel={`Descargar ${captureModels[captureModel].label}`} onDownload={downloadCaptureModel} onCancelDownload={cancelCaptureDownload} />
+                <button className="primary" disabled={Boolean(busy) || !readyModels.includes(captureModel)} onClick={startCapture}><Play size={15} /> {record.meeting.captureStartedMs != null ? "Reanudar" : "Iniciar captura"}</button>
                 <button className={confirmFinish ? "confirm-finish" : undefined} disabled={Boolean(busy)} onClick={requestFinish}><Square size={14} /> {confirmFinish ? "Confirmar fin" : "Terminar"}</button>
               </>}
               <button disabled={Boolean(busy)} onClick={showExports}><FolderDown size={17} /> Entregables</button>
               {record.meeting.endedAt && <button ref={summaryTrigger} className="primary" disabled={Boolean(busy)} onClick={() => setModal("summary")}><ListChecks size={17} aria-hidden="true" /> Resumen</button>}
             </> : <>
-              <button disabled={Boolean(busy)} onClick={() => { setCalendarFromSetup(false); setModal("calendar"); }}><CalendarDays size={16} /> Elegir del calendario</button>
+              <button disabled={Boolean(busy)} onClick={(event) => { calendarTrigger.current = event.currentTarget; setCalendarFromSetup(false); setModal("calendar"); }}><CalendarDays size={16} /> Elegir del calendario</button>
               <button className="primary" disabled={Boolean(busy)} onClick={() => beginSetup()}><Plus size={17} /> Nueva reunión</button>
             </>}
             <button type="button" className="icon-button" aria-label="Ajustes" title="Ajustes" onClick={() => void settings().catch(report)}><Settings2 size={17} aria-hidden="true" /></button>
           </div>
         </header>}
-      {!modal && !preview && (failure || notice || busy) && <div ref={workspaceBanner} className={failure ? "banner warning" : "banner"}><span role={failure ? "alert" : "status"}>{failure || notice || `${busy}…`}</span>{(failure || notice) && <button className="icon-button" aria-label="Descartar aviso" onClick={() => { setFailure(""); setNotice(""); }}><X size={15} /></button>}</div>}
+      {!modal && !preview && (failure || notice || providerFailure || busy) && <div ref={workspaceBanner} className={failure ? "banner warning" : "banner"}><span role={failure ? "alert" : "status"}>{failure || notice || providerFailure || `${busy}…`}</span>{(failure || notice || providerFailure) && <button className="icon-button" aria-label="Descartar aviso" onClick={() => { setFailure(""); setNotice(""); setProviderFailure(""); }}><X size={15} /></button>}</div>}
       {!record ? <section className="library">
         {libraryState === "ready" || meetings.length > 0 ? <div className="library-tools">
           <div className="search library-search"><Search size={16} aria-hidden="true" /><input ref={librarySearch} type="search" aria-label="Buscar reuniones" placeholder="Buscar reuniones" value={libraryQuery} onChange={(event) => {
@@ -1307,8 +1534,7 @@ export function Workspace() {
         {libraryState === "loading" ? <p className="library-loading muted-text" role="status">Cargando reuniones…</p> : libraryState === "error" && !meetings.length ? (
           <section className="empty-home"><h2>No se pudo abrir el historial</h2><button type="button" onClick={() => { setFailure(""); setLibraryState("loading"); void list().catch(report); }}>Volver a intentar</button></section>
         ) : library.length ? <nav className="library-list" aria-label="Sesiones guardadas">
-          {Array.from(libraryGroups, ([id, sessions]) => {
-            const groupTitle = sessions.length > 1 ? sessions[sessions.length - 1].title : undefined;
+          {library.map(({ id, sessions, total, groupTitle }) => {
             const groupHeadingId = groupTitle ? `library-series-${id}` : undefined;
             const groupBodyId = groupTitle ? `library-sessions-${id}` : undefined;
             const expanded = !groupTitle || (libraryNeedle ? !foldedLibraryResults.includes(id) : expandedLibrarySeries.includes(id));
@@ -1316,7 +1542,7 @@ export function Workspace() {
               {groupTitle && <h2 className="library-series-heading" id={groupHeadingId}>
                 <button type="button" className="library-series-toggle" aria-expanded={expanded} aria-controls={groupBodyId}
                   onClick={() => toggleLibrarySeries(id)}>
-                  <span>{groupTitle}</span><span className="library-series-count">{sessions.length} sesiones</span><ChevronRight size={16} aria-hidden="true" />
+                  <span>{groupTitle}</span><span className="library-series-count">{sessions.length < total ? `${sessions.length} de ${total}` : total} sesiones</span><ChevronRight size={16} aria-hidden="true" />
                 </button>
               </h2>}
               <div id={groupBodyId} className="library-sessions" hidden={!expanded}>{expanded && sessions.map((meeting) => {
@@ -1350,8 +1576,8 @@ export function Workspace() {
         </section>}
       </section> : <>
         {!live && !record.meeting.endedAt && <div className="capture-bar">
-          <AudioTrack channel="mic" status={captureState.mic} />
-          <AudioTrack channel="system" status={captureState.system} />
+          <AudioTrack channel="mic" tracks={liveTracks} />
+          <AudioTrack channel="system" tracks={liveTracks} />
           <span className="local-label">{captureModels[captureModel].label} · {transcriptionLanguages[language]}</span>
         </div>}
         <div className="panes" data-panel={live ? panel : assistantHidden ? "transcript" : "split"} hidden={live && panel === "none"}>
@@ -1376,9 +1602,15 @@ export function Workspace() {
               setBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 48);
             }}>
               {searchQuery ? <div className="search-results" aria-busy={search?.query !== searchQuery}>
-                {search?.query !== searchQuery ? <p className="muted-text" role="status">Buscando…</p> : search.sources.length ? search.sources.map((source) =>
-                  <button key={sourceKey(source)} className="search-result" onClick={() => jump(source)}><strong>{sourceLabel(source)}</strong><span>{source.text.slice(0, 220)}</span><ChevronRight size={15} aria-hidden="true" /></button>
-                ) : <p className="muted-text" role="status">Sin resultados para esta búsqueda.</p>}
+                {search?.query !== searchQuery ? <p className="muted-text" role="status">Buscando…</p> : <>
+                  {(search.error || search.issue) && <div className="search-status">
+                    <p className="warning" role="status">{search.error ? "No se pudo completar la búsqueda." : search.issue === "partial_timeout"
+                      ? "La búsqueda en notas y repositorios agotó el tiempo." : "El índice de notas y repositorios no está disponible."}</p>
+                    <button type="button" onClick={() => { setSearch(undefined); setSearchAttempt((attempt) => attempt + 1); }}>Reintentar búsqueda</button>
+                  </div>}
+                  {!search.error && !search.issue && !search.sources.length && <p className="muted-text" role="status">Sin resultados para esta búsqueda.</p>}
+                  {search.sources.map((source) => <button key={sourceKey(source)} className="search-result" onClick={() => jump(source)}><strong>{sourceLabel(source)}</strong><span>{source.text.slice(0, 220)}</span><ChevronRight size={15} aria-hidden="true" /></button>)}
+                </>}
               </div> :
                 !chronological.length ? <p className="muted-text transcript-empty">{live ? "En espera de audio…" : "Sin intervenciones guardadas."}</p> :
                 chronological.map(({ type, item }) => {
@@ -1386,7 +1618,7 @@ export function Workspace() {
                   const segment = type === "segment" ? item : undefined;
                   const focused = focus?.id === item.id;
                   return <article id={`segment-${item.id}`} className={`turn ${type === "partial" ? "provisional" : ""} ${focused ? "focused" : ""}`} tabIndex={focused ? -1 : undefined} key={item.id}>
-                    <time>{fmt(item.startMs)}</time><div><div className="turn-meta"><strong>{item.speaker || (item.channel === "mic" ? "Tú" : "Invitado")}</strong>{item.language && <span>{item.language.toUpperCase()}</span>}{type === "partial" ? <span>Provisional</span> : segment?.status !== "unreviewed" && <span className="status-label">{segment && `${statuses[segment.status]}${segment.reviewed ? "" : " · por revisar"}`}</span>}</div><p>{item.text}</p></div>
+                    <time>{fmt(item.startMs)}</time><div><div className="turn-meta"><strong>{item.speaker || (item.channel === "mic" ? "Tú" : "Audio remoto")}</strong>{item.language && <span>{item.language.toUpperCase()}</span>}{type === "partial" ? <span>Provisional</span> : segment?.status !== "unreviewed" && <span className="status-label">{segment && `${statuses[segment.status]}${segment.reviewed ? "" : " · por revisar"}`}</span>}</div><p>{item.text}</p></div>
                     {segment && (live ? <details className="turn-actions" name="turn-actions" onKeyDown={dismissDisclosure}>
                       <summary aria-label={`Acciones de la intervención ${fmt(item.startMs)}`} title="Acciones de la intervención"><Ellipsis size={16} aria-hidden="true" /></summary>
                       <div>
@@ -1408,23 +1640,28 @@ export function Workspace() {
             </footer>
           </section>
           <section id="meeting-assistant" className="assistant-pane" aria-labelledby="meeting-assistant-title" hidden={assistantHidden || live && panel === "transcript"}>
-            <div className="pane-header"><h2 id="meeting-assistant-title">Asistencia</h2><label className="provider-select"><span className="visually-hidden">Proveedor</span><select title={providers[provider]} value={provider} onChange={(event) => {
-              if (request.current) { void commands.cancel(request.current.id).catch(() => {}); setDrafts((items) => items.filter((item) => !item.pending)); request.current = undefined; automaton.current?.settled(); }
-              setProvider(event.target.value as Provider);
-              if (active === record.meeting.id) checkProvider(event.target.value as Provider, record.meeting.id);
+            <div className="pane-header"><h2 id="meeting-assistant-title">Asistencia</h2><label className="provider-select"><span className="visually-hidden">Proveedor</span><select ref={responseProviderSelect} title={providers[provider]} value={provider} disabled={savingOptions} onChange={(event) => {
+              const next = event.target.value as Provider;
+              saveOptions({ provider: next, responseModel: modelNames[next], audioConsent: false });
             }}>{Object.entries(providers).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
               <details className="assistant-options" name="assistant-disclosures" onKeyDown={dismissDisclosure}>
                 <summary aria-label="Opciones de asistencia" title="Opciones de asistencia"><Settings2 size={16} aria-hidden="true" /></summary>
                 <div className="assistant-options-body">
+                  {providerKeyReady && <p className="provider-note" role="status">Clave disponible</p>}
+                  {!meetingOptions.provider && <p className="provider-note">Elige un proveedor para activar la asistencia en la nube.</p>}
                   {!record.meeting.endedAt && <div className="assist-controls">
-                    <label><input type="checkbox" checked={auto} onChange={(event) => {
-                      setAuto(event.target.checked);
-                      if (event.target.checked) setMuted(false);
-                      saveOptions({ autoAnswer: event.target.checked });
-                    }} /> Auto-Answer</label>
+                    <label><input type="checkbox" checked={auto} disabled={savingOptions}
+                      onChange={(event) => saveOptions({ autoAnswer: event.target.checked })} /> Auto-Answer</label>
                     <label><input type="checkbox" checked={muted} onChange={(event) => setMuted(event.target.checked)} disabled={!auto} /> Silenciar</label>
                   </div>}
-                  {provider === "gemini_live" && <label className="provider-note"><input type="checkbox" checked={audioConsent} onChange={(event) => { setAudioConsent(event.target.checked); saveOptions({ audioConsent: event.target.checked }); }} /> Enviar hasta 12 s de audio reciente</label>}
+                  {provider === "gemini_live" && <>
+                    <label className="provider-note"><input type="checkbox" checked={meetingOptions.audioConsent} disabled={savingOptions}
+                      onChange={(event) => saveOptions({ audioConsent: event.target.checked })} /> Enviar hasta 12 s de audio reciente</label>
+                    {failedAudioGrant !== undefined && <div className="row provider-note">
+                      <p className="warning" role="alert">No se pudo guardar el permiso de audio. Se ha detenido el envío.</p>
+                      <button type="button" disabled={savingOptions} onClick={() => saveOptions({ audioConsent: failedAudioGrant })}>Reintentar</button>
+                    </div>}
+                  </>}
                   <p className="provider-note source-access-note" role="status">{localSourceAvailability(localSources, provider, { error: Boolean(localSourceError) })}</p>
                 </div>
               </details>
@@ -1437,7 +1674,10 @@ export function Workspace() {
                 const completedRetry = unanswered ? completedRetries.get(draft.id) : undefined;
                 const citations = new Map((draft.answer?.sources ?? []).flatMap((source) => source.citationNumber === undefined ? [] : [[source.citationNumber, { label: sourceLabel(source), open: () => jump(source, draft.id) }] as const]));
                 const legacySources = draft.answer?.sources.filter((source) => source.citationNumber === undefined) ?? [];
-                return <article id={`suggestion-${draft.id}`} aria-labelledby={`suggestion-question-${draft.id}`} tabIndex={-1} key={draft.id} className="suggestion"><h3 id={`suggestion-question-${draft.id}`} title={draft.question}>{draft.question}</h3>
+                return <article id={`suggestion-${draft.id}`} aria-labelledby={`suggestion-question-${draft.id}`} tabIndex={-1} key={draft.id} className="suggestion"
+                  data-arrived={draft.arrived || undefined} onAnimationEnd={(event) => {
+                    if (event.animationName === "wb-answer-arrived") setDrafts((items) => items.map((item) => item.id === draft.id ? { ...item, arrived: false } : item));
+                  }}><h3 id={`suggestion-question-${draft.id}`} title={draft.question}>{draft.question}</h3>
                 {draft.error ? <p role="alert" className="warning">{draft.error}</p> : completedRetry ? (
                   <p>Respondida en reintento.</p>
                 ) : unanswered ? (
@@ -1453,11 +1693,15 @@ export function Workspace() {
                     <span title={draft.createdAt ? new Date(draft.createdAt).toLocaleString("es-ES") : undefined}>{draft.answer.model} · {(draft.answer.elapsedMs / 1000).toFixed(1)} s</span>
                   </div>
                   {draft.answer.contextByKind && <div className="suggestion-meta">{sentContext(draft.answer.contextByKind)}</div>}
+                  {draft.answer.localSearchTimedOut && <div className="suggestion-meta">Se agotó el tiempo para parte de la búsqueda local.</div>}
+                  {draft.answer.localSearchFailed && <div className="suggestion-meta">No se pudo consultar parte del índice local.</div>}
                 </details>}
                 {completedRetry && <button type="button" onClick={() => focusSuggestion(completedRetry)}>Ver respuesta</button>}
                 {!completedRetry && draft.retryContext && (unanswered || (draft.error && (draft.automatic || draft === latestManualSuggestion))) && <button type="button" onClick={() => {
                   submit(draft.question, false, draft.retryContext?.focusSegmentId, draft);
                 }}>Reintentar</button>}
+                {draft.error && draft.retryContext && (draft.automatic || draft === latestManualSuggestion) &&
+                  <button type="button" disabled={savingOptions} onClick={() => responseProviderSelect.current?.focus()}>Cambiar proveedor</button>}
                 {draft.pending && <button onClick={() => { void commands.cancel(draft.id).catch(report); request.current = undefined; automaton.current?.settled(); setDrafts((items) => items.filter((item) => item.id !== draft.id)); }}>Cancelar consulta</button>}
                 </article>;
               })}
@@ -1467,15 +1711,18 @@ export function Workspace() {
               <button type="button" aria-label="Escribir en vista completa" title="Escribir en vista completa" onClick={() => expandForInput("assistant")}><Maximize2 size={14} aria-hidden="true" /> Escribir</button>
             </div> : <form className="ask" onSubmit={(event) => { event.preventDefault(); if (submit(question)) setQuestion(""); }}>
               <input ref={assistantQuestion} value={question} onChange={(event) => setQuestion(event.target.value)} aria-label="Pregunta para el asistente" placeholder="Escribe una pregunta…" required />
-              <button type="submit" className="primary icon-button" aria-label="Enviar pregunta" disabled={!question.trim()}><Send size={17} aria-hidden="true" /></button>
+              <button type="submit" className="primary icon-button" aria-label="Enviar pregunta" disabled={!question.trim() || savingOptions}><Send size={17} aria-hidden="true" /></button>
             </form>}
             <details className="documents" name="assistant-disclosures" onKeyDown={dismissDisclosure}><summary><FileText size={15} aria-hidden="true" /> Fuentes y adjuntos {attachmentCount !== undefined && <span>{attachmentCount}</span>}</summary>
               <div className="attachment-options">
               <div className="document-tools"><button onClick={() => setModal("local-sources")} disabled={Boolean(busy)}><FolderOpen size={14} aria-hidden="true" /> Fuentes locales{localSourceCount !== undefined && <span>{localSourceCount}</span>}</button>{live && <button onClick={showExports}><FolderDown size={14} /> Entregables</button>}<button onClick={() => pdf("meeting")} disabled={Boolean(busy)}>PDF para la reunión</button><button onClick={() => pdf("profile")} disabled={Boolean(busy)}>PDF para el perfil</button>
                 {!live && <button onClick={captureScreen} disabled={Boolean(busy)}>Capturar pantalla</button>}
               </div>
-              {screenshot && <div className="document-entry"><button onClick={() => setPreview({ title: "Captura adjunta", image: screenshot })}>Ver captura adjunta</button><button aria-label="Retirar captura" onClick={() => void run("Retirando captura", async () => { await commands.removeScreenshot(selected!); setScreenshot(null); })}><X size={14} /></button></div>}
-              {record.documents.map((doc) => <div key={doc.id} className="document-entry"><span title={doc.name}>{doc.name}<small>{doc.pageCount} p. · {doc.ocrPages} OCR · {doc.meetingId ? "Reunión" : "Perfil"}</small></span><button aria-label={`Retirar ${doc.name}`} onClick={() => void run("Retirando PDF", async () => { await commands.removePdf(selected!, doc.id); await load(selected!); })}><X size={14} /></button></div>)}
+              {screenshot && selected && <div className="document-entry"><button onClick={() => showAttachedScreenshot(screenshot)}>Ver captura adjunta</button><button aria-label="Retirar captura" onClick={() => void run("Retirando captura", async () => { await commands.removeScreenshot(selected, screenshot.id); if (currentId.current === selected) setScreenshot(null); })}><X size={14} /></button></div>}
+              {record.documents.map((doc) => <div key={doc.id} className="document-entry"><span title={doc.name}>{doc.name}<small>{doc.pageCount} p. · {doc.ocrPages} OCR · {doc.meetingId ? "Reunión" : "Perfil"}</small></span><button aria-label={`Retirar ${doc.name}`} onClick={() => {
+                if (!doc.meetingId) { setDeliveryFeedback(undefined); setProfilePdfRemoval(doc); return; }
+                void run("Retirando PDF", async () => { await commands.removePdf(selected!, doc.id); await load(selected!); });
+              }}><X size={14} aria-hidden="true" /></button></div>)}
               </div>
             </details>
             </div>
@@ -1484,11 +1731,11 @@ export function Workspace() {
       </>}
     </section>
 
-    {modal === "new" && setup && <Modal title={setup.reuse ? "Preparar otra sesión" : "Preparar reunión"} className="setup-modal" header={false} close={() => { if (!busy) setModal(undefined); }}>
+    {(modal === "new" || (modal === "calendar" && calendarFromSetup)) && setup && <Modal title={setup.reuse ? "Preparar otra sesión" : "Preparar reunión"} className="setup-modal" header={false} close={() => closeSetup()}>
       <SessionSetup draft={setup} onChange={setSetup} step={setupStep} onStep={setSetupStep} selectedEvent={selectedEvent}
-        onCalendar={() => { setCalendarFromSetup(true); setModal("calendar"); }}
+        onCalendar={(opener) => { calendarTrigger.current = opener; setCalendarFromSetup(true); setModal("calendar"); }}
         onClearCalendar={() => setSelectedEvent(undefined)}
-        onChoosePdf={pickSetupFiles} onSubmit={newMeeting} onClose={() => setModal(undefined)}
+        onChoosePdf={pickSetupFiles} onSubmit={newMeeting} onClose={() => closeSetup()}
         busy={Boolean(busy)} error={failure} readyModels={readyModels} download={download}
         onDownload={downloadCaptureModel} onCancelDownload={cancelCaptureDownload} />
     </Modal>}
@@ -1511,14 +1758,18 @@ export function Workspace() {
           setSourceRevision((value) => value + 1);
         }} />
     </Modal>}
-    {modal === "calendar" && <CalendarPicker fromSetup={calendarFromSetup}
+    {modal === "calendar" && <CalendarPicker fromSetup={calendarFromSetup} busy={Boolean(busy)} restoreFocusTo={calendarTrigger.current}
       onManual={() => { if (calendarFromSetup) setModal("new"); else beginSetup(); }}
-      onClose={() => setModal(calendarFromSetup ? "new" : undefined)} onChoose={(event) => {
-      if (calendarFromSetup && setup) {
-        const title = !setup.title.trim() || setup.title === selectedEvent?.title ? event.title : setup.title;
-        setSelectedEvent(event); setSetup({ ...setup, title }); setModal("new");
-      } else beginSetup(event);
-    }} />}
+      actionFor={(event) => sessionForEvent(event) ? "Abrir sesión de esta fecha"
+        : !calendarFromSetup && sessionInCalendarSeries(event) ? "Preparar otra sesión" : undefined}
+      onClose={() => setModal(calendarFromSetup ? "new" : undefined)} onChoose={chooseCalendarEvent} />}
+    {setupExit && <Modal title="¿Descartar preparación?" close={() => setSetupExit(undefined)}>
+      <p className="muted-text">Se perderán los cambios de esta preparación.</p>
+      <div className="modal-actions">
+        <button type="button" data-dialog-focus onClick={() => setSetupExit(undefined)}>Seguir editando</button>
+        <button type="button" className="danger" onClick={() => finishSetupExit(setupExit.meeting)}>Descartar preparación</button>
+      </div>
+    </Modal>}
     {modal === "settings" && <Modal title="Ajustes" className="settings-modal" close={() => { if (!busy) setModal(undefined); }}>
         {failure && <p className="dialog-feedback warning" role="alert">{failure}</p>}
       <SettingsSection title="Ventana">
@@ -1533,9 +1784,9 @@ export function Workspace() {
             checked={windowPrivacy} aria-describedby={windowPrivacy ? "window-privacy-description" : undefined} aria-disabled={privacyUpdating}
             onChange={(event) => void changeWindowPrivacy(event.target.checked)} />}
         </div>
-        <label className="wide overlay-opacity">Opacidad de la ventana
+        <label className="wide overlay-opacity">Opacidad del fondo flotante
           <div className="overlay-opacity-control">
-            <input type="range" aria-label="Opacidad de la ventana" aria-valuetext={`${overlayOpacity}%`} min={minOverlayOpacity} max={100} value={overlayOpacity}
+            <input type="range" aria-label="Opacidad del fondo flotante" aria-valuetext={`${overlayOpacity}%`} min={minOverlayOpacity} max={100} value={overlayOpacity}
               onChange={(event) => setOverlayOpacity(event.target.valueAsNumber)} />
             <output aria-hidden="true">{overlayOpacity}%</output>
           </div>
@@ -1548,28 +1799,42 @@ export function Workspace() {
         {!sourceSelection.systemIsInput && <label>Aplicación de audio<select disabled={Boolean(busy)} value={sourceSelection.processId ?? ""} onChange={(event) => setSources({ processId: Number(event.target.value) || undefined })}><option value="">Toda la salida elegida</option>{processes.map((process) => <option value={process.pid} key={process.pid}>{process.name}</option>)}</select></label>}
         {invalidRemote && <p className="wide warning">Elige una entrada virtual distinta del micrófono o usa la salida del sistema.</p>}
         <div className="wide row">
-          <button disabled={Boolean(busy)} onClick={() => setSources(macAudio)}>Usar audio del Mac</button>
+          <button disabled={Boolean(busy)} onClick={() => setSources(macAudio)}>Usar dispositivos predeterminados</button>
           <button disabled={Boolean(busy)} onClick={() => void Promise.all([commands.processes().then(setProcesses), commands.devices().then(setDevices)]).catch(report)}>Actualizar fuentes de audio</button>
-          {live && !sourceDraft && !reconnectSource && <button type="button" disabled>Aplicar fuentes</button>}
         </div>
-        <label className="wide check"><input type="checkbox" checked={capture.retainAudio} disabled={live} onChange={(event) => { setCapture({ ...capture, retainAudio: event.target.checked }); saveOptions({ retainAudio: event.target.checked }); }} /> Guardar pistas WAV</label>
+        {selected && <label className="wide check"><input type="checkbox" checked={meetingOptions.retainAudio} disabled={live || savingOptions}
+          onChange={(event) => saveOptions({ retainAudio: event.target.checked })} /> Guardar pistas WAV</label>}
       </SettingsSection>
       <SettingsSection title="Transcripción local">
-        <label>Modelo de transcripción<select value={captureModel} disabled={live || Boolean(busy)} onChange={(event) => setCapture({ ...capture, model: event.target.value })}>
+        <label>Modelo de transcripción<select value={captureModel} disabled={live || savingOptions || Boolean(busy)} onChange={(event) => {
+          if (selected) saveOptions({ captureModel: event.target.value });
+          else setCapture({ ...capture, model: event.target.value });
+        }}>
           <CaptureModelOptions language={language} />
         </select></label>
         <CaptureModelDownload className="wide" model={captureModel} available={readyModels.includes(captureModel)} download={download}
           onDownload={downloadCaptureModel} onCancelDownload={cancelCaptureDownload} />
       </SettingsSection>
       <SettingsSection title="Asistencia">
-        <label>Proveedor<select value={modelProvider} onChange={(event) => setModelProvider(event.target.value as ConfigurableProvider)}>
+        <label>Proveedor<select value={modelProvider} onChange={(event) => {
+          const next = event.target.value as ConfigurableProvider;
+          setModelProvider(next);
+          setResponseModelDraft(undefined);
+          if (!selected) setDefaultProvider(next);
+        }}>
           {(Object.keys(modelDefaults) as ConfigurableProvider[]).map((kind) => <option key={kind} value={kind}>{providers[kind]}</option>)}
         </select></label>
         <label>Longitud de las respuestas<select value={responseLength} onChange={(event) => setResponseLength(event.target.value as ResponseLength)}>
           {Object.entries(responseLengths).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select></label>
-        <div className="wide"><ResponseModelSetting provider={modelProvider} value={modelNames[modelProvider] ?? ""}
-          onChange={(model) => setModelNames((previous) => ({ ...previous, [modelProvider]: model }))} /></div>
+        <div className="wide"><ResponseModelSetting provider={modelProvider} value={editingMeetingModel ? responseModelDraft ?? settingsModel ?? "" : settingsModel ?? ""}
+          onChange={(model) => {
+            if (editingMeetingModel) setResponseModelDraft(model);
+            else setModelNames((previous) => ({ ...previous, [modelProvider]: model }));
+          }} />
+          {editingMeetingModel && responseModelDraft !== undefined && responseModelDraft.trim() !== (settingsModel ?? "") &&
+            <button type="button" disabled={savingOptions} onClick={() => saveOptions({ provider, responseModel: responseModelDraft.trim() || undefined })}>Aplicar modelo a esta reunión</button>}
+        </div>
         {modelProvider !== "ollama" && credentialField("gemini")}
       </SettingsSection>
       <SettingsSection title="Publicación privada">
@@ -1579,36 +1844,58 @@ export function Workspace() {
         <p className={sourceDraft ? "warning" : "muted-text"} role="status">{busy === "Cambiando fuentes de audio" ? "Cambiando fuentes de audio…"
           : sourceDraft ? "Cambios de audio sin aplicar" : "Puedes volver a conectar el audio"}</p>
         {sourceDraft && <button type="button" disabled={Boolean(busy)} onClick={() => { setSourceDraft(undefined); setFailure(""); }}>Descartar cambios</button>}
-        <button type="button" className="primary" disabled={invalidRemote || Boolean(busy)} onClick={applySources}>Aplicar fuentes</button>
+        <button type="button" className="primary" disabled={invalidRemote || Boolean(busy)} onClick={applySources}>{sourceDraft ? "Aplicar cambios de audio" : "Reconectar audio"}</button>
       </footer>}
+    </Modal>}
+    {profilePdfRemoval && selected && <Modal title="Retirar PDF del perfil" closeDisabled={Boolean(busy)} close={() => setProfilePdfRemoval(undefined)}>
+      <p>«{profilePdfRemoval.name}» dejará de estar disponible para todas las reuniones de este perfil.</p>
+      <DialogFeedback feedback={deliveryFeedback} busy={busy} />
+      <div className="modal-actions">
+        <button type="button" data-dialog-focus disabled={Boolean(busy)} onClick={() => setProfilePdfRemoval(undefined)}>Cancelar</button>
+        <button type="button" className="danger" disabled={Boolean(busy)} onClick={() => void runDelivery("Retirando PDF", async () => {
+          await commands.removePdf(selected, profilePdfRemoval.id);
+          await load(selected);
+          setProfilePdfRemoval(undefined);
+        })}>Retirar PDF</button>
+      </div>
     </Modal>}
     {modal === "summary" && record && <SummaryReview key={record.meeting.id} record={record} models={modelNames}
       restoreFocusTo={summaryTrigger.current} onClose={() => setModal(undefined)} />}
-    {modal === "exports" && exports && <Modal title="Entregables de la reunión" className="exports-modal" restoreFocusTo={exportsTrigger.current} close={() => { if (!busy) setModal(undefined); }}>
+    {modal === "exports" && exports && <Modal title="Entregables de la reunión" className="exports-modal" restoreFocusTo={exportsTrigger.current} closeDisabled={Boolean(busy)} close={() => setModal(undefined)}>
       <div className="delivery-toolbar">
-        <nav className="delivery-tabs" aria-label="Entregable">{Object.entries(exportLabels).map(([key, label]) => <button type="button" key={key} data-dialog-focus={exportTab === key ? true : undefined} aria-pressed={exportTab === key} disabled={Boolean(busy)} onClick={() => { setExportTab(key as keyof Exports); setDeliveryFeedback(undefined); }}>{label}</button>)}</nav>
+        <div className="delivery-tabs" role="tablist" aria-label="Entregable">{exportTabs.map((key) => <button type="button" role="tab" id={`delivery-tab-${key}`} aria-controls="delivery-panel" key={key} tabIndex={exportTab === key ? 0 : -1} data-dialog-focus={exportTab === key ? true : undefined}
+          aria-selected={exportTab === key} disabled={Boolean(busy)} onKeyDown={(event) => navigateExportTabs(event, key)} onClick={() => setExportTab(key)}>{exportLabels[key]}</button>)}</div>
         <button type="button" className="delivery-raw" aria-pressed={exportRaw} onClick={() => setExportRaw((current) => !current)}>Ver Markdown</button>
+        {live && <div className="delivery-revision"><span>Vista del minuto {fmt(exports.cutoffMs)}</span><button type="button" disabled={Boolean(busy)} onClick={() => void runDelivery("Actualizando vista", async () => {
+          setExports(await commands.exports(exports.meetingId));
+          setSavedExportPath(undefined);
+          setDeliveryFeedback({ text: "Vista actualizada.", error: false });
+        })}>Actualizar vista</button></div>}
       </div>
-      {exportRaw ? <pre key={exportTab} className="export-preview" tabIndex={0} aria-label={`Markdown de ${exportNames[exportTab]}`}>{exports[exportTab]}</pre> :
-        <article key={exportTab} className="summary-preview export-rendered" tabIndex={0} aria-label={`Vista previa de ${exportNames[exportTab]}`}>
+      {exportRaw ? <pre key={exportTab} role="tabpanel" id="delivery-panel" aria-labelledby={`delivery-tab-${exportTab}`} className="export-preview" tabIndex={0}>{exports.documents[exportTab]}</pre> :
+        <article key={exportTab} role="tabpanel" id="delivery-panel" aria-labelledby={`delivery-tab-${exportTab}`} className="summary-preview export-rendered" tabIndex={0}>
           <ReactMarkdown skipHtml disallowedElements={["img"]} components={{ a: ({ href, children, node }) => {
             const prefix = "transcripcion.md#segment-";
             const segment = href?.startsWith(prefix) ? record?.segments.find(({ id }) => id === href.slice(prefix.length)) : undefined;
             if (!segment) return <span>{children}</span>;
             const returnTo = `delivery-citation-${node?.position?.start.offset ?? segment.id}`;
             return <button id={returnTo} type="button" className="summary-citation" onClick={() => setExportExcerpt({ segment, returnTo })}>{children}</button>;
-          } }}>{exports[exportTab]}</ReactMarkdown>
+          } }}>{exports.documents[exportTab]}</ReactMarkdown>
         </article>}
       <footer>
         <DialogFeedback feedback={deliveryFeedback} busy={busy} />
         <div className="modal-actions">
           <button type="button" disabled={Boolean(busy)} onClick={() => void runDelivery("Copiando Markdown", async () => {
-            await navigator.clipboard.writeText(exports[exportTab]); setDeliveryFeedback({ text: "Markdown copiado.", error: false });
-          })}><Clipboard size={16} aria-hidden="true" /> Copiar</button>
+            await navigator.clipboard.writeText(exports.documents[exportTab]); setDeliveryFeedback({ text: "Markdown copiado.", error: false });
+          })}><Clipboard size={16} aria-hidden="true" /> Copiar Markdown</button>
+          {savedExportPath && <button type="button" disabled={Boolean(busy)} onClick={() => void runDelivery("Abriendo Finder", async () => commands.revealExport(savedExportPath))}><FolderOpen size={16} aria-hidden="true" /> Mostrar en Finder</button>}
           <button type="button" disabled={Boolean(busy)} onClick={() => { setPublished(""); setDeliveryFeedback(undefined); setModal("publish"); }}>Publicar en servidor privado</button>
           <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => void runDelivery("Exportando", async () => {
             const dir = await open({ directory: true, title: "Carpeta de destino" });
-            if (typeof dir === "string") { const paths = await commands.save(selected!, dir); setNotice(`Se guardaron ${paths.length} archivos en ${dir}.`); setModal(undefined); }
+            if (typeof dir !== "string") return;
+            const paths = await commands.save(exports.meetingId, dir, exports);
+            setSavedExportPath(paths[0]);
+            setDeliveryFeedback({ text: `Se guardaron ${paths.length} archivos.`, error: false });
           })}><FolderDown size={16} aria-hidden="true" /> Guardar los cuatro</button>
         </div>
       </footer>
@@ -1617,8 +1904,8 @@ export function Workspace() {
     {modal === "publish" && <Modal title="Publicar en servidor privado" className="publish-modal" closeDisabled={Boolean(busy)} close={() => { if (!busy) { setDeliveryFeedback(undefined); setModal("exports"); } }}>
       <form className="stack" onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !server.trim()) return;
-        void runDelivery("Publicando reunión", async () => setPublished(await commands.publish(selected!, server.trim())));
+        if (busy || !server.trim() || !exports) return;
+        void runDelivery("Publicando reunión", async () => setPublished(await commands.publish(exports.meetingId, server.trim(), exports)));
       }}>
         <p>Se publicarán los cuatro archivos de «{record?.meeting.title}».</p>
         <ul className="publish-files" aria-label="Archivos que se publicarán">{Object.values(exportNames).map((name) => <li key={name}><code>{name}</code></li>)}</ul>
@@ -1642,9 +1929,30 @@ export function Workspace() {
         <button type="button" onClick={() => void actOnCitation(preview.citation!, "open")}><ExternalLink size={15} aria-hidden="true" /> {preview.citation.kind === "obsidian" ? "Abrir en Obsidian" : "Abrir archivo original"}</button>
         {preview.citation.feedback && <p className={preview.citation.feedback.error ? "warning" : "muted-text"} role={preview.citation.feedback.error ? "alert" : "status"}>{preview.citation.feedback.text}</p>}
       </div>}
-      {preview.pending && <><DialogFeedback feedback={deliveryFeedback} busy={busy} /><div className="modal-actions"><button type="button" disabled={Boolean(busy)} onClick={() => setPreview(undefined)}>Descartar</button><button type="button" className="primary" disabled={Boolean(busy)} onClick={() => void runDelivery("Adjuntando captura", async () => {
-        await commands.attachScreenshot(selected!, preview.image!); setScreenshot(preview.image!); setPreview(undefined);
-      })}>Adjuntar a esta reunión</button></div></>}
+      {preview.attachment && selected && <>
+        {preview.attachment.text ? <details className="capture-text"><summary>Texto reconocido</summary><pre className="text-preview">{preview.attachment.text}</pre></details> :
+          <p className="muted-text">{preview.attachment.ocrError ?? (preview.attachment.legacy ? "Captura guardada antes de incluir el OCR." : "No se detectó texto en la captura.")}</p>}
+        {preview.attachment.text && <label className="check"><input type="checkbox" checked={preview.attachment.allowGemini} disabled={Boolean(busy)} onChange={(event) => {
+          const current = preview.attachment!;
+          const allow = event.target.checked;
+          void runDelivery("Guardando permiso de captura", async () => {
+            await commands.setScreenshotConsent(selected, current.id, allow);
+            const updated = { ...current, allowGemini: allow };
+            setScreenshot(updated);
+            setPreview((existing) => existing?.attachment?.id === current.id ? { ...existing, attachment: updated } : existing);
+          });
+        }} /> Permitir el envío del texto al proveedor remoto</label>}
+        {(preview.attachment.legacy || preview.attachment.ocrError) && <div className="modal-actions"><button type="button" disabled={Boolean(busy)} onClick={() => void runDelivery("Reconociendo captura", async () => {
+          const current = preview.attachment!;
+          const updated = await commands.attachScreenshot(selected, current.preview, current.id);
+          setScreenshot(updated); showAttachedScreenshot(updated);
+        })}>Reconocer texto</button></div>}
+        <DialogFeedback feedback={deliveryFeedback} busy={busy} />
+      </>}
+      {preview.pending && <>{screenshot && <p className="muted-text">La nueva captura sustituirá a la adjunta.</p>}<DialogFeedback feedback={deliveryFeedback} busy={busy} /><div className="modal-actions"><button type="button" disabled={Boolean(busy)} onClick={() => setPreview(undefined)}>Descartar</button><button type="button" className="primary" disabled={Boolean(busy)} onClick={() => void runDelivery("Adjuntando captura", async () => {
+        const attached = await commands.attachScreenshot(selected!, preview.image!, screenshot?.id, preview.observedAt);
+        setScreenshot(attached); setPreview(undefined);
+      })}>{screenshot ? "Reemplazar captura" : "Adjuntar a esta reunión"}</button></div></>}
     </Modal>}
     {review && record && <ReviewForm segment={review} all={record.segments} close={() => setReview(undefined)} onSave={async (change) => { await commands.review(selected!, review.id, change); await load(selected!); }} />}
   </main>;

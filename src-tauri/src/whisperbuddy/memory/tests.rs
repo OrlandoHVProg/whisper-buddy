@@ -8,6 +8,21 @@ fn database() -> Connection {
     connection
 }
 
+pub(super) fn remove_migrations_after_series(connection: &Connection) {
+    connection.execute_batch(
+        "ALTER TABLE meeting_summary_drafts DROP COLUMN previous_markdown;
+         DROP TABLE meeting_screenshots;
+         DROP INDEX meetings_calendar_occurrence;
+         DROP INDEX meetings_calendar_series;
+         ALTER TABLE meetings DROP COLUMN calendar_occurrence;
+         ALTER TABLE meetings DROP COLUMN calendar_series;
+         ALTER TABLE meetings DROP COLUMN series_title;
+         ALTER TABLE meetings DROP COLUMN capture_model;
+         ALTER TABLE meetings DROP COLUMN response_provider;
+         ALTER TABLE meetings DROP COLUMN response_model;",
+    ).unwrap();
+}
+
 fn meeting(connection: &Connection, profile: Profile) -> Meeting {
     create_meeting(
         connection,
@@ -66,6 +81,20 @@ impl Drop for Scratch {
     }
 }
 
+#[tokio::test]
+async fn local_search_distinguishes_empty_from_a_corrupt_index() {
+    let fixture = Scratch::new();
+    let search = |kind| search_local_kind(
+        local_context::Index::at(&fixture.0), "meeting".to_owned(), "meeting", "Aster".to_owned(), false,
+        kind, 5, Instant::now() + Duration::from_secs(2),
+    );
+    let (hits, issue) = search(Kind::Obsidian).await;
+    assert!(hits.is_empty() && issue.is_none());
+    fs::write(fixture.0.join("local-context.sqlite3"), b"broken index").unwrap();
+    let (hits, issue) = search(Kind::Git).await;
+    assert!(hits.is_empty() && issue == Some(LocalSearchIssue::IndexUnavailable));
+}
+
 #[test]
 fn reuses_a_confirmed_spelling_across_tracks_and_keeps_the_raw_caption() {
     use crate::whisperbuddy::transcript_context::TranscriptContext;
@@ -94,6 +123,7 @@ fn reuses_a_confirmed_spelling_across_tracks_and_keeps_the_raw_caption() {
 #[test]
 fn migrates_existing_meetings_and_persists_only_their_own_summary_drafts() {
     let mut connection = database();
+    remove_migrations_after_series(&connection);
     connection
         .execute_batch(
             "DROP TABLE meeting_summary_drafts;
@@ -110,18 +140,50 @@ fn migrates_existing_meetings_and_persists_only_their_own_summary_drafts() {
         .execute("UPDATE meetings SET ended_at=created_at WHERE id=?1", [&archived.id])
         .unwrap();
     init(&mut connection).unwrap();
-    assert_eq!(load_summary_draft(&connection, &archived.id).unwrap(), None);
-    assert!(save_summary_draft(&connection, &active.id, "Texto provisional").is_err());
-    save_summary_draft(&connection, &archived.id, "# Resumen\n\nPrimera revisión").unwrap();
-    save_summary_draft(&connection, &archived.id, "# Resumen\n\nÚltima revisión").unwrap();
+    assert_eq!(load_summary_draft(&connection, &archived.id).unwrap().markdown, None);
+    assert!(save_summary_draft(&connection, &active.id, "Texto provisional", false).is_err());
+    save_summary_draft(&connection, &archived.id, "# Resumen\n\nPrimera revisión", false).unwrap();
+    save_summary_draft(&connection, &archived.id, "# Resumen\n\nÚltima revisión", false).unwrap();
     assert_eq!(
-        load_summary_draft(&connection, &archived.id).unwrap().as_deref(),
+        load_summary_draft(&connection, &archived.id).unwrap().markdown.as_deref(),
         Some("# Resumen\n\nÚltima revisión")
     );
     assert!(load_summary_draft(&connection, &active.id).is_err());
     connection.execute("DELETE FROM meetings WHERE id=?1", [&archived.id]).unwrap();
     let rows: i64 = connection.query_row("SELECT count(*) FROM meeting_summary_drafts", [], |row| row.get(0)).unwrap();
     assert_eq!(rows, 0);
+}
+
+#[test]
+fn summary_revisions_survive_migration_and_manual_edits_keep_the_previous_draft() {
+    let mut connection = database();
+    let archived = meeting(&connection, Profile::Meeting);
+    connection.execute(
+        "UPDATE meetings SET ended_at=?2 WHERE id=?1", params![archived.id, "2026-11-13T16:50:00Z"],
+    ).unwrap();
+    connection.execute_batch(
+        "ALTER TABLE meeting_summary_drafts DROP COLUMN previous_markdown;
+         PRAGMA user_version=11;",
+    ).unwrap();
+    connection.execute(
+        "INSERT INTO meeting_summary_drafts(meeting_id,markdown) VALUES(?1,?2)", params![archived.id, "Primera revisión"],
+    ).unwrap();
+    init(&mut connection).unwrap();
+    let loaded = load_summary_draft(&connection, &archived.id).unwrap();
+    assert_eq!(loaded.markdown.as_deref(), Some("Primera revisión"));
+    assert!(loaded.previous.is_none());
+
+    save_summary_draft(&connection, &archived.id, "Resumen regenerado", true).unwrap();
+    save_summary_draft(&connection, &archived.id, "Resumen regenerado y revisado", false).unwrap();
+    save_summary_draft(&connection, &archived.id, "Resumen regenerado y revisado", true).unwrap();
+    let loaded = load_summary_draft(&connection, &archived.id).unwrap();
+    assert_eq!(loaded.markdown.as_deref(), Some("Resumen regenerado y revisado"));
+    assert_eq!(loaded.previous.as_deref(), Some("Primera revisión"));
+
+    save_summary_draft(&connection, &archived.id, loaded.previous.as_deref().unwrap(), true).unwrap();
+    let restored = load_summary_draft(&connection, &archived.id).unwrap();
+    assert_eq!(restored.markdown.as_deref(), Some("Primera revisión"));
+    assert_eq!(restored.previous.as_deref(), Some("Resumen regenerado y revisado"));
 }
 
 #[test]
@@ -137,6 +199,7 @@ fn session_series_migrates_and_survives_deleting_the_original() {
             params![session.id, previous.id],
         ).unwrap();
     }
+    remove_migrations_after_series(&connection);
     connection.execute_batch(
         "ALTER TABLE meetings DROP COLUMN series_id;
          PRAGMA user_version=7;"
@@ -323,6 +386,7 @@ fn simulated_fifty_minute_call_restores_evidence_and_exports_after_provider_outa
             "¿Qué se acordó sobre la retención de datos?",
         ),
     ]);
+    turns.last_mut().unwrap().speaker = None;
     for segment in &turns[..23] {
         save_segments(&mut connection, &meeting.id, vec![segment.clone()]).unwrap();
     }
@@ -398,6 +462,8 @@ fn simulated_fifty_minute_call_restores_evidence_and_exports_after_provider_outa
         .transcript
         .contains("<a id=\"segment-agreement-30\"></a>"));
     assert!(exports.transcript.contains("03:00 · Lucía Ramos"));
+    assert!(exports.transcript.contains("49:10 · Audio remoto** · es"));
+    assert!(!exports.transcript.contains("Audio remoto** · Audio remoto"));
     assert!(exports.transcript.contains("30:00–30:06"));
     assert!(exports.minutes.contains("2026-11-30"));
     assert!(exports
@@ -880,11 +946,12 @@ fn preparation_choices_survive_reopening_and_a_migrated_history() {
     let mut connection = database();
     let prepared = meeting(&connection, Profile::Meeting);
     assert_eq!(prepared.options, MeetingOptions::default());
-    let chosen = MeetingOptions { auto_answer: true, retain_audio: true, audio_consent: false };
-    set_meeting_options(&connection, &prepared.id, chosen).unwrap();
+    let chosen = MeetingOptions { auto_answer: true, retain_audio: true, ..Default::default() };
+    set_meeting_options(&connection, &prepared.id, chosen.clone()).unwrap();
     assert_eq!(load_meeting(&mut connection, &prepared.id).unwrap().meeting.options, chosen);
     assert!(set_meeting_options(&connection, "missing", chosen).is_err());
 
+    remove_migrations_after_series(&connection);
     connection
         .execute_batch(
             "ALTER TABLE meetings DROP COLUMN auto_answer;
@@ -898,6 +965,38 @@ fn preparation_choices_survive_reopening_and_a_migrated_history() {
     let migrated = load_meeting(&mut connection, &prepared.id).unwrap().meeting;
     assert_eq!(migrated.options, MeetingOptions::default());
     assert_eq!(migrated.title, prepared.title);
+}
+
+#[test]
+fn legacy_options_require_explicit_provider_and_new_choices_are_per_meeting() {
+    let mut connection = database();
+    let spanish = meeting(&connection, Profile::Meeting);
+    let english = meeting(&connection, Profile::Interview);
+    remove_migrations_after_series(&connection);
+    connection.execute_batch("PRAGMA user_version=8;").unwrap();
+    connection.execute(
+        "UPDATE meetings SET auto_answer=1, retain_audio=1, audio_consent=1 WHERE id=?1",
+        [&spanish.id],
+    ).unwrap();
+    init(&mut connection).unwrap();
+    let legacy = meeting_by_id(&connection, &spanish.id).unwrap().options;
+    assert!(legacy.auto_answer && legacy.retain_audio);
+    assert!(!legacy.audio_consent && legacy.provider.is_none());
+
+    let prepared = MeetingOptions {
+        capture_model: Some("whisper-turbo".into()), provider: Some(Provider::GeminiLive),
+        audio_consent: true, ..legacy
+    };
+    let spanish_options = set_meeting_options(&connection, &spanish.id, prepared).unwrap();
+    let english_options = set_meeting_options(&connection, &english.id, MeetingOptions {
+        capture_model: Some("parakeet-ultra".into()), provider: Some(Provider::Ollama),
+        audio_consent: true, response_model: Some("gemma3:4b".into()), ..Default::default()
+    }).unwrap();
+    assert_eq!(spanish_options.response_model.as_deref(), Some(response_model(Provider::GeminiLive, None).unwrap().as_str()));
+    assert!(spanish_options.audio_consent);
+    assert!(!english_options.audio_consent);
+    assert_eq!(meeting_by_id(&connection, &spanish.id).unwrap().options, spanish_options);
+    assert_eq!(meeting_by_id(&connection, &english.id).unwrap().options, english_options);
 }
 
 #[test]

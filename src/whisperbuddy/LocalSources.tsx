@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Ref } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileText, FolderOpen, GitBranch, RotateCw, X } from "lucide-react";
 import { commands, type LocalSource, type LocalSourceKind, type Profile, type Provider } from "./api";
+import { Modal } from "./Dialog";
 
 export interface DraftLocalSource {
   kind: LocalSourceKind;
@@ -95,6 +96,15 @@ function CloudToggle({ name, allowed, disabled, change }: { name: string; allowe
   </label>;
 }
 
+function SourceDetails({ source, index, error }: { source: Pick<LocalSource, "label" | "kind" | "path">; index: string; error?: string | null }) {
+  return <details className="local-source-details">
+    <summary aria-label={`Detalles de ${source.label}`}>{error ? "Detalles · error de indexación" : "Detalles"}</summary>
+    <small>{source.kind === "git" ? "Git" : "Obsidian"} · {source.path}</small>
+    <small>{index}</small>
+    {error && <small className="warning">{error}</small>}
+  </details>;
+}
+
 function LinkedSource({ source, showPermission = false }: { source: LocalSource; showPermission?: boolean }) {
   const KindIcon = source.kind === "git" ? GitBranch : FileText;
   const scope = source.scope.kind === "profile" ? "Perfil" : source.scope.kind === "project" ? "Proyecto" : "Esta reunión";
@@ -102,13 +112,11 @@ function LinkedSource({ source, showPermission = false }: { source: LocalSource;
     ? `${source.files} ${source.files === 1 ? "archivo" : "archivos"}` : "Pendiente de indexar";
   return <div className="local-source-name">
     <strong><KindIcon size={16} aria-hidden="true" />{source.label}</strong>
-    <small className="local-source-path" title={source.path}>{source.kind === "git" ? "Git" : "Obsidian"} · {source.path}</small>
     <div className="local-source-status">
       <small>{scope}</small>
-      <small className={source.error ? "warning" : undefined}>{index}</small>
-      {showPermission && <small>{source.allowGemini ? "Gemini permitido" : "Solo local"}</small>}
+      {showPermission && <small>{source.allowGemini ? "Envío a la nube permitido" : "Solo local"}</small>}
     </div>
-    {source.error && <small className="warning">{source.error}</small>}
+    <SourceDetails source={source} index={index} error={source.error} />
   </div>;
 }
 
@@ -201,11 +209,8 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
         const Icon = source.kind === "git" ? GitBranch : FileText;
         return <li className="local-source" key={`${source.kind}:${source.path}`}>
           <div className="local-source-name"><strong><Icon size={16} aria-hidden="true" />{name}</strong>
-            <small className="local-source-path" title={source.path}>{source.kind === "git" ? "Git" : "Obsidian"} · {source.path}</small>
-            <div className="local-source-status">
-              <small>Se indexará al crear la reunión</small>
-              {source.previouslyAllowedGemini && source.scope === "meeting" && <small>Gemini permitido en la sesión anterior</small>}
-            </div>
+            {source.previouslyAllowedGemini && source.scope === "meeting" && <small>Envío a la nube permitido en la sesión anterior</small>}
+            <SourceDetails source={{ ...source, label: name }} index="Se indexará al crear la reunión" />
           </div>
           <div className="local-source-actions">
             <ScopeSelect label={`Alcance de ${name}`} value={source.scope} change={(scope) => change(source, { scope, allowGemini: false })} />
@@ -268,6 +273,8 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [hint, setHint] = useState<RepoHint>();
+  const [unlinkTarget, setUnlinkTarget] = useState<LocalSource>();
+  const unlinkTrigger = useRef<HTMLButtonElement | null>(null);
   const controls = useRef<HTMLFieldSetElement>(null);
   const focusControlsAfterUnlink = useRef(false);
 
@@ -298,6 +305,14 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
     });
   }
 
+  function unlink(source: LocalSource) {
+    setUnlinkTarget(undefined);
+    void mutate("Retirando fuente…", async () => {
+      await commands.unlinkLocalSource(source.id);
+      focusControlsAfterUnlink.current = true;
+    });
+  }
+
   return <div className="local-sources-body">
     {sources && !listError && <p className="muted-text" role="status">{localSourceAvailability(sources, provider)}</p>}
     <fieldset ref={controls} className="local-sources-controls" disabled={Boolean(pending)}>
@@ -317,11 +332,18 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
         <div className="local-source-actions">
           <CloudToggle name={source.label} allowed={source.allowGemini} disabled={Boolean(pending)} change={(allowed) => void mutate("Guardando permiso…", () => commands.allowGeminiForSource(source.id, allowed))} />
           <button type="button" className="icon-button" title="Reindexar" aria-label={`Reindexar ${source.label}`} disabled={Boolean(pending) || source.indexing} onClick={() => void mutate("Reindexando…", () => commands.reindexLocalSource(source.id))}><RotateCw size={16} aria-hidden="true" /></button>
-          <button type="button" className="icon-button" title="Retirar fuente" aria-label={`Retirar ${source.label}`} disabled={Boolean(pending)} onClick={() => void mutate("Retirando fuente…", async () => {
-            await commands.unlinkLocalSource(source.id);
-            focusControlsAfterUnlink.current = true;
-          })}><X size={16} aria-hidden="true" /></button>
+          <button type="button" className="icon-button" title="Retirar fuente" aria-label={`Retirar ${source.label}`} disabled={Boolean(pending)} onClick={(event) => {
+            if (source.scope.kind === "meeting") unlink(source);
+            else { unlinkTrigger.current = event.currentTarget; setUnlinkTarget(source); }
+          }}><X size={16} aria-hidden="true" /></button>
         </div>
       </li>)}</ul>}
+    {unlinkTarget && <Modal title="Retirar fuente compartida" close={() => setUnlinkTarget(undefined)} restoreFocusTo={unlinkTrigger.current}>
+      <p className="muted-text">«{unlinkTarget.label}» dejará de estar disponible en las sesiones del {unlinkTarget.scope.kind === "profile" ? "perfil" : "proyecto"}.</p>
+      <footer className="modal-actions">
+        <button type="button" data-dialog-focus onClick={() => setUnlinkTarget(undefined)}>Cancelar</button>
+        <button type="button" className="danger" onClick={() => unlink(unlinkTarget)}>Retirar fuente</button>
+      </footer>
+    </Modal>}
   </div>;
 }

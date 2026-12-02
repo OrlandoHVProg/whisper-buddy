@@ -319,7 +319,7 @@ LOCAL_MOCK = r"""
     }
     if (name === "wb_search" && args.query === "ASTER-LOCAL-REVIEW-9473") {
       calls.push({name, args});
-      return visible(args.meetingId).filter((item) => item.kind === "obsidian" && !stale.has(item.id)).map(ref);
+      return { sources: visible(args.meetingId).filter((item) => item.kind === "obsidian" && !stale.has(item.id)).map(ref) };
     }
     return invoke(name, args);
   };

@@ -4,6 +4,7 @@ use super::{
 };
 use crate::whisperbuddy::{capture::Capture, local_context::Index, providers::Requests};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use serde::Deserialize;
 use std::collections::HashSet;
 use std::path::Path;
 use tauri::{AppHandle, Manager};
@@ -35,6 +36,79 @@ pub(super) fn migrate_series(connection: &Connection) -> Result<()> {
             SELECT root_id FROM series WHERE series.id=meetings.id AND root_id<>meetings.id
          );",
     ).map_err(db_error)
+}
+
+pub(super) fn migrate_calendar(connection: &Connection) -> Result<()> {
+    connection.execute_batch(
+        "ALTER TABLE meetings ADD COLUMN series_title TEXT;
+         ALTER TABLE meetings ADD COLUMN calendar_series TEXT;
+         ALTER TABLE meetings ADD COLUMN calendar_occurrence TEXT;
+         CREATE UNIQUE INDEX meetings_calendar_occurrence ON meetings(calendar_occurrence)
+             WHERE calendar_occurrence IS NOT NULL;
+         CREATE INDEX meetings_calendar_series ON meetings(calendar_series)
+             WHERE calendar_series IS NOT NULL;
+         UPDATE meetings SET series_title=COALESCE(
+            (SELECT title FROM meetings origin WHERE origin.id=meetings.series_id),
+            (SELECT title FROM meetings peer WHERE peer.series_id=meetings.series_id
+             ORDER BY peer.created_at, peer.id LIMIT 1)
+         ) WHERE series_id IS NOT NULL;",
+    ).map_err(db_error)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CalendarIdentity {
+    title: String,
+    occurrence_key: String,
+    series_key: Option<String>,
+}
+
+pub(super) fn link_calendar_occurrence(connection: &Connection, meeting: &mut Meeting) -> Result<()> {
+    let Some(event) = meeting.calendar_event.as_deref().and_then(|event| serde_json::from_str::<CalendarIdentity>(event).ok()) else {
+        return Ok(());
+    };
+    let valid_key = |key: &str| !key.trim().is_empty() && key.len() <= 4096;
+    if !valid_key(&event.occurrence_key) || event.series_key.as_deref().is_some_and(|key| !valid_key(key)) {
+        return Err("Identificador de Calendario inválido".into());
+    }
+    let exists: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM meetings WHERE calendar_occurrence=?1)",
+        [&event.occurrence_key],
+        |row| row.get(0),
+    ).map_err(db_error)?;
+    if exists {
+        return Err("Ya hay una sesión para este evento. Ábrela desde Calendario".into());
+    }
+    if let Some(key) = &event.series_key {
+        let group = connection.query_row(
+            "SELECT series_id, series_title FROM meetings WHERE calendar_series=?1
+             ORDER BY created_at, id LIMIT 1",
+            [key],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        ).optional().map_err(db_error)?;
+        if let Some((id, title)) = group {
+            meeting.series_id = Some(id);
+            meeting.series_title = Some(title);
+        } else {
+            let group_is_linked: bool = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM meetings WHERE series_id=?1 AND calendar_series IS NOT NULL)",
+                [&meeting.series_id],
+                |row| row.get(0),
+            ).map_err(db_error)?;
+            // Explicitly reusing a formerly manual group can link it to a recurrence once.
+            if meeting.series_id.is_none() || group_is_linked {
+                meeting.series_id = Some(Uuid::new_v4().to_string());
+                meeting.series_title = super::clean(event.title).or_else(|| Some(meeting.title.clone()));
+            }
+        }
+    }
+    meeting.calendar_series = event.series_key;
+    meeting.calendar_occurrence = Some(event.occurrence_key);
+    connection.execute(
+        "UPDATE meetings SET series_id=?2,series_title=?3,calendar_series=?4,calendar_occurrence=?5 WHERE id=?1",
+        params![meeting.id, meeting.series_id, meeting.series_title, meeting.calendar_series, meeting.calendar_occurrence],
+    ).map_err(db_error)?;
+    Ok(())
 }
 
 pub(super) fn reuse_preparation(
@@ -76,19 +150,21 @@ pub(super) fn reuse_preparation(
     // A series survives deletion of its original session. Previous context
     // retains its separate foreign key and authorization.
     meeting.series_id = Some(source.series_id.unwrap_or_else(|| source.id.clone()));
+    meeting.series_title = Some(source.series_title.unwrap_or(source.title));
     meeting.previous_meeting_id = Some(source.id);
     meeting.use_previous_context = use_previous_context;
     meeting.allow_previous_context_in_gemini = use_previous_context && cloud;
     connection
         .execute(
             "UPDATE meetings SET previous_meeting_id=?2, use_previous_context=?3,
-             allow_previous_context_in_gemini=?4, series_id=?5 WHERE id=?1",
+             allow_previous_context_in_gemini=?4, series_id=?5, series_title=?6 WHERE id=?1",
             params![
                 meeting.id,
                 meeting.previous_meeting_id,
                 meeting.use_previous_context,
                 meeting.allow_previous_context_in_gemini,
                 meeting.series_id,
+                meeting.series_title,
             ],
         )
         .map_err(db_error)?;
@@ -326,4 +402,57 @@ pub fn resume_pending_deletions(app: &AppHandle) {
             Err(error) => log::warn!("WhisperBuddy pending deletions: {error}"),
         }
     });
+}
+
+#[cfg(test)]
+mod calendar_tests {
+    use super::*;
+    use crate::whisperbuddy::memory::{create_meeting, init, Profile, TranscriptionLanguage};
+
+    fn create_linked(
+        connection: &mut Connection,
+        title: &str,
+        occurrence: &str,
+        series: &str,
+        previous: Option<&str>,
+    ) -> Result<Meeting> {
+        let tx = connection.transaction().map_err(db_error)?;
+        let calendar_event = serde_json::json!({"title": "Diaria", "occurrenceKey": occurrence, "seriesKey": series});
+        let mut meeting = create_meeting(
+            &tx,
+            title.into(),
+            Profile::Meeting,
+            Some(calendar_event.to_string()),
+            None,
+            TranscriptionLanguage::default(),
+        )?;
+        reuse_preparation(&tx, &mut meeting, previous, &[], false, false)?;
+        link_calendar_occurrence(&tx, &mut meeting)?;
+        tx.commit().map_err(db_error)?;
+        Ok(meeting)
+    }
+
+    #[test]
+    fn recurring_calendar_link_is_unique_per_occurrence_and_groups_by_identity() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        init(&mut connection).unwrap();
+        let first = create_linked(&mut connection, "Título editado", "a/1", "a", None).unwrap();
+        let second = create_linked(&mut connection, "Diaria", "a/2", "a", Some(&first.id)).unwrap();
+        let other = create_linked(&mut connection, "Diaria", "b/1", "b", Some(&first.id)).unwrap();
+        assert_eq!(first.series_id, second.series_id);
+        assert_ne!(first.series_id, other.series_id);
+        assert_eq!(second.series_title.as_deref(), Some("Diaria"));
+        assert_eq!(second.previous_meeting_id.as_deref(), Some(first.id.as_str()));
+        assert!(!second.use_previous_context);
+        assert!(!second.allow_previous_context_in_gemini);
+        assert!(create_linked(&mut connection, "Cambio horario", "a/1", "a", None).is_err());
+        let count = connection.query_row("SELECT count(*) FROM meetings", [], |row| row.get::<_, i64>(0)).unwrap();
+        assert_eq!(count, 3);
+
+        connection.execute("DELETE FROM meetings WHERE id=?1", [&first.id]).unwrap();
+        let survivor = meeting_by_id(&connection, &second.id).unwrap();
+        assert_eq!(survivor.series_title.as_deref(), Some("Diaria"));
+        assert_eq!(survivor.calendar_occurrence.as_deref(), Some("a/2"));
+        assert!(survivor.previous_meeting_id.is_none());
+    }
 }

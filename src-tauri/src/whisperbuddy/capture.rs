@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -29,13 +29,15 @@ const AUDIO_QUEUE: usize = 512;
 // Audio chunks use callback timestamps, which can differ slightly across devices.
 const SOURCE_SWITCH_GAP_MS: i64 = 100;
 // A transcriber that stops is started again after these waits. One that keeps failing
-// stays stopped, with its gap in the transcript, until the capture is paused and resumed.
+// stays stopped, with its gap in the transcript, until explicitly retried.
 const RESTART_DELAYS: [Duration; 3] = [
     Duration::from_secs(2),
     Duration::from_secs(10),
     Duration::from_secs(30),
 ];
 const RESTART_HEALTHY_AFTER: Duration = Duration::from_secs(60);
+const RECOVERY_FEED_WINDOW: Duration = Duration::from_millis(500);
+const INACTIVE_GENERATION: u32 = u32::MAX;
 // Time given to the remote caption of the same moment to arrive before a microphone
 // turn is compared with it.
 const ECHO_WAIT: Duration = Duration::from_millis(350);
@@ -73,7 +75,7 @@ struct Run {
     origin: i64,
     sources: [DeviceSource; 2],
     devices: [Option<DeviceWorker>; 2],
-    changes: mpsc::Sender<SourceChange>,
+    changes: mpsc::Sender<CaptureChange>,
     task: tokio::task::JoinHandle<Result<(), String>>,
 }
 
@@ -121,6 +123,11 @@ struct SourceChange {
     applied: oneshot::Sender<()>,
 }
 
+enum CaptureChange {
+    Sources(SourceChange),
+    RetryDecoder(Channel),
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureOptions {
@@ -129,7 +136,6 @@ pub struct CaptureOptions {
     system_is_input: bool,
     process_id: Option<u32>,
     model: String,
-    retain_audio: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -196,6 +202,16 @@ struct CaptureStatus {
     state: &'static str,
     detail: Option<String>,
     level: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transcription: Option<DecoderStatus>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DecoderStatus {
+    state: &'static str,
+    detail: String,
+    retry_available: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -204,6 +220,8 @@ struct Caption {
     meeting_id: String,
     segment: SegmentInput,
     is_final: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    confirmed: Option<memory::Segment>,
 }
 
 struct CaptionIdentity {
@@ -240,28 +258,60 @@ fn caption_identity<'a>(
 
 struct Track {
     channel: Channel,
-    provider: Box<dyn STTProvider>,
+    provider: Option<Box<dyn STTProvider>>,
     listener: tokio::task::JoinHandle<Result<(), String>>,
     recorder: Option<audio::recorder::RecorderHandle>,
     last: Option<(Instant, i64)>,
     gap: Option<Gap>,
-    failed: Option<String>,
+    decoder_gap: Option<Gap>,
+    decoder_error: Option<String>,
+    recovery_feed: Option<(Instant, i64)>,
     level_at: Instant,
     peak_level: f32,
     checkpoint_at: Option<Instant>,
     source_boundary: Option<i64>,
     /// Where a restarted transcriber sends its captions. Dropped to let the listener end.
-    results: Option<mpsc::Sender<TranscriptResult>>,
+    results: Option<mpsc::Sender<(u32, TranscriptResult)>>,
     generation: u32,
+    active_generation: Arc<AtomicU32>,
     restarts: usize,
     restart_at: Option<Instant>,
     restarted_at: Option<Instant>,
+    restarting: Option<tokio::task::JoinHandle<Result<Box<dyn STTProvider>, String>>>,
+}
+
+impl Track {
+    fn accept_pcm(&mut self, audio: Option<&mut RecentAudio>, index: usize, chunk: &AudioChunk) -> bool {
+        self.peak_level = self.peak_level.max(audio::vad::calculate_rms(&chunk.pcm_data));
+        if let Some(recorder) = &self.recorder {
+            recorder.write_samples(&chunk.pcm_data);
+        }
+        if let Some(audio) = audio {
+            audio.remember(index, chunk);
+        }
+        self.active_generation.load(Ordering::Acquire) != INACTIVE_GENERATION
+    }
+
+    fn decoder_status(&self) -> Option<DecoderStatus> {
+        self.decoder_error.as_ref().map(|detail| DecoderStatus {
+            state: if self.restarting.is_some()
+                || self.active_generation.load(Ordering::Acquire) != INACTIVE_GENERATION {
+                "recovering"
+            } else {
+                "failed"
+            },
+            detail: detail.clone(),
+            retry_available: self.active_generation.load(Ordering::Acquire) == INACTIVE_GENERATION
+                && self.restarting.is_none()
+                && self.restart_at.is_none(),
+        })
+    }
 }
 
 /// Captions of one run of a transcriber. A restarted one numbers its turns from zero
 /// again, so each run prefixes its identifiers and never rewrites a saved turn.
 fn forward(
-    results: mpsc::Sender<TranscriptResult>,
+    results: mpsc::Sender<(u32, TranscriptResult)>,
     generation: u32,
 ) -> mpsc::Sender<TranscriptResult> {
     let (tx, mut rx) = mpsc::channel::<TranscriptResult>(128);
@@ -270,7 +320,7 @@ fn forward(
             result.segment_id = result
                 .segment_id
                 .map(|id| format!("r{generation}:{id}"));
-            if results.send(result).await.is_err() {
+            if results.send((generation, result)).await.is_err() {
                 break;
             }
         }
@@ -278,31 +328,35 @@ fn forward(
     tx
 }
 
-async fn restart_transcription(
-    app: &AppHandle,
-    track: &mut Track,
-    transcriber: &Transcriber,
-) -> Result<(), String> {
-    let results = track
-        .results
-        .clone()
-        .ok_or("La pista ya no admite subtítulos")?;
-    let _ = track.provider.stop_stream().await;
+fn restart_transcription(app: &AppHandle, track: &mut Track, transcriber: &Transcriber) {
+    let Some(results) = track.results.clone() else { return };
+    let mut previous = track.provider.take();
     let mut provider = transcriber.provider(app);
     track.generation += 1;
-    provider
-        .start_stream(forward(results, track.generation))
-        .await
-        .map_err(|err| err.to_string())?;
-    track.provider = provider;
-    track.failed = None;
-    track.restarted_at = Some(Instant::now());
-    Ok(())
+    let generation = track.generation;
+    track.restarting = Some(tokio::spawn(async move {
+        if let Some(previous) = &mut previous {
+            let _ = previous.stop_stream().await;
+        }
+        provider.start_stream(forward(results, generation)).await.map_err(|err| err.to_string())?;
+        Ok(provider)
+    }));
 }
 
 struct RecentAudio {
     meeting_id: String,
     chunks: [std::collections::VecDeque<AudioChunk>; 2],
+}
+
+impl RecentAudio {
+    fn remember(&mut self, index: usize, chunk: &AudioChunk) {
+        let queue = &mut self.chunks[index];
+        while queue.front().is_some_and(|sample| sample.timestamp_ms < chunk.timestamp_ms.saturating_sub(12_000)) {
+            queue.pop_front();
+        }
+        if queue.len() >= 4096 { queue.pop_front(); }
+        queue.push_back(chunk.clone());
+    }
 }
 
 pub fn recent_pcm(app: &AppHandle, meeting_id: &str) -> Vec<i16> {
@@ -364,6 +418,18 @@ fn emit_status(
     detail: Option<String>,
     level: f32,
 ) {
+    emit_track_status(app, id, channel, state, detail, level, None);
+}
+
+fn emit_track_status(
+    app: &AppHandle,
+    id: &str,
+    channel: Channel,
+    state: &'static str,
+    detail: Option<String>,
+    level: f32,
+    transcription: Option<DecoderStatus>,
+) {
     let _ = app.emit(
         "wb-capture",
         CaptureStatus {
@@ -372,6 +438,7 @@ fn emit_status(
             state,
             detail,
             level,
+            transcription,
         },
     );
 }
@@ -500,14 +567,14 @@ async fn start_track(
     echo: Echo,
 ) -> Result<Track, String> {
     let mut provider = transcriber.provider(app);
-    let (tx, mut rx) = mpsc::channel::<TranscriptResult>(128);
+    let (tx, mut rx) = mpsc::channel::<(u32, TranscriptResult)>(128);
     let recorder = recording
         .map(audio::recorder::start_recording_at)
         .transpose()?;
-    provider
-        .start_stream(forward(tx.clone(), 0))
-        .await
-        .map_err(|err| err.to_string())?;
+    let decoder_error = provider.start_stream(forward(tx.clone(), 0)).await.err().map(|err| err.to_string());
+    let restart_at = decoder_error.as_ref().map(|_| Instant::now() + RESTART_DELAYS[0]);
+    let active_generation = Arc::new(AtomicU32::new(if decoder_error.is_some() { INACTIVE_GENERATION } else { 0 }));
+    let accepted_generation = active_generation.clone();
     let app = app.clone();
     let id = id.to_owned();
     let output_channel = channel;
@@ -516,7 +583,10 @@ async fn start_track(
     let listener = tokio::spawn(async move {
         let mut captions = HashMap::new();
         let mut persistence_error = None;
-        while let Some(result) = rx.recv().await {
+        while let Some((generation, result)) = rx.recv().await {
+            if !result.is_final && accepted_generation.load(Ordering::Acquire) != generation {
+                continue;
+            }
             let duration = result.duration_ms.unwrap_or(0) as i64;
             let time = if result.timestamp_ms > 1_000_000_000_000 {
                 result.timestamp_ms as i64 - origin
@@ -540,7 +610,7 @@ async fn start_track(
                         if matches!(output_channel, Channel::Mic) {
                             "Tú"
                         } else {
-                            "Invitado"
+                            "Audio remoto"
                         }
                         .into(),
                     )
@@ -587,7 +657,7 @@ async fn start_track(
                                 cleared.text = String::new();
                                 let _ = app.emit(
                                     "wb-caption",
-                                    Caption { meeting_id: id.clone(), segment: cleared, is_final: true },
+                                    Caption { meeting_id: id.clone(), segment: cleared, is_final: true, confirmed: None },
                                 );
                             }
                         }
@@ -595,6 +665,7 @@ async fn start_track(
                     }
                 }
             }
+            let mut confirmed = None;
             if result.is_final && !discarded {
                 let restored = transcript_context
                     .lock()
@@ -610,10 +681,13 @@ async fn start_track(
                     tokio::time::sleep(Duration::from_millis(150)).await;
                     saved = save();
                 }
-                if let Err(message) = saved {
-                    error(&app, &id, &message);
-                    persistence_error = Some(message);
-                    continue;
+                match saved {
+                    Ok(saved) => confirmed = Some(saved),
+                    Err(message) => {
+                        error(&app, &id, &message);
+                        persistence_error = Some(message);
+                        continue;
+                    }
                 }
                 if let Ok(mut context) = transcript_context.lock() {
                     // A restored turn can contain a decoding error in its raw text.
@@ -633,8 +707,9 @@ async fn start_track(
                 "wb-caption",
                 Caption {
                     meeting_id: id.clone(),
-                    segment,
+                    segment: confirmed.as_ref().map_or(segment, |saved| saved.capture.clone()),
                     is_final: result.is_final,
+                    confirmed,
                 },
             );
         }
@@ -642,21 +717,25 @@ async fn start_track(
     });
     Ok(Track {
         channel,
-        provider,
+        provider: Some(provider),
         listener,
         recorder,
         last: None,
         gap: None,
-        failed: None,
+        decoder_gap: None,
+        decoder_error,
+        recovery_feed: None,
         level_at: Instant::now(),
         peak_level: 0.0,
         checkpoint_at: None,
         source_boundary: None,
         results: Some(tx),
         generation: 0,
+        active_generation,
         restarts: 0,
-        restart_at: None,
+        restart_at,
         restarted_at: None,
+        restarting: None,
     })
 }
 
@@ -665,7 +744,7 @@ async fn capture_loop(
     id: String,
     origin: i64,
     mut receivers: [Option<DeviceAudio>; 2],
-    mut changes: mpsc::Receiver<SourceChange>,
+    mut changes: mpsc::Receiver<CaptureChange>,
     mut tracks: [Track; 2],
     transcriber: Transcriber,
 ) -> Result<(), String> {
@@ -691,24 +770,23 @@ async fn capture_loop(
                     continue;
                 };
                 let track = &mut tracks[index];
-                if track.failed.is_some() { continue; }
                 if let Some(audio) = &receivers[index] {
                     audio.missing_samples.store(false, Ordering::Release);
                 }
                 let gap_start = if let Some(boundary) = track.source_boundary {
                     let Some(gap) = trim_source_overlap(&mut chunk, origin, boundary) else { continue; };
                     track.source_boundary = None;
+                    // Finish any old utterance before decoding the new physical source.
+                    chunk.reopened = true;
                     gap
                 } else {
                     None
                 };
                 let end = (chunk.timestamp_ms as i64 - origin).max(0);
                 let at = end.saturating_sub((chunk.pcm_data.len() as i64) / 16);
-                if let Some(mut gap) = track.gap.take() {
-                    gap.end_ms = Some(at.max(gap.start_ms));
-                    if let Err(message) = save_gap(&app, &id, &gap) {
+                if track.gap.is_some() {
+                    if let Err(message) = close_gap(&app, &id, &mut track.gap, at) {
                         error(&app, &id, &message);
-                        track.gap = Some(gap);
                     }
                 } else if let Some((boundary, reason)) = gap_start
                     .map(|start| (start, "Interrupción al cambiar la fuente de audio"))
@@ -724,39 +802,57 @@ async fn capture_loop(
                 }
                 let now = Instant::now();
                 track.last = Some((now, end));
-                if track.checkpoint_at.is_none_or(|last| now.duration_since(last) >= CHECKPOINT_EVERY) {
+                if track.decoder_error.is_none()
+                    && track.checkpoint_at.is_none_or(|last| now.duration_since(last) >= CHECKPOINT_EVERY) {
                     track.checkpoint_at = Some(now);
                     if let Err(message) = memory::checkpoint_capture(&app, &id, track.channel, end) {
                         error(&app, &id, &message);
                     }
                 }
-                track.peak_level = track.peak_level.max(audio::vad::calculate_rms(&chunk.pcm_data));
+                let can_transcribe = {
+                    let state = app.state::<Capture>();
+                    let mut recent = state.audio.lock().ok();
+                    let audio = recent.as_deref_mut().and_then(Option::as_mut).filter(|audio| audio.meeting_id == id);
+                    track.accept_pcm(audio, index, &chunk)
+                };
                 if now.duration_since(track.level_at) >= Duration::from_millis(150) {
-                    emit_status(&app, &id, track.channel, "live", None, std::mem::take(&mut track.peak_level));
+                    let level = std::mem::take(&mut track.peak_level);
+                    emit_track_status(&app, &id, track.channel, "live", None, level, track.decoder_status());
                     track.level_at = now;
                 }
-                if let Some(recorder) = &track.recorder { recorder.write_samples(&chunk.pcm_data); }
-                if let Ok(mut audio) = app.state::<Capture>().audio.lock() {
-                    if let Some(audio) = audio.as_mut().filter(|audio| audio.meeting_id == id) {
-                        let queue = &mut audio.chunks[index];
-                        while queue.front().is_some_and(|sample| sample.timestamp_ms < chunk.timestamp_ms.saturating_sub(12_000)) {
-                            queue.pop_front();
-                        }
-                        if queue.len() >= 4096 { queue.pop_front(); }
-                        queue.push_back(chunk.clone());
-                    }
+                if track.decoder_error.is_some() && track.decoder_gap.is_none() {
+                    open_decoder_gap(&app, &id, track, at);
                 }
-                if let Err(err) = track.provider.feed_audio(chunk).await {
-                    let reason = err.to_string();
-                    track.failed = Some(reason.clone());
-                    track.restart_at = RESTART_DELAYS
-                        .get(track.restarts)
-                        .map(|delay| Instant::now() + *delay);
-                    let gap = new_gap(track.channel.clone(), at, format!("Transcripción local interrumpida: {reason}"));
-                    if let Err(message) = save_gap(&app, &id, &gap) { error(&app, &id, &message); }
-                    else if let Err(message) = memory::clear_capture_checkpoint(&app, &id, track.channel) { error(&app, &id, &message); }
-                    track.gap = Some(gap);
-                    emit_status(&app, &id, track.channel.clone(), "gap", Some(reason), 0.0);
+                if can_transcribe {
+                    let Some(decoder) = &mut track.provider else { continue };
+                    match decoder.feed_audio(chunk).await {
+                        Ok(()) if track.decoder_error.is_some() => {
+                            let (ready_at, start) = *track.recovery_feed.get_or_insert((now, at));
+                            if now.duration_since(ready_at) >= RECOVERY_FEED_WINDOW {
+                                track.decoder_error = None;
+                                track.recovery_feed = None;
+                                track.restarted_at = Some(now);
+                                if let Err(message) = close_gap(&app, &id, &mut track.decoder_gap, start) {
+                                    error(&app, &id, &message);
+                                }
+                                emit_track_status(&app, &id, track.channel, "live", None, track.peak_level, None);
+                            }
+                        }
+                        Ok(()) => {
+                            if let Err(message) = close_gap(&app, &id, &mut track.decoder_gap, at) {
+                                error(&app, &id, &message);
+                            }
+                        }
+                        Err(err) => {
+                            track.active_generation.store(INACTIVE_GENERATION, Ordering::Release);
+                            track.recovery_feed = None;
+                            track.restarted_at = None;
+                            track.decoder_error = Some(err.to_string());
+                            track.restart_at = RESTART_DELAYS.get(track.restarts).map(|delay| now + *delay);
+                            open_decoder_gap(&app, &id, track, at);
+                            emit_track_status(&app, &id, track.channel, "live", None, track.peak_level, track.decoder_status());
+                        }
+                    }
                 }
             }
             change = changes.recv(), if !ending => {
@@ -764,23 +860,35 @@ async fn capture_loop(
                     ending = true;
                     continue;
                 };
-                for (index, receiver) in change.receivers.into_iter().enumerate() {
-                    if let Some(receiver) = receiver {
-                        let track = &mut tracks[index];
-                        // Commit the handoff where the last accepted audio ended.
-                        track.source_boundary = track.last.map(|(_, end)| end);
-                        track.level_at = Instant::now() - Duration::from_millis(150);
-                        track.peak_level = 0.0;
-                        receivers[index] = Some(receiver);
+                match change {
+                    CaptureChange::Sources(change) => {
+                        for (index, receiver) in change.receivers.into_iter().enumerate() {
+                            if let Some(receiver) = receiver {
+                                let track = &mut tracks[index];
+                                // Commit the handoff where the last accepted audio ended.
+                                track.source_boundary = track.last.map(|(_, end)| end);
+                                track.level_at = Instant::now() - Duration::from_millis(150);
+                                track.peak_level = 0.0;
+                                receivers[index] = Some(receiver);
+                            }
+                        }
+                        drop(change.retired);
+                        let _ = change.applied.send(());
+                    }
+                    CaptureChange::RetryDecoder(channel) => {
+                        if let Some(track) = tracks.iter_mut().find(|track| track.channel == channel) {
+                            if track.decoder_status().is_some_and(|status| status.retry_available) {
+                                track.restarts = 0;
+                                track.restart_at = Some(Instant::now());
+                            }
+                        }
                     }
                 }
-                drop(change.retired);
-                let _ = change.applied.send(());
             }
             _ = watch.tick() => {
                 for (track, audio) in tracks.iter_mut().zip(&receivers) {
                     let (last, time) = track.last.unwrap_or((started, start_ms));
-                    if track.failed.is_none() && last.elapsed() >= MISSING_AFTER {
+                    if last.elapsed() >= MISSING_AFTER {
                         if let Some(audio) = audio {
                             audio.missing_samples.store(true, Ordering::Release);
                         }
@@ -788,22 +896,26 @@ async fn capture_loop(
                     }
                 }
                 for track in tracks.iter_mut() {
-                    if track.failed.is_some() && track.restart_at.is_some_and(|at| Instant::now() >= at) {
-                        track.restart_at = None;
-                        track.restarts += 1;
-                        match restart_transcription(&app, track, &transcriber).await {
-                            Ok(()) => {
+                    if track.restarting.as_ref().is_some_and(|work| work.is_finished()) {
+                        let Some(work) = track.restarting.take() else { continue };
+                        match work.await.map_err(|error| error.to_string()).and_then(|result| result) {
+                            Ok(provider) => {
+                                track.provider = Some(provider);
+                                track.active_generation.store(track.generation, Ordering::Release);
                                 log::warn!("Restarted the local transcriber, attempt {}", track.restarts);
-                                emit_status(&app, &id, track.channel, "starting", None, 0.0);
                             }
                             Err(reason) => {
                                 log::error!("Could not restart the local transcriber: {reason}");
-                                track.restart_at = RESTART_DELAYS
-                                    .get(track.restarts)
-                                    .map(|delay| Instant::now() + *delay);
+                                track.decoder_error = Some(reason);
+                                track.restart_at = RESTART_DELAYS.get(track.restarts).map(|delay| Instant::now() + *delay);
                             }
                         }
-                    } else if track.failed.is_none()
+                    }
+                    if !ending && track.restart_at.is_some_and(|at| Instant::now() >= at) {
+                        track.restart_at = None;
+                        track.restarts += 1;
+                        restart_transcription(&app, track, &transcriber);
+                    } else if track.decoder_error.is_none()
                         && track.restarted_at.is_some_and(|at| at.elapsed() >= RESTART_HEALTHY_AFTER)
                     {
                         track.restarts = 0;
@@ -821,16 +933,23 @@ async fn capture_loop(
                 "Sin señal del dispositivo",
             ));
         }
-        if let Some(mut gap) = track.gap.take() {
-            gap.end_ms = Some(elapsed(origin).max(gap.start_ms));
-            if let Err(message) = save_gap(&app, &id, &gap) {
-                failure = Some(message);
+        if let Err(message) = close_gap(&app, &id, &mut track.gap, elapsed(origin)) {
+            failure = Some(message);
+        }
+        let last_audio = track.last.map_or(start_ms, |(_, end)| end);
+        if let Err(message) = close_gap(&app, &id, &mut track.decoder_gap, last_audio) {
+            failure = Some(message);
+        }
+        if let Some(work) = track.restarting.take() {
+            if let Ok(Ok(provider)) = work.await {
+                track.provider = Some(provider);
             }
         }
-        if let Err(err) = track.provider.stop_stream().await {
-            failure = Some(err.to_string());
+        if let Some(mut decoder) = track.provider.take() {
+            if let Err(err) = decoder.stop_stream().await {
+                if track.decoder_error.is_none() { failure = Some(err.to_string()); }
+            }
         }
-        drop(track.provider);
         drop(track.results.take());
         if let Some(recorder) = track.recorder {
             if let Err(message) = recorder.stop() {
@@ -854,6 +973,10 @@ fn mark_missing_device(app: &AppHandle, id: &str, track: &mut Track, time: i64) 
     if track.gap.is_some() {
         return;
     }
+    if let Err(message) = close_gap(app, id, &mut track.decoder_gap, time) {
+        error(app, id, &message);
+    }
+    track.recovery_feed = None;
     let reason = "Sin señal del dispositivo";
     let gap = new_gap(track.channel, time, reason);
     if let Err(message) = save_gap(app, id, &gap) {
@@ -864,6 +987,27 @@ fn mark_missing_device(app: &AppHandle, id: &str, track: &mut Track, time: i64) 
     track.checkpoint_at = None;
     track.gap = Some(gap);
     emit_status(app, id, track.channel, "gap", Some(reason.into()), 0.0);
+}
+
+fn open_decoder_gap(app: &AppHandle, id: &str, track: &mut Track, start: i64) {
+    if track.decoder_gap.is_some() { return; }
+    let gap = new_gap(track.channel, start, "Transcripción local interrumpida");
+    track.checkpoint_at = None;
+    if let Err(message) = save_gap(app, id, &gap) {
+        error(app, id, &message);
+    } else if let Err(message) = memory::clear_capture_checkpoint(app, id, track.channel) {
+        error(app, id, &message);
+    }
+    track.decoder_gap = Some(gap);
+}
+
+fn close_gap(app: &AppHandle, id: &str, current: &mut Option<Gap>, at: i64) -> Result<(), String> {
+    if let Some(gap) = current {
+        gap.end_ms.get_or_insert(at.max(gap.start_ms));
+        save_gap(app, id, gap)?;
+        *current = None;
+    }
+    Ok(())
 }
 
 async fn receive_audio(receiver: &mut Option<DeviceAudio>) -> Option<AudioChunk> {
@@ -1080,7 +1224,8 @@ pub async fn wb_start_capture(
         return Err("La reunión ya terminó".into());
     }
     let sources = options.sources()?;
-    let mut transcriber = Transcriber::resolve(&app, &options.model, record.meeting.language)?;
+    let preferred = record.meeting.options.capture_model.as_deref().unwrap_or(&options.model);
+    let mut transcriber = Transcriber::resolve(&app, preferred, record.meeting.language)?;
     if let Ok(mut context) = transcriber.transcript_context.lock() {
         let start = record.segments.len().saturating_sub(RECENT_TURNS as usize);
         for segment in &record.segments[start..] {
@@ -1097,8 +1242,7 @@ pub async fn wb_start_capture(
         transcriber.context = super::vocabulary::prepare(&app, &record.meeting);
     }
     log::info!("Local transcription: {:?}, language {}", transcriber.model, record.meeting.language.as_str());
-    let dir = options
-        .retain_audio
+    let dir = record.meeting.options.retain_audio
         .then(|| {
             app.path()
                 .app_data_dir()
@@ -1351,10 +1495,23 @@ pub async fn wb_change_capture_sources(
         }
     }
     run.sources = sources;
-    slot.send(change);
+    slot.send(CaptureChange::Sources(change));
     confirmed
         .await
         .map_err(|_| "La captura se cerró durante el cambio de fuentes".into())
+}
+
+#[tauri::command]
+pub async fn wb_retry_transcription(
+    state: State<'_, Capture>,
+    meeting_id: String,
+    channel: Channel,
+) -> Result<(), String> {
+    let active = state.run.lock().await;
+    let run = active.as_ref().filter(|run| run.meeting_id == meeting_id && !run.task.is_finished())
+        .ok_or("La reunión no está capturando audio")?;
+    run.changes.send(CaptureChange::RetryDecoder(channel)).await
+        .map_err(|_| "La captura se cerró antes de reiniciar la transcripción".into())
 }
 
 async fn finish_devices(devices: [Option<DeviceWorker>; 2]) -> Result<(), String> {
@@ -1369,8 +1526,9 @@ async fn finish_devices(devices: [Option<DeviceWorker>; 2]) -> Result<(), String
 }
 
 async fn stop_unstarted_track(mut track: Track) {
-    let _ = track.provider.stop_stream().await;
-    drop(track.provider);
+    if let Some(mut decoder) = track.provider.take() {
+        let _ = decoder.stop_stream().await;
+    }
     drop(track.results.take());
     if let Some(recorder) = track.recorder {
         let _ = recorder.stop();
@@ -1453,9 +1611,10 @@ mod tests {
         let second = super::forward(results, 1);
         // Both runs call their first turn «ort_0».
         first.send(caption("ort_0")).await.unwrap();
-        let before = received.recv().await.unwrap();
+        let (before_gen, before) = received.recv().await.unwrap();
         second.send(caption("ort_0")).await.unwrap();
-        let after = received.recv().await.unwrap();
+        let (after_gen, after) = received.recv().await.unwrap();
+        assert_eq!((before_gen, after_gen), (0, 1));
         assert_eq!(before.segment_id.as_deref(), Some("r0:ort_0"));
         assert_eq!(after.segment_id.as_deref(), Some("r1:ort_0"));
         let mut captions = HashMap::new();
@@ -1503,6 +1662,67 @@ mod tests {
             is_speech: true,
             reopened: false,
         }
+    }
+
+    #[tokio::test]
+    async fn a_failed_decoder_keeps_recording_its_audio_and_the_other_track() {
+        use super::{audio, Channel, Instant, Track, INACTIVE_GENERATION};
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&directory).unwrap();
+        let make_track = |channel, name: &str| Track {
+            channel,
+            provider: None,
+            listener: tokio::spawn(async { Ok(()) }),
+            recorder: Some(audio::recorder::start_recording_at(directory.join(name)).unwrap()),
+            last: None,
+            gap: None,
+            decoder_gap: None,
+            decoder_error: None,
+            recovery_feed: None,
+            level_at: Instant::now(),
+            peak_level: 0.0,
+            checkpoint_at: None,
+            source_boundary: None,
+            results: None,
+            generation: 0,
+            active_generation: Default::default(),
+            restarts: 0,
+            restart_at: None,
+            restarted_at: None,
+            restarting: None,
+        };
+        let mut mic = make_track(Channel::Mic, "mic.wav");
+        let mut remote = make_track(Channel::System, "remote.wav");
+        let mut audio = RecentAudio { meeting_id: "continuity".into(), chunks: Default::default() };
+        for (index, time) in [20, 40, 60].into_iter().enumerate() {
+            if index == 1 {
+                remote.decoder_error = Some("Transcriber closed".into());
+                remote.active_generation.store(INACTIVE_GENERATION, Ordering::Release);
+                let status = remote.decoder_status().unwrap();
+                assert_eq!(status.state, "failed");
+                assert!(status.retry_available);
+            }
+            if index == 2 {
+                remote.active_generation.store(1, Ordering::Release);
+                assert_eq!(remote.decoder_status().unwrap().state, "recovering");
+            }
+            let mic_pcm = audio_chunk(AudioSource::Mic, time, 20);
+            let mut remote_pcm = audio_chunk(AudioSource::System, time, 20);
+            remote_pcm.pcm_data.fill((index + 2) as i16);
+            assert!(mic.accept_pcm(Some(&mut audio), 0, &mic_pcm));
+            assert_eq!(remote.accept_pcm(Some(&mut audio), 1, &remote_pcm), index != 1);
+            assert!(mic.peak_level > 0.0 && remote.peak_level > 0.0);
+        }
+        let wav = |track: Track| {
+            let path = track.recorder.unwrap().stop().unwrap();
+            hound::WavReader::open(path).unwrap().samples::<i16>()
+                .collect::<Result<Vec<_>, _>>().unwrap()
+        };
+        assert_eq!(wav(mic), vec![1; 16 * 60]);
+        let expected = [vec![2; 320], vec![3; 320], vec![4; 320]].concat();
+        assert_eq!(wav(remote), expected);
+        assert_eq!(audio.chunks[1].iter().flat_map(|chunk| chunk.pcm_data.iter().copied()).collect::<Vec<_>>(), expected);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

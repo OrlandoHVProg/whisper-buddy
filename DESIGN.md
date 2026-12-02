@@ -12,3 +12,7 @@ La biblioteca organiza sesiones, la preparación las configura en dos pasos y la
 El tema oscuro usa carbón para las superficies y lavanda para las selecciones, el foco y las acciones principales. El ámbar señala incidencias y el coral identifica la grabación y las acciones destructivas. El fondo de la ventana flotante sigue el control de opacidad entre 32 % y 100 %. Respeta la preferencia del sistema para reducir la transparencia.
 
 Instrument Sans se incluye bajo SIL OFL. Las marcas de tiempo usan una fuente monoespaciada. Mantén visibles el foco de teclado, el estado de cada pista y las citas. [Estilos](src/whisperbuddy/workspace.css) · [Licencia de la fuente](docs/licenses/instrument-sans-OFL.txt).
+
+## Movimiento
+
+El chevrón de la biblioteca gira al plegar una reunión. El contenido de un paso de preparación o diálogo puede desplazarse hasta 4 px al abrirlo con el puntero. Una respuesta recién terminada recibe un realce de 120 ms si su tarjeta está visible. El foco, las acciones de audio y los controles nativos responden de inmediato. Se usa CSS para estas transiciones y se suprime el movimiento con la preferencia del sistema. [Interfaz](docs/interface.md).

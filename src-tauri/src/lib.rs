@@ -63,6 +63,7 @@ pub fn run() {
             capture::wb_output_processes,
             capture::wb_start_capture,
             capture::wb_change_capture_sources,
+            capture::wb_retry_transcription,
             capture::wb_pause_capture,
             capture::wb_end_capture,
             integrations::wb_pdf_pages,
@@ -98,6 +99,7 @@ pub fn run() {
             memory::wb_document_page,
             memory::wb_preview_exports,
             memory::wb_export,
+            memory::wb_reveal_export,
             memory::wb_summary_draft,
             memory::wb_save_summary_draft,
             summary::wb_generate_summary,
@@ -115,9 +117,10 @@ pub fn run() {
             providers::wb_prepare_provider,
             providers::wb_cancel,
             providers::wb_publish,
-            providers::wb_attach_screenshot,
-            providers::wb_remove_screenshot,
-            providers::wb_screenshot,
+            memory::screenshots::wb_attach_screenshot,
+            memory::screenshots::wb_remove_screenshot,
+            memory::screenshots::wb_screenshot,
+            memory::screenshots::wb_set_screenshot_consent,
         ])
         .build(tauri::generate_context!())
         .expect("WhisperBuddy could not open")

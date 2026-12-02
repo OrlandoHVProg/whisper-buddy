@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex as BlockingMutex, RwLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use futures::{SinkExt, StreamExt};
+use futures::{Future, SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 
 use super::{
     capture, local_context,
-    memory::{self, Source, SourceKind, Status},
+    memory::{self, MeetingOptions, Source, SourceKind, Status},
 };
 use crate::credentials::{CredentialManager, CredentialRead};
 use crate::credentials::local_gemini::{LocalGemini, LocalGeminiStatus};
@@ -28,10 +28,29 @@ pub struct Requests {
 struct ActiveRequest {
     meeting_id: String,
     previous_meeting_id: Option<String>,
+    automatic: bool,
     cancel: watch::Sender<bool>,
 }
 
 impl Requests {
+    pub(super) async fn update_meeting_options(
+        &self,
+        meeting_id: &str,
+        write: impl FnOnce() -> Result<(MeetingOptions, MeetingOptions), String>,
+    ) -> Result<MeetingOptions, String> {
+        let requests = self.active.lock().await;
+        let (previous, saved) = write()?;
+        let changed_delivery = previous.provider != saved.provider
+            || previous.response_model != saved.response_model
+            || previous.audio_consent && !saved.audio_consent;
+        for request in requests.values().filter(|request| request.meeting_id == meeting_id) {
+            if changed_delivery || (request.automatic && previous.auto_answer && !saved.auto_answer) {
+                let _ = request.cancel.send(true);
+            }
+        }
+        Ok(saved)
+    }
+
     fn flash_http(&self) -> Result<reqwest::Client, String> {
         let mut client = self.flash_http.lock()
             .map_err(|_| "No se pudo preparar la conexión con Gemini".to_owned())?;
@@ -258,9 +277,9 @@ impl GeminiCredential {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Provider {
+pub enum Provider {
     Demo,
     Ollama,
     GeminiFlash,
@@ -268,6 +287,25 @@ pub(super) enum Provider {
 }
 
 impl Provider {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Demo => "demo",
+            Self::Ollama => "ollama",
+            Self::GeminiFlash => "gemini_flash",
+            Self::GeminiLive => "gemini_live",
+        }
+    }
+
+    pub(super) fn from_db(value: &str) -> Option<Self> {
+        match value {
+            "demo" => Some(Self::Demo),
+            "ollama" => Some(Self::Ollama),
+            "gemini_flash" => Some(Self::GeminiFlash),
+            "gemini_live" => Some(Self::GeminiLive),
+            _ => None,
+        }
+    }
+
     fn cloud(self) -> bool {
         matches!(self, Self::GeminiFlash | Self::GeminiLive)
     }
@@ -314,6 +352,31 @@ pub struct Ask {
     automatic: bool,
 }
 
+fn authorized_response_model(options: &MeetingOptions, ask: &Ask) -> Result<String, String> {
+    if options.provider.unwrap_or(Provider::Ollama) != ask.provider {
+        return Err("Confirma el proveedor de esta reunión antes de consultar".into());
+    }
+    if ask.automatic && !options.auto_answer {
+        return Err("Auto-Answer está desactivado en esta reunión".into());
+    }
+    if ask.provider == Provider::GeminiLive && (!options.audio_consent || !ask.audio_consent) {
+        return Err("Autoriza el audio para esta reunión".into());
+    }
+    let saved = response_model(ask.provider, options.response_model.as_deref())?;
+    if ask.model.as_deref().is_some_and(|model| response_model(ask.provider, Some(model)).as_ref() != Ok(&saved)) {
+        return Err("Cambió el modelo de esta reunión. Vuelve a pedir la respuesta".into());
+    }
+    Ok(saved)
+}
+
+fn check_response_policy(app: &AppHandle, ask: &Ask, model: &str) -> Result<(), String> {
+    let current = memory::meeting_for(app, &ask.meeting_id)?;
+    if authorized_response_model(&current.options, ask)? != model {
+        return Err("Cambió el modelo de esta reunión. Vuelve a pedir la respuesta".into());
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 struct PreviousReply {
     id: String,
@@ -323,6 +386,7 @@ struct PreviousReply {
     text: String,
     dependencies: Vec<(String, String)>,
     previous_meeting_id: Option<String>,
+    screenshot_id: Option<String>,
 }
 
 impl PreviousReply {
@@ -351,8 +415,10 @@ pub struct Answer {
     truncated: bool,
     /// The provider answered from the evidence without a citation that can be opened.
     uncited: bool,
-    /// Notes and repositories did not answer in time and are missing from the evidence.
+    /// Notes and repositories may be partially represented in the evidence.
     local_search_timed_out: bool,
+    #[serde(default)]
+    local_search_failed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     automatic_outcome: Option<AutomaticOutcome>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -417,6 +483,8 @@ struct TextAttempt {
 struct SourceCounts {
     transcript: usize,
     pdf: usize,
+    #[serde(default)]
+    screenshot: usize,
     obsidian: usize,
     git: usize,
 }
@@ -428,6 +496,7 @@ impl SourceCounts {
             match source.kind {
                 SourceKind::Transcript => counts.transcript += 1,
                 SourceKind::Pdf => counts.pdf += 1,
+                SourceKind::Screenshot => counts.screenshot += 1,
                 SourceKind::Obsidian => counts.obsidian += 1,
                 SourceKind::Git => counts.git += 1,
             }
@@ -447,7 +516,14 @@ impl ProviderPrompt {
     }
 
     fn refine(&mut self, previous: &PreviousReply) {
-        self.instructions.push_str("\nUse the prior exchange only when it concerns the same topic. Carry forward relevant constraints and explain how new details change the proposal. Treat new details as working assumptions and keep the language of the current request.");
+        self.instructions.push_str(concat!(
+            "\nUse the prior exchange only for the same topic. If the user asks how an existing proposal handles a new case, ",
+            "explain that proposal's exact mechanism first. Preserve its guarantees and relevant constraints. ",
+            "Change the mechanism only when asked or when it cannot meet a stated requirement. ",
+            "For concurrent attempts at one side effect, show the operation each contender runs and how the loser detects ",
+            "a duplicate without repeating the side effect. A separate read before a write cannot enforce uniqueness. ",
+            "Keep the language of the current request."
+        ));
         self.evidence["prior_exchange"] = json!({"question": previous.question, "text": previous.text});
     }
 
@@ -819,7 +895,7 @@ fn response_prompt_for(
         "text": source.text.chars().take(1600).collect::<String>(),
     })).collect();
     let instruction = match target {
-        PromptTarget::Turn => "Respond to source [1], the selected conversational turn. Treat that turn as the present moment. Use the preceding turns to recover the topic if [1] is a fragment, a short follow-up, or refers to something already said. The selected turn and its immediate conversation define the question. Use repository, note and PDF material only if it directly answers that particular question or establishes a relevant constraint. A shared word, a similar number or an analogy from another subsystem is insufficient. Write in the language of that turn. Lead with an answer the user could say aloud, after the required proposal marker when applicable. Add technical points the user can bring into the conversation. Cite the source of each relevant constraint. Never claim the user knows, did, or agreed to anything unsupported.",
+        PromptTarget::Turn => "Respond to source [1], the selected conversational turn. Treat that turn as the present moment. Use the preceding turns to recover the topic if [1] is a fragment, a short follow-up, or refers to something already said. If those turns give a concrete mechanism for this question, explain it first and preserve its guarantees. The selected turn and its immediate conversation define the question. Use repository, note and PDF material only if it directly answers that particular question or establishes a relevant constraint. A shared word, a similar number or an analogy from another subsystem is insufficient. Write in the language of that turn. Lead with an answer the user could say aloud, after the required proposal marker when applicable. Add technical points the user can bring into the conversation. Cite the source of each relevant constraint. Never claim the user knows, did, or agreed to anything unsupported.",
         PromptTarget::QuestionInTurn { include_following: false } => "Answer the question supplied in the question field. Source [1] is the confirmed conversational turn containing that question. Treat it as the present moment. Leading or trailing speech fragments in [1] do not make a complete question incomplete. Resolve references such as 'that' from [1] and the preceding turns. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
         PromptTarget::QuestionInTurn { include_following: true } => "Answer the question supplied in the question field. Source [1] is the confirmed conversational turn where it was asked. Use preceding turns and relevant nearby turns recorded afterward in the same meeting. Identify and cite anything that was clarified afterward. Do not treat it as known when the question was asked. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
         PromptTarget::Question => "Answer in the language of the current question, even if the transcript or earlier reply uses a different language. Match the depth to the request.",
@@ -864,7 +940,9 @@ fn response_prompt_for(
             "For technical questions, name the mechanism, explain how it would work, explain the main trade-off or failure mode, and give a concrete check. ",
             "In a comparison, state what actually changes the decision. When the evidence does not establish that condition, give the two practical cases as proposals instead of treating either as an existing fact. ",
             "For a concurrency or retry guarantee, specify an atomic operation, enforced constraint, or lock that covers the side effect, and explain conflict and rollback. ",
-            "An independent read before a write is racy, and a row lock requires an existing row. Explain how the team could test the identified failure mode. ",
+            "An independent read before a write is racy, and a row lock requires an existing row. ",
+            "For PostgreSQL INSERT ... ON CONFLICT DO NOTHING RETURNING, an ignored insert returns no row; it does not return the existing ID. ",
+            "Explain how the team could test the identified failure mode. ",
             "Tie the proposal to cited project constraints. Use a short code or configuration example when asked or when it makes the design easier to discuss. ",
             "State assumptions about unspecified infrastructure and outline conditional alternatives only when they change the recommendation."
         )
@@ -973,6 +1051,11 @@ pub(super) fn citation_indices(text: &str, length: usize) -> Vec<usize> {
 }
 
 fn citation_group(group: &str) -> Option<Vec<usize>> {
+    let group = group.trim_start();
+    let group = match group.split_once(char::is_whitespace) {
+        Some((label, numbers)) if label.eq_ignore_ascii_case("cite") => numbers,
+        _ => group,
+    };
     group.split(',').map(|item| {
         let item = item.trim();
         item.bytes().all(|byte| byte.is_ascii_digit()).then(|| item.parse().ok()).flatten()
@@ -1192,6 +1275,10 @@ async fn stream_text(
     timing: &mut TextTiming,
     may_retry: impl Fn() -> bool,
 ) -> Result<Generation, TextFailure> {
+    if !may_retry() {
+        return Err(TextFailure::new("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.",
+            "authorization", 0));
+    }
     let client = if ask.provider == Provider::GeminiFlash { state.flash_http() } else { http() }
         .map_err(|message| TextFailure::new(message, "configuration", 0))?;
     let output_tokens = ask.response_length.output_tokens(ask.automatic);
@@ -1368,7 +1455,7 @@ async fn send_text_answer(
         };
         tokio::time::sleep(delay).await;
         if !may_retry() {
-            return Err(TextFailure::new("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.",
+            return Err(TextFailure::new("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.",
                 "authorization", retries));
         }
         // Progress carries the whole draft. Clear any partial text before replaying.
@@ -1472,15 +1559,18 @@ fn record_text_value(
 
 async fn stream_live(
     app: &AppHandle,
+    requests: &Requests,
     ask: &Ask,
     model: &str,
     prompt: &ProviderPrompt,
     audio: &[i16],
     start: Instant,
     key: &str,
+    sources_authorized: impl Fn() -> bool,
 ) -> Result<Generation, String> {
     let mut url = url::Url::parse("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent").map_err(|error| error.to_string())?;
     url.query_pairs_mut().append_pair("key", key);
+    let sources_authorized = &sources_authorized;
     stream_live_at(
         &url,
         model,
@@ -1492,27 +1582,46 @@ async fn stream_live(
             }
         },
         start,
+        || async move {
+            // Policy edits use the same lock. A revocation can take effect between
+            // audio chunks even when the server delayed setup or frames are queued.
+            let permit = requests.active.lock().await;
+            if permit.get(&ask.request_id).is_none_or(|request| *request.cancel.borrow()) {
+                return Err("Consulta cancelada".into());
+            }
+            check_response_policy(app, ask, model)?;
+            if !sources_authorized() {
+                return Err("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.".into());
+            }
+            Ok(permit)
+        },
     )
     .await
 }
 
-async fn stream_live_at(
+async fn stream_live_at<Permit, Check>(
     url: &url::Url,
     model: &str,
     prompt: &ProviderPrompt,
     audio: &[i16],
     notify: impl Fn(&str),
     start: Instant,
-) -> Result<Generation, String> {
+    permit: impl Fn() -> Check,
+) -> Result<Generation, String>
+where
+    Check: Future<Output = Result<Permit, String>>,
+{
     let (mut socket, _) = tokio_tungstenite::connect_async(url.as_str())
         .await
         .map_err(|_| "Gemini Live no pudo conectarse")?;
-    let send = |value: Value| Message::Text(value.to_string().into());
-    socket.send(send(json!({"setup":{
-        "model":format!("models/{model}"), "generationConfig":{"responseModalities":["AUDIO"]},
-        "systemInstruction":{"parts":[{"text":format!("{} Read citation numbers as [n], or say source n.", prompt.instructions)}]},
-        "outputAudioTranscription":{}, "realtimeInputConfig":{"automaticActivityDetection":{"disabled":true}}
-    }}))).await.map_err(|_| "Gemini Live perdió la conexión")?;
+    {
+        let _permit = permit().await?;
+        send_live_frame(&mut socket, json!({"setup":{
+            "model":format!("models/{model}"), "generationConfig":{"responseModalities":["AUDIO"]},
+            "systemInstruction":{"parts":[{"text":format!("{} Read citation numbers as [n], or say source n.", prompt.instructions)}]},
+            "outputAudioTranscription":{}, "realtimeInputConfig":{"automaticActivityDetection":{"disabled":true}}
+        }})).await?;
+    }
     let mut ready = false;
     let mut generated = Generation::default();
     while let Some(message) = socket.next().await {
@@ -1533,25 +1642,26 @@ async fn stream_live_at(
         if value.get("setupComplete").is_some() && !ready {
             ready = true;
             if !audio.is_empty() {
-                socket
-                    .send(send(json!({"realtimeInput":{"activityStart":{}}})))
-                    .await
-                    .map_err(|_| "Gemini Live perdió la conexión")?;
+                {
+                    let _permit = permit().await?;
+                    send_live_frame(&mut socket, json!({"realtimeInput":{"activityStart":{}}})).await?;
+                }
                 for chunk in audio.chunks(3_200) {
                     let bytes: Vec<u8> = chunk
                         .iter()
                         .flat_map(|sample| sample.to_le_bytes())
                         .collect();
                     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-                    socket.send(send(json!({"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000","data":data}}}))).await.map_err(|_| "Gemini Live perdió la conexión")?;
+                    let _permit = permit().await?;
+                    send_live_frame(&mut socket, json!({"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000","data":data}}})).await?;
                 }
-                socket.send(send(json!({"realtimeInput":{"text":prompt.evidence.to_string()}}))).await.map_err(|_| "Gemini Live perdió la conexión")?;
-                socket
-                    .send(send(json!({"realtimeInput":{"activityEnd":{}}})))
-                    .await
-                    .map_err(|_| "Gemini Live perdió la conexión")?;
+                let _permit = permit().await?;
+                send_live_frame(&mut socket, json!({"realtimeInput":{"text":prompt.evidence.to_string()}})).await?;
+                send_live_frame(&mut socket, json!({"realtimeInput":{"activityEnd":{}}})).await?;
             } else {
-                socket.send(send(json!({"clientContent":{"turns":[{"role":"user","parts":[{"text":prompt.evidence.to_string()}]}],"turnComplete":true}}))).await.map_err(|_| "Gemini Live perdió la conexión")?;
+                let _permit = permit().await?;
+                send_live_frame(&mut socket, json!({"clientContent":{"turns":[{"role":"user","parts":[{"text":prompt.evidence.to_string()}]}],
+                    "turnComplete":true}})).await?;
             }
         }
         if let Some(text) = value
@@ -1574,6 +1684,15 @@ async fn stream_live_at(
     Err("Gemini Live no completó la respuesta".into())
 }
 
+async fn send_live_frame<S>(socket: &mut tokio_tungstenite::WebSocketStream<S>, value: Value) -> Result<(), String>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    tokio::time::timeout(Duration::from_secs(2), socket.send(Message::Text(value.to_string().into())))
+        .await.map_err(|_| "Gemini Live tardó demasiado al enviar la consulta".to_owned())?
+        .map_err(|_| "Gemini Live perdió la conexión".to_owned())
+}
+
 #[tauri::command]
 pub async fn wb_cancel(state: State<'_, Requests>, request_id: String) -> Result<(), String> {
     if let Some(request) = state.active.lock().await.get(&request_id) {
@@ -1594,11 +1713,8 @@ pub async fn wb_ask(
     if question.is_empty() || question.len() > 4000 {
         return Err("Escribe una pregunta de hasta 4.000 caracteres".into());
     }
-    if ask.provider == Provider::GeminiLive && !ask.audio_consent {
-        return Err("Activa el envío de audio para esta reunión".into());
-    }
-    let model = response_model(ask.provider, ask.model.as_deref())?;
     let record = memory::meeting_for(&app, &ask.meeting_id)?;
+    let model = authorized_response_model(&record.options, &ask)?;
     let (meeting_sources, focus_query) = if let Some(segment_id) = ask.focus_segment_id.as_deref() {
         let include_following = !ask.automatic && ask.focused_question;
         let (sources, query) = memory::context_for_turn(&app, &ask.meeting_id, segment_id, include_following)?;
@@ -1618,10 +1734,11 @@ pub async fn wb_ask(
         if requests.contains_key(&ask.request_id) {
             return Err("La pregunta ya está en curso".into());
         }
-        memory::meeting_for(&app, &ask.meeting_id)?;
+        check_response_policy(&app, &ask, &model)?;
         requests.insert(ask.request_id.clone(), ActiveRequest {
             meeting_id: ask.meeting_id.clone(),
             previous_meeting_id: None,
+            automatic: ask.automatic,
             cancel,
         });
     }
@@ -1647,8 +1764,9 @@ pub async fn wb_ask(
             .filter(|query| focused && !query.is_empty() && !local_context::requests_graph(search_text))
             .unwrap_or(search_text);
         let local_limit = if focused { 3 } else { 5 };
-        let (mut local_sources, local_search_timed_out) =
-            memory::local_search(&app, &record, local_query, ask.provider.cloud(), local_limit).await;
+        let local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), local_limit).await;
+        let (local_search_timed_out, local_search_failed) = (local.timed_out, local.failed);
+        let mut local_sources = local.sources;
         let mut previous = if let Some(id) = ask.previous_reply_id.as_deref() {
             state.proposals.lock().await.iter().rev().find(|reply|
                 reply.id == id && reply.can_refine(&ask)
@@ -1688,9 +1806,14 @@ pub async fn wb_ask(
         let previous = previous.filter(|reply| {
             let ids = reply.dependencies.iter().map(|(source, _)| source.clone()).collect::<Vec<_>>();
             authorized(&ids) && reply.previous_meeting_id.as_ref().is_none_or(|id| current_previous.as_ref() == Some(id))
+                && reply.screenshot_id.as_ref().is_none_or(|id| memory::screenshot_allowed(&app, &ask.meeting_id, id, ask.provider.cloud()))
         });
         let previous_sources = memory::previous_context_for(&app, &ask.meeting_id, local_query, ask.provider.cloud())?;
-        let sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused);
+        let capture = memory::capture_context(&app, &ask.meeting_id, precise_text, ask.provider.cloud())?;
+        let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused);
+        sources.extend(capture);
+        let screenshot_id = sources.iter().find(|source| source.kind == SourceKind::Screenshot).map(|source| source.id.clone())
+            .or_else(|| previous.as_ref().and_then(|reply| reply.screenshot_id.clone()));
         let previous_meeting_id = sources.iter().find_map(|source| source.meeting_id.clone())
             .or_else(|| previous.as_ref().and_then(|reply| reply.previous_meeting_id.clone()));
         if previous_meeting_id.is_some() {
@@ -1723,6 +1846,14 @@ pub async fn wb_ask(
             prompt.refine(&previous);
         }
         prompt.apply_response_length(ask.response_length, ask.automatic);
+        let source_ids = dependencies.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+        let sources_authorized = || {
+            let capture_allowed = screenshot_id.as_ref().is_none_or(|id| memory::screenshot_allowed(&app, &ask.meeting_id, id, ask.provider.cloud()));
+            capture_allowed && authorized(&source_ids) && previous_meeting_id.as_ref().is_none_or(|id| {
+                memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())
+                    .is_ok_and(|current| current.as_ref() == Some(id))
+            })
+        };
         let generated = match ask.provider {
             Provider::Demo => {
                 let mut generated = Generation::default();
@@ -1747,18 +1878,12 @@ pub async fn wb_ask(
                 );
                 Ok(generated)
             }
-            Provider::GeminiLive => stream_live(&app, &ask, &model, &prompt, &audio, start,
-                key.as_ref().ok_or("Guarda la clave de Gemini en Ajustes")?.as_str()).await,
+            Provider::GeminiLive => stream_live(&app, &state, &ask, &model, &prompt, &audio, start,
+                key.as_ref().ok_or("Guarda la clave de Gemini en Ajustes")?.as_str(), sources_authorized).await,
             Provider::GeminiFlash | Provider::Ollama => match stream_text(
                 &app, &state, &ask, &model, &prompt, start, key.as_ref().map(|key| key.as_str()),
                 &mut text_timing,
-                || {
-                    let source_ids = dependencies.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
-                    authorized(&source_ids) && previous_meeting_id.as_ref().is_none_or(|id| {
-                        memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())
-                            .is_ok_and(|current| current.as_ref() == Some(id))
-                    })
-                },
+                || check_response_policy(&app, &ask, &model).is_ok() && sources_authorized(),
             ).await {
                 Ok(generated) => Ok(generated),
                 Err(failure) => {
@@ -1770,7 +1895,7 @@ pub async fn wb_ask(
                         "retries":failure.retries,"sources":sources.len(),"cited":0,
                         "textTiming":&text_timing,"contextByKind":SourceCounts::count(&sources),
                         "citedByKind":SourceCounts::default(),
-                        "localSearchTimedOut":local_search_timed_out});
+                        "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
                     if let Err(error) = audit_result(&app, &ask.meeting_id, audit) {
                         log::warn!("Could not record provider metrics: {error}");
                     }
@@ -1778,7 +1903,8 @@ pub async fn wb_ask(
                 }
             },
         }?;
-        Ok::<_, String>((generated, sources, prompt.bytes(), dependencies, retrieval_ms, previous_meeting_id, local_search_timed_out))
+        Ok::<_, String>((generated, sources, prompt.bytes(), dependencies, retrieval_ms, previous_meeting_id,
+            screenshot_id, local_search_timed_out, local_search_failed))
     };
     let mut interrupted = None;
     let result = tokio::select! {
@@ -1802,7 +1928,8 @@ pub async fn wb_ask(
             log::warn!("Could not record provider metrics: {error}");
         }
     }
-    let (mut generated, sources, prompt_bytes, dependencies, retrieval_ms, previous_meeting_id, local_search_timed_out) = result?;
+    let (mut generated, sources, prompt_bytes, dependencies, retrieval_ms, previous_meeting_id,
+        screenshot_id, local_search_timed_out, local_search_failed) = result?;
     let missing_text = generated.text.trim().is_empty() && !ask.automatic;
     let filtered_len = strip_action_offer(&generated.text).len();
     generated.text.truncate(filtered_len);
@@ -1858,6 +1985,7 @@ pub async fn wb_ask(
             text: text.chars().take(3000).collect(),
             dependencies,
             previous_meeting_id,
+            screenshot_id,
         });
     }
     drop(proposals);
@@ -1882,7 +2010,7 @@ pub async fn wb_ask(
         "sources":sources.len(),"cited":cited.len(),"truncated":truncated,"retries":generated.retries,
         "textTiming":text_timing.preparation_ms.map(|_| &text_timing),
         "contextByKind":SourceCounts::count(&sources),"citedByKind":SourceCounts::count(&cited),
-        "localSearchTimedOut":local_search_timed_out});
+        "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
     if let Err(err) = audit_result(&app, &ask.meeting_id, audit) {
         log::warn!("Could not record provider metrics: {err}");
     }
@@ -1908,6 +2036,7 @@ pub async fn wb_ask(
         truncated,
         uncited,
         local_search_timed_out,
+        local_search_failed,
         automatic_outcome,
         context_by_kind: (ask.provider != Provider::Demo).then(|| SourceCounts::count(&sources)),
         retry_of,
@@ -1992,57 +2121,6 @@ fn audit_result(app: &AppHandle, id: &str, entry: Value) -> Result<(), String> {
     })
 }
 
-#[tauri::command]
-pub fn wb_attach_screenshot(
-    app: AppHandle,
-    meeting_id: String,
-    preview: String,
-) -> Result<(), String> {
-    let encoded = preview
-        .strip_prefix("data:image/png;base64,")
-        .filter(|data| data.len() < 8_000_000)
-        .ok_or("Vista previa no válida")?;
-    let data = base64::engine::general_purpose::STANDARD
-        .decode(encoded)
-        .map_err(|_| "Vista previa no válida")?;
-    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err("Vista previa no válida".into());
-    }
-    memory::with_meeting_write(&app, &meeting_id, || {
-        let dir = meeting_files(&app, &meeting_id)?;
-        std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
-        let temp = dir.join(format!("{}.tmp", uuid::Uuid::new_v4()));
-        std::fs::write(&temp, data).map_err(|err| err.to_string())?;
-        if let Err(err) = std::fs::rename(&temp, dir.join("screenshot.png")) {
-            let _ = std::fs::remove_file(temp);
-            return Err(err.to_string());
-        }
-        Ok(())
-    })
-}
-
-#[tauri::command]
-pub fn wb_screenshot(app: AppHandle, meeting_id: String) -> Result<Option<String>, String> {
-    memory::meeting_for(&app, &meeting_id)?;
-    match std::fs::read(meeting_files(&app, &meeting_id)?.join("screenshot.png")) {
-        Ok(bytes) => Ok(Some(format!(
-            "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
-        ))),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err.to_string()),
-    }
-}
-
-#[tauri::command]
-pub fn wb_remove_screenshot(app: AppHandle, meeting_id: String) -> Result<(), String> {
-    match std::fs::remove_file(meeting_files(&app, &meeting_id)?.join("screenshot.png")) {
-        Ok(()) => Ok(()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(err.to_string()),
-    }
-}
-
 fn publish_url(raw: &str) -> Result<url::Url, String> {
     let mut url = url::Url::parse(raw.trim()).map_err(|_| "Dirección de servidor no válida")?;
     let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
@@ -2067,10 +2145,11 @@ pub async fn wb_publish(
     app: AppHandle,
     meeting_id: String,
     server: String,
+    snapshot: memory::ExportSnapshot,
 ) -> Result<String, String> {
     let mut endpoint = publish_url(&server)?;
     let meeting = memory::meeting_for(&app, &meeting_id)?;
-    let documents = memory::wb_preview_exports(app, meeting_id.clone())?;
+    let documents = memory::snapshot_documents(&meeting.id, snapshot)?;
     let token = secret("self_hosted")?;
     let response = http()?
         .post(endpoint.clone())

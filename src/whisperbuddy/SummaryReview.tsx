@@ -30,10 +30,12 @@ interface Props {
 export function SummaryReview({ record, models, onClose, restoreFocusTo }: Props) {
   const meetingId = record.meeting.id;
   const [draft, setDraft] = useState<string | null>(null);
+  const [previousDraft, setPreviousDraft] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState("Cargando borrador");
   const [feedback, setFeedback] = useState<Feedback>();
+  const [fallbackNotes, setFallbackNotes] = useState<string[]>([]);
   const [provider, setProvider] = useState<SummaryProvider>("local");
   const [allowRemote, setAllowRemote] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -51,10 +53,11 @@ export function SummaryReview({ record, models, onClose, restoreFocusTo }: Props
     setBusy("Cargando borrador");
     setFeedback(undefined);
     setLoadFailed(false);
-    commands.summaryDraft(meetingId).then((markdown) => {
+    commands.summaryDraft(meetingId).then(({ markdown, previous }) => {
       if (!current) return;
       stored.current = markdown;
       setDraft(markdown);
+      setPreviousDraft(previous);
     }, (error) => {
       if (!current) return;
       setLoadFailed(true);
@@ -80,10 +83,20 @@ export function SummaryReview({ record, models, onClose, restoreFocusTo }: Props
     }
   }
 
-  async function persist(markdown: string) {
+  async function persist(markdown: string, preservePrevious = false) {
     if (markdown === stored.current) return;
-    await commands.saveSummaryDraft(meetingId, markdown);
+    await commands.saveSummaryDraft(meetingId, markdown, preservePrevious);
+    if (preservePrevious) setPreviousDraft(stored.current);
     stored.current = markdown;
+  }
+
+  async function replaceDraft(markdown: string) {
+    if (draft !== null) await persist(draft);
+    await persist(markdown, true);
+    setDraft(markdown);
+    setEditing(false);
+    setRegenerating(false);
+    setAllowRemote(false);
   }
 
   function leave(after: () => void = onClose) {
@@ -99,17 +112,22 @@ export function SummaryReview({ record, models, onClose, restoreFocusTo }: Props
     if (!canGenerate || (remote && !allowRemote)) return;
     void perform("Procesando transcripción", async () => {
       const { markdown, blocks, fallbackBlocks, suggested, synthesisFallback } = await commands.generateSummary(meetingId, provider, provider === "local" ? undefined : models[provider], remote && allowRemote);
-      setDraft(markdown);
-      setEditing(false);
-      setRegenerating(false);
-      setAllowRemote(false);
-      await persist(markdown);
-      const notes = [
-        suggested > 0 && `${suggested} ${suggested === 1 ? "punto del borrador por revisar" : "puntos del borrador por revisar"}.`,
-        fallbackBlocks > 0 && `${fallbackBlocks} de ${blocks} bloques se resumieron sin modelo porque el proveedor falló.`,
-        synthesisFallback && "Se usó una síntesis local de respaldo.",
-      ].filter(Boolean);
-      if (notes.length) setFeedback({ text: notes.join(" "), error: fallbackBlocks > 0 || Boolean(synthesisFallback) });
+      await replaceDraft(markdown);
+      const suggestions = suggested > 0 ? ` ${suggested} ${suggested === 1 ? "punto por revisar" : "puntos por revisar"}.` : "";
+      setFeedback({ text: `Borrador listo.${suggestions}`, error: false });
+      setFallbackNotes([
+        fallbackBlocks > 0 && `${fallbackBlocks} de ${blocks} bloques se procesaron con el respaldo local por un fallo del proveedor.`,
+        synthesisFallback && "La síntesis se hizo con el respaldo local.",
+      ].filter((note): note is string => Boolean(note)));
+    });
+  }
+
+  function restorePrevious() {
+    if (previousDraft === null) return;
+    void perform("Restaurando borrador", async () => {
+      await replaceDraft(previousDraft);
+      setFallbackNotes([]);
+      setFeedback({ text: "Borrador anterior restaurado.", error: false });
     });
   }
 
@@ -140,7 +158,6 @@ export function SummaryReview({ record, models, onClose, restoreFocusTo }: Props
         setAllowRemote(false);
       }}>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       {remote && <label className="summary-consent check"><input type="checkbox" checked={allowRemote} disabled={Boolean(busy)} onChange={(event) => setAllowRemote(event.target.checked)} /> Enviar toda la transcripción al proveedor</label>}
-      {regenerating && <p className="muted-text">El nuevo borrador reemplazará el actual.</p>}
       <div className="modal-actions">
         {regenerating && <button type="button" disabled={Boolean(busy)} onClick={() => { setRegenerating(false); setAllowRemote(false); setFeedback(undefined); }}>Cancelar</button>}
         <button type="submit" className="primary" disabled={Boolean(busy) || (remote && !allowRemote)}>Generar borrador</button>
@@ -153,7 +170,10 @@ export function SummaryReview({ record, models, onClose, restoreFocusTo }: Props
           <button type="button" aria-pressed={!editing} disabled={Boolean(busy)} onClick={() => setEditing(false)}>Vista previa</button>
           <button type="button" aria-pressed={editing} disabled={Boolean(busy)} onClick={() => setEditing(true)}>Editar</button>
         </div>
-        {!regenerating && canGenerate && <button type="button" disabled={Boolean(busy)} onClick={() => { setRegenerating(true); setFeedback(undefined); }}>Regenerar</button>}
+        {!regenerating && <div className="summary-revision-actions">
+          {canGenerate && <button type="button" disabled={Boolean(busy)} onClick={() => { setRegenerating(true); setFeedback(undefined); }}>Regenerar</button>}
+          {previousDraft !== null && <button type="button" disabled={Boolean(busy)} onClick={restorePrevious}>Restaurar anterior</button>}
+        </div>}
       </div>
       {editing ? <textarea ref={editor} className="summary-editor" aria-label="Resumen en Markdown" value={draft} disabled={Boolean(busy)}
         onChange={(event) => { setDraft(event.target.value); setFeedback(undefined); }} /> :
@@ -163,6 +183,10 @@ export function SummaryReview({ record, models, onClose, restoreFocusTo }: Props
         </article>}
     </>}
     <DialogFeedback feedback={feedback} busy={busy} />
+    {!busy && fallbackNotes.length > 0 && <details className="summary-fallback">
+      <summary>Detalles del procesamiento</summary>
+      <ul>{fallbackNotes.map((note) => <li key={note}>{note}</li>)}</ul>
+    </details>}
     {loadFailed && <div className="modal-actions"><button type="button" className="primary" onClick={() => { setBusy("Cargando borrador"); setLoadAttempt((value) => value + 1); }}>Reintentar</button></div>}
     {draft !== null && <footer className="summary-footer">
       <details className="summary-export">

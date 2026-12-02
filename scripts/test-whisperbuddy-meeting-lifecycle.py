@@ -25,6 +25,7 @@ LIFECYCLE_MOCK = r"""
   const bridge = window.__TAURI_INTERNALS__;
   const invoke = bridge.invoke;
   const links = JSON.parse(sessionStorage.getItem("wb-lifecycle-local-fixtures") ?? "[]");
+  let calendarEvents;
   const meeting = (id) => state.meetings.find((item) => item.id === id);
   const persist = () => {
     sessionStorage.setItem("wb-fixture", JSON.stringify(state));
@@ -52,7 +53,7 @@ LIFECYCLE_MOCK = r"""
     state.segments[controlId] = [];
     state.gaps[originalId] = [];
     state.gaps[controlId] = [];
-    state.whisperInstalled = true;
+    state.whisperTurboInstalled = true;
     state.documents.push(
       {id:"original-pdf", name:"Criterios de Aster.pdf", meetingId:originalId, pages:[{page:1,text:"Criterios de prueba.",ocr:false}], pageCount:1, ocrPages:0},
       {id:"excluded-pdf", name:"Borrador de Aster.pdf", meetingId:originalId, pages:[{page:1,text:"Borrador.",ocr:false}], pageCount:1, ocrPages:0},
@@ -64,6 +65,10 @@ LIFECYCLE_MOCK = r"""
   }
 
   bridge.invoke = async (name, args) => {
+    if (name === "wb_calendar_events" && calendarEvents) {
+      calls.push({name, args:structuredClone(args)});
+      return {access:"granted", events:structuredClone(calendarEvents)};
+    }
     if (name === "wb_get_window_privacy") {
       return JSON.parse(localStorage.getItem("wb-lifecycle-window-privacy") ?? "true");
     }
@@ -83,8 +88,16 @@ LIFECYCLE_MOCK = r"""
       const selectedDocs = [...new Set(reuseDocumentIds ?? [])].map((id) =>
         state.documents.find((doc) => doc.id === id && doc.meetingId === sourceMeetingId));
       if (selectedDocs.some((document) => !document)) throw new Error("Referencia no disponible en la reunión de origen.");
+      const event = metadata.calendarEvent && JSON.parse(metadata.calendarEvent);
+      if (event?.occurrenceKey && state.meetings.some(({calendarOccurrence}) => calendarOccurrence === event.occurrenceKey)) {
+        throw new Error("Ya hay una sesión para este evento. Ábrela desde Calendario");
+      }
+      const parent = meeting(sourceMeetingId);
+      const series = event?.seriesKey && state.meetings.find(({calendarSeries}) => calendarSeries === event.seriesKey);
       const created = {id:crypto.randomUUID(), createdAt, ...metadata, previousMeetingId:sourceMeetingId,
-        seriesId:sourceMeetingId ? (meeting(sourceMeetingId).seriesId ?? sourceMeetingId) : undefined,
+        seriesId:series?.seriesId ?? (parent && (parent.seriesId ?? parent.id)) ?? event?.seriesKey,
+        seriesTitle:series?.seriesTitle ?? (parent && (parent.seriesTitle ?? parent.title)) ?? (event?.seriesKey && event.title),
+        calendarOccurrence:event?.occurrenceKey, calendarSeries:event?.seriesKey,
         usePreviousContext:!!usePreviousContext, allowPreviousContextInGemini:!!allowPreviousContextInGemini};
       state.meetings.unshift(created);
       state.segments[created.id] = [];
@@ -118,6 +131,13 @@ LIFECYCLE_MOCK = r"""
       return structuredClone(links.filter(({scope}) => scope.kind === "meeting" ? scope.id === meetingId
         : scope.id === (profile ?? meeting(meetingId)?.profile)));
     }
+    if (name === "wb_local_context_unlink") {
+      calls.push({name, args:structuredClone(args)});
+      const index = links.findIndex(({id}) => id === args.sourceId);
+      if (index >= 0) links.splice(index, 1);
+      persist();
+      return;
+    }
     if (name === "wb_local_context_link") {
       calls.push({name, args:structuredClone(args)});
       const {source} = args;
@@ -145,7 +165,7 @@ LIFECYCLE_MOCK = r"""
     }
     return invoke(name, args);
   };
-  window.lifecycleFixture = {links};
+  window.lifecycleFixture = {links, setCalendarEvents: (events) => { calendarEvents = events; }};
 }
 """
 
@@ -311,7 +331,7 @@ def run(page, url, results, check):
     reuse.get_by_label("Proveedor de respuestas").select_option("gemini_flash")
     expect(reuse.get_by_text("3 fuentes enlazadas · 1 con permiso para Gemini", exact=True)).to_be_visible()
     reuse.get_by_role("button", name="Revisar fuentes locales").click()
-    expect(reuse.locator(".local-sources-setup summary")).to_be_focused()
+    expect(reuse.locator(".local-sources-setup > summary")).to_be_focused()
     expect(repo_permission).to_be_checked()
     expect(note_permission).not_to_be_checked()
     created = create(reuse, FOLLOW_UP)
@@ -371,6 +391,7 @@ def run(page, url, results, check):
     expect(row(CONTROL)).to_have_count(0)
     search.fill(SECOND)
     expect(meeting_count).to_have_text("1 reunión")
+    expect(aster).to_contain_text("1 de 3 sesiones")
     expect(row(SECOND)).to_be_visible()
     expect(row(FOLLOW_UP)).not_to_be_visible()
     search.fill(CONTROL)
@@ -401,7 +422,7 @@ def run(page, url, results, check):
     expect(row(CONTROL)).to_be_visible()
     expect(row(SECOND)).to_be_visible()
     expect(row(FOLLOW_UP)).to_be_visible()
-    remaining = series_toggle(SECOND)
+    remaining = series_toggle(ORIGINAL)
     expect(remaining).to_contain_text("2 sesiones")
     expect(meeting_count).to_have_text("2 reuniones")
     page.reload(wait_until="networkidle")
@@ -425,6 +446,35 @@ def run(page, url, results, check):
     assert preserved["sharedSources"] == ["Biblioteca del perfil"], preserved
     assert not preserved["originExists"], preserved
     check(results, "Borrar la reunión de origen conserva el seguimiento y los documentos copiados", start)
+
+    start = perf_counter()
+    page.get_by_text("Fuentes y adjuntos", exact=False).click()
+    page.get_by_role("button", name=re.compile("^Fuentes locales")).click()
+    sources_dialog = page.get_by_role("dialog", name="Fuentes locales")
+    shared = sources_dialog.locator(".local-source").filter(has_text="Biblioteca del perfil")
+    shared_path = shared.get_by_text("Obsidian · /fixtures/Perfil", exact=True)
+    expect(shared_path).not_to_be_visible()
+    expect(shared.get_by_text("Perfil", exact=True)).to_be_visible()
+    expect(shared.get_by_label("Permitir el envío a la nube para Biblioteca del perfil")).not_to_be_checked()
+    shared.get_by_label("Detalles de Biblioteca del perfil").press("Space")
+    expect(shared_path).to_be_visible()
+    expect(shared.get_by_text("Pendiente de indexar", exact=True)).to_be_visible()
+    remove_shared = shared.get_by_role("button", name="Retirar Biblioteca del perfil")
+    remove_shared.click()
+    scope_confirmation = page.get_by_role("dialog", name="Retirar fuente compartida")
+    expect(scope_confirmation).to_contain_text("sesiones del perfil")
+    expect(scope_confirmation.get_by_role("button", name="Cancelar")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(scope_confirmation).not_to_be_visible()
+    expect(sources_dialog).to_be_visible()
+    expect(remove_shared).to_be_focused()
+    assert not page.evaluate("fixture.calls.some(({name}) => name === 'wb_local_context_unlink')")
+    remove_shared.click()
+    scope_confirmation.get_by_role("button", name="Retirar fuente").click()
+    expect(shared).to_have_count(0)
+    expect(sources_dialog.get_by_label("Alcance de las nuevas fuentes")).to_be_focused()
+    sources_dialog.get_by_role("button", name="Cerrar", exact=True).click()
+    check(results, "Ruta e índice van en Detalles y retirar una fuente compartida requiere confirmar su alcance", start)
 
     start = perf_counter()
     button("Iniciar captura").click()
@@ -489,6 +539,161 @@ def run(page, url, results, check):
     assert not errors, errors
 
 
+def run_preparation(page, url, results, check):
+    page.set_default_timeout(8000)
+    page.goto(url, wait_until="networkidle")
+    library = page.get_by_role("navigation", name="Sesiones guardadas")
+    new = page.get_by_role("button", name="Nueva reunión", exact=True)
+    library_calendar = page.get_by_role("button", name="Elegir del calendario", exact=True)
+    setup = page.get_by_role("dialog", name="Preparar reunión")
+    calendar = page.get_by_role("dialog", name="Calendario de macOS")
+    confirmation = page.get_by_role("dialog", name="¿Descartar preparación?")
+    keep = confirmation.get_by_role("button", name="Seguir editando")
+    discard = confirmation.get_by_role("button", name="Descartar preparación", exact=True)
+    title = setup.get_by_label("Nombre", exact=True)
+    brief_field = setup.get_by_label("Contexto o preparación")
+
+    start = perf_counter()
+    new.click()
+    expect(title).to_be_focused()
+    title.press("Escape")
+    expect(setup).not_to_be_visible()
+    expect(confirmation).not_to_be_visible()
+    new.click()
+    title.fill("Preparación de prueba")
+    brief_field.fill("Acordar criterios y validar la implementación")
+    setup.get_by_role("button", name="Añadir PDF").click()
+    expect(setup.get_by_text("requirements.pdf", exact=True)).to_be_visible()
+    setup.get_by_role("button", name="Cancelar", exact=True).click()
+    expect(keep).to_be_focused()
+    keep.click()
+    expect(brief_field).to_have_value("Acordar criterios y validar la implementación")
+    expect(setup.get_by_text("requirements.pdf", exact=True)).to_be_visible()
+    setup.get_by_role("button", name="Continuar").press("Enter")
+    expect(setup.get_by_role("heading", name="Configurar la sesión")).to_be_focused()
+    assert setup.locator("[data-step-motion]").count() == 0
+    language = setup.get_by_label("Idioma de transcripción")
+    language.select_option("es")
+    language.press("Escape")
+    expect(keep).to_be_focused()
+    keep.click()
+    expect(language).to_be_focused()
+    expect(language).to_have_value("es")
+    footer = setup.locator(".session-setup-footer")
+    footer_position = footer.bounding_box()
+    page.evaluate("""() => {
+      window.setupAnimations = [];
+      document.addEventListener('animationstart', event => {
+        if (event.animationName === 'session-step-enter') window.setupAnimations.push(event.target.dataset.stepMotion);
+      });
+    }""")
+    setup.get_by_role("button", name="Atrás").click()
+    page.wait_for_function("window.setupAnimations.join() === 'back'")
+    assert footer.bounding_box() == footer_position
+    expect(title).to_have_value("Preparación de prueba")
+    expect(setup.get_by_text("requirements.pdf", exact=True)).to_be_visible()
+    page.emulate_media(reduced_motion="reduce")
+    setup.get_by_role("button", name="Continuar").click()
+    expect(setup.get_by_role("heading", name="Configurar la sesión")).to_be_focused()
+    expect(setup.locator(".session-setup-body")).to_have_css("animation-name", "none")
+    assert footer.bounding_box() == footer_position
+    page.emulate_media(reduced_motion="no-preference")
+    setup.get_by_role("button", name="Cerrar").click()
+    discard.click()
+    expect(setup).not_to_be_visible()
+    new.click()
+    expect(title).to_have_value("")
+    expect(brief_field).to_have_value("")
+    expect(setup.get_by_text("requirements.pdf", exact=True)).to_have_count(0)
+    check(results, "Una preparación editada conserva campos y PDF con Escape, Cancelar y Cerrar", start)
+
+    start = perf_counter()
+    title.fill("Preparar sin el calendario")
+    opener = setup.get_by_role("button", name="Elegir del calendario")
+    page.evaluate("fixture.setCalendar('denied')")
+    opener.click()
+    expect(calendar.get_by_role("alert")).to_be_visible()
+    calendar.get_by_role("button", name="Volver a la preparación").click()
+    expect(opener).to_be_focused()
+    expect(title).to_have_value("Preparar sin el calendario")
+    setup.get_by_role("button", name="Cerrar").click()
+    discard.click()
+    library_calendar.click()
+    expect(calendar.get_by_role("alert")).to_be_visible()
+    calendar.get_by_role("button", name="Preparar sin evento").click()
+    expect(title).to_be_focused()
+    expect(title).to_have_value("")
+    title.press("Escape")
+    check(results, "Calendario denegado ofrece preparación manual y restaura el foco de origen", start)
+
+    def calendar_day(id_, calendar_name, shift, key):
+        start_ms = 1_798_366_800_000 + shift * 86_400_000
+        return {"id": id_, "title": "Seguimiento semanal", "calendar": calendar_name, "allDay": False,
+                "startMs": start_ms, "endMs": start_ms + 900_000,
+                "seriesKey": key, "occurrenceKey": f"{key}/time/{start_ms}"}
+
+    first = calendar_day("primer-dia", "Calendario de trabajo", 0, "trabajo/serie")
+    second = calendar_day("segundo-dia", "Calendario de trabajo", 1, "trabajo/serie")
+    unrelated = calendar_day("misma-descripcion", "Calendario privado ficticio", 2, "privado/serie")
+    start = perf_counter()
+    page.evaluate("events => lifecycleFixture.setCalendarEvents(events)", [first])
+    library_calendar.click()
+    calendar.get_by_role("button", name=re.compile("Seguimiento semanal")).click()
+    expect(title).to_have_value("Seguimiento semanal")
+    brief_field.fill("Conservar las referencias")
+    setup.get_by_role("button", name="Añadir PDF").click()
+    expect(setup.get_by_text("requirements.pdf", exact=True)).to_be_visible()
+    setup.get_by_role("button", name="Continuar").click()
+    setup.get_by_role("button", name="Crear reunión", exact=True).click()
+    expect(page.get_by_role("heading", name="Seguimiento semanal", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Reuniones", exact=True).click()
+    page.evaluate("events => lifecycleFixture.setCalendarEvents(events)", [first, second, unrelated])
+    library_calendar.click()
+    opens_saved = calendar.get_by_role("button", name=re.compile("Abrir sesión de esta fecha"))
+    expect(opens_saved).to_have_count(1)
+    opens_saved.click()
+    assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_create_meeting').length") == 1
+    page.get_by_role("button", name="Reuniones", exact=True).click()
+    library_calendar.click()
+    personal = calendar.get_by_role("button", name=re.compile("Calendario privado ficticio"))
+    expect(personal).not_to_contain_text("Preparar otra sesión")
+    expect(personal).not_to_contain_text("Abrir sesión de esta fecha")
+    calendar.get_by_role("button", name=re.compile("Preparar otra sesión")).click()
+    reuse = page.get_by_role("dialog", name="Preparar otra sesión")
+    expect(reuse.get_by_label("Contexto o preparación")).to_have_value("Conservar las referencias")
+    expect(reuse.get_by_text("requirements.pdf", exact=True)).to_be_visible()
+    reuse.get_by_role("button", name="Continuar").click()
+    reuse.get_by_role("button", name="Crear reunión", exact=True).click()
+    expect(page.get_by_role("heading", name="Seguimiento semanal", exact=True)).to_be_visible()
+    saved = page.evaluate("""fixture.state.meetings.filter(({calendarSeries}) => calendarSeries === 'trabajo/serie')""")
+    assert len(saved) == 2 and saved[0]["seriesId"] == saved[1]["seriesId"], saved
+    assert {item["calendarOccurrence"] for item in saved} == {first["occurrenceKey"], second["occurrenceKey"]}, saved
+    assert not saved[0]["usePreviousContext"] and not saved[0]["allowPreviousContextInGemini"], saved
+    page.get_by_role("button", name="Reuniones", exact=True).click()
+    expect(library.get_by_role("button", name=re.compile("Seguimiento semanal.*2 sesiones"))).to_be_visible()
+    check(results, "Dos ocurrencias comparten grupo y fuentes, y el mismo título en otro calendario no se confunde", start)
+
+    start = perf_counter()
+    page.evaluate("fixture.setModelDownloaded('large-v3-turbo-q5_0', false)")
+    page.reload(wait_until="networkidle")
+    new.click()
+    title.fill("Modelo pendiente de descargar")
+    setup.get_by_role("button", name="Continuar").click()
+    setup.get_by_label("Idioma de transcripción").select_option("es")
+    setup.get_by_label("Transcripción local").select_option("whisper-turbo")
+    setup.get_by_role("button", name="Crear reunión", exact=True).click()
+    expect(page.get_by_role("heading", name="Modelo pendiente de descargar", exact=True)).to_be_visible()
+    capture = page.get_by_role("button", name="Iniciar captura", exact=True)
+    expect(capture).to_be_disabled()
+    page.get_by_role("button", name="Descargar Whisper Turbo", exact=True).click()
+    expect(capture).to_be_enabled()
+    expect(page.get_by_role("dialog", name="Ajustes")).to_have_count(0)
+    assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_start_capture').length") == 0
+    capture.click()
+    page.wait_for_function("fixture.calls.some(({name}) => name === 'wb_start_capture')")
+    check(results, "El modelo ausente se descarga en la reunión y las pistas solo se abren al pulsar Iniciar captura", start)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:5173")
@@ -501,12 +706,16 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
-            page = browser.new_page(viewport={"width": 1280, "height": 900})
-            page.add_init_script(
-                f"({testing['MOCK']})({{turns:[], controls:[]}});"
-                f"({LIFECYCLE_MOCK})({json.dumps(params, ensure_ascii=False)});"
-            )
-            run(page, args.url, results, testing["check"])
+            for verify in (run, run_preparation):
+                page = browser.new_page(viewport={"width": 1280, "height": 900})
+                page.add_init_script(
+                    f"({testing['MOCK']})({{turns:[], controls:[]}});"
+                    f"({LIFECYCLE_MOCK})({json.dumps(params, ensure_ascii=False)});"
+                )
+                try:
+                    verify(page, args.url, results, testing["check"])
+                finally:
+                    page.close()
         finally:
             browser.close()
     if args.artifacts:

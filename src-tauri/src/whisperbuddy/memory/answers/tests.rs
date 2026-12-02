@@ -174,6 +174,7 @@ fn answer_history_migrates_and_survives_reopening_and_deletion() {
     let source_meeting = meeting(&connection, "Preparación original");
     let mut turn = save_turn(&mut connection, &source_meeting, "turn-1");
     turn.meeting_id = Some(source_meeting.id.clone());
+    memory::tests::remove_migrations_after_series(&connection);
     connection
         .execute_batch("DROP TABLE meeting_answers; ALTER TABLE meetings DROP COLUMN series_id; PRAGMA user_version=6;")
         .unwrap();

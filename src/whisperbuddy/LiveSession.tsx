@@ -20,9 +20,10 @@ import {
   Zap,
   ZapOff,
 } from "lucide-react";
-import type { Ref } from "react";
-import type { CaptureStatus, Channel } from "./api";
+import { useEffect, useState, useSyncExternalStore, type Ref } from "react";
+import type { Channel } from "./api";
 import { BrandIcon } from "./BrandIcon";
+import type { LiveTracks } from "./liveCapture";
 
 export type LivePanel = "split" | "transcript" | "assistant" | "none";
 
@@ -35,8 +36,8 @@ export function toggleLivePanel(panel: LivePanel, target: "assistant" | "transcr
 
 type LiveSessionProps = {
   title: string;
-  elapsedSeconds: number;
-  tracks: Partial<Record<Channel, CaptureStatus>>;
+  startedAt?: number | null;
+  tracks: LiveTracks;
   auto: boolean;
   muted: boolean;
   privacyOff: boolean;
@@ -62,6 +63,7 @@ type LiveSessionProps = {
   onMove: (x: number, y: number) => void;
   onSettings: () => void;
   onToggleAutoMute: () => void;
+  onRetryTranscription: (channel: Channel) => void;
 };
 
 const trackLabels = { mic: "Micrófono", system: "Audio remoto" };
@@ -81,7 +83,21 @@ function clock(seconds: number) {
   return hours > 0 ? `${hours}:${pair(minutes)}:${pair(remainder)}` : `${pair(minutes)}:${pair(remainder)}`;
 }
 
-export function AudioTrack({ channel, status }: { channel: Channel; status?: CaptureStatus }) {
+function LiveClock({ startedAt }: { startedAt?: number | null }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  return <span className="live-clock" role="timer" aria-label="Tiempo transcurrido">
+    <Circle size={6} fill="currentColor" aria-hidden="true" />
+    {clock((now - (startedAt ?? now)) / 1000)}
+  </span>;
+}
+
+export function AudioTrack({ channel, tracks, onRetry }: { channel: Channel; tracks: LiveTracks; onRetry?: () => void }) {
+  const status = useSyncExternalStore(tracks.subscribe, () => tracks.get(channel));
   const Icon = channel === "mic" ? Mic : Monitor;
   const state = status?.state ?? "idle";
   const label = trackLabels[channel];
@@ -96,13 +112,18 @@ export function AudioTrack({ channel, status }: { channel: Channel; status?: Cap
         {(state === "gap" || state === "starting") && <span>{stateLabels[state]}</span>}
       </span>
       {state === "live" && <span className="live-signal" title="Nivel de audio recibido" aria-hidden="true">{[64, 420, 1600].map((threshold) => <i key={threshold} data-signal={level >= threshold || undefined} />)}</span>}
+      {state === "live" && status?.transcription && <span className="live-transcription-state" role="status" title={status.transcription.detail}>
+        {status.transcription.state === "recovering" ? "Recuperando transcripción…" : "Transcripción interrumpida"}
+      </span>}
+      {state === "live" && status?.transcription?.retryAvailable && onRetry && <button type="button" className="live-transcription-retry"
+        aria-label={`Reintentar transcripción de ${label.toLowerCase()}`} onClick={onRetry}>Reintentar</button>}
     </span>
   );
 }
 
 export function LiveSession({
-  title, elapsedSeconds, tracks, auto, muted, privacyOff, compact, pinned, showExcerpt, chatActivity, panel, shellRef, excerpt, busy,
-  onPanel, onAnswer, onScreenshot, onPause, onFinish, finishArmed, onCompact, onPin, onExcerpt, onDrag, onMove, onSettings, onToggleAutoMute,
+  title, startedAt, tracks, auto, muted, privacyOff, compact, pinned, showExcerpt, chatActivity, panel, shellRef, excerpt, busy,
+  onPanel, onAnswer, onScreenshot, onPause, onFinish, finishArmed, onCompact, onPin, onExcerpt, onDrag, onMove, onSettings, onToggleAutoMute, onRetryTranscription,
 }: LiveSessionProps) {
   const assistantOpen = panel === "assistant" || (compact && panel === "split");
   const transcriptOpen = panel === "transcript" || (compact && panel === "split");
@@ -132,10 +153,7 @@ export function LiveSession({
           </button>}
           <BrandIcon className="live-brand" alt="WhisperBuddy" />
           {!compact && <h1 title={title}>{title}</h1>}
-          <span className="live-clock" role="timer" aria-label="Tiempo transcurrido">
-            <Circle size={6} fill="currentColor" aria-hidden="true" />
-            {clock(elapsedSeconds)}
-          </span>
+          <LiveClock startedAt={startedAt} />
         </div>
         <div className="live-actions" role="group" aria-label="Controles de la reunión">
           <button type="button" className="live-action live-answer" aria-keyshortcuts="Meta+Enter" title="Sugerir una respuesta con el contexto reciente" onClick={onAnswer} disabled={busy}>
@@ -187,8 +205,8 @@ export function LiveSession({
           </button>
         </div>
         <div className="live-tracks" role="group" aria-label="Pistas de audio">
-          <AudioTrack channel="mic" status={tracks.mic} />
-          <AudioTrack channel="system" status={tracks.system} />
+          <AudioTrack channel="mic" tracks={tracks} onRetry={() => onRetryTranscription("mic")} />
+          <AudioTrack channel="system" tracks={tracks} onRetry={() => onRetryTranscription("system")} />
           <button type="button" className="live-auto" aria-label={autoStatus} aria-pressed={auto && !muted}
             title={!auto ? "Activar Auto-Answer" : muted ? "Reactivar Auto-Answer" : "Silenciar Auto-Answer"}
             data-muted={auto && muted || undefined} onClick={onToggleAutoMute}>

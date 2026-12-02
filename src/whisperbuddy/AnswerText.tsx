@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import type { Root, RootContent, PhrasingContent } from "mdast";
 
 type Citation = { label: string; open: () => void };
-const citationGroup = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+const citationGroup = /\[(?:cite\s+)?(\d+(?:\s*,\s*\d+)*)\]/gi;
 
 /** Leave code, escaped numeric text and links from the provider as ordinary content. */
 function markCitations(citations: ReadonlyMap<number, Citation>, found: Set<number>) {

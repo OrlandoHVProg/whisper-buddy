@@ -32,6 +32,7 @@ En otra terminal, conserva la ruta de `fixture` y ejecuta:
 
 ```sh
 uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-ui.py "$fixture/schedule.json" --url http://127.0.0.1:5314 --artifacts "$fixture/ui"
+uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-ux.py --url http://127.0.0.1:5314 --artifacts "$fixture/ux"
 uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-summary.py --url http://127.0.0.1:5314 --artifacts "$fixture/summary"
 uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-meeting-lifecycle.py --url http://127.0.0.1:5314 --artifacts "$fixture/lifecycle"
 ```
@@ -59,6 +60,10 @@ El arnés prueba PDFs y OCR de Vision, PNG y un evento EventKit preparado en mem
 ## Archivo autoalojado
 
 La batería de Docker usa proyectos y volúmenes desechables para publicación, lectura autenticada, persistencia, copia y restauración. [Comandos del archivo](self-hosted.md#pruebas-reproducibles).
+
+## Resultados de la versión 0.1.40
+
+[Informe de integración y segunda revisión en Mac](validacion-mac-0.1.40.md).
 
 ## Resultados de la versión 0.1.37
 

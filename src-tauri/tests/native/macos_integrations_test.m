@@ -86,6 +86,15 @@ int main(int argc, char **argv) {
         NSString *preview = wb_png_preview(scan);
         require([preview hasPrefix:@"data:image/png;base64,iVBOR"], @"Expected a PNG data URL.");
         print_time("Screenshot PNG encoding (synthetic image)", start);
+        start = CFAbsoluteTimeGetCurrent();
+        NSData *png = [[NSData alloc] initWithBase64EncodedString:[preview substringFromIndex:[preview rangeOfString:@","].location + 1]
+                                                          options:0];
+        char *ocrJson = wb_native_screenshot_text(png.bytes, png.length);
+        NSData *ocrData = [NSData dataWithBytes:ocrJson length:strlen(ocrJson)];
+        wb_native_free(ocrJson);
+        NSDictionary *ocr = [NSJSONSerialization JSONObjectWithData:ocrData options:0 error:NULL];
+        require([ocr[@"value"] containsString:@"Retención acordada: 30 días"], @"The attached PNG must expose its text to local OCR.");
+        print_time("Vision screenshot OCR (synthetic image)", start);
         CGImageRelease(scan);
 
         start = CFAbsoluteTimeGetCurrent();
@@ -102,6 +111,22 @@ int main(int argc, char **argv) {
                 [results[0][@"endMs"] intValue] == 2000000 &&
                 ![results[0][@"allDay"] boolValue], @"Expected fixture times and all-day flag.");
         print_time("EventKit event serialization (unsaved fixture)", start);
+
+        start = CFAbsoluteTimeGetCurrent();
+        NSString *series = wb_calendar_item_key(@"calendar-a", @"recurrence-key");
+        require(series != nil && ![series isEqualToString:wb_calendar_item_key(@"calendar-b", @"recurrence-key")],
+                @"A server item identifier must be scoped to its calendar.");
+        require(wb_calendar_item_key(@"calendar-a", nil) == nil,
+                @"A recurrence without a server item identifier has no stable series key.");
+        NSDate *occurrenceDay = [NSDate dateWithTimeIntervalSince1970:172800];
+        NSDate *nextDay = [occurrenceDay dateByAddingTimeInterval:86400];
+        NSString *occurrenceKey = wb_calendar_occurrence_key(series, occurrenceDay, NO);
+        require([occurrenceKey isEqualToString:wb_calendar_occurrence_key(series, occurrenceDay, NO)] &&
+                ![occurrenceKey isEqualToString:wb_calendar_occurrence_key(series, nextDay, NO)],
+                @"The original date distinguishes occurrences and remains their identity when moved.");
+        require(![wb_calendar_occurrence_key(series, occurrenceDay, YES) isEqualToString:wb_calendar_occurrence_key(series, nextDay, YES)],
+                @"All-day occurrences must retain distinct civil days.");
+        print_time("EventKit identities (synthetic calendar keys)", start);
 
         start = CFAbsoluteTimeGetCurrent();
         NSString *notDetermined = wb_calendar_access(EKAuthorizationStatusNotDetermined);

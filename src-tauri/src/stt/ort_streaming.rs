@@ -175,9 +175,9 @@ impl STTProvider for OrtStreamingSTT {
             let _ = tx.send(AudioMessage::Stop);
         }
 
-        // Wait for inference thread
+        // A stopped track must not block capture on the other track while its decoder drains.
         if let Some(thread) = self.inference_thread.take() {
-            let _ = thread.join();
+            let _ = tokio::task::spawn_blocking(move || thread.join()).await;
         }
 
         self.is_streaming = false;

@@ -28,23 +28,26 @@ DRAFT = """# Aster · recopilación de acuerdos
 """
 REVIEWED = DRAFT.replace("Conservar los recibos 30 días.", "Lucía confirmó 30 días para conservar los recibos.")
 ARCHIVED_DRAFT = "# Cobre · cierre anterior\n\nEntrega confirmada para el viernes.\n"
+FALLBACK_DRAFT = "# Cobre · borrador de respaldo\n\nEntrega confirmada para el viernes.\n"
 
 MOCK_SUMMARY = r"""
-({draft, archivedDraft, currentId, archivedId, exportError, providerError}) => {
+({draft, archivedDraft, fallbackDraft, currentId, archivedId, exportError, providerError}) => {
   const {state, calls} = window.fixture;
   const bridge = window.__TAURI_INTERNALS__;
   const invoke = bridge.invoke.bind(bridge);
   const drafts = JSON.parse(localStorage.getItem("wb-summary-fixture") ?? "{}");
-  const controls = window.summaryFixture = {cancel: false, exportError: false, providerError: false};
+  const controls = window.summaryFixture = {cancel: false, exportError: false, providerError: false, fallback: false};
   const formats = {
     pdf: "/fixtures/Resumen de Aster.pdf",
     markdown: "/fixtures/Resumen de Aster.md",
     obsidian: "/fixtures/Vault/Reuniones/Resumen de Aster.md",
   };
   const commands = {
-    wb_summary_draft: ({meetingId}) => drafts[meetingId] ?? null,
-    wb_save_summary_draft: ({meetingId, markdown}) => {
-      drafts[meetingId] = markdown;
+    wb_summary_draft: ({meetingId}) => drafts[meetingId] ?? {markdown: null, previous: null},
+    wb_save_summary_draft: ({meetingId, markdown, preservePrevious}) => {
+      const current = drafts[meetingId];
+      const previous = preservePrevious && markdown !== current?.markdown ? current?.markdown : current?.previous;
+      drafts[meetingId] = {markdown, previous: previous ?? null};
       localStorage.setItem("wb-summary-fixture", JSON.stringify(drafts));
     },
     wb_generate_summary: ({meetingId, provider, allowRemote}) => {
@@ -53,12 +56,13 @@ MOCK_SUMMARY = r"""
       }
       if (provider === "gemini_flash" && !allowRemote) throw new Error("Falta autorizar el envío.");
       if (controls.providerError) throw new Error(providerError);
-      if (meetingId === currentId) return {markdown: draft};
-      if (meetingId === archivedId) return {markdown: archivedDraft};
+      if (controls.fallback) return {markdown:fallbackDraft, blocks:4, fallbackBlocks:2, suggested:1, synthesisFallback:true};
+      if (meetingId === currentId) return {markdown: draft, blocks:0, fallbackBlocks:0, suggested:0};
+      if (meetingId === archivedId) return {markdown: archivedDraft, blocks:0, fallbackBlocks:0, suggested:0};
       throw new Error("Reunión inesperada en la prueba.");
     },
     wb_export_summary: ({meetingId, format, markdown}) => {
-      if (!formats[format] || markdown !== drafts[meetingId]) throw new Error("Exportación inesperada en la prueba.");
+      if (!formats[format] || markdown !== drafts[meetingId]?.markdown) throw new Error("Exportación inesperada en la prueba.");
       if (controls.cancel) return null;
       if (controls.exportError) throw new Error(exportError);
       return formats[format];
@@ -257,6 +261,34 @@ def exercise(page, url, results, check, artifacts):
     assert all(args["meetingId"] == ARCHIVED_ID and args["allowRemote"] is True for args in requests[-2:])
     assert all(args["provider"] == "gemini_flash" for args in requests[-2:])
     check(results, "El envío remoto exige consentimiento y se puede reintentar sin perder el borrador", start)
+
+    start = perf_counter()
+    edit_view().fill(ARCHIVED_DRAFT + "\nSeguimiento revisado.\n")
+    dialog.get_by_role("button", name="Regenerar", exact=True).click()
+    provider.select_option("ollama")
+    page.evaluate("summaryFixture.fallback = true")
+    generate.click()
+    expect(dialog.get_by_role("status")).to_have_text("Borrador listo. 1 punto por revisar.")
+    expect(dialog.get_by_role("alert")).to_have_count(0)
+    fallback = dialog.get_by_text("2 de 4 bloques", exact=False)
+    expect(fallback).not_to_be_visible()
+    dialog.get_by_text("Detalles del procesamiento", exact=True).click()
+    expect(fallback).to_be_visible()
+    expect(dialog.get_by_text("La síntesis se hizo con el respaldo local.")).to_be_visible()
+    expect(edit_view()).to_have_value(FALLBACK_DRAFT)
+    close.click()
+    page.reload(wait_until="networkidle")
+    meeting(ARCHIVED)
+    summary.click()
+    expect(edit_view()).to_have_value(FALLBACK_DRAFT)
+    restore = dialog.get_by_role("button", name="Restaurar anterior", exact=True)
+    restore.click()
+    expect(dialog.get_by_role("status")).to_have_text("Borrador anterior restaurado.")
+    expect(edit_view()).to_have_value(ARCHIVED_DRAFT + "\nSeguimiento revisado.\n")
+    close.click()
+    summary.click()
+    expect(edit_view()).to_have_value(ARCHIVED_DRAFT + "\nSeguimiento revisado.\n")
+    check(results, "Una regeneración parcial separa el respaldo del estado y conserva la revisión anterior tras reabrir", start)
     assert not errors, errors
 
 
@@ -268,7 +300,7 @@ def main():
     if args.artifacts:
         args.artifacts.mkdir(parents=True, exist_ok=True)
     base = runpy.run_path(str(Path(__file__).with_name("test-whisperbuddy-ui.py")))
-    config = {"draft": DRAFT, "archivedDraft": ARCHIVED_DRAFT, "currentId": CURRENT_ID, "archivedId": ARCHIVED_ID,
+    config = {"draft": DRAFT, "archivedDraft": ARCHIVED_DRAFT, "fallbackDraft": FALLBACK_DRAFT, "currentId": CURRENT_ID, "archivedId": ARCHIVED_ID,
               "exportError": EXPORT_ERROR, "providerError": PROVIDER_ERROR}
     results = []
     with sync_playwright() as playwright:

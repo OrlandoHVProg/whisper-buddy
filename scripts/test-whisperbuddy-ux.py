@@ -177,7 +177,7 @@ def check_record(browser, mock, url, artifacts, results, check):
         exports.focus()
         exports.press("Enter")
         dialog = page.get_by_role("dialog", name="Entregables de la reunión")
-        dialog.get_by_role("button", name="Acta", exact=True).click()
+        dialog.get_by_role("tab", name="Acta", exact=True).click()
         selected = dialog.get_by_role("heading", name="Acuerdos", exact=True)
         expect(selected).to_be_visible()
         page.evaluate("uxFixture.copyError = true")

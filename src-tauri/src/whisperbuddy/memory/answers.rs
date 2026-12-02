@@ -136,6 +136,11 @@ pub(super) fn load_authorized(
                             available.push(source);
                         }
                     }
+                    SourceKind::Screenshot => {
+                        if let Some(source) = super::screenshots::restore(&transaction, meeting_id, source)? {
+                            available.push(source);
+                        }
+                    }
                     SourceKind::Obsidian | SourceKind::Git => {
                         if source.local.as_ref().is_some_and(|citation| {
                             *grants.entry(citation.source_id.clone()).or_insert_with(|| {

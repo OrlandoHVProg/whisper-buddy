@@ -16,6 +16,10 @@ pub struct CalendarEvent {
     end_ms: i64,
     calendar: String,
     all_day: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    occurrence_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    series_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -82,6 +86,7 @@ mod platform {
 
     extern "C" {
         fn wb_native_pdf_pages(path: *const c_char) -> *mut c_char;
+        fn wb_native_screenshot_text(bytes: *const u8, len: usize) -> *mut c_char;
         fn wb_native_calendar_events(
             from_ms: i64,
             to_ms: i64,
@@ -123,6 +128,11 @@ mod platform {
             .map_err(|error| error.to_string());
         unsafe { wb_native_free(json) };
         result
+    }
+
+    pub(super) fn screenshot_text(bytes: &[u8]) -> Result<String, String> {
+        // The native bridge borrows the slice synchronously and returns an owned JSON buffer.
+        decode(take_reply(unsafe { wb_native_screenshot_text(bytes.as_ptr(), bytes.len()) })?)
     }
 
     extern "C" fn native_complete(context: *mut c_void, json: *mut c_char) {
@@ -240,6 +250,10 @@ mod platform {
         Err("Local PDF OCR requires macOS.".into())
     }
 
+    pub(super) fn screenshot_text(_bytes: &[u8]) -> Result<String, String> {
+        Err("El OCR de capturas requiere macOS.".into())
+    }
+
     pub(super) async fn calendar_events(
         _from_ms: i64,
         _to_ms: i64,
@@ -255,4 +269,8 @@ mod platform {
     pub(super) async fn screenshot_preview(_privacy_enabled: bool) -> Result<Option<String>, String> {
         Err("The system screenshot picker requires macOS.".into())
     }
+}
+
+pub(super) fn screenshot_text(bytes: &[u8]) -> Result<String, String> {
+    platform::screenshot_text(bytes)
 }

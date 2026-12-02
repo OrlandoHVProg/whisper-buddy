@@ -19,14 +19,24 @@ export interface Meeting {
   endedAt?: string;
   brief?: string;
   calendarEvent?: string;
+  calendarOccurrence?: string;
+  calendarSeries?: string;
   previousMeetingId?: string;
   seriesId?: string;
+  seriesTitle?: string;
   usePreviousContext?: boolean;
   allowPreviousContextInGemini?: boolean;
   options?: MeetingOptions;
 }
 /** Choices made while preparing a meeting, restored whenever it is reopened. */
-export interface MeetingOptions { autoAnswer: boolean; retainAudio: boolean; audioConsent: boolean }
+export interface MeetingOptions {
+  autoAnswer: boolean;
+  retainAudio: boolean;
+  audioConsent: boolean;
+  captureModel?: string;
+  provider?: Provider;
+  responseModel?: string;
+}
 export interface Caption { id: string; startMs: number; endMs: number; channel: Channel; speaker?: string; language?: string; text: string }
 export interface Review { text: string; speaker?: string; status: Status; summary?: string; owner?: string; due?: string; supersedesId?: string }
 export interface Segment extends Caption, Review { originalText: string; originalSpeaker?: string; reviewed: boolean }
@@ -71,25 +81,29 @@ export interface ResolvedCitation {
 export type Source = { id: string; text: string; citationNumber?: number } & (
   | { kind: "transcript"; startMs?: number; speaker?: string; meetingId?: string; meetingTitle?: string }
   | { kind: "pdf"; documentId?: string; documentName?: string; page?: number }
+  | { kind: "screenshot"; startMs?: number }
   | (Omit<ResolvedCitation, "text" | "changed"> & { kind: LocalSourceKind; sourceId: string })
 );
 export interface Page { page: number; text: string; ocr: boolean }
-export interface CalendarEvent { id: string; title: string; startMs: number; endMs: number; calendar: string; allDay: boolean }
+export interface Screenshot { id: string; startMs?: number | null; preview: string; text: string; ocrError?: string | null; allowGemini: boolean; legacy: boolean }
+export interface CalendarEvent { id: string; title: string; startMs: number; endMs: number; calendar: string; allDay: boolean; occurrenceKey?: string; seriesKey?: string }
 export interface CalendarResult { access: "granted" | "denied" | "restricted" | "writeOnly" | "notDetermined"; events: CalendarEvent[] }
 export interface Exports { transcript: string; minutes: string; tickets: string; brief: string }
+export interface ExportSnapshot { meetingId: string; cutoffMs: number; documents: Exports }
 export type SummaryProvider = "local" | "ollama" | "gemini_flash";
 export type SummaryFormat = "pdf" | "markdown" | "obsidian";
 export interface Answer {
   text: string; sources: Source[]; proposal?: boolean; provider: Provider; model: string; elapsedMs: number; firstTokenMs?: number; retrievalMs?: number;
   automaticOutcome?: "unanswered" | "ignored";
   retryOf?: string;
-  contextByKind?: { transcript: number; pdf: number; obsidian: number; git: number };
+  contextByKind?: { transcript: number; pdf: number; screenshot?: number; obsidian: number; git: number };
   /** The provider stopped at its output limit. */
   truncated?: boolean;
   /** The text has no citation that can be opened. */
   uncited?: boolean;
   /** Notes and repositories did not answer in time and are missing from the evidence. */
   localSearchTimedOut?: boolean;
+  localSearchFailed?: boolean;
 }
 export interface SavedAnswer {
   id: string;
@@ -100,10 +114,14 @@ export interface SavedAnswer {
   answer: Answer;
 }
 export interface SummaryResult { markdown: string; blocks: number; fallbackBlocks: number; suggested: number; synthesisFallback?: boolean }
+export interface SummaryDraft { markdown: string | null; previous: string | null }
 export interface Device { id: string; name: string; is_default: boolean }
 export interface CaptureOptions { micDevice: string; systemDevice: string; systemIsInput: boolean; processId?: number; model: string; retainAudio: boolean }
-export interface CaptureStatus { meetingId: string; channel: Channel; state: "starting" | "live" | "gap" | "idle"; detail?: string; level: number }
-export interface CaptionEvent { meetingId: string; segment: Caption; isFinal: boolean }
+export interface CaptureStatus {
+  meetingId: string; channel: Channel; state: "starting" | "live" | "gap" | "idle"; detail?: string; level: number;
+  transcription?: { state: "failed" | "recovering"; detail: string; retryAvailable: boolean };
+}
+export interface CaptionEvent { meetingId: string; segment: Caption; isFinal: boolean; confirmed?: Segment }
 export interface Download { engine: string; model_id: string; percent: number; status: string }
 
 export const commands = {
@@ -118,6 +136,7 @@ export const commands = {
     reuseDocumentIds?: string[];
     usePreviousContext?: boolean;
     allowPreviousContextInGemini?: boolean;
+    options?: MeetingOptions;
   }) => invoke<Meeting>("wb_create_meeting", args),
   meeting: (meetingId: string) => invoke<MeetingRecord>("wb_meeting", { meetingId }),
   answers: (meetingId: string) => invoke<SavedAnswer[]>("wb_answers", { meetingId }),
@@ -133,6 +152,7 @@ export const commands = {
   overlayMode: (enabled: boolean, focus = false) => invoke("wb_set_overlay_mode", { enabled, focus }),
   startOverlayResize: (upper: boolean, minimumHeight?: number) => invoke("wb_start_overlay_resize", { upper, minimumHeight }),
   changeSources: (meetingId: string, options: CaptureOptions) => invoke("wb_change_capture_sources", { meetingId, options }),
+  retryTranscription: (meetingId: string, channel: Channel) => invoke<void>("wb_retry_transcription", { meetingId, channel }),
   pause: (meetingId: string) => invoke("wb_pause_capture", { meetingId }),
   end: (meetingId: string) => invoke("wb_end_capture", { meetingId }),
   devices: async () => JSON.parse(await invoke<string>("list_audio_devices")) as { inputs: Device[]; outputs: Device[] },
@@ -140,7 +160,7 @@ export const commands = {
   models: async () => JSON.parse(await invoke<string>("list_local_stt_engines")) as { engine: string; models: { definition: { model_id: string }; is_downloaded: boolean }[] }[],
   download: (engine: string, modelId: string) => invoke("download_local_stt_model", { engine, modelId }),
   cancelDownload: (engine: string, modelId: string) => invoke("cancel_model_download", { engine, modelId }),
-  search: (meetingId: string, query: string) => invoke<Source[]>("wb_search", { meetingId, query }),
+  search: (meetingId: string, query: string) => invoke<{ sources: Source[]; issue?: "partial_timeout" | "index_unavailable" }>("wb_search", { meetingId, query }),
   review: (meetingId: string, segmentId: string, review: Review) => invoke("wb_review_segment", { meetingId, segmentId, review }),
   ask: (ask: { requestId: string; meetingId: string; provider: Provider; model?: string; question: string; audioConsent: boolean; focusSegmentId?: string; focusedQuestion?: boolean; automatic?: boolean; previousReplyId?: string; responseLength: ResponseLength; retryOf?: string }) => invoke<Answer>("wb_ask", { ask }),
   cancel: (requestId: string) => invoke("wb_cancel", { requestId }),
@@ -158,21 +178,24 @@ export const commands = {
   suggestRepo: (path: string) => invoke<{ path: string; label: string } | null>("wb_local_context_suggest_repo", { path }),
   resolveLocalCitation: (meetingId: string, citationId: string) => invoke<ResolvedCitation>("wb_local_context_resolve", { meetingId, citationId }),
   openLocalCitation: (meetingId: string, citationId: string) => invoke("wb_local_context_open", { meetingId, citationId }),
-  exports: (meetingId: string) => invoke<Exports>("wb_preview_exports", { meetingId }),
-  save: (meetingId: string, directory: string) => invoke<string[]>("wb_export", { meetingId, directory }),
-  summaryDraft: (meetingId: string) => invoke<string | null>("wb_summary_draft", { meetingId }),
-  saveSummaryDraft: (meetingId: string, markdown: string) => invoke<void>("wb_save_summary_draft", { meetingId, markdown }),
+  exports: (meetingId: string) => invoke<ExportSnapshot>("wb_preview_exports", { meetingId }),
+  save: (meetingId: string, directory: string, snapshot: ExportSnapshot) => invoke<string[]>("wb_export", { meetingId, directory, snapshot }),
+  revealExport: (path: string) => invoke<void>("wb_reveal_export", { path }),
+  summaryDraft: (meetingId: string) => invoke<SummaryDraft>("wb_summary_draft", { meetingId }),
+  saveSummaryDraft: (meetingId: string, markdown: string, preservePrevious = false) =>
+    invoke<void>("wb_save_summary_draft", { meetingId, markdown, preservePrevious }),
   generateSummary: (meetingId: string, provider: SummaryProvider, model: string | undefined, allowRemote: boolean) =>
     invoke<SummaryResult>("wb_generate_summary", { meetingId, provider, model, allowRemote }),
   cancelSummary: (meetingId: string) => invoke<void>("wb_cancel_summary", { meetingId }),
-  setMeetingOptions: (meetingId: string, options: MeetingOptions) => invoke<void>("wb_set_meeting_options", { meetingId, options }),
+  setMeetingOptions: (meetingId: string, options: MeetingOptions) => invoke<MeetingOptions>("wb_set_meeting_options", { meetingId, options }),
   prepareProvider: (provider: Provider, model?: string) => invoke<void>("wb_prepare_provider", { choice: { provider, model } }),
   exportSummary: (meetingId: string, markdown: string, format: SummaryFormat) =>
     invoke<string | null>("wb_export_summary", { meetingId, markdown, format }),
   screenshotPreview: () => invoke<string | null>("wb_screenshot_preview"),
-  screenshot: (meetingId: string) => invoke<string | null>("wb_screenshot", { meetingId }),
-  attachScreenshot: (meetingId: string, preview: string) => invoke("wb_attach_screenshot", { meetingId, preview }),
-  removeScreenshot: (meetingId: string) => invoke("wb_remove_screenshot", { meetingId }),
+  screenshot: (meetingId: string, screenshotId?: string) => invoke<Screenshot | null>("wb_screenshot", { meetingId, screenshotId }),
+  attachScreenshot: (meetingId: string, preview: string, replaceId?: string, observedAt?: number) => invoke<Screenshot>("wb_attach_screenshot", { meetingId, preview, replaceId, observedAt }),
+  removeScreenshot: (meetingId: string, screenshotId: string) => invoke("wb_remove_screenshot", { meetingId, screenshotId }),
+  setScreenshotConsent: (meetingId: string, screenshotId: string, allow: boolean) => invoke<void>("wb_set_screenshot_consent", { meetingId, screenshotId, allow }),
   setSecret: (kind: string, value: string) => invoke("wb_set_secret", { kind, value }),
   hasSecret: (kind: string) => invoke<boolean>("wb_has_secret", { kind }),
   geminiAccess: () => invoke<GeminiAccess>("wb_gemini_access_status"),
@@ -182,6 +205,6 @@ export const commands = {
     invoke<void>("wb_configure_local_gemini", { passphrase, importExisting, value }),
   unlockLocalGemini: (passphrase: string) => invoke<void>("wb_unlock_local_gemini", { passphrase }),
   lockLocalGemini: () => invoke<void>("wb_lock_local_gemini"),
-  publish: (meetingId: string, server: string) => invoke<string>("wb_publish", { meetingId, server }),
+  publish: (meetingId: string, server: string, snapshot: ExportSnapshot) => invoke<string>("wb_publish", { meetingId, server, snapshot }),
 };
 export const on = <T,>(name: string, callback: (payload: T) => void) => listen<T>(name, (event) => callback(event.payload));

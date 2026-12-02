@@ -26,6 +26,38 @@ void wb_native_free(char *value) {
     free(value);
 }
 
+static NSString *wb_recognize_image(CGImageRef image, NSError **error) {
+    VNRecognizeTextRequest *request = [VNRecognizeTextRequest new];
+    request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
+    request.recognitionLanguages = @[@"en-US", @"es-ES"];
+    request.usesLanguageCorrection = YES;
+    VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image options:@{}];
+    if (![handler performRequests:@[request] error:error]) return nil;
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    for (VNRecognizedTextObservation *observation in request.results) {
+        VNRecognizedText *match = [observation topCandidates:1].firstObject;
+        if (match.string.length > 0) [lines addObject:match.string];
+    }
+    return [lines componentsJoinedByString:@"\n"];
+}
+
+char *wb_native_screenshot_text(const uint8_t *bytes, size_t length) {
+    @autoreleasepool {
+        NSData *data = [NSData dataWithBytes:bytes length:length];
+        CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+        if (source == NULL) return wb_json(nil, @"No se pudo leer la imagen de la captura.");
+        NSDictionary *options = @{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+                                  (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize: @4096};
+        CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
+        CFRelease(source);
+        if (image == NULL) return wb_json(nil, @"No se pudo leer la imagen de la captura.");
+        NSError *error = nil;
+        NSString *text = wb_recognize_image(image, &error);
+        CGImageRelease(image);
+        return text != nil ? wb_json(text, nil) : wb_json(nil, @"No se pudo reconocer el texto de la captura.");
+    }
+}
+
 static NSString *wb_recognize_page(PDFPage *page, NSError **error) {
     CGPDFPageRef source = page.pageRef;
     if (source == NULL) {
@@ -58,24 +90,9 @@ static NSString *wb_recognize_page(PDFPage *page, NSError **error) {
         return nil;
     }
 
-    VNRecognizeTextRequest *request = [VNRecognizeTextRequest new];
-    request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
-    request.recognitionLanguages = @[@"en-US", @"es-ES"];
-    request.usesLanguageCorrection = YES;
-    VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image options:@{}];
-    BOOL recognized = [handler performRequests:@[request] error:error];
+    NSString *text = wb_recognize_image(image, error);
     CGImageRelease(image);
-    if (!recognized) {
-        return nil;
-    }
-    NSMutableArray<NSString *> *lines = [NSMutableArray array];
-    for (VNRecognizedTextObservation *observation in request.results) {
-        VNRecognizedText *match = [observation topCandidates:1].firstObject;
-        if (match.string.length > 0) {
-            [lines addObject:match.string];
-        }
-    }
-    return [lines componentsJoinedByString:@"\n"];
+    return text;
 }
 
 char *wb_native_pdf_pages(const char *path) {
@@ -116,6 +133,23 @@ char *wb_native_pdf_pages(const char *path) {
     }
 }
 
+static NSString *wb_calendar_item_key(NSString *calendarId, NSString *itemId) {
+    if (!calendarId.length || !itemId.length) return nil;
+    return [NSString stringWithFormat:@"%lu:%@%lu:%@", (unsigned long)calendarId.length, calendarId,
+            (unsigned long)itemId.length, itemId];
+}
+
+static NSString *wb_calendar_occurrence_key(NSString *itemKey, NSDate *originalDate, BOOL allDay) {
+    if (!itemKey) return nil;
+    if (!originalDate) return [itemKey stringByAppendingString:@"/single"];
+    if (allDay) {
+        NSCalendar *gregorian = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+        NSDateComponents *day = [gregorian components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:originalDate];
+        return [NSString stringWithFormat:@"%@/day/%ld/%ld/%ld", itemKey, (long)day.year, (long)day.month, (long)day.day];
+    }
+    return [NSString stringWithFormat:@"%@/time/%lld", itemKey, llround(originalDate.timeIntervalSince1970 * 1000.0)];
+}
+
 static NSArray *wb_calendar_result(NSArray<EKEvent *> *events) {
     NSMutableArray *result = [NSMutableArray arrayWithCapacity:events.count];
     for (EKEvent *event in [events sortedArrayUsingSelector:@selector(compareStartDateWithEvent:)]) {
@@ -126,11 +160,21 @@ static NSArray *wb_calendar_result(NSArray<EKEvent *> *events) {
         int64_t endMs = llround(event.endDate.timeIntervalSince1970 * 1000.0);
         NSString *eventId = event.eventIdentifier ?: event.calendarItemIdentifier;
         NSString *occurrence = [NSString stringWithFormat:@"%@/%lld", eventId, startMs];
-        [result addObject:@{
+        NSMutableDictionary *entry = [@{
             @"id": occurrence, @"title": event.title.length ? event.title : @"(Evento sin título)",
             @"startMs": @(startMs), @"endMs": @(endMs),
             @"calendar": event.calendar.title ?: @"", @"allDay": @(event.allDay)
-        }];
+        } mutableCopy];
+        // The server identifier is shared across occurrences. Scope it to the
+        // calendar, then use the original date even for a moved occurrence.
+        NSString *calendarId = event.calendar.calendarIdentifier;
+        NSString *externalId = event.calendarItemExternalIdentifier;
+        NSDate *originalDate = event.occurrenceDate;
+        BOOL recurring = originalDate != nil || event.hasRecurrenceRules || event.isDetached;
+        NSString *itemKey = wb_calendar_item_key(calendarId, externalId.length ? externalId : eventId);
+        if (itemKey && recurring && originalDate && externalId.length) entry[@"seriesKey"] = itemKey;
+        if (itemKey && (!recurring || originalDate)) entry[@"occurrenceKey"] = wb_calendar_occurrence_key(itemKey, originalDate, event.allDay);
+        [result addObject:entry];
     }
     return result;
 }

@@ -25,7 +25,65 @@ fn prompt_test_meeting() -> memory::Meeting {
         use_previous_context: false,
         allow_previous_context_in_gemini: false,
         options: Default::default(),
+        series_title: None,
+        calendar_series: None,
+        calendar_occurrence: None,
     }
+}
+
+fn policy_test_ask(provider: Provider, automatic: bool) -> Ask {
+    Ask {
+        request_id: "request".into(), meeting_id: "meeting".into(), question: "What changed?".into(), provider,
+        model: None, audio_consent: true, focus_segment_id: None, focused_question: false, previous_reply_id: None,
+        retry_of: None, response_length: ResponseLength::Standard, automatic,
+    }
+}
+
+#[test]
+fn meeting_policy_blocks_cloud_overrides_and_requires_consent_for_live() {
+    let legacy = MeetingOptions::default();
+    assert!(authorized_response_model(&legacy, &policy_test_ask(Provider::GeminiFlash, false)).is_err());
+    assert!(authorized_response_model(&legacy, &policy_test_ask(Provider::Ollama, false)).is_ok());
+    assert!(authorized_response_model(&legacy, &policy_test_ask(Provider::Ollama, true)).is_err());
+    let mut live = MeetingOptions { provider: Some(Provider::GeminiLive), auto_answer: true, ..Default::default() };
+    let mut ask = policy_test_ask(Provider::GeminiLive, false);
+    assert!(authorized_response_model(&live, &ask).is_err());
+    live.audio_consent = true;
+    for automatic in [false, true] {
+        ask.automatic = automatic;
+        assert!(authorized_response_model(&live, &ask).is_ok());
+        ask.audio_consent = false;
+        assert!(authorized_response_model(&live, &ask).is_err());
+        ask.audio_consent = true;
+    }
+    ask.model = Some("different-model".into());
+    assert!(authorized_response_model(&live, &ask).is_err());
+    ask.provider = Provider::GeminiFlash;
+    assert!(authorized_response_model(&live, &ask).is_err());
+}
+
+#[tokio::test]
+async fn consent_changes_cancel_manual_and_automatic_requests_for_the_affected_meeting() {
+    let state = Requests::default();
+    let mut receivers = Vec::new();
+    for (id, meeting_id, automatic) in [("manual", "meeting", false), ("auto", "meeting", true), ("other", "other-meeting", false)] {
+        let (cancel, receiver) = watch::channel(false);
+        receivers.push(receiver);
+        state.active.lock().await.insert(id.into(), ActiveRequest {
+            meeting_id: meeting_id.into(), previous_meeting_id: None, automatic, cancel,
+        });
+    }
+    let live = MeetingOptions { provider: Some(Provider::GeminiLive), audio_consent: true, auto_answer: true, ..Default::default() };
+    let manual_only = MeetingOptions { auto_answer: false, ..live.clone() };
+    state.update_meeting_options("meeting", || Ok((live, manual_only.clone()))).await.unwrap();
+    assert!(!*receivers[0].borrow());
+    assert!(*receivers[1].borrow());
+    assert!(!*receivers[2].borrow());
+
+    let no_audio = MeetingOptions { audio_consent: false, ..manual_only.clone() };
+    state.update_meeting_options("meeting", || Ok((manual_only, no_audio))).await.unwrap();
+    assert!(*receivers[0].borrow());
+    assert!(!*receivers[2].borrow());
 }
 
 fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
@@ -62,14 +120,14 @@ fn citation_ids_require_valid_numeric_anchors() {
 fn grouped_citations_preserve_valid_unique_sources_in_order() {
     assert_eq!(
         citation_indices(
-            "Respuesta [1] y [4, 5, 7], repetida [5, 4], con una referencia fuera de rango [0, 8, 3].",
+            "Respuesta [cite 1] y [4, 5, 7], repetida [CITE 5, 4], con una referencia fuera de rango [0, 8, 3].",
             7,
         ),
         [1, 4, 5, 7, 3],
     );
     assert_eq!(
         citation_indices(
-            "Rangos [1-2], texto [3, foo], vacíos [5,], escape \\[5], enlace [4, 5](https://example.test), ![6](icon), [label][2], `values[7, 6]`.\n[7]: https://example.test\nCitas [4][1].",
+            "Rangos [1-2], texto [3, foo], vacíos [5,], escape \\[cite 5], enlace [cite 4, 5](https://example.test), ![6](icon), [label][2], `values[7, 6]`.\n[7]: https://example.test\nCitas [4][1].",
             7,
         ),
         [4, 1],
@@ -204,6 +262,7 @@ fn automatic_missing_context_is_distinct_from_filtered_speech() {
         truncated: false,
         uncited: false,
         local_search_timed_out: false,
+        local_search_failed: false,
         automatic_outcome: Some(AutomaticOutcome::Unanswered),
         context_by_kind: None,
         retry_of: None,
@@ -442,12 +501,12 @@ fn focused_flash_request_contains_only_authorized_local_excerpts() {
 
     let (before, before_counts) = request_body();
     assert_eq!(before["sources"].as_array().unwrap().len(), 3);
-    assert_eq!(before_counts, json!({"transcript":3,"pdf":0,"obsidian":0,"git":0}));
+    assert_eq!(before_counts, json!({"transcript":3,"pdf":0,"obsidian":0,"git":0,"screenshot":0}));
     index.configure(&git_id, true).unwrap();
     index.configure(&note_id, true).unwrap();
     let (after, after_counts) = request_body();
     assert_eq!(after["sources"].as_array().unwrap().len(), 5);
-    assert_eq!(after_counts, json!({"transcript":3,"pdf":0,"obsidian":1,"git":1}));
+    assert_eq!(after_counts, json!({"transcript":3,"pdf":0,"obsidian":1,"git":1,"screenshot":0}));
     for (position, turn) in focused.iter().enumerate() {
         assert_eq!(after["sources"][position]["text"], turn.text);
     }
@@ -505,7 +564,7 @@ async fn real_ollama_technical_reply_and_refinement() {
     let previous = PreviousReply {
         id: "first".into(), meeting_id: record.id.clone(), cloud: false,
         question: format!("{} {} {}", sources[0].text, sources[1].text, sources[2].text),
-        text: proposal.into(), dependencies: vec![], previous_meeting_id: None,
+        text: proposal.into(), dependencies: vec![], previous_meeting_id: None, screenshot_id: None,
     };
     let mut prompt = response_prompt("¿Y si dos workers procesan el mismo evento a la vez? ¿Qué ejecuta cada uno y cómo confirma el segundo el duplicado sin otro cargo?", &record, &sources, false);
     prompt.refine(&previous);
@@ -551,6 +610,7 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
         text: "Use an outbox and make the consumer idempotent.".into(),
         dependencies: vec![("private-note".into(), "citation".into())],
         previous_meeting_id: None,
+        screenshot_id: None,
     };
     assert!(!previous.can_refine(&ask));
     previous.cloud = true;
@@ -571,11 +631,11 @@ async fn lifecycle_deletion_cancels_and_forgets_queries_and_replies_using_delete
         let (cancel, receiver) = watch::channel(false);
         receivers.push(receiver);
         state.active.lock().await.insert(id.into(), ActiveRequest {
-            meeting_id: meeting.into(), previous_meeting_id: previous.map(str::to_owned), cancel,
+            meeting_id: meeting.into(), previous_meeting_id: previous.map(str::to_owned), automatic: false, cancel,
         });
         state.proposals.lock().await.push_back(PreviousReply {
             id: id.into(), meeting_id: meeting.into(), cloud: false, question: "?".into(),
-            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned),
+            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), screenshot_id: None,
         });
     }
     state.forget_meeting("origin").await;
@@ -1086,6 +1146,37 @@ async fn send_json(socket: &mut WebSocketStream<TcpStream>, value: Value) {
 }
 
 #[tokio::test]
+async fn gemini_live_rechecks_policy_after_delayed_setup_before_transmitting_context() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let listener = fixture_listener().await;
+        let endpoint = url::Url::parse(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let live = std::sync::Arc::new(SyncMutex::new(MeetingOptions {
+            provider: Some(Provider::GeminiLive), audio_consent: true, ..Default::default()
+        }));
+        let server_options = live.clone();
+        let server = tokio::spawn(async move {
+            let (connection, _) = listener.accept().await.unwrap();
+            let mut socket = accept_async(connection).await.unwrap();
+            let setup = recv_json(&mut socket).await;
+            assert!(setup.get("setup").is_some());
+            assert!(!setup.to_string().contains("Confidential transcript."));
+            server_options.lock().unwrap().audio_consent = false;
+            send_json(&mut socket, json!({"setupComplete":{}})).await;
+            assert!(!matches!(socket.next().await, Some(Ok(Message::Text(_) | Message::Binary(_)))));
+        });
+        let prompt = meeting_prompt(
+            "What changed?", &prompt_test_meeting(), &[transcript("test", "Confidential transcript.", 1_000)],
+        );
+        let ask = policy_test_ask(Provider::GeminiLive, false);
+        let result = stream_live_at(&endpoint, "fixture-live", &prompt, &[1, 2, 3], |_| {}, Instant::now(), || async {
+            authorized_response_model(&live.lock().unwrap(), &ask).map(|_| ())
+        }).await;
+        assert_eq!(result.err().as_deref(), Some("Autoriza el audio para esta reunión"));
+        server.await.unwrap();
+    }).await.expect("WS fixture timed out");
+}
+
+#[tokio::test]
 async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
     tokio::time::timeout(Duration::from_secs(5), async {
         let listener = fixture_listener().await;
@@ -1135,14 +1226,14 @@ async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
         });
         let input: Vec<i16> = (0..=3200).collect();
         let start = Instant::now();
-        let first = stream_live_at(&endpoint, "fixture-live", &prompt, &input, |_| {}, start).await;
+        let first = stream_live_at(&endpoint, "fixture-live", &prompt, &input, |_| {}, start, || async { Ok(()) }).await;
         assert_eq!(first.err().as_deref(), Some("Gemini Live interrumpió la solicitud"));
         println!("Gemini Live WS goAway: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
         let received = SyncMutex::new(Vec::new());
         let start = Instant::now();
         let answer = stream_live_at(&endpoint, "fixture-live", &prompt, &input, |text| {
             received.lock().unwrap().push(text.to_owned());
-        }, start).await.unwrap();
+        }, start, || async { Ok(()) }).await.unwrap();
         server.await.unwrap();
         assert_eq!(spoken_citations(&answer.text, 2), "30 days [1].");
         assert_eq!(*received.lock().unwrap(), ["30 days", "30 days source 1."]);

@@ -18,11 +18,14 @@ function groupByDay(events: readonly CalendarEvent[]) {
   return [...groups];
 }
 
-export function CalendarPicker({ onChoose, onClose, onManual, fromSetup }: {
+export function CalendarPicker({ onChoose, onClose, onManual, fromSetup, busy, actionFor, restoreFocusTo }: {
   onChoose: (event: CalendarEvent) => void;
   onClose: () => void;
   onManual: () => void;
   fromSetup: boolean;
+  busy: boolean;
+  actionFor: (event: CalendarEvent) => string | undefined;
+  restoreFocusTo: HTMLButtonElement | null;
 }) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [settingsError, setSettingsError] = useState(false);
@@ -95,10 +98,7 @@ export function CalendarPicker({ onChoose, onClose, onManual, fromSetup }: {
       {settingsError && <p className="warning" role="alert">Abre Privacidad y seguridad → Calendarios en Ajustes del Sistema.</p>}
     </>;
 
-    if (!events.length) return <>
-      <p className="calendar-feedback muted-text" role="status">No hay eventos en los próximos siete días.</p>
-      <button className="primary" type="button" onClick={onManual}>{fromSetup ? "Volver a la preparación" : "Preparar sin evento"}</button>
-    </>;
+    if (!events.length) return <p className="calendar-feedback muted-text" role="status">No hay eventos en los próximos siete días.</p>;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -110,20 +110,26 @@ export function CalendarPicker({ onChoose, onClose, onManual, fromSetup }: {
         return <section key={date} aria-labelledby={`calendar-day-${date}`}>
           <h3 id={`calendar-day-${date}`}>{label}</h3>
           <ul className="calendar-events">
-            {entries.map((event) => <li key={`${event.id}-${event.startMs}`}>
-              <button type="button" className="calendar-event" onClick={() => onChoose(event)}>
-                <span className="calendar-when">{event.allDay ? "Todo el día" : `${time.format(event.startMs)}–${time.format(event.endMs)}`}</span>
-                <span className="calendar-what"><strong>{event.title}</strong>{event.calendar && <small>{event.calendar}</small>}</span>
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-            </li>)}
+            {entries.map((event) => {
+              const action = actionFor(event);
+              return <li key={event.occurrenceKey ?? `${event.id}-${event.startMs}`}>
+                <button type="button" className="calendar-event" disabled={busy} onClick={() => onChoose(event)}>
+                  <span className="calendar-when">{event.allDay ? "Todo el día" : `${time.format(event.startMs)}–${time.format(event.endMs)}`}</span>
+                  <span className="calendar-what"><strong>{event.title}</strong>{event.calendar && <small>{event.calendar}</small>}{action && <small>{action}</small>}</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </li>;
+            })}
           </ul>
         </section>;
       })}
     </div>;
   }
 
-  return <Modal title="Calendario de macOS" className="calendar-modal" close={onClose}>
+  return <Modal title="Calendario de macOS" className="calendar-modal" close={onClose} closeDisabled={busy} restoreFocusTo={restoreFocusTo}>
     <div className="calendar-assist">{body()}</div>
+    <footer className="modal-actions">
+      <button type="button" onClick={onManual} disabled={busy}>{fromSetup ? "Volver a la preparación" : "Preparar sin evento"}</button>
+    </footer>
   </Modal>;
 }

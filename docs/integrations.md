@@ -12,13 +12,15 @@ PDFKit extrae la capa de texto página por página. En páginas sin texto, Visio
 2. Si el acceso ya se denegó, pulsa **Abrir Ajustes de Calendarios** y permite el acceso a WhisperBuddy. El selector se actualiza al volver. **Volver a comprobar** permite actualizarlo desde el propio diálogo.
 3. Elige un evento. WhisperBuddy usa su título y hora para preparar la reunión.
 
-Se usa EventKit con los calendarios ya configurados en macOS. WhisperBuddy consulta el intervalo visible y lee título, inicio, fin, calendario y si el evento dura todo el día. La integración solo lee los eventos.
+Se usa EventKit con los calendarios ya configurados en macOS. WhisperBuddy lee título, inicio, fin y calendario. Identifica la serie y la fecha original de cada ocurrencia cuando EventKit proporciona esas claves. Puedes abrir la sesión de esa fecha o preparar otra bajo la misma reunión. El selector siempre deja preparar sin evento. La integración solo lee los eventos.
 
 El paquete firmado con runtime endurecido incluye `com.apple.security.personal-information.calendars`. El texto del aviso se declara en `NSCalendarsFullAccessUsageDescription`. [Acceso al almacén de EventKit](https://developer.apple.com/documentation/eventkit/accessing-the-event-store).
 
 ## Adjuntar una captura
 
-Durante la reunión, pulsa **Captura**. En el historial, abre **Documentos y capturas → Capturar pantalla**. El selector de macOS permite elegir una ventana o pantalla. Revisa el PNG de hasta 1280 píxeles en su lado más largo y pulsa **Adjuntar a esta reunión** para guardarlo. **Ver captura adjunta** permite consultarlo más tarde y **Retirar captura** lo elimina. La consulta al proveedor usa la transcripción y los documentos.
+Durante la reunión, pulsa **Captura**. En el historial, abre **Fuentes y adjuntos → Capturar pantalla**. El selector de macOS permite elegir una ventana o pantalla. Revisa el PNG de hasta 1280 píxeles en su lado más largo y pulsa **Adjuntar a esta reunión**. Si ya hay una imagen, confirma **Reemplazar captura**.
+
+**Ver captura adjunta** muestra el minuto y el texto obtenido con Vision. Asistencia y búsqueda pueden citar el extracto pertinente. El texto se queda en el Mac hasta que habilites **Permitir el envío del texto al proveedor remoto** en el adjunto. La imagen se conserva localmente. **Retirar captura** invalida sus citas. Una imagen nueva requiere su propia autorización.
 
 ## Validación
 

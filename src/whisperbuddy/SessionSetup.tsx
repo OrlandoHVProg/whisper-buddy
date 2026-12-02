@@ -33,7 +33,7 @@ interface SessionSetupProps {
   step: 1 | 2;
   onStep: (step: 1 | 2) => void;
   selectedEvent?: CalendarEvent;
-  onCalendar: () => void;
+  onCalendar: (opener: HTMLButtonElement) => void;
   onClearCalendar: () => void;
   onChoosePdf: () => void;
   onSubmit: () => void;
@@ -110,13 +110,14 @@ export function modelDownloadActive(download?: Download) {
   return Boolean(download && ["starting", "downloading", "verifying", "extracting", "cancelling"].includes(download.status));
 }
 
-export function CaptureModelDownload({ model, available, download, onDownload, onCancelDownload, className }: {
+export function CaptureModelDownload({ model, available, download, onDownload, onCancelDownload, className, buttonLabel }: {
   model: CaptureModel;
   available: boolean;
   download?: Download;
   onDownload: (model: CaptureModel) => void;
   onCancelDownload: () => void;
   className?: string;
+  buttonLabel?: string;
 }) {
   const active = modelDownloadActive(download);
   const current = captureModels[model];
@@ -132,7 +133,7 @@ export function CaptureModelDownload({ model, available, download, onDownload, o
   if (available && (!shown || matching)) return null;
   return <div className={className ? `model-download ${className}` : "model-download"}>
     {!available && !(active && matching) && <button type="button" disabled={active} onClick={() => onDownload(model)}>
-      {matching && download?.status === "error" ? "Reintentar descarga" : "Descargar modelo"}
+      {matching && download?.status === "error" ? "Reintentar descarga" : buttonLabel ?? "Descargar modelo"}
     </button>}
     {shown && !(available && matching) && <div ref={progress} className="download-status">
       <span className={shown.status === "error" ? "warning" : "muted-text"} role={shown.status === "error" ? "alert" : "status"}>
@@ -209,6 +210,8 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
   const focusSources = useRef(false);
   const titleField = useRef<HTMLInputElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
+  const [transitionStep, setTransitionStep] = useState<1 | 2>();
+  const pointerSubmit = useRef(false);
   const addPdf = useRef<HTMLButtonElement>(null);
   const calendarButton = useRef<HTMLButtonElement>(null);
   const restorePdfFocus = useRef(false);
@@ -237,18 +240,26 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    const pointer = pointerSubmit.current;
+    pointerSubmit.current = false;
     if (busy || !draft.title.trim()) return;
-    if (step === 1) onStep(2);
+    if (step === 1) changeStep(2, pointer);
     else onSubmit();
+  }
+
+  function changeStep(next: 1 | 2, pointer: boolean) {
+    if (next === step) return;
+    setTransitionStep(pointer ? next : undefined);
+    onStep(next);
   }
 
   return <form className="session-setup" onSubmit={submit} aria-describedby={error ? "session-setup-error" : undefined}>
     <nav className="session-setup-steps" aria-label="Pasos de creación">
-      <button className="session-setup-step" type="button" aria-controls="session-setup-content" aria-current={step === 1 ? "step" : undefined} onClick={() => onStep(1)} disabled={busy}>
+      <button className="session-setup-step" type="button" aria-controls="session-setup-content" aria-current={step === 1 ? "step" : undefined} onClick={(event) => changeStep(1, event.detail > 0)} disabled={busy}>
         <span className="session-step-icon" aria-hidden="true">{step === 2 ? <Check size={17} /> : <CalendarDays size={17} />}</span>
         <span>Información</span>
       </button>
-      <button className="session-setup-step" type="button" aria-controls="session-setup-content" aria-current={step === 2 ? "step" : undefined} onClick={() => onStep(2)} disabled={busy || !draft.title.trim()}>
+      <button className="session-setup-step" type="button" aria-controls="session-setup-content" aria-current={step === 2 ? "step" : undefined} onClick={(event) => changeStep(2, event.detail > 0)} disabled={busy || !draft.title.trim()}>
         <span className="session-step-icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
         <span>Configuración</span>
       </button>
@@ -261,7 +272,8 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
         <button className="icon-button" type="button" aria-label="Cerrar" onClick={onClose} disabled={busy}><X size={19} /></button>
       </header>
       <div className="session-setup-scroll" key={step}>
-      <fieldset className="session-setup-body" disabled={busy}>
+      <fieldset className="session-setup-body" disabled={busy} data-step-motion={transitionStep === step ? step === 1 ? "back" : "next" : undefined}
+        onAnimationEnd={(event) => { if (event.target === event.currentTarget) setTransitionStep(undefined); }}>
         {step === 1 ? <>
           <fieldset className="session-profile-options">
             <legend>Perfil</legend>
@@ -280,7 +292,7 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
                 : eventDate.format(selectedEvent.startMs)} · {selectedEvent.calendar}</small></div>
             </div>}
             <div className="session-calendar-actions">
-              <button ref={calendarButton} type="button" onClick={onCalendar}>{!selectedEvent && <CalendarDays size={15} aria-hidden="true" />}{selectedEvent ? "Cambiar evento" : "Elegir del calendario"}</button>
+              <button ref={calendarButton} type="button" onClick={(event) => onCalendar(event.currentTarget)}>{!selectedEvent && <CalendarDays size={15} aria-hidden="true" />}{selectedEvent ? "Cambiar evento" : "Elegir del calendario"}</button>
               {selectedEvent && <button type="button" className="icon-button" title="Quitar evento del calendario" aria-label="Quitar evento del calendario" onClick={() => {
                 calendarButton.current?.focus({ preventScroll: true });
                 onClearCalendar();
@@ -382,8 +394,8 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
       </div>
       {error && <p id="session-setup-error" className="warning session-setup-error" role="alert">{error}</p>}
       <footer className="session-setup-footer">
-        {step === 1 ? <button type="button" onClick={onClose} disabled={busy}>Cancelar</button> : <button type="button" onClick={() => onStep(1)} disabled={busy}><ArrowLeft size={16} /> Atrás</button>}
-        <button className="primary" type="submit" disabled={busy || !draft.title.trim()}>
+        {step === 1 ? <button type="button" onClick={onClose} disabled={busy}>Cancelar</button> : <button type="button" onClick={(event) => changeStep(1, event.detail > 0)} disabled={busy}><ArrowLeft size={16} /> Atrás</button>}
+        <button className="primary" type="submit" disabled={busy || !draft.title.trim()} onClick={(event) => { pointerSubmit.current = event.detail > 0; }}>
           {step === 1 ? <>Continuar <ArrowRight size={16} /></> : busy ? "Creando…" : "Crear reunión"}
         </button>
       </footer>

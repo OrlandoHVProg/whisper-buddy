@@ -33,6 +33,7 @@ MOCK = r"""
   let globalShortcut = false;
   let screenshotShortcut = false;
   let screenshotMode = "image";
+  let screenshotText = "Factura CAP-74 · Retención 37 días";
   let pendingScreenshot;
   let failSourceChange = false;
   let calendarMode = "events";
@@ -68,7 +69,8 @@ MOCK = r"""
       state.segments[meetingId].push({...segment, originalText:segment.text, reviewed:false, status:"unreviewed"});
       save();
     }
-    emit("wb-caption", {meetingId, segment, isFinal});
+    const confirmed = isFinal && segment.text.trim() ? state.segments[meetingId].find(({id}) => id === segment.id) : undefined;
+    emit("wb-caption", {meetingId, segment, isFinal, confirmed});
   };
   const docs = (id) => state.documents.filter((doc) => doc.meetingId === id ||
     doc.profile === state.meetings.find((meeting) => meeting.id === id)?.profile);
@@ -78,6 +80,14 @@ MOCK = r"""
     documentName:doc.name, documentId:doc.id, page:page.page, text:page.text}));
   const reply = ({meetingId, question, provider, focusSegmentId, automatic, previousReplyId}) => {
     const segments = state.segments[meetingId];
+    if (question.includes("código de la captura")) {
+      const capture = state.screenshots[meetingId];
+      const usable = capture?.text && (provider === "ollama" || capture.allowGemini);
+      return {text:usable ? capture.text : "No hay texto autorizado de la captura.",
+        sources:usable ? [{id:capture.id, kind:"screenshot", startMs:capture.startMs, text:capture.text}] : [],
+        contextByKind:{transcript:0, pdf:0, screenshot:Number(Boolean(usable)), obsidian:0, git:0},
+        provider, model:"simulado", elapsedMs:30};
+    }
     const automaticOutcome = automatic ? automaticOutcomes.get(question) : undefined;
     if (automaticOutcome) return {text:"", sources:[], provider, model:"simulado", elapsedMs:30, automaticOutcome,
       contextByKind:{transcript:5, pdf:0, obsidian:1, git:3}, localSearchTimedOut:true};
@@ -143,6 +153,13 @@ MOCK = r"""
     access: mode === "events" || mode === "empty" ? "granted" : mode,
     events: mode === "events" ? [event] : [],
   });
+  const normalizeOptions = (options) => options && ({
+    ...options,
+    audioConsent: options.provider === "gemini_live" && options.audioConsent,
+    responseModel: options.responseModel ?? ({
+      ollama: "gemma3:4b", gemini_flash: "gemini-3.5-flash-lite", gemini_live: "gemini-3.8-live", demo: "simulador",
+    })[options.provider],
+  });
   const handlers = {
     wb_set_overlay_mode: () => {},
     wb_start_overlay_resize: () => {},
@@ -157,6 +174,7 @@ MOCK = r"""
     wb_open_calendar_settings: () => {},
     wb_create_meeting: (args) => {
       const meeting = {id:`meeting-${state.meetings.length + 1}`, createdAt:"2026-11-13T12:00:00Z", ...args};
+      meeting.options = normalizeOptions(meeting.options);
       state.meetings.push(meeting);
       state.segments[meeting.id] = [];
       state.gaps[meeting.id] = [];
@@ -166,8 +184,9 @@ MOCK = r"""
     wb_set_meeting_options: ({meetingId, options}) => {
       const meeting = state.meetings.find((meeting) => meeting.id === meetingId);
       if (!meeting) throw new Error("No se encuentra la reunión");
-      meeting.options = options;
+      meeting.options = normalizeOptions(options);
       save();
+      return meeting.options;
     },
     wb_prepare_provider: () => {},
     wb_cancel_summary: () => {},
@@ -188,6 +207,10 @@ MOCK = r"""
       if (meetingId !== currentMeeting) throw new Error("La sesión simulada no está activa");
       if (failSourceChange) throw new Error("No se pudo conectar la fuente simulada");
       currentCapture = options;
+    },
+    wb_retry_transcription: ({meetingId, channel}) => {
+      if (meetingId !== currentMeeting) throw new Error("La sesión simulada no está activa");
+      emit("wb-capture", {meetingId, channel, state:"live", level:.15});
     },
     wb_pause_capture: () => {},
     wb_end_capture: ({meetingId}) => {
@@ -222,13 +245,34 @@ MOCK = r"""
     },
     wb_output_processes: () => [],
     wb_local_context_list: () => [],
-    wb_screenshot: ({meetingId}) => state.screenshots[meetingId] ?? null,
+    wb_screenshot: ({meetingId, screenshotId}) => {
+      const attached = state.screenshots[meetingId];
+      return attached && (!screenshotId || screenshotId === attached.id) ? attached : null;
+    },
     wb_screenshot_preview: () => {
       if (screenshotMode === "hold") return new Promise((resolve) => { pendingScreenshot = resolve; });
       return screenshotMode === "cancel" ? null : png;
     },
-    wb_attach_screenshot: ({meetingId, preview}) => {state.screenshots[meetingId] = preview; save();},
-    wb_remove_screenshot: ({meetingId}) => {delete state.screenshots[meetingId]; save();},
+    wb_attach_screenshot: ({meetingId, preview, replaceId}) => {
+      if (state.screenshots[meetingId]?.id !== replaceId) throw new Error("La captura adjunta cambió");
+      const started = state.meetings.find(({id}) => id === meetingId)?.captureStartedMs ?? Date.now();
+      const attached = {id:crypto.randomUUID(), startMs:Math.max(0, Date.now() - started), preview,
+        text:screenshotText, allowGemini:false, legacy:false};
+      state.screenshots[meetingId] = attached;
+      save();
+      return attached;
+    },
+    wb_remove_screenshot: ({meetingId, screenshotId}) => {
+      if (state.screenshots[meetingId]?.id !== screenshotId) throw new Error("La captura adjunta cambió");
+      delete state.screenshots[meetingId];
+      save();
+    },
+    wb_set_screenshot_consent: ({meetingId, screenshotId, allow}) => {
+      const attached = state.screenshots[meetingId];
+      if (attached?.id !== screenshotId || !attached.text) throw new Error("Esta captura no tiene texto disponible");
+      attached.allowGemini = allow;
+      save();
+    },
     wb_pdf_pages: ({path}) => {
       if (path.endsWith("empty.pdf")) return [{page:1,text:" \n",ocr:true}];
       if (path.endsWith("scan.pdf")) return [{page:1,text:"Portada escaneada",ocr:true},
@@ -242,13 +286,16 @@ MOCK = r"""
     },
     wb_document_page: ({meetingId, documentId, page}) => docs(meetingId)
       .find((doc) => doc.id === documentId).pages.find((record) => record.page === page),
-    wb_search: ({meetingId, query}) => [...state.segments[meetingId].map(source), ...docs(meetingId).flatMap(pages)]
-      .filter((ref) => ref.text.toLowerCase().includes(query.toLowerCase())),
+    wb_search: ({meetingId, query}) => ({sources: [...state.segments[meetingId].map(source), ...docs(meetingId).flatMap(pages)]
+      .filter((ref) => ref.text.toLowerCase().includes(query.toLowerCase()))}),
     wb_review_segment: ({meetingId, segmentId, review}) => {
       const segment = state.segments[meetingId].find((item) => item.id === segmentId);
       Object.assign(segment, review, {reviewed:true}); save();
     },
-    wb_preview_exports: ({meetingId}) => markdown(meetingId),
+    wb_preview_exports: ({meetingId}) => ({meetingId,
+      cutoffMs: Math.max(0, ...state.segments[meetingId].map(({endMs}) => endMs)), documents: markdown(meetingId)}),
+    wb_reveal_export: () => undefined,
+    wb_publish: () => "http://127.0.0.1:8790/meetings/synthetic",
     wb_export: ({directory}) => ["transcripcion.md","acta.md","tickets.md","brief-claude.md"]
       .map((filename) => `${directory}/${filename}`),
     wb_has_secret: () => false,
@@ -335,11 +382,13 @@ MOCK = r"""
   };
   window.fixture = {
     calls, state, event, setModelDownloaded,
+    captureStatus: (channel, transcription, level = .15) => emit("wb-capture", {meetingId:currentMeeting, channel, state:"live", level, transcription}),
     answerLatest: (meetingId = currentMeeting) => emit("wb-answer-latest", {meetingId}),
     setGlobalShortcut: (registered) => {globalShortcut = registered;},
     setScreenshotShortcut: (registered) => {screenshotShortcut = registered;},
     screenshotShortcut: (meetingId = currentMeeting) => emit("wb-screenshot-shortcut", {meetingId}),
     setScreenshotMode: (mode) => {screenshotMode = mode;},
+    setScreenshotText: (text) => {screenshotText = text;},
     completeScreenshot: () => {
       if (!pendingScreenshot) throw new Error("No hay selector pendiente");
       const complete = pendingScreenshot;
@@ -374,7 +423,7 @@ MOCK = r"""
       const row = turns.find((item) => item.tag === tag);
       caption(currentMeeting, {...row, text:text ?? row.text}, isFinal);
     },
-    speech: ({id,text,isFinal}) => caption(currentMeeting, {id, text, at:2990, end:2991, channel:"remote", language:"es"}, isFinal),
+    speech: ({id,text,isFinal,at=2990,channel="remote"}) => caption(currentMeeting, {id, text, at, end:at+1, channel, language:"es"}, isFinal),
     forgetSpeech: (id) => {
       state.segments[currentMeeting] = state.segments[currentMeeting].filter((segment) => segment.id !== id);
       save();
@@ -400,6 +449,152 @@ def check(results, name, begin):
     elapsed_ms = round((perf_counter() - begin) * 1000, 1)
     results.append({"case": name, "result": "pass", "elapsed_ms": elapsed_ms})
     print(f"{name}: PASS {elapsed_ms:.1f} ms", flush=True)
+
+
+def check_live_capture_context(browser, manifest, url, results):
+    title = "Continuidad de captura ficticia"
+    meeting = {"id": "live-context", "title": title, "createdAt": "2026-11-13T12:00:00Z",
+               "language": "auto", "profile": "meeting", "options": {"autoAnswer": False,
+               "retainAudio": True, "audioConsent": False, "captureModel": "parakeet-ultra", "provider": "ollama"}}
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    try:
+        page.add_init_script(f"({MOCK})({json.dumps({**manifest, 'savedMeetings': [meeting]}, ensure_ascii=False)})")
+        page.goto(url, wait_until="networkidle")
+        button = page.get_by_role
+        button("navigation", name="Sesiones guardadas").get_by_role("button", name=title).click()
+        button("button", name="Iniciar captura").click()
+        tracks = button("group", name="Pistas de audio")
+        mic, remote = (tracks.get_by_role("img", name=f"{label} conectado") for label in ("Micrófono", "Audio remoto"))
+        expect(mic).to_be_visible()
+        expect(remote).to_be_visible()
+
+        start = perf_counter()
+        page.evaluate("fixture.emit({tag:'intro',text:'Good morning, Lu',isFinal:false})")
+        turn = page.locator("#segment-turn-01")
+        expect(turn).to_contain_text("Provisional")
+        page.evaluate("window.firstCaptionNode = document.querySelector('#segment-turn-01')")
+        meeting_reads = "fixture.calls.filter(({name}) => name === 'wb_meeting').length"
+        reads_before = page.evaluate(meeting_reads)
+        page.evaluate("fixture.emit({tag:'intro',isFinal:true})")
+        expect(turn).to_contain_text("Good morning, Lucía")
+        expect(turn).not_to_contain_text("Provisional")
+        assert page.evaluate("document.querySelector('#segment-turn-01') === window.firstCaptionNode")
+        assert page.evaluate(meeting_reads) == reads_before
+        check(results, "Final caption updates the provisional row without reloading the meeting", start)
+
+        start = perf_counter()
+        page.evaluate("fixture.captureStatus('system', {state:'failed',detail:'El transcriptor simulado se cerró',retryAvailable:true})")
+        expect(mic).to_be_visible()
+        expect(remote).to_be_visible()
+        expect(tracks.get_by_text("Transcripción interrumpida", exact=True)).to_be_visible()
+        tracks.get_by_role("button", name="Reintentar transcripción de audio remoto").click()
+        expect(tracks.get_by_text("Transcripción interrumpida", exact=True)).not_to_be_attached()
+        assert page.evaluate("fixture.calls.find(({name}) => name === 'wb_retry_transcription').args.channel") == "system"
+        assert page.evaluate("fixture.calls.every(({name}) => !['wb_pause_capture','wb_end_capture'].includes(name))")
+        expect(mic).to_be_visible()
+        expect(remote).to_be_visible()
+        check(results, "Decoder failure preserves both signals and retries only the affected track", start)
+
+        start = perf_counter()
+        page.locator(".documents > summary").click()
+        button("button", name="Entregables", exact=True).click()
+        exports = button("dialog", name="Entregables de la reunión")
+        transcript_tab = exports.get_by_role("tab", name="Transcripción")
+        transcript_tab.focus()
+        transcript_tab.press("ArrowRight")
+        expect(exports.get_by_role("tab", name="Acta")).to_be_focused()
+        transcript_tab.click()
+        exports.get_by_role("button", name="Ver Markdown").click()
+        panel = exports.get_by_role("tabpanel")
+        original = panel.inner_text()
+        expect(exports.get_by_text(re.compile(r"^Vista del minuto \d{2}:\d{2}$"))).to_be_visible()
+        marker = "Una intervención que llegó con los entregables abiertos."
+        page.evaluate("(text) => fixture.emit({tag:'confirmed-retention', text, isFinal:true})", marker)
+        expect(panel).not_to_contain_text(marker)
+        exports.get_by_role("button", name="Guardar los cuatro").click()
+        expect(exports.get_by_text("Se guardaron 4 archivos.")).to_be_visible()
+        saved = page.evaluate("fixture.calls.findLast(({name}) => name === 'wb_export').args.snapshot")
+        assert saved["documents"]["transcript"] == original
+        exports.get_by_role("button", name="Publicar en servidor privado").click()
+        publish = button("dialog", name="Publicar en servidor privado")
+        publish.get_by_role("button", name="Publicar reunión").click()
+        expect(publish.get_by_label("Enlace de la reunión")).to_be_visible()
+        published = page.evaluate("fixture.calls.findLast(({name}) => name === 'wb_publish').args.snapshot")
+        assert published == saved
+        publish.get_by_role("button", name="Volver a entregables").click()
+        exports.get_by_role("button", name="Actualizar vista").click()
+        expect(panel).to_contain_text(marker)
+        exports.get_by_role("button", name="Guardar los cuatro").click()
+        expect(exports.get_by_text("Se guardaron 4 archivos.")).to_be_visible()
+        refreshed = page.evaluate("fixture.calls.findLast(({name}) => name === 'wb_export').args.snapshot")
+        assert marker in refreshed["documents"]["transcript"] and refreshed["cutoffMs"] > saved["cutoffMs"]
+        exports.get_by_role("button", name="Cerrar").click()
+        page.locator(".documents > summary").click()
+        check(results, "Live preview, file save and publication share the same revision until refresh", start)
+
+        start = perf_counter()
+        capture = page.locator(".live-shell").get_by_role("button", name="Capturar pantalla")
+        capture.click()
+        button("button", name="Adjuntar a esta reunión").click()
+        page.locator(".documents > summary").click()
+        attached = button("button", name="Ver captura adjunta")
+        attached.click()
+        dialog = button("dialog", name=re.compile(r"Captura ·"))
+        permit = dialog.get_by_label("Permitir el envío del texto al proveedor remoto")
+        expect(permit).not_to_be_checked()
+        dialog.get_by_text("Texto reconocido", exact=True).click()
+        expect(dialog.get_by_text("Factura CAP-74 · Retención 37 días", exact=True)).to_be_visible()
+        dialog.get_by_role("button", name="Cerrar").click()
+
+        def ask_capture(suffix):
+            question = f"¿Cuál es el código de la captura? {suffix}"
+            button("textbox", name="Pregunta para el asistente").fill(question)
+            button("button", name="Enviar pregunta").click()
+            return page.locator(".suggestion").filter(has=button("heading", name=question, exact=True))
+
+        local = ask_capture("Local")
+        expect(local.get_by_text("Factura CAP-74 · Retención 37 días", exact=False)).to_be_visible()
+        old_cite = local.get_by_role("button", name=re.compile(r"Captura ·"))
+        old_cite.click()
+        expect(dialog).to_be_visible()
+        dialog.get_by_role("button", name="Cerrar").click()
+
+        page.evaluate("fixture.setGeminiAccess('ready')")
+        provider = button("region", name="Asistencia").get_by_role("combobox")
+        provider.select_option("gemini_flash")
+        blocked = ask_capture("Antes de autorizar")
+        expect(blocked.get_by_text("No hay texto autorizado de la captura.")).to_be_visible()
+        expect(blocked.get_by_role("button", name=re.compile(r"Captura ·"))).to_have_count(0)
+        attached.click()
+        permit.check()
+        expect(permit).to_be_checked()
+        dialog.get_by_role("button", name="Cerrar").click()
+        cloud = ask_capture("Con permiso")
+        expect(cloud.get_by_text("Factura CAP-74 · Retención 37 días", exact=False)).to_be_visible()
+        expect(cloud.get_by_role("button", name=re.compile(r"Captura ·"))).to_be_visible()
+        check(results, "Local screenshot OCR is cited and remote text requires explicit consent", start)
+
+        start = perf_counter()
+        old_id = page.evaluate("fixture.state.screenshots['live-context'].id")
+        page.evaluate("fixture.setScreenshotText('Factura CAP-92 · Retención 12 días')")
+        capture.click()
+        button("button", name="Reemplazar captura").click()
+        expect(button("dialog", name="Vista previa de la captura")).not_to_be_visible()
+        attached.click()
+        expect(permit).not_to_be_checked()
+        dialog.get_by_text("Texto reconocido", exact=True).click()
+        expect(dialog.get_by_text("Factura CAP-92 · Retención 12 días", exact=True)).to_be_visible()
+        dialog.get_by_role("button", name="Cerrar").click()
+        assert page.evaluate("fixture.state.screenshots['live-context'].id") != old_id
+        old_cite.click()
+        expect(button("alert").filter(has_text="La captura citada se retiró o fue reemplazada.")).to_be_visible()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_screenshot').at(-1).args.screenshotId") == old_id
+        button("button", name="Retirar captura").click()
+        expect(attached).not_to_be_visible()
+        check(results, "Replacing a screenshot resets consent and old citations never resolve to the new image", start)
+    finally:
+        page.close()
 
 
 def check_audio_preferences(browser, manifest, url, results):
@@ -432,7 +627,7 @@ def check_audio_preferences(browser, manifest, url, results):
             expect(mic).to_have_value(new_mic)
             expect(source).to_have_value(new_source)
             expect(system).to_have_value(new_system)
-            expect(settings.get_by_label("Guardar pistas WAV")).not_to_be_checked()
+            expect(settings.get_by_label("Guardar pistas WAV")).to_have_count(0)
             expect(settings.get_by_label("Modelo de transcripción")).to_have_value("parakeet-ultra")
             saved_capture = page.evaluate("JSON.parse(localStorage.getItem('whisperbuddy.preferences.v2')).capture")
             assert saved_capture.get("processId") is None
@@ -447,7 +642,7 @@ def check_audio_preferences(browser, manifest, url, results):
             expect(mic).to_have_value("Virtual Desktop Mic")
             expect(source).to_have_value("input")
             expect(system).to_have_value("Virtual Desktop Speakers")
-            settings.get_by_role("button", name="Usar audio del Mac").click()
+            settings.get_by_role("button", name="Usar dispositivos predeterminados").click()
             expect(mic).to_have_value("default")
             expect(source).to_have_value("output")
             expect(system).to_have_value("default")
@@ -563,6 +758,7 @@ def check_gemini_permission(browser, manifest, url, results):
         page.get_by_role("button", name="Nueva reunión").click()
         page.get_by_label("Nombre").fill("Segunda reunión de prueba")
         page.get_by_role("button", name="Continuar").click()
+        page.get_by_label("Proveedor de respuestas").select_option("gemini_flash")
         page.get_by_role("button", name="Crear reunión").click()
         page.get_by_role("button", name="Iniciar captura").click()
         expect(page.get_by_role("button", name="Pausar", exact=True)).to_be_visible()
@@ -571,6 +767,96 @@ def check_gemini_permission(browser, manifest, url, results):
     finally:
         page.close()
     check(results, "Explicit Gemini access in Settings is reused across two meetings", start)
+
+
+def check_meeting_provider_policy(browser, manifest, url, results):
+    start = perf_counter()
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    try:
+        page.add_init_script(f"""({MOCK})({json.dumps(manifest, ensure_ascii=False)});
+            fixture.setModelDownloaded('large-v3-turbo-q5_0', true);
+        """)
+        page.goto(url, wait_until="networkidle")
+        library = page.get_by_role("navigation", name="Sesiones guardadas")
+        back = page.get_by_role("button", name="Reuniones", exact=True)
+        provider_select = page.locator(".provider-select select")
+        start_capture = page.get_by_role("button", name="Iniciar captura")
+        assistant = page.get_by_role("region", name="Asistencia")
+
+        def create(name, provider, engine, response_model):
+            page.get_by_role("button", name="Nueva reunión").click()
+            page.get_by_label("Nombre").fill(name)
+            page.get_by_role("button", name="Continuar").click()
+            page.get_by_label("Proveedor de respuestas").select_option(provider)
+            page.get_by_label("Transcripción local").select_option(engine)
+            page.get_by_text("Editar modelo", exact=True).click()
+            page.get_by_label("Modelo de respuestas").fill(response_model)
+            page.get_by_role("button", name="Crear reunión").click()
+            expect(start_capture).to_be_visible()
+            back.click()
+
+        create("Prueba en local", "ollama", "whisper-turbo", "local-model:4b")
+        create("Prueba en la nube", "gemini_flash", "parakeet-ultra", "fixture-flash")
+        page.reload(wait_until="networkidle")
+        page.evaluate("""() => {
+            const invoke = window.__TAURI_INTERNALS__.invoke;
+            window.__TAURI_INTERNALS__.invoke = (name, args) => {
+              if (name === 'wb_prepare_provider' && args.choice.provider === 'ollama') {
+                return new Promise((resolve, reject) => { fixture.rejectOldProvider = reject; });
+              }
+              if (name === 'wb_set_meeting_options' && args.options.audioConsent && fixture.failAudioConsent) {
+                return Promise.reject(new Error('Almacenamiento de prueba ocupado'));
+              }
+              return invoke(name, args);
+            };
+        }""")
+        library.get_by_role("button", name=re.compile("Prueba en local")).click()
+        start_capture.click()
+        expect(provider_select).to_have_value("ollama")
+        page.wait_for_function("fixture.rejectOldProvider !== undefined")
+        assert page.evaluate("fixture.calls.find(({name}) => name === 'wb_start_capture').args.options.model") == "whisper-turbo"
+        composer = page.get_by_label("Pregunta para el asistente")
+        composer.fill("Check meeting configuration")
+        composer.press("Enter")
+        page.wait_for_function("fixture.calls.some(({name}) => name === 'wb_ask')")
+        first = page.evaluate("fixture.calls.find(({name}) => name === 'wb_ask').args.ask")
+        assert (first["provider"], first["model"]) == ("ollama", "local-model:4b")
+
+        provider_select.select_option("gemini_live")
+        expect(provider_select).to_have_value("gemini_live")
+        page.evaluate("fixture.rejectOldProvider(new Error('Resultado obsoleto de prueba'))")
+        options = assistant.locator(".assistant-options")
+        if not options.evaluate("element => element.open"):
+            options.locator("summary").click()
+        expect(assistant.get_by_text("Clave disponible", exact=True)).to_be_visible()
+        expect(page.get_by_text("Resultado obsoleto de prueba", exact=False)).to_have_count(0)
+        audio = assistant.get_by_label("Enviar hasta 12 s de audio reciente")
+        page.evaluate("fixture.failAudioConsent = true")
+        audio.click()
+        expect(assistant.get_by_text("No se pudo guardar el permiso de audio.", exact=False)).to_be_visible()
+        expect(audio).not_to_be_checked()
+        composer.fill("¿Ahora enviaría el audio?")
+        composer.press("Enter")
+        expect(page.get_by_text("Autoriza el audio para continuar.", exact=True)).to_be_visible()
+        assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_ask').length") == 1
+        assert page.evaluate("fixture.state.meetings.find(({title}) => title === 'Prueba en local').options.audioConsent") is False
+        page.evaluate("fixture.failAudioConsent = false")
+        options.get_by_role("button", name="Reintentar", exact=True).click()
+        expect(audio).to_be_checked()
+        expect(page.get_by_role("button", name="Pausar", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Pausar", exact=True).click()
+        back.click()
+        library.get_by_role("button", name=re.compile("Prueba en la nube")).click()
+        start_capture.click()
+        expect(provider_select).to_have_value("gemini_flash")
+        composer.fill("How should we extend this?")
+        composer.press("Enter")
+        page.wait_for_function("fixture.calls.filter(({name}) => name === 'wb_ask').length === 2")
+        second = page.evaluate("fixture.calls.filter(({name}) => name === 'wb_ask').at(-1).args.ask")
+        assert (second["provider"], second["model"], second["audioConsent"]) == ("gemini_flash", "fixture-flash", False)
+    finally:
+        page.close()
+    check(results, "Per-meeting models, stale provider checks and failed audio consent during capture", start)
 
 
 def check_local_gemini_storage(browser, manifest, url, results):
@@ -839,7 +1125,7 @@ def check_delivery_geometry(browser, url, results):
             assert dialog.evaluate("(panel) => panel.scrollTop") == 0
             assert [region.bounding_box() for region in (dialog, toolbar, footer, preview)] == geometry
             for label in ("Acta", "Tickets", "Brief", "Transcripción"):
-                tab = dialog.get_by_role("button", name=label, exact=True)
+                tab = dialog.get_by_role("tab", name=label, exact=True)
                 tab.focus()
                 tab.press("Space")
                 expect(tab).to_be_focused()
@@ -992,9 +1278,10 @@ def run(page, manifest, url, artifact_dir, results):
     assert json.loads(created["calendarEvent"])["id"] == "calendar-1"
     assert created["language"] == "auto"
     # The preparation choices are stored with the meeting, and reopening restores them.
-    stored = page.evaluate("fixture.calls.find(({name}) => name === 'wb_set_meeting_options').args")
-    assert stored["meetingId"] == page.evaluate("fixture.state.meetings.at(-1).id")
-    assert stored["options"] == {"autoAnswer": False, "retainAudio": False, "audioConsent": False}
+    assert created["options"] == {
+        "autoAnswer": False, "retainAudio": False, "audioConsent": False,
+        "captureModel": "parakeet-ultra", "provider": "ollama",
+    }
     check(results, "Calendar selection and meeting creation", start)
 
     start = perf_counter()
@@ -1035,8 +1322,8 @@ def run(page, manifest, url, artifact_dir, results):
     live.get_by_role("button", name="Ajustes", exact=True).click()
     settings = button("dialog", name="Ajustes")
     expect_model_recommendation(settings.get_by_label("Modelo de transcripción"), "Parakeet Ultra")
-    apply_sources = settings.get_by_role("button", name="Aplicar fuentes")
-    expect(apply_sources).to_be_disabled()
+    apply_sources = settings.get_by_role("button", name="Aplicar cambios de audio")
+    expect(apply_sources).not_to_be_attached()
     settings.get_by_label("Micrófono").select_option("Virtual Desktop Mic")
     settings.get_by_label("Fuente remota").select_option("input")
     settings.get_by_label("Dispositivo remoto").select_option("Other Loopback")
@@ -1123,11 +1410,13 @@ def run(page, manifest, url, artifact_dir, results):
     read_offset = feed.evaluate("(el) => { el.scrollTop = Math.min(220, (el.scrollHeight - el.clientHeight) / 2); return el.scrollTop; }")
     assert read_offset > 100
     meeting_queries = "fixture.calls.filter(({name}) => name === 'wb_meeting').length"
-    before_refresh = page.evaluate(meeting_queries)
-    page.evaluate("fixture.emit({tag:'intro',isFinal:true})")
-    page.wait_for_function(f"{meeting_queries} > {before_refresh}")
+    before_new_caption = page.evaluate(meeting_queries)
+    page.evaluate("""fixture.speech({id:'while-reading', text:'Ya abrí el acta para revisar las citas.',
+      channel:'mic', at:1479, isFinal:true})""")
+    expect(feed.locator("#segment-while-reading")).to_have_text(re.compile("Ya abrí el acta para revisar las citas"))
     page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     expect(feed).to_have_js_property("scrollTop", read_offset)
+    assert page.evaluate(meeting_queries) == before_new_caption
 
     requests = page.evaluate("fixture.calls.filter(({name}) => name === 'wb_ask').map(({args}) => args.ask)")
     assert [request["focusSegmentId"] for request in requests[-2:]] == ["turn-04", "turn-02"]
@@ -1240,8 +1529,9 @@ def run(page, manifest, url, artifact_dir, results):
     lower_resize = page.locator(".overlay-resize-bottom")
     expect(upper_resize).to_have_css("cursor", "nwse-resize")
     expect(lower_resize).to_have_css("cursor", "nesw-resize")
-    upper_resize.click()
-    lower_resize.click()
+    # The handle is an L. Its bounding-box center is outside the clip path in WebKit.
+    upper_resize.click(position={"x": 12, "y": 4})
+    lower_resize.click(position={"x": 12, "y": 20})
     assert page.evaluate(resize_calls) == [{"upper": True, "minimumHeight": 365}, {"upper": False, "minimumHeight": 365}]
     live.get_by_role("button", name="Asistencia", exact=True).click()
     expect(panels).to_have_attribute("data-panel", "none")
@@ -1249,7 +1539,7 @@ def run(page, manifest, url, artifact_dir, results):
     overlay_viewport()
     expect(upper_resize).to_have_css("cursor", "ew-resize")
     expect(lower_resize).to_have_css("cursor", "ew-resize")
-    lower_resize.click()
+    lower_resize.click(position={"x": 12, "y": 20})
     assert page.evaluate(f"{resize_calls}.at(-1)") == {"upper": False}
 
     caption_toggle = live.get_by_role("button", name="Franja de transcripción")
@@ -1403,7 +1693,7 @@ def run(page, manifest, url, artifact_dir, results):
     expect(page.get_by_label("Enviar hasta 12 s de audio reciente")).not_to_be_visible()
     if options.evaluate("node => node.open"):
         options_button.click()
-    page.get_by_role("button", name="Descartar aviso").click()
+    expect(page.get_by_role("alert").filter(has_text="Autoriza el audio para continuar.")).not_to_be_visible()
     check(results, "Provider options omit repeated Flash copy and enforce Live audio consent", start)
 
     start = perf_counter()
@@ -1414,7 +1704,7 @@ def run(page, manifest, url, artifact_dir, results):
     expect(panels).to_have_attribute("data-panel", "split")
     live.get_by_role("button", name="Ajustes", exact=True).click()
     settings = button("dialog", name="Ajustes")
-    opacity = settings.get_by_role("slider", name="Opacidad de la ventana")
+    opacity = settings.get_by_role("slider", name="Opacidad del fondo flotante")
     expect(opacity).to_have_value("82")
     opacity.press("Home")
     expect(opacity).to_have_value("32")
@@ -1476,7 +1766,7 @@ def run(page, manifest, url, artifact_dir, results):
     expect_live_tracks()
     page.evaluate("fixture.play({from:1856,to:3000})")
     expect(page.get_by_text(re.compile("Gracias, Lucía"))).to_be_visible()
-    expect(page.locator("article.turn")).to_have_count(len(manifest["turns"]))
+    expect(page.locator("article.turn")).to_have_count(len(manifest["turns"]) + 1)
     check(results, "Provider outage, independent capture gap and 50-minute transcript replay", start)
 
     start = perf_counter()
@@ -1664,7 +1954,7 @@ def run(page, manifest, url, artifact_dir, results):
     }""", unanswered)
     unanswered_card = page.locator(".suggestion").filter(has=button("heading", name=unanswered, exact=True))
     expect(unanswered_card.get_by_text("Sin respuesta.", exact=True)).to_be_visible(timeout=5000)
-    expect(unanswered_card.get_by_text("La búsqueda en notas y repositorios quedó incompleta.", exact=True)).to_be_visible()
+    expect(unanswered_card.get_by_text("Búsqueda local incompleta.", exact=True)).to_be_visible()
     unanswered_card.get_by_text("Detalles", exact=True).click()
     expect(unanswered_card.get_by_text("Contexto enviado · 5 turnos · 1 extracto de nota · 3 extractos de repositorios", exact=True)).to_be_visible()
     unanswered_card.get_by_text("Detalles", exact=True).click()
@@ -1734,10 +2024,10 @@ def run(page, manifest, url, artifact_dir, results):
     page.reload(wait_until="networkidle")
     button("button", name="Ajustes", exact=True).click()
     settings = button("dialog", name="Ajustes")
-    expect(settings.get_by_role("slider", name="Opacidad de la ventana")).to_have_value("32")
+    expect(settings.get_by_role("slider", name="Opacidad del fondo flotante")).to_have_value("32")
     settings.get_by_role("button", name="Cerrar").click()
     page.get_by_role("navigation").get_by_role("button", name=re.compile("Project Aster")).click()
-    expect(page.locator("article.turn")).to_have_count(len(manifest["turns"]) + 1)
+    expect(page.locator("article.turn")).to_have_count(len(manifest["turns"]) + 2)
     expect(page.locator("#segment-turn-04")).to_contain_text("Daniel (revisado)")
     expect(page.locator(".suggestion").filter(has=button("heading", name=proposal_question, exact=True))).to_have_count(1)
     expect(mic_reply.get_by_role("button", name=re.compile("03:00"))).to_be_visible()
@@ -1793,10 +2083,12 @@ def run(page, manifest, url, artifact_dir, results):
         ("Tickets", "### Acceptance Criteria"),
         ("Brief", "Retención de 30 días aprobada [Fuente](transcripcion.md#segment-turn-04)"),
     ):
-        page.get_by_role("dialog", name="Entregables de la reunión").get_by_role("button", name=label, exact=True).click()
+        page.get_by_role("dialog", name="Entregables de la reunión").get_by_role("tab", name=label, exact=True).click()
         expect(page.locator(".export-preview")).to_contain_text(sample)
     button("button", name="Guardar los cuatro").click()
-    expect(page.get_by_text("Se guardaron 4 archivos en /tmp/exports.")).to_be_visible()
+    expect(page.get_by_text("Se guardaron 4 archivos.", exact=True)).to_be_visible()
+    button("button", name="Mostrar en Finder").click()
+    page.get_by_role("dialog", name="Entregables de la reunión").get_by_role("button", name="Cerrar", exact=True).click()
     check(results, "History reopening and four export previews/save", start)
 
     start = perf_counter()
@@ -1939,10 +2231,12 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
+            check_live_capture_context(browser, manifest, args.url, results)
             check_audio_preferences(browser, manifest, args.url, results)
             check_retired_model_preferences(browser, manifest, args.url, results)
             check_response_length_preferences(browser, manifest, args.url, results)
             check_gemini_permission(browser, manifest, args.url, results)
+            check_meeting_provider_policy(browser, manifest, args.url, results)
             check_local_gemini_storage(browser, manifest, args.url, results)
             check_calendar_permissions(browser, manifest, args.url, results)
             check_delivery_geometry(browser, args.url, results)
