@@ -16,7 +16,7 @@ En el paquete 0.1.41 se vinculó una carpeta con 12.500 notas ficticias mientras
 
 ## Whisper Turbo en el paquete instalado
 
-Se reprodujo la parte en español fijo de la [comparación de vocabulario](validacion-mac-0.1.41.md#vocabulario-de-proyectos-en-whisper-turbo) por las dos entradas virtuales de la 0.1.42. La reunión tenía una sola nota ficticia con la grafía `Vektaro`. Se guardaron los seis turnos. Los tres usos del nombre quedaron como `Vektaro`, dos en micrófono y uno en audio remoto. Los dos usos de «vector» conservaron la palabra original. Con Ollama local y Auto-Answer desactivado, no se envió contenido a un proveedor remoto.
+Se reprodujo la parte en español fijo de la comparación de vocabulario por las dos entradas virtuales de la 0.1.42. La reunión tenía una sola nota ficticia con la grafía `Vektaro`. Se guardaron los seis turnos de los dos WAV de 23 s, tres por pista y sin huecos. Los tres usos del nombre quedaron como `Vektaro`, dos en micrófono y uno en audio remoto. Los dos usos de «vector» conservaron la palabra original. Del fin de voz a la persistencia, la mediana fue 2,584 s y el máximo, 3,309 s. Con Ollama local y Auto-Answer desactivado, no se envió contenido a un proveedor remoto. [Comparación de vocabulario](validacion-mac-0.1.41.md#vocabulario-de-proyectos-en-whisper-turbo).
 
 ## Batería de cierre
 
@@ -34,11 +34,11 @@ El SHA-256 del DMG validado es `52a553046a83b0e493dd9636894c480dc990d31fb6afb290
 
 ## Calendario
 
-La 0.1.40 comprobó la selección de un evento real con permiso del titular y el paso a la preparación. El arnés nativo serializó por separado un evento ficticio sin guardarlo, y la prueba de interfaz simulada de 0.1.42 pasó el recorrido de autorización y selección. En esta cuenta, **Nuevo calendario** y el importador de ICS solo ofrecían destinos sincronizados. Se canceló antes de importar. Para repetir el control con un almacén que contenga exclusivamente eventos ficticios, usa una cuenta local de macOS o una VM sin calendarios sincronizados. [Prueba del paquete 0.1.40](validacion-mac-0.1.40.md) · [Recorrido de Calendario](integrations.md#calendario-en-una-cuenta-aislada) · [Calendarios locales de macOS](https://support.apple.com/guide/calendar/add-calendars-and-calendar-accounts-icl4308d6701/mac).
+La 0.1.40 comprobó la selección de un evento real con permiso del titular y el paso a la preparación. La 0.1.42 instalada conservó el permiso y mostró los grupos de fechas en 502 ms. El arnés nativo serializó por separado un evento ficticio sin guardarlo y el puente simulado pasó el recorrido de autorización y selección. En esta cuenta, **Nuevo calendario** y el importador de ICS solo ofrecían destinos sincronizados. Se canceló antes de importar. Para repetir el control con un almacén que contenga exclusivamente eventos ficticios, usa una cuenta local de macOS o una VM sin calendarios sincronizados. [Prueba del paquete 0.1.40](validacion-mac-0.1.40.md) · [Recorrido de Calendario](integrations.md#calendario-en-una-cuenta-aislada) · [Calendarios locales de macOS](https://support.apple.com/guide/calendar/add-calendars-and-calendar-accounts-icl4308d6701/mac).
 
 ## Captura de ventana
 
-En la 0.1.42 instalada se abrió y canceló el selector de ScreenCaptureKit sin crear un adjunto. El arnés nativo capturó su propia ventana roja con la misma función de producción. Devolvió un PNG de 500 × 312 px en 122,9 ms y verificó el color. El puente simulado comprobó vista previa, adjuntar, descartar, reabrir y seguir una cita OCR. La herramienta que controlaba el selector de macOS no pudo seleccionar la ventana ficticia desde **Ver todas las ventanas**. Queda ese recorrido interactivo con el paquete nativo. [Ventana ficticia y pasos de comprobación](integrations.md#selección-y-adjunto-de-una-ventana-ficticia).
+En la 0.1.42 instalada se abrió y canceló el selector de ScreenCaptureKit sin crear un adjunto. El arnés nativo capturó su propia ventana roja con la misma función de producción. Devolvió un PNG de 500 × 312 px en 122,9 ms y verificó el color. Una segunda ejecución entregó el PNG a Vision y leyó «WhisperBuddy test window • 30 days» en 377,7 ms de OCR. El puente simulado comprobó vista previa, adjuntar, descartar, reabrir y seguir una cita OCR. La herramienta que controlaba el selector de macOS no pudo seleccionar la ventana ficticia desde **Ver todas las ventanas**. Queda ese recorrido interactivo con el paquete nativo. [Ventana ficticia y pasos de comprobación](integrations.md#selección-y-adjunto-de-una-ventana-ficticia).
 
 ## Repetición
 
