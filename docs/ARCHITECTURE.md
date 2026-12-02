@@ -56,6 +56,8 @@ En consultas factuales con Ollama y preguntas explícitas sobre decisiones pasad
 
 ## Persistencia e integraciones
 
+`integrations_macos.m` obtiene un fotograma válido del contenido que se eligió en el selector de ScreenCaptureKit y detiene la captura. Solo convierte ese fotograma a PNG para la vista previa. El adjunto y el OCR se generan al confirmarla. [Recorrido de captura](integrations.md#adjuntar-una-captura).
+
 Los datos locales están en `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`.
 
 - `meetings.sqlite3` (esquema 12) guarda reuniones, su grupo y la ocurrencia de calendario cuando se conoce, las opciones de preparación, turnos, huecos, PDFs y la captura adjunta con su OCR. También guarda el borrador de resumen y su revisión anterior, respuestas con referencias de citas e índices `segment_fts` y `page_fts`.

@@ -10,6 +10,7 @@ xcrun --sdk macosx clang -arch arm64 -fobjc-arc -fblocks -mmacosx-version-min=11
   -Wall -Wextra -Wunguarded-availability -Werror \
   src-tauri/tests/native/macos_integrations_test.m \
   -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreText -framework EventKit \
+  -framework CoreMedia -framework CoreVideo \
   -framework ImageIO -framework PDFKit -weak_framework ScreenCaptureKit -framework Vision \
   -o "$wb_fixture_dir/test-integrations"
 "$wb_fixture_dir/test-integrations" "$wb_pdf_dir"

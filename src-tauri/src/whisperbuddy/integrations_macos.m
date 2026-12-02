@@ -1,5 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <CoreMedia/CoreMedia.h>
+#import <CoreVideo/CoreVideo.h>
 #import <EventKit/EventKit.h>
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
@@ -285,29 +287,171 @@ static NSString *wb_png_preview(CGImageRef image) {
     return [@"data:image/png;base64," stringByAppendingString:base64];
 }
 
+static NSString *wb_frame_png_preview(CVPixelBufferRef frame) {
+    size_t width = CVPixelBufferGetWidth(frame);
+    size_t height = CVPixelBufferGetHeight(frame);
+    if (width == 0 || height == 0 || width > 1280 || height > 1280 ||
+        CVPixelBufferGetPixelFormatType(frame) != kCVPixelFormatType_32BGRA ||
+        CVPixelBufferLockBaseAddress(frame, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
+        return nil;
+    }
+    CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = colors == NULL ? NULL : CGBitmapContextCreate(
+        CVPixelBufferGetBaseAddress(frame), width, height, 8, CVPixelBufferGetBytesPerRow(frame),
+        colors, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+    CGImageRef image = context == NULL ? NULL : CGBitmapContextCreateImage(context);
+    NSString *preview = image == NULL ? nil : wb_png_preview(image);
+    if (image != NULL) CGImageRelease(image);
+    if (context != NULL) CGContextRelease(context);
+    if (colors != NULL) CGColorSpaceRelease(colors);
+    CVPixelBufferUnlockBaseAddress(frame, kCVPixelBufferLock_ReadOnly);
+    return preview;
+}
+
 API_AVAILABLE(macos(14.0))
-static void wb_capture_preview(SCContentFilter *filter, void (^complete)(NSString *, NSString *)) {
-    CGRect rect = filter.contentRect;
-    double longest = fmax(rect.size.width, rect.size.height);
-    if (!isfinite(longest) || longest <= 0) {
-        complete(nil, @"The selected screen content has no visible area.");
+@interface WBPreviewCapture : NSObject <SCStreamOutput, SCStreamDelegate>
+@property (nonatomic, strong) SCStream *stream;
+@property (nonatomic, copy) void (^reply)(NSString *, NSString *);
+@property (nonatomic) BOOL closing;
+@property (nonatomic) BOOL started;
+@property (nonatomic) BOOL hasFrame;
+@property (nonatomic, strong) NSString *preview;
+- (void)captureDidStart:(NSError *)error;
+- (void)finish:(NSString *)preview error:(NSString *)error;
+- (void)cancel;
+@end
+
+@implementation WBPreviewCapture
+
+- (void)stopStartedStream {
+    SCStream *stream = self.stream;
+    self.stream = nil;
+    [stream stopCaptureWithCompletionHandler:nil];
+}
+
+- (void)cancel {
+    if (self.closing) return;
+    self.closing = YES;
+    self.reply = nil;
+    self.preview = nil;
+    SCStream *stream = self.stream;
+    if (stream != nil) {
+        [stream removeStreamOutput:self type:SCStreamOutputTypeScreen error:NULL];
+        if (self.started) {
+            [self stopStartedStream];
+        } else {
+            // Start and frame callbacks may arrive out of order. Close the output now
+            // and let a late successful start stop the stream without a second reply.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                self.stream = nil;
+            });
+        }
+    }
+}
+
+- (void)finish:(NSString *)preview error:(NSString *)error {
+    void (^reply)(NSString *, NSString *) = self.reply;
+    [self cancel];
+    if (reply != nil) reply(preview, error);
+}
+
+- (void)finishFrame {
+    NSString *preview = self.preview;
+    [self finish:preview error:preview == nil ? @"Could not encode the screenshot preview." : nil];
+}
+
+- (void)captureDidStart:(NSError *)error {
+    if (self.stream == nil) return;
+    if (error != nil) {
+        if (!self.closing) {
+            [self.stream removeStreamOutput:self type:SCStreamOutputTypeScreen error:NULL];
+        }
+        self.stream = nil;
+        [self finish:nil error:error.localizedDescription];
         return;
     }
+    self.started = YES;
+    if (self.closing) {
+        [self stopStartedStream];
+    } else if (self.hasFrame) {
+        [self finishFrame];
+    }
+}
+
+- (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.stream == stream) {
+            if (!self.closing) {
+                [stream removeStreamOutput:self type:SCStreamOutputTypeScreen error:NULL];
+            }
+            self.stream = nil;
+            [self finish:nil error:error.localizedDescription ?: @"Screen capture stopped."];
+        }
+    });
+}
+
+- (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sample
+        ofType:(SCStreamOutputType)type {
+    if (self.stream != stream || self.closing || self.hasFrame ||
+        type != SCStreamOutputTypeScreen || !CMSampleBufferIsValid(sample)) {
+        return;
+    }
+    NSArray *attachments = (__bridge NSArray *)CMSampleBufferGetSampleAttachmentsArray(sample, false);
+    NSNumber *status = [attachments.firstObject objectForKey:SCStreamFrameInfoStatus];
+    CVImageBufferRef frame = CMSampleBufferGetImageBuffer(sample);
+    if (status == nil || status.integerValue != SCFrameStatusComplete || frame == NULL) {
+        return;
+    }
+    self.hasFrame = YES;
+    self.preview = wb_frame_png_preview(frame);
+    if (self.started) [self finishFrame];
+}
+
+@end
+
+API_AVAILABLE(macos(14.0))
+static WBPreviewCapture *wb_capture_preview(
+    SCContentFilter *filter, void (^complete)(NSString *, NSString *)) {
+    CGRect rect = filter.contentRect;
+    double longest = fmax(rect.size.width, rect.size.height);
     double scale = fmin(filter.pointPixelScale, 1280.0 / longest);
+    if (!isfinite(longest) || longest <= 0 || !isfinite(scale) || scale <= 0) {
+        complete(nil, @"The selected screen content has no visible area.");
+        return nil;
+    }
     SCStreamConfiguration *config = [SCStreamConfiguration new];
     config.width = (size_t)fmax(1.0, round(rect.size.width * scale));
     config.height = (size_t)fmax(1.0, round(rect.size.height * scale));
     config.showsCursor = NO;
     config.ignoreShadowsSingleWindow = YES;
-    [SCScreenshotManager captureImageWithFilter:filter configuration:config
-                             completionHandler:^(CGImageRef image, NSError *error) {
-        if (image == NULL) {
-            complete(nil, error.localizedDescription ?: @"Screen capture failed.");
-            return;
-        }
-        NSString *preview = wb_png_preview(image);
-        complete(preview, preview == nil ? @"Could not encode the screenshot preview." : nil);
+    config.pixelFormat = kCVPixelFormatType_32BGRA;
+    config.colorSpaceName = kCGColorSpaceSRGB;
+    config.capturesAudio = NO;
+    if (@available(macOS 15.0, *)) {
+        config.captureMicrophone = NO;
+    }
+    // The picker authorizes this exact filter for a stream without global screen access.
+    // On macOS 26, SCScreenshotManager rejects the same per-selection authorization.
+    WBPreviewCapture *capture = [WBPreviewCapture new];
+    capture.reply = complete;
+    capture.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:capture];
+    NSError *error = nil;
+    if (![capture.stream addStreamOutput:capture type:SCStreamOutputTypeScreen
+                      sampleHandlerQueue:dispatch_get_main_queue() error:&error]) {
+        capture.stream = nil;
+        [capture finish:nil error:error.localizedDescription ?: @"Screen capture failed."];
+        return nil;
+    }
+    __weak WBPreviewCapture *weakCapture = capture;
+    [capture.stream startCaptureWithCompletionHandler:^(NSError *failure) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakCapture captureDidStart:failure];
+        });
     }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        [capture finish:nil error:@"The selected window or screen did not return a frame."];
+    });
+    return capture;
 }
 
 API_AVAILABLE(macos(14.0))
@@ -315,6 +459,7 @@ API_AVAILABLE(macos(14.0))
 @property (nonatomic) WBCompletion complete;
 @property (nonatomic) void *context;
 @property (nonatomic) BOOL selectionFinished;
+@property (nonatomic, strong) WBPreviewCapture *capture;
 - (void)finish:(NSString *)preview error:(NSString *)error;
 @end
 
@@ -327,6 +472,8 @@ static WBScreenshotRequest *activeRequest API_AVAILABLE(macos(14.0));
         if (activeRequest != self) {
             return;
         }
+        [self.capture cancel];
+        self.capture = nil;
         [SCContentSharingPicker.sharedPicker removeObserver:self];
         SCContentSharingPicker.sharedPicker.active = NO;
         activeRequest = nil;
@@ -349,8 +496,9 @@ static WBScreenshotRequest *activeRequest API_AVAILABLE(macos(14.0));
             return;
         }
         self.selectionFinished = YES;
-        wb_capture_preview(filter, ^(NSString *preview, NSString *error) {
-            [self finish:preview error:error];
+        __weak WBScreenshotRequest *weakRequest = self;
+        self.capture = wb_capture_preview(filter, ^(NSString *preview, NSString *error) {
+            [weakRequest finish:preview error:error];
         });
     });
 }
@@ -381,8 +529,9 @@ void wb_native_screenshot_preview(bool privacyEnabled, WBCompletion complete, vo
             [picker addObserver:request];
             picker.active = YES;
             [picker present];
+            __weak WBScreenshotRequest *weakRequest = request;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                [request finish:nil error:@"Screenshot selection timed out."];
+                [weakRequest finish:nil error:@"Screenshot selection timed out."];
             });
         } else {
             complete(context, wb_json(nil, @"The system screenshot picker requires macOS 14 or later."));

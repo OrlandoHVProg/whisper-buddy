@@ -38,7 +38,7 @@ La 0.1.40 comprobó la selección de un evento real con permiso del titular y el
 
 ## Captura de ventana
 
-En la 0.1.42 instalada se abrió y canceló el selector de ScreenCaptureKit sin crear un adjunto. El arnés nativo capturó su propia ventana roja con la misma función de producción. Devolvió un PNG de 500 × 312 px en 122,9 ms y verificó el color. Una segunda ejecución entregó el PNG a Vision y leyó «WhisperBuddy test window • 30 days» en 377,7 ms de OCR. El puente simulado comprobó vista previa, adjuntar, descartar, reabrir y seguir una cita OCR. La herramienta que controlaba el selector de macOS no pudo seleccionar la ventana ficticia desde **Ver todas las ventanas**. Queda ese recorrido interactivo con el paquete nativo. [Ventana ficticia y pasos de comprobación](integrations.md#selección-y-adjunto-de-una-ventana-ficticia).
+En la 0.1.42 instalada se abrió y canceló el selector de ScreenCaptureKit sin crear un adjunto. El arnés nativo capturó su propia ventana roja con la misma función de producción. Devolvió un PNG de 500 × 312 px en 122,9 ms y verificó el color. Una segunda ejecución entregó el PNG a Vision y leyó «WhisperBuddy test window • 30 days» en 377,7 ms de OCR. El puente simulado comprobó vista previa, adjuntar, descartar, reabrir y seguir una cita OCR. Al repetir el recorrido con una ventana externa, el selector entregó el filtro y macOS denegó la imagen. [Reproducción y corrección en 0.1.43](validacion-mac-0.1.43.md).
 
 ## Repetición
 

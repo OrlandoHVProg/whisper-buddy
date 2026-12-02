@@ -69,6 +69,6 @@ bash scripts/test-whisperbuddy-screenshot-native.sh --show-window
 4. Pulsa **Adjuntar a esta reunión**. Comprueba **Ver captura adjunta** y abre la reunión de nuevo desde el historial para verificar que el adjunto persiste.
 5. Repite el flujo con Escape en el selector y, en una tercera ejecución, pulsa **Descartar** en la vista previa. Comprueba que el adjunto anterior sigue accesible.
 
-El selector de ScreenCaptureKit solicita la autorización de la persona para el contenido que elija. [Selector de captura de macOS](https://developer.apple.com/videos/play/wwdc2023/10053/?time=466).
+El selector de ScreenCaptureKit autoriza el contenido elegido. WhisperBuddy toma un fotograma de ese contenido y cierra la captura. La prueba de una ventana externa usa ese permiso de selección. [Selector de captura de macOS](https://developer.apple.com/videos/play/wwdc2023/10053/?time=1475) · [Validación de la 0.1.43](validacion-mac-0.1.43.md).
 
 Referencias de Apple para [PDFKit](https://developer.apple.com/documentation/pdfkit), [Vision OCR](https://developer.apple.com/documentation/vision/recognizing-text-in-images), [acceso a Calendario](https://developer.apple.com/documentation/technotes/tn3152-migrating-to-the-latest-calendar-access-levels) y [selección de pantalla](https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker).

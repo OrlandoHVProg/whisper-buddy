@@ -1,5 +1,9 @@
 # Cambios de WhisperBuddy
 
+## 0.1.43
+
+La vista previa de captura obtiene un fotograma de la ventana o pantalla elegida con el selector de macOS y detiene la captura. El permiso de la selección basta para generar la imagen. [Validación](docs/validacion-mac-0.1.43.md).
+
 ## 0.1.42
 
 El resumen recupera acuerdos, requisitos y propuestas explícitos con sus citas cuando el borrador los omite. Los puntos recuperados quedan por revisar y se tienen en cuenta las sustituciones y las revisiones guardadas. [Validación](docs/validacion-mac-0.1.42.md).
