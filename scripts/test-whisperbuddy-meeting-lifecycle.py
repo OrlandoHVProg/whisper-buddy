@@ -111,6 +111,9 @@ LIFECYCLE_MOCK = r"""
     if (name === "wb_delete_meeting") {
       calls.push({name, args:structuredClone(args)});
       const {meetingId} = args;
+      const failure = sessionStorage.getItem("wb-delete-fail");
+      sessionStorage.removeItem("wb-delete-fail");
+      if (failure === "before") throw new Error("No se pudo borrar la reunión");
       state.meetings = state.meetings.filter((item) => item.id !== meetingId);
       state.documents = state.documents.filter((doc) => doc.meetingId !== meetingId);
       delete state.segments[meetingId];
@@ -123,6 +126,7 @@ LIFECYCLE_MOCK = r"""
         if (child.previousMeetingId === meetingId) child.previousMeetingId = null;
       }
       persist();
+      if (failure === "after") throw new Error("La reunión ya se borró del historial. Sus archivos se limpiarán al abrir la app.");
       return;
     }
     if (name === "wb_local_context_list") {
@@ -535,6 +539,23 @@ def run(page, url, results, check):
     expect(privacy).to_be_checked()
     assert page.evaluate("localStorage.getItem('wb-lifecycle-window-privacy')") == "true"
     check(results, "Un error al cambiar la privacidad conserva el estado anterior y se muestra en Ajustes", start)
+
+    start = perf_counter()
+    settings.get_by_role("button", name="Cerrar", exact=True).click()
+    session_action(CONTROL, "Borrar la sesión")
+    confirmation = page.get_by_role("dialog", name="Borrar sesión")
+    confirm_delete = confirmation.get_by_role("button", name="Borrar sesión", exact=True)
+    page.evaluate("sessionStorage.setItem('wb-delete-fail', 'before')")
+    confirm_delete.click()
+    expect(confirmation.get_by_role("alert")).to_have_text("No se pudo borrar la reunión")
+    expect(confirm_delete).to_be_enabled()
+    page.evaluate("sessionStorage.setItem('wb-delete-fail', 'after')")
+    confirm_delete.click()
+    expect(confirmation).to_have_count(0)
+    expect(row(CONTROL)).to_have_count(0)
+    expect(row(FOLLOW_UP)).to_be_visible()
+    expect(page.get_by_text("Sus archivos se limpiarán al abrir la app.", exact=False)).to_be_visible()
+    check(results, "El diálogo distingue un borrado fallido de una limpieza pendiente", start)
 
     assert not errors, errors
 

@@ -853,11 +853,19 @@ export function Workspace() {
     if (!deleteTarget || busy) return;
     const target = deleteTarget;
     void run("Borrando sesión", async () => {
-      await commands.deleteMeeting(target.id);
-      setMeetings((previous) => previous.filter(({ id }) => id !== target.id));
+      let notice = `Se borró «${target.title}».`;
+      try {
+        await commands.deleteMeeting(target.id);
+        setMeetings((previous) => previous.filter(({ id }) => id !== target.id));
+      } catch (error) {
+        const remaining = await commands.list().catch(() => undefined);
+        if (!remaining || remaining.some(({ id }) => id === target.id)) throw error;
+        setMeetings(remaining);
+        notice = errorText(error);
+      }
       setDeleteTarget(undefined);
       setModal(undefined);
-      setNotice(`Se borró «${target.title}».`);
+      setNotice(notice);
       requestAnimationFrame(() => librarySearch.current?.focus());
     });
   }

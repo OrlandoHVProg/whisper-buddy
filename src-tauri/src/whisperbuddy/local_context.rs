@@ -91,6 +91,17 @@ const SCOPE_FILTER: &str = "((s.scope_kind='meeting' AND s.scope_id=?1)
 
 type Result<T> = std::result::Result<T, String>;
 
+fn rebuild_after_bulk_delete(
+    tx: &Transaction<'_>,
+    delete: impl FnOnce() -> rusqlite::Result<usize>,
+) -> rusqlite::Result<usize> {
+    tx.execute_batch("DROP TRIGGER IF EXISTS local_fragment_delete;")?;
+    let removed = delete()?;
+    tx.execute_batch(DELETE_TRIGGER)?;
+    tx.execute("INSERT INTO local_fts(local_fts) VALUES('rebuild')", [])?;
+    Ok(removed)
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -565,17 +576,12 @@ impl Index {
             let tx = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(index_error)?;
-            tx.execute_batch("DROP TRIGGER IF EXISTS local_fragment_delete;")
-                .map_err(index_error)?;
-            removed = tx
-                .execute(
+            removed = rebuild_after_bulk_delete(&tx, || {
+                tx.execute(
                     "DELETE FROM local_fragments WHERE file_id NOT IN (SELECT id FROM local_files)",
                     [],
                 )
-                .map_err(index_error)?;
-            tx.execute_batch(DELETE_TRIGGER).map_err(index_error)?;
-            tx.execute("INSERT INTO local_fts(local_fts) VALUES('rebuild')", [])
-                .map_err(index_error)?;
+            }).map_err(index_error)?;
             tx.commit().map_err(index_error)?;
         }
         loop {
@@ -722,9 +728,8 @@ impl Index {
         Ok(source)
     }
 
-    /// Withdraw authorisations. An index nobody is authorised to read is deleted with
-    /// them, and a pass that is indexing it stops.
-    fn withdraw(&self, tx: &Transaction<'_>, filter: &str, value: &str) -> Result<()> {
+    /// Delete grants and the index of any root that becomes unshared in the same transaction.
+    fn withdraw(tx: &Transaction<'_>, filter: &str, value: &str) -> Result<Vec<String>> {
         let roots = {
             let mut stmt = tx
                 .prepare(&format!("SELECT DISTINCT root_id FROM local_sources WHERE {filter}"))
@@ -737,9 +742,7 @@ impl Index {
         };
         tx.execute(&format!("DELETE FROM local_sources WHERE {filter}"), [value])
             .map_err(index_error)?;
-        let mut active = self.active();
-        let mut graphs = self.graphs();
-        let mut heads = self.heads();
+        let mut unshared = Vec::new();
         for root in roots {
             let shared: bool = tx
                 .query_row(
@@ -748,53 +751,78 @@ impl Index {
                     |row| row.get(0),
                 )
                 .map_err(index_error)?;
-            if shared {
-                continue;
+            if !shared {
+                unshared.push(root);
             }
-            tx.execute("DELETE FROM local_files WHERE source_id=?1", [&root])
-                .map_err(index_error)?;
-            if let Some(revoked) = active.get_mut(&root) {
-                *revoked = true;
-            }
-            graphs.remove(&root);
-            heads.remove(&root);
         }
-        Ok(())
+
+        let mut fragments = 0;
+        for root in &unshared {
+            fragments += tx
+                .query_row(
+                    "SELECT count(*) FROM (
+                        SELECT 1 FROM local_files f JOIN local_fragments g ON g.file_id=f.id
+                        WHERE f.source_id=?1 LIMIT ?2
+                    )",
+                    params![root, BULK_SWEEP - fragments],
+                    |row| row.get::<_, i64>(0),
+                )
+                .map_err(index_error)?;
+            if fragments >= BULK_SWEEP {
+                break;
+            }
+        }
+        let delete_files = || {
+            let mut statement = tx.prepare("DELETE FROM local_files WHERE source_id=?1")?;
+            unshared.iter().try_fold(0, |removed, root| {
+                statement.execute([root]).map(|count| removed + count)
+            })
+        };
+        if fragments >= BULK_SWEEP {
+            rebuild_after_bulk_delete(tx, delete_files).map_err(index_error)?;
+        } else {
+            delete_files().map_err(index_error)?;
+        }
+        Ok(unshared)
     }
 
-    pub fn revoke(&self, source_id: &str) -> Result<()> {
+    fn revoke_matching(&self, filter: &str, value: &str) -> Result<()> {
         let mut connection = self.open_write()?;
         let writer = self.lock_writer();
         let change = self.vocabulary_permission_change();
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(index_error)?;
-        self.withdraw(&tx, "id=?1", source_id)?;
+        let unshared = Self::withdraw(&tx, filter, value)?;
         tx.commit().map_err(index_error)?;
+        {
+            let mut active = self.active();
+            let mut graphs = self.graphs();
+            let mut heads = self.heads();
+            for root in unshared {
+                if let Some(revoked) = active.get_mut(&root) {
+                    *revoked = true;
+                }
+                graphs.remove(&root);
+                heads.remove(&root);
+            }
+        }
         drop(change);
         drop(writer);
         let _ = connection.busy_timeout(INDEX_READ_TIMEOUT);
         let _ = connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         Ok(())
+    }
+
+    pub fn revoke(&self, source_id: &str) -> Result<()> {
+        self.revoke_matching("id=?1", source_id)
     }
 
     pub(super) fn revoke_meeting(&self, meeting_id: &str) -> Result<()> {
         if !self.path.exists() {
             return Ok(());
         }
-        let mut connection = self.open_write()?;
-        let writer = self.lock_writer();
-        let change = self.vocabulary_permission_change();
-        let tx = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(index_error)?;
-        self.withdraw(&tx, "scope_kind='meeting' AND scope_id=?1", meeting_id)?;
-        tx.commit().map_err(index_error)?;
-        drop(change);
-        drop(writer);
-        let _ = connection.busy_timeout(INDEX_READ_TIMEOUT);
-        let _ = connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-        Ok(())
+        self.revoke_matching("scope_kind='meeting' AND scope_id=?1", meeting_id)
     }
 
     pub fn authorized(

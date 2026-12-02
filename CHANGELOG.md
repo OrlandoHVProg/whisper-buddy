@@ -1,5 +1,9 @@
 # Cambios de WhisperBuddy
 
+## 0.1.44
+
+El borrado de una sesión con miles de notas enlazadas limpia el índice en bloque y conserva las fuentes compartidas. El diálogo refleja el estado de la sesión si la limpieza queda pendiente. [Validación](docs/validacion-mac-0.1.44.md).
+
 ## 0.1.43
 
 La vista previa de captura obtiene un fotograma de la ventana o pantalla elegida con el selector de macOS y detiene la captura. El permiso de la selección basta para generar la imagen. [Validación](docs/validacion-mac-0.1.43.md).

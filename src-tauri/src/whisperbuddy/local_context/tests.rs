@@ -1415,3 +1415,49 @@ fn a_large_clean_up_rebuilds_the_text_index_without_losing_passages() {
     let left: i64 = connection.query_row("SELECT count(*) FROM local_fts WHERE local_fts MATCH 'presupuesto'", [], |row| row.get(0)).unwrap();
     assert_eq!(left, 0);
 }
+
+#[test]
+fn deleting_a_meeting_with_a_large_index_keeps_shared_grants_and_citations() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let private = fixture.write("Obsidian/Private.md", "# Registro\nCódigo privado asternativo.");
+    let shared = fixture.write("Obsidian/Shared.md", "# Calendario\nLa entrega es en noviembre.");
+    let deleted = Scope::Meeting("deleted".into());
+    let private_grant = add(&index, Kind::Obsidian, private.clone(), deleted.clone(), false);
+    let shared_grant = add(&index, Kind::Obsidian, shared.clone(), deleted, true);
+    let kept_grant = add(&index, Kind::Obsidian, shared, Scope::Meeting("kept".into()), false);
+    let kept = index.search(meeting("kept"), "noviembre", false, 1).unwrap().remove(0);
+
+    let connection = index.open().unwrap();
+    connection.execute(
+        "WITH RECURSIVE items(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM items WHERE n<?2)
+         INSERT INTO local_fragments
+         SELECT printf('fixture-%d', n), f.id, 'Registro', NULL, NULL, 1, 2, '', 'asternativo'
+         FROM local_files f, items WHERE f.source_id=?1",
+        params![private_grant.root_id, BULK_SWEEP + 10],
+    ).unwrap();
+    index.active().insert(private_grant.root_id.clone(), false);
+    index.active().insert(shared_grant.root_id.clone(), false);
+    index.revoke_meeting("deleted").unwrap();
+    index.revoke_meeting("deleted").unwrap();
+
+    assert!(index.sources(meeting("deleted")).unwrap().is_empty());
+    assert_eq!(index.active().get(&private_grant.root_id), Some(&true));
+    assert_eq!(index.active().get(&shared_grant.root_id), Some(&false));
+    assert_eq!(index.resolve(meeting("kept"), &kept.id).unwrap().hit.source_id, kept_grant.id);
+    assert!(!index.authorized(meeting("kept"), &[kept_grant.id], true).unwrap());
+    assert!(private.is_file());
+    let removed: i64 = connection.query_row(
+        "SELECT count(*) FROM local_fts WHERE local_fts MATCH 'asternativo'", [], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(removed, 0);
+    let foreign_key_violations: i64 = connection.query_row(
+        "SELECT count(*) FROM pragma_foreign_key_check", [], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(foreign_key_violations, 0);
+    connection.execute("INSERT INTO local_fts(local_fts,rank) VALUES('integrity-check',1)", []).unwrap();
+    let secure_delete: i64 = connection.query_row(
+        "SELECT v FROM local_fts_config WHERE k='secure-delete'", [], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(secure_delete, 1);
+}
