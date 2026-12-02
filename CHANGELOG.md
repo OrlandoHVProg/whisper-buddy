@@ -1,5 +1,9 @@
 # Cambios de WhisperBuddy
 
+## 0.1.39
+
+La biblioteca permite plegar las sesiones de cada reunión y recuerda el estado de cada grupo.
+
 ## 0.1.38
 
 Retira la explicación repetida de Gemini Flash en las opciones de Asistencia.

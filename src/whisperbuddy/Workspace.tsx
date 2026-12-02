@@ -58,6 +58,7 @@ interface Preferences {
   responseLength?: ResponseLength;
   server?: string;
   overlayOpacity?: number;
+  expandedLibrarySeries?: string[];
 }
 function readPreferences(): Preferences {
   try {
@@ -256,6 +257,9 @@ export function Workspace() {
   const [setupStep, setSetupStep] = useState<1 | 2>(1);
   const [calendarFromSetup, setCalendarFromSetup] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState("");
+  const [expandedLibrarySeries, setExpandedLibrarySeries] = useState<string[]>(() =>
+    Array.isArray(preferences.expandedLibrarySeries) ? preferences.expandedLibrarySeries : []);
+  const [foldedLibraryResults, setFoldedLibraryResults] = useState<string[]>([]);
   const librarySearch = useRef<HTMLInputElement>(null);
   const [panel, setPanel] = useState<LivePanel>("split");
   const [compact, setCompact] = useState(false);
@@ -403,11 +407,11 @@ export function Workspace() {
     try {
       // A process ID and consent to retain audio are specific to this session.
       const savedCapture = { ...capture, processId: undefined, retainAudio: false };
-      localStorage.setItem(preferencesKey, JSON.stringify({ capture: savedCapture, provider, models: modelNames, responseLength, server, overlayOpacity }));
+      localStorage.setItem(preferencesKey, JSON.stringify({ capture: savedCapture, provider, models: modelNames, responseLength, server, overlayOpacity, expandedLibrarySeries }));
     } catch {
       // Preferences remain available during this run if the storage is unavailable.
     }
-  }, [capture, provider, modelNames, responseLength, server, overlayOpacity]);
+  }, [capture, provider, modelNames, responseLength, server, overlayOpacity, expandedLibrarySeries]);
 
   useEffect(() => {
     if (windowPrivacy !== undefined) return;
@@ -1202,6 +1206,10 @@ export function Workspace() {
     else libraryGroups.set(id, [meeting]);
   }
   const meetingCount = libraryGroups.size;
+  const toggleLibrarySeries = (id: string) => {
+    const update = libraryNeedle ? setFoldedLibraryResults : setExpandedLibrarySeries;
+    update((series) => series.includes(id) ? series.filter((key) => key !== id) : [...series, id]);
+  };
   const previousContext = record?.meeting.usePreviousContext
     ? meetings.find(({ id }) => id === record.meeting.previousMeetingId)
     : undefined;
@@ -1288,7 +1296,10 @@ export function Workspace() {
       {!modal && !preview && (failure || notice || busy) && <div ref={workspaceBanner} className={failure ? "banner warning" : "banner"}><span role={failure ? "alert" : "status"}>{failure || notice || `${busy}…`}</span>{(failure || notice) && <button className="icon-button" aria-label="Descartar aviso" onClick={() => { setFailure(""); setNotice(""); }}><X size={15} /></button>}</div>}
       {!record ? <section className="library">
         {libraryState === "ready" || meetings.length > 0 ? <div className="library-tools">
-          <div className="search library-search"><Search size={16} aria-hidden="true" /><input ref={librarySearch} type="search" aria-label="Buscar reuniones" placeholder="Buscar reuniones" value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} />
+          <div className="search library-search"><Search size={16} aria-hidden="true" /><input ref={librarySearch} type="search" aria-label="Buscar reuniones" placeholder="Buscar reuniones" value={libraryQuery} onChange={(event) => {
+            setLibraryQuery(event.target.value);
+            setFoldedLibraryResults([]);
+          }} />
             {libraryQuery && library.length > 0 && <button className="icon-button" type="button" aria-label="Limpiar búsqueda" onClick={() => { setLibraryQuery(""); librarySearch.current?.focus(); }}><X size={16} aria-hidden="true" /></button>}
           </div>
           <span role="status">{meetingCount} {meetingCount === 1 ? "reunión" : "reuniones"}</span>
@@ -1299,9 +1310,16 @@ export function Workspace() {
           {Array.from(libraryGroups, ([id, sessions]) => {
             const groupTitle = sessions.length > 1 ? sessions[sessions.length - 1].title : undefined;
             const groupHeadingId = groupTitle ? `library-series-${id}` : undefined;
+            const groupBodyId = groupTitle ? `library-sessions-${id}` : undefined;
+            const expanded = !groupTitle || (libraryNeedle ? !foldedLibraryResults.includes(id) : expandedLibrarySeries.includes(id));
             return <div key={id} className="library-series" role={groupTitle ? "group" : undefined} aria-labelledby={groupHeadingId}>
-              {groupTitle && <header className="library-series-heading"><h2 id={groupHeadingId}>{groupTitle}</h2><span>{sessions.length} sesiones</span></header>}
-              {sessions.map((meeting) => {
+              {groupTitle && <h2 className="library-series-heading" id={groupHeadingId}>
+                <button type="button" className="library-series-toggle" aria-expanded={expanded} aria-controls={groupBodyId}
+                  onClick={() => toggleLibrarySeries(id)}>
+                  <span>{groupTitle}</span><span className="library-series-count">{sessions.length} sesiones</span><ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </h2>}
+              <div id={groupBodyId} className="library-sessions" hidden={!expanded}>{expanded && sessions.map((meeting) => {
                 const titleId = `library-title-${meeting.id}`;
                 const date = fmtDate(meeting.createdAt);
                 const profile = meeting.profile === "interview" ? "Entrevista" : "Reunión";
@@ -1322,7 +1340,7 @@ export function Workspace() {
                       }}><Trash2 size={16} aria-hidden="true" /></button>
                   </div>
                 </div>;
-              })}
+              })}</div>
             </div>;
           })}
         </nav> : <section className="empty-home">
