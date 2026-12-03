@@ -1,5 +1,9 @@
 # Cambios de WhisperBuddy
 
+## 0.1.45
+
+Las intervenciones confirmadas muestran botones directos para sugerir una respuesta y editar la transcripción. En la barra flotante, Asistencia se abre con el icono de bombilla. [Validación](docs/validacion-mac-0.1.45.md).
+
 ## 0.1.44
 
 El borrado de una sesión con miles de notas enlazadas limpia el índice en bloque y conserva las fuentes compartidas. El diálogo refleja el estado de la sesión si la limpieza queda pendiente. [Validación](docs/validacion-mac-0.1.44.md).

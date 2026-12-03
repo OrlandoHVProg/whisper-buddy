@@ -277,7 +277,8 @@ time, .live-clock { font-variant-numeric: tabular-nums; }
 .turn p { margin-top: 3px; max-width: 68ch; overflow-wrap: anywhere; font-size: 15px; }
 .turn.provisional p { color: var(--muted); font-style: italic; }
 .turn.focused { background: var(--accent-soft); border-radius: 6px; }
-.turn-actions > summary, .assistant-options > summary {
+.turn-actions { display: flex; gap: 4px; }
+.turn-action, .assistant-options > summary {
   display: grid;
   place-items: center;
   inline-size: 28px;
@@ -286,16 +287,15 @@ time, .live-clock { font-variant-numeric: tabular-nums; }
   border-radius: 6px;
   color: var(--muted);
   cursor: pointer;
-  list-style: none;
 }
-:is(.turn-actions, .assistant-options) > summary::-webkit-details-marker { display: none; }
-:is(.turn-actions, .assistant-options) > summary:hover, :is(.turn-actions, .assistant-options)[open] > summary {
+.turn-action { padding: 0; background: transparent; }
+.assistant-options > summary { list-style: none; }
+.assistant-options > summary::-webkit-details-marker { display: none; }
+.turn-action:hover, .assistant-options > summary:hover, .assistant-options[open] > summary {
   border-color: var(--line);
   background: var(--control);
   color: var(--text);
 }
-.turn-actions > div { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-.turn-actions > summary { margin-inline-start: auto; }
 .turn-edit { min-height: 28px; padding: 4px 6px; background: transparent; color: var(--muted); font-size: 11px; border-color: transparent; }
 .feed .gap { margin: 9px 14px; padding: 8px 10px; border: 1px dashed #715244; border-radius: 7px; background: #31231f; color: var(--warning); font-size: 12px; }
 .transcript-footer { display: flex; flex: none; justify-content: space-between; align-items: center; gap: 6px; min-height: 37px; padding: 5px 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
@@ -764,7 +764,13 @@ body:has(.workspace.compact-mode),
 }
 .compact-mode .live-brand { flex: 0 0 26px; width: 26px; height: 26px; }
 .compact-mode .live-actions { gap: 3px; margin-left: 0; }
-.compact-mode .overlay-chat-activity { color: var(--accent); }
+.compact-mode .overlay-assistant { position: relative; }
+.compact-mode .overlay-chat-activity {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  color: var(--accent);
+}
 .compact-mode .live-action {
   min-height: 29px;
   gap: 5px;

@@ -4,7 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { ExportSnapshot, Screenshot } from "./api";
-import { ArrowLeft, CalendarDays, CalendarPlus, ChevronRight, Circle, Clipboard, Ellipsis, ExternalLink, FileText, FolderDown, FolderOpen, ListChecks, Maximize2, MessageSquare, Play, Plus, Search, Send, Settings2, Shield, Square, Trash2, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, CalendarPlus, ChevronRight, Circle, Clipboard, ExternalLink, FileText, FolderDown, FolderOpen, ListChecks, Maximize2, MessageSquare, MessageSquareReply, Play, Plus, Search, Send, Settings2, Shield, Square, SquarePen, Trash2, X } from "lucide-react";
 import { commands, on, type Answer, type CalendarEvent, type Caption, type CaptionEvent, type CaptureOptions, type CaptureStatus, type Device, type Download, type Exports, type GeminiAccess, type LocalGeminiStatus, type LocalSourceKind, type Meeting, type MeetingOptions, type MeetingRecord, type Provider, type ResolvedCitation, type ResponseLength, type Review, type Segment, type Source, type Status } from "./api";
 import { AutoAnswer } from "./autoAnswer";
 import { AnswerText } from "./AnswerText";
@@ -1636,19 +1636,16 @@ export function Workspace() {
                   const focused = focus?.id === item.id;
                   return <article id={`segment-${item.id}`} className={`turn ${type === "partial" ? "provisional" : ""} ${focused ? "focused" : ""}`} tabIndex={focused ? -1 : undefined} key={item.id}>
                     <time>{fmt(item.startMs)}</time><div><div className="turn-meta"><strong>{item.speaker || (item.channel === "mic" ? "Tú" : "Audio remoto")}</strong>{item.language && <span>{item.language.toUpperCase()}</span>}{type === "partial" ? <span>Provisional</span> : segment?.status !== "unreviewed" && <span className="status-label">{segment && `${statuses[segment.status]}${segment.reviewed ? "" : " · por revisar"}`}</span>}</div><p>{item.text}</p></div>
-                    {segment && (live ? <details className="turn-actions" name="turn-actions" onKeyDown={dismissDisclosure}>
-                      <summary aria-label={`Acciones de la intervención ${fmt(item.startMs)}`} title="Acciones de la intervención"><Ellipsis size={16} aria-hidden="true" /></summary>
-                      <div>
-                        <button className="turn-edit" type="button" aria-label={`Responder a esta intervención · ${fmt(item.startMs)}`} onClick={(event) => {
-                          closeDisclosure(event.currentTarget.closest("details"));
-                          replyToTurn(segment);
-                        }}>Responder</button>
-                        <button className="turn-edit" type="button" aria-label={`Revisar intervención ${fmt(item.startMs)}`} onClick={(event) => {
-                          closeDisclosure(event.currentTarget.closest("details"));
-                          setReview(segment);
-                        }}>Revisar</button>
-                      </div>
-                    </details> : <button className="turn-edit" type="button" aria-label={`Revisar intervención ${fmt(item.startMs)}`} onClick={() => setReview(segment)}>Revisar</button>)}
+                    {segment && (live ? <div className="turn-actions">
+                      <button className="turn-action" type="button" aria-label={`Sugerir respuesta · ${fmt(item.startMs)}`}
+                        title="Sugerir una respuesta a esta intervención" onClick={() => replyToTurn(segment)}>
+                        <MessageSquareReply size={15} aria-hidden="true" />
+                      </button>
+                      <button className="turn-action" type="button" aria-label={`Editar intervención · ${fmt(item.startMs)}`}
+                        title="Editar texto, hablante o clasificación" onClick={() => setReview(segment)}>
+                        <SquarePen size={15} aria-hidden="true" />
+                      </button>
+                    </div> : <button className="turn-edit" type="button" aria-label={`Revisar intervención ${fmt(item.startMs)}`} onClick={() => setReview(segment)}>Revisar</button>)}
                   </article>;
                 })}
             </div>

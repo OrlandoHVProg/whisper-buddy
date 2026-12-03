@@ -1226,9 +1226,6 @@ def run(page, manifest, url, artifact_dir, results):
         page.get_by_label("Auto-Answer", exact=True).set_checked(enabled)
         summary.click()
 
-    def turn_actions(time):
-        page.get_by_label(f"Acciones de la intervención {time}", exact=True).click()
-
     def expect_model_recommendation(selector, recommended):
         labels = ["Parakeet Ultra", "Whisper Turbo"]
         expect(selector.get_by_role("option")).to_have_text([
@@ -1431,8 +1428,12 @@ def run(page, manifest, url, artifact_dir, results):
     expect(page.get_by_label("Auto-Answer", exact=True)).not_to_be_checked()
     old_mic = page.locator("#segment-turn-04")
     page.evaluate("fixture.outage(true)")
-    turn_actions("03:00")
-    mic_action = old_mic.get_by_role("button", name="Responder a esta intervención · 03:00")
+    mic_action = old_mic.get_by_role("button", name="Sugerir respuesta · 03:00", exact=True)
+    edit_action = old_mic.get_by_role("button", name="Editar intervención · 03:00", exact=True)
+    expect(mic_action.locator("svg.lucide-message-square-reply")).to_be_visible()
+    expect(edit_action.locator("svg.lucide-square-pen")).to_be_visible()
+    expect(mic_action).to_have_attribute("title", "Sugerir una respuesta a esta intervención")
+    expect(edit_action).to_have_attribute("title", "Editar texto, hablante o clasificación")
     mic_action.focus()
     mic_action.press("Enter")
     mic_reply = page.locator(".suggestion").filter(has=button("heading", name=re.compile("We agree to retain")))
@@ -1461,8 +1462,7 @@ def run(page, manifest, url, artifact_dir, results):
     settings.get_by_role("button", name="Cerrar").click()
 
     old_remote = page.locator("#segment-turn-02")
-    turn_actions("00:21")
-    remote_action = old_remote.get_by_role("button", name="Responder a esta intervención · 00:21")
+    remote_action = old_remote.get_by_role("button", name="Sugerir respuesta · 00:21", exact=True)
     remote_action.click()
     remote_reply = page.locator(".suggestion").filter(has=button("heading", name=re.compile("Buenos días, Daniel")))
     expect(remote_reply.get_by_text("Sugerencia para la intervención seleccionada.", exact=True)).to_be_visible()
@@ -1504,7 +1504,7 @@ def run(page, manifest, url, artifact_dir, results):
     assert page.evaluate(asks_count) == before, "A registered global shortcut must suppress the local action"
     page.evaluate("fixture.answerLatest('otra-reunión')")
     assert page.evaluate(asks_count) == before, "The native event must belong to the active meeting"
-    for focused in (old_mic.get_by_label("Acciones de la intervención 03:00", exact=True), question_field):
+    for focused in (mic_action, question_field):
         focused.focus()
         before = page.evaluate(asks_count)
         page.evaluate("fixture.answerLatest()")
@@ -1544,6 +1544,8 @@ def run(page, manifest, url, artifact_dir, results):
         live.get_by_role("button", name="Asistencia", pressed=True).click()
     set_auto_answer(True)
     compact = live.get_by_role("button", name="Modo compacto")
+    assistant_toggle = live.get_by_role("button", name="Asistencia", exact=True)
+    expect(assistant_toggle).to_have_text("Asistencia")
     compact.click()
     expect(live.get_by_role("button", name="Modo compacto", pressed=True)).to_be_visible()
     page.wait_for_function("fixture.calls.some(({name,args}) => name === 'wb_set_overlay_mode' && args.enabled && args.focus === false)")
@@ -1555,13 +1557,20 @@ def run(page, manifest, url, artifact_dir, results):
     expect(page.get_by_role("button", name="Escribir en vista completa")).to_be_visible()
     expect(live.get_by_role("button", name="Asistencia", pressed=True)).to_be_visible()
     expect(live.get_by_role("button", name="Transcripción", exact=True, pressed=True)).to_be_visible()
-    expect(live.get_by_role("button", name="Asistencia").locator("svg.lucide-lightbulb")).to_be_visible()
+    expect(assistant_toggle.locator("svg.lucide-lightbulb")).to_be_visible()
+    expect(assistant_toggle).to_have_text("")
+    expect(assistant_toggle).to_have_attribute("aria-keyshortcuts", "Meta+Shift+J")
     expect(live.get_by_role("button", name="Transcripción").locator("svg.lucide-captions")).to_be_visible()
     expect(tracks.get_by_text("Micrófono", exact=True)).not_to_be_visible()
     expect(tracks.get_by_text("Audio remoto", exact=True)).not_to_be_visible()
     expect_live_tracks()
     page.wait_for_function("fixture.size().width === 690 && fixture.size().height >= 365")
     overlay_viewport()
+    latest = page.locator(".turn:not(.provisional)").last
+    latest.scroll_into_view_if_needed()
+    expect(latest.get_by_role("button", name=re.compile("Sugerir respuesta"))).to_be_in_viewport()
+    expect(latest.get_by_role("button", name=re.compile("Editar intervención"))).to_be_in_viewport()
+    overlay_capture("whisperbuddy-ui-floating-turn-actions-simulated.png")
     live.get_by_role("button", name="Asistencia", exact=True).click()
     expect(panels).to_have_attribute("data-panel", "transcript")
     live.get_by_role("button", name="Transcripción", exact=True).click()
@@ -1667,6 +1676,8 @@ def run(page, manifest, url, artifact_dir, results):
     minimum_overlay_size = {"width": 510, "height": 330}
     page.set_viewport_size(minimum_overlay_size)
     expect(answer_keycap).to_be_visible()
+    expect(assistant_toggle.locator("svg.lucide-lightbulb")).to_be_visible()
+    expect(assistant_toggle).to_have_text("")
     expect(live.get_by_role("button", name="Capturar pantalla").locator("kbd")).to_have_text("⌘⇧↩")
     expect(live.get_by_role("button", name="Capturar pantalla").locator("kbd")).to_be_visible()
     assert live.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1"), "Toolbar overflows at native minimum"
@@ -1838,8 +1849,9 @@ def run(page, manifest, url, artifact_dir, results):
         ("03:00", "agreed", "Retención de 30 días aprobada"),
         ("22:45", "proposed", "Retención de 90 días pendiente"),
     ):
-        turn_actions(moment)
-        button("button", name=f"Revisar intervención {moment}").click()
+        edit_action = button("button", name=f"Editar intervención · {moment}")
+        edit_action.focus()
+        edit_action.press("Enter")
         page.get_by_text("Detalles del acta", exact=False).first.click()
         page.get_by_label("Clasificación").select_option(status)
         page.get_by_label("Resumen para el acta").fill(summary)
@@ -1847,6 +1859,7 @@ def run(page, manifest, url, artifact_dir, results):
             page.get_by_label("Hablante").fill("Daniel (revisado)")
         button("button", name="Guardar revisión").click()
         expect(button("heading", name=re.compile("Revisar intervención"))).not_to_be_visible()
+        expect(edit_action).to_be_focused()
     check(results, "Review confirmed agreement separately from proposal", start)
 
     start = perf_counter()

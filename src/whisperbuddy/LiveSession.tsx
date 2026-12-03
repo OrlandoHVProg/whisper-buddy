@@ -163,9 +163,9 @@ export function LiveSession({
             aria-label="Capturar pantalla" aria-keyshortcuts="Meta+Shift+Enter" title="Capturar pantalla (⌘⇧↩)">
             <Camera size={16} aria-hidden="true" /> <span>Captura</span><kbd aria-hidden="true">⌘⇧↩</kbd>
           </button>
-          <button type="button" className="live-action" aria-label="Asistencia" aria-keyshortcuts="Meta+Shift+J" title="Asistencia (⌘⇧J)" aria-pressed={assistantOpen} aria-controls="meeting-assistant"
+          <button type="button" className={`live-action${compact ? " live-icon overlay-assistant" : ""}`} aria-label="Asistencia" aria-keyshortcuts="Meta+Shift+J" title="Asistencia (⌘⇧J)" aria-pressed={assistantOpen} aria-controls="meeting-assistant"
             onClick={() => onPanel(toggleLivePanel(panel, "assistant", compact))}>
-            <Lightbulb size={16} aria-hidden="true" /> <span>Asistencia</span>
+            <Lightbulb size={16} aria-hidden="true" /> {!compact && <span>Asistencia</span>}
             {compact && chatActivity && <Circle className="overlay-chat-activity" size={5} fill="currentColor" aria-label="Actividad nueva en Asistencia" role="img" />}
           </button>
           {compact && <>
