@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.40 en macOS Apple Silicon
 
+[English](validacion-mac-0.1.40.en.md)
+
 Validación del 2026-12-02. La versión aplica la [auditoría de 0.1.39](auditoria-mac-0.1.39.md). Los comandos para repetir los casos están en [Pruebas reproducibles](validation.md).
 
 ## Integración y segunda revisión

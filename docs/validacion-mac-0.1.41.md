@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.41 en macOS Apple Silicon
 
+[English](validacion-mac-0.1.41.en.md)
+
 Seguimiento de la [validación de 0.1.40](validacion-mac-0.1.40.md). Los casos de navegador con puente simulado y los ensayos con servicios reales se registran por separado.
 
 ## Respuestas locales

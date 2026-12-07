@@ -5,6 +5,8 @@ description: Asistente de reuniones para macOS.
 
 # Diseño de WhisperBuddy
 
+[English](DESIGN.en.md)
+
 La biblioteca organiza sesiones, la preparación las configura en dos pasos y la llamada combina transcripción y asistencia. La ventana flotante mantiene a mano los controles y permite plegar sus paneles. [Interfaz](docs/interface.md).
 
 ## Apariencia

@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.41 · Respuestas factuales en Ollama
 
+[English](validacion-ollama-0.1.41.en.md)
+
 Se repitieron las diez preguntas de la llamada ficticia de 50 minutos con el mismo audio reconocido por Parakeet Ultra y el mismo modelo local Gemma 3 4B. El arnés usa la recuperación, la petición a Ollama y la reconstrucción de citas de producción. La latencia comprende la recuperación y la respuesta validada completa. Sigue separado del recorrido en Meet.
 
 ## Resultados

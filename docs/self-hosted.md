@@ -1,5 +1,7 @@
 # Archivo privado de WhisperBuddy
 
+[English](self-hosted.en.md)
+
 El Mac conserva la captura, los proveedores y el historial local. El servidor recibe los cuatro Markdown de cada reunión que se decide publicar. Las personas autorizadas pueden consultar las reuniones publicadas, seguir sus citas y descargar los archivos originales. La credencial de lectura da acceso a todas las reuniones de este archivo.
 
 ## Arranque

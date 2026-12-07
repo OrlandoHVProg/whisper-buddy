@@ -1,0 +1,72 @@
+# WhisperBuddy architecture
+
+[Español](ARCHITECTURE.md)
+
+WhisperBuddy runs on Apple Silicon with a Rust process and a React interface in WKWebView. Tauri provides the inter-process communication (IPC) layer. [Provenance and licenses](provenance.en.md) · [Development environment](DEVELOPMENT.en.md).
+
+## Entry points
+
+| Layer | Entry point | Responsibility |
+| --- | --- | --- |
+| Interface | `src/main.tsx` → `src/whisperbuddy/Workspace.tsx` | Library, setup, live session, history, review, and summary. The same `launcher` window switches to floating mode during capture. |
+| IPC | `src/whisperbuddy/api.ts` and `src-tauri/src/lib.rs` | TypeScript types, registered commands, and events. WhisperBuddy commands use the `wb_` prefix. |
+| macOS startup | `src-tauri/src/lib.rs`, `build.rs`, `tauri.conf.json` | Capture and deletion recovery, the local index, window configuration, and building the Objective-C bridges. Registers `single-instance` and `dialog`. |
+| Shared capture, model, and credential code | `src-tauri/src/audio/`, `stt/`, `credentials/` | CPAL and Core Audio, Parakeet with ONNX Runtime, Whisper.cpp, model installation, and Keychain access. |
+
+The interface uses its own CSS in `src/whisperbuddy/workspace.css`. The floating window, capture exclusion, and global shortcuts use `overlay.rs`, `overlay_macos.m`, `privacy.rs`, and `answer_shortcut.rs`. [Design](../DESIGN.en.md).
+
+## Capture and memory
+
+With Whisper Turbo and a fixed language, `whisperbuddy/vocabulary.rs` selects a project name from the available sources in the background. The title, setup, and attachments guide the selection. Both tracks share the text hint and check the permission when confirming a turn. Voice activity detection runs before the app applies the vocabulary. [Local context design](local-context-design.en.md#graphify-and-citation-verification).
+
+`transcript_context.rs` keeps technical spellings from up to 16 recent turns in the same meeting. Both engines can use them across the microphone and remote tracks. It learns spellings when a confirmed turn is saved. It restores capitalization and word boundaries when the letters and digits match. Replacing one letter requires the same turn's draft to contain the term and its technical spelling to be unambiguous. Restored spellings do not become new evidence. SQLite keeps the original text for review. On resume, context starts with the most recent turns of that meeting.
+
+```mermaid
+flowchart LR
+    Mic[CPAL microphone] --> Cap[Per-track capture and VAD]
+    Remote[Core Audio remote track or virtual input] --> Cap
+    Cap --> STT[Parakeet Ultra or Whisper Turbo]
+    STT -->|Draft| UI[Workspace]
+    STT -->|Confirmed| DB[(meetings.sqlite3)]
+    DB -->|wb-caption and history query| UI
+    DB --> Assist[Assistant and summary]
+    LC[(local-context.sqlite3)] --> Assist
+    Assist -->|Answers with citations| UI
+```
+
+1. `capture.rs` opens the sources and tracks elapsed session time. Each track is resampled with continuous phase and an anti-aliasing filter. Sonora segments the turns and Silero VAD checks for speech before each inference. The engine generates drafts from accumulated audio and decodes the whole turn on confirmation, keeping the same ID. Parakeet Ultra detects the language on both tracks. It normally waits for one second of silence, with a 20-second turn limit and a 450 ms pause threshold after 14 seconds. Whisper Turbo can lock the language selected for the meeting and uses Metal on Apple Silicon. Whisper checks decoder evidence and removes the draft if it rejects the final turn. Audio sources can change during the call. If the output format or sample rate changes, `macos_system_capture.rs` reopens the Core Audio tap with the current format and marks the first recovered block. `capture_loop` measures the gap between blocks, and the engine separates turns across the gap. If the engine stops, `capture_loop` restarts it with new IDs. `echo.rs` discards overlapping speech on the microphone track when it repeats the remote track.
+2. `memory.rs` stores each confirmed turn with its ID, timestamp, track, and speaker when known. The confirmation event includes the saved row and replaces the draft with the same ID. Checkpoints allow gaps to be closed after an interruption. The level meter and retained WAV keep receiving samples if the transcriber stops. Each track can recover its transcriber independently.
+3. `memory/exports.rs` generates a snapshot of the four Markdown files with citations. The preview, clipboard, saved files, and publication all use that content until the snapshot is refreshed. `summary.rs` reads the confirmed transcript and restores any explicit agreements, requirements, and proposals missing from the draft, with citations. It marks those points for review and takes saved edits and reviews into account. `summary_export.rs` saves the reviewed draft to the selected destination. The PDF renderer uses AppKit and Core Text.
+
+The transcription selector uses the language to determine which model to recommend and to resolve retired or unknown model IDs in saved settings. It preserves a valid selection when the language changes. The weights of retired engines stay in `models/`, and transcription benchmarks can load them from their test assets. [Choose a transcription engine](interface.en.md).
+
+## Assistant and sources
+
+`providers.rs` combines FTS5 search over the whole session, recent context, PDF pages, and relevant text from the attached screenshot. Vision processes the PNG outside the audio path. Remote provider permission for screenshot text applies to that screenshot ID and resets when the screenshot is replaced. `local_context/` retrieves FTS5 candidates separately from authorized notes and repositories. It keeps partial results when a search times out or fails. If a repository has a current Graphify graph, it follows relationships to locate code. It verifies citations against the current file and uses FTS5 if the graph is missing or stale. [Local context design](local-context-design.en.md).
+
+Ollama receives requests over loopback. Gemini Flash uses HTTPS with SSE and reuses the query HTTP client for the lifetime of the process. The metrics record local preparation time, when the request was sent, when headers and the first text arrived for each attempt, and counts of excerpts and citations by type. The time to headers includes transport and time spent waiting for the endpoint. Gemini Live opens a WebSocket per request. The backend uses the provider and model saved for the meeting. It checks audio permission before every Live request and cancels pending work when the permission is revoked. Local excerpts and full transcripts for summaries have separate permissions. [Provider setup and data](whisperbuddy.en.md#answer-providers-and-permissions).
+
+When answering from a line, the selected turn remains the first citation and context can include up to four preceding turns from both tracks within the previous 40 seconds. Their combined text guides the search across the meeting, PDFs, and authorized sources. The answer length setting adjusts instructions for each provider and sets the output limit for text answers from Flash and Ollama.
+
+The assistant suggests how to contribute to the conversation. A proposal starts with a position the user can express and can explain a technical mechanism, its risks, and how to verify it. It drafts questions for participants on request. Typed, turn-anchored, and automatic generative queries share this instruction.
+
+For factual queries with Ollama and explicit questions about past decisions with Flash-Lite, `providers/factual.rs` requests a short list of identifiers. Rust validates the identifiers against the retrieved sources and builds citations using the original text. When a question concerns an agreement and a proposal, it can also include the proposal turn if the relationship is clear. For proposals about concurrent inserts where the evidence identifies the PostgreSQL mechanism, `providers/technical.rs` uses a verified local answer to explain the conflict and which row is returned. A follow-up question can retrieve a turn cited in the previous answer from the same meeting by ID.
+
+`autoAnswer.ts` waits for the confirmed remote turn and filters questions that are quoted as part of a story when the same turn gives the outcome. Gemini Flash retries transient HTTP errors before any response text arrives, using the same model and checking context permissions again. `providers.rs` saves each displayed final answer with verified citations, including references grouped in the same brackets. `wb_answers` retrieves answer history and checks the current citation permissions.
+
+`summary.rs` extracts evidence-backed points and combines them across all chunks. The synthesis keeps the exact wording that supports each commitment and can add a second citation to identify the object of an action when the reference is clear. Suggested classifications are part of the draft. Transcript reviews remain in SQLite.
+
+## Persistence and integrations
+
+`integrations_macos.m` takes one usable frame of the content selected in the ScreenCaptureKit picker, then stops the capture. Only that frame is converted to PNG for the preview. The app creates the attachment and performs OCR when the user confirms the preview. [Screenshot workflow](integrations.en.md#attach-a-screenshot).
+
+Local data lives in `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`.
+
+- `meetings.sqlite3` (schema 12) stores meetings, their groups and calendar occurrences when known, session setup, turns, gaps, PDFs, and the attached screenshot with its OCR. It also stores the summary draft and its previous revision, answers with citation references, and the `segment_fts` and `page_fts` indexes.
+- `local-context.sqlite3` (schema 2) stores local source excerpts and permissions with FTS5. Each path is indexed once. Meeting and profile permissions for the same path share a `root_id`. After the first pass on startup, refresh skips files whose size and timestamps have not changed. Git state is reused until `HEAD`, the index, or the branch changes. One instance coordinates writes to source links and index updates. Scanning stays outside transactions.
+- `models/` holds downloaded models, and `recordings/<id>/` holds the WAV tracks users choose to keep.
+- The Keychain can hold encrypted keys and tokens. Gemini also supports a file protected with Argon2id and XChaCha20-Poly1305 that the user unlocks with a password for the current run. In locally signed builds, a stable signed helper holds the Gemini key. The app and helper verify each other's signatures and communicate over private pipes. Settings offers an explicit migration of the old item. The helper keeps its fingerprint across app updates so Keychain permission remains valid.
+
+`integrations_macos.m` uses PDFKit and Vision for PDFs and OCR, EventKit to read the calendar, and ScreenCaptureKit for the screen picker. The optional private archive in `deploy/` receives only meetings published from the app. [Integrations](integrations.en.md) · [Mac backups](whisperbuddy.en.md#data-and-backups) · [Private archive](self-hosted.en.md).
+
+Deletion commits the removal of the session first and records pending cleanup. The local index revokes the session's permissions and removes fragments for paths with no permissions left. If at least 5,000 fragments are removed, FTS5 is rebuilt in the same transaction. Cleanup then removes the session's own files. If interrupted, the app retries cleanup at startup. [Deletion validation](validacion-mac-0.1.44.en.md).

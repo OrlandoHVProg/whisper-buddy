@@ -8,7 +8,7 @@ WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and S
 
 ## First meeting
 
-1. On an **Apple Silicon Mac with macOS 14.2 or later**, download the DMG and drag **WhisperBuddy** into **Applications**. The build is ad hoc signed and unnotarized. See [installation and verification](docs/whisperbuddy.en.md#install-on-apple-silicon) or [build it from source](docs/whisperbuddy.en.md#build-and-verify).
+1. On an **Apple Silicon Mac with macOS 14.2 or later**, download the DMG and drag **WhisperBuddy** into **Applications**. The build is ad hoc signed and unnotarized. See [installation and verification](docs/whisperbuddy.en.md#install-on-apple-silicon) or [build it from source](docs/DEVELOPMENT.en.md).
 2. WhisperBuddy follows your preferred macOS language. To select English yourself, open the settings icon and use **Appearance → Interface language → English**. This preference is independent of the transcription language.
 3. Click **New meeting**, give it a name, and click **Continue**. Download **Parakeet Ultra** for Spanish and English or **Whisper Turbo** for a single language.
 4. Select **Simulator** for example responses without credentials, or configure a provider in **Settings → Assistant**. Transcription runs on your Mac without an API key.
@@ -25,6 +25,16 @@ WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and S
 | Gemini Flash | Create your own key in [Google AI Studio](https://aistudio.google.com/apikey). Select **Gemini Flash · text**, paste your key, and click **Save**. |
 | Gemini Live | Select **Gemini Live · audio** with your own key and allow recent audio for that meeting. |
 
-[Back up your meetings](docs/whisperbuddy.en.md#data-and-backups) · [Run a private Docker archive](docs/whisperbuddy.en.md#run-an-optional-private-archive) · [Architecture (Spanish)](docs/ARCHITECTURE.md) · [Contributing (Spanish)](CONTRIBUTING.md).
+## Documentation
 
-WhisperBuddy is MIT-licensed and builds on NexQ v2.37.0. [License](LICENSE) · [Provenance](docs/provenance.md) · [Third-party notices](docs/licenses/README.md).
+| To… | Read |
+| --- | --- |
+| Set up meetings, link local sources or attach a screenshot | [User guide](docs/whisperbuddy.en.md) · [Integrations](docs/integrations.en.md) |
+| Configure shortcuts or screen-sharing privacy | [Controls and shortcuts](docs/interface.en.md) · [Screen sharing](docs/screen-sharing.en.md) |
+| Host a private archive | [Docker Compose, backup and restore](docs/self-hosted.en.md) |
+| Understand the code or contribute | [Architecture](docs/ARCHITECTURE.en.md) · [Development](docs/DEVELOPMENT.en.md) · [Validation](docs/validation.en.md) · [Contributing](CONTRIBUTING.en.md) |
+| Report a problem | [Issues](https://github.com/OrlandoHVProg/whisper-buddy/issues) · [Privacy and security](SECURITY.en.md) |
+
+## License
+
+WhisperBuddy is MIT-licensed and builds on NexQ v2.37.0. The project keeps the original notices, including those for dependencies and models. [MIT license](LICENSE) · [Provenance](docs/provenance.en.md) · [Third-party notices](docs/licenses/README.en.md).

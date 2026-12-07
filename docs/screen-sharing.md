@@ -1,6 +1,8 @@
 # Compartir pantalla con WhisperBuddy en macOS
 
-**Ajustes → Modo privacidad** viene activado por defecto. La app solicita a macOS que excluya la ventana principal y la vista flotante, que comparten la misma ventana de sistema. Puedes desactivarlo o reactivarlo durante la reunión sin pausar la transcripción. Tu elección se conserva después de cerrar la app. El resultado depende también de la ruta de captura elegida por macOS o por la aplicación que presenta.
+[English](screen-sharing.en.md)
+
+**Ajustes → Ventana → Modo privacidad** viene activado por defecto. La app solicita a macOS que excluya la ventana principal y la vista flotante, que comparten la misma ventana de sistema. Puedes desactivarlo o reactivarlo durante la reunión sin pausar la transcripción. Tu elección se conserva después de cerrar la app. El resultado depende también de la ruta de captura elegida por macOS o por la aplicación que presenta.
 
 | Situación | Qué se puede hacer |
 | --- | --- |

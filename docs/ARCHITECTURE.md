@@ -1,5 +1,7 @@
 # Arquitectura de WhisperBuddy
 
+[English](ARCHITECTURE.en.md)
+
 WhisperBuddy corre en Apple Silicon con un proceso Rust y una interfaz React en WKWebView. Tauri expone el IPC del producto. [Procedencia y licencia](provenance.md) · [Entorno de desarrollo](DEVELOPMENT.md).
 
 ## Entradas
@@ -44,7 +46,7 @@ El selector de transcripción usa el idioma para calcular la etiqueta de recomen
 
 Ollama recibe las consultas por loopback. Gemini Flash usa HTTPS con SSE y reutiliza el cliente HTTP de preguntas durante el proceso. Las métricas guardan la preparación local, los instantes de envío, llegada de cabeceras y primer texto por intento, y los recuentos de fragmentos y citas por tipo. El intervalo hasta cabeceras incluye el transporte y la espera del endpoint. Gemini Live abre un WebSocket por consulta. El backend usa el proveedor y el modelo guardados en la reunión. Comprueba el permiso de audio antes de cada envío de Live y cancela el trabajo pendiente al revocarlo. Los extractos de fuentes locales y el resumen completo tienen sus propias autorizaciones. [Configuración y datos de cada proveedor](whisperbuddy.md#proveedores).
 
-Para responder desde una línea, el contexto mantiene la intervención seleccionada como primera cita y toma hasta dos intervenciones previas cercanas en ambas pistas. El texto combinado orienta la búsqueda en la reunión, los PDF y las fuentes autorizadas. La preferencia de longitud modifica la instrucción para cada proveedor y el límite de salida en las respuestas de texto de Flash y Ollama.
+Para responder desde una línea, el contexto mantiene la intervención seleccionada como primera cita y toma hasta cuatro intervenciones previas de los últimos 40 segundos en ambas pistas. El texto combinado orienta la búsqueda en la reunión, los PDF y las fuentes autorizadas. La preferencia de longitud modifica la instrucción para cada proveedor y el límite de salida en las respuestas de texto de Flash y Ollama.
 
 El asistente prepara intervenciones para la conversación. Una propuesta empieza con una posición que el usuario puede expresar y puede ampliar con un mecanismo técnico, sus riesgos y una comprobación. Las preguntas para los participantes se redactan cuando el usuario las pide. Las consultas generativas manuales, ancladas y automáticas comparten esta instrucción.
 

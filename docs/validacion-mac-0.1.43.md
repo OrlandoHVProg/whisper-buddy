@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.43 en macOS Apple Silicon
 
+[English](validacion-mac-0.1.43.en.md)
+
 Prueba de captura de una sola ventana, realizada el 2026-12-02 en macOS 26.6.2. Se usó una ventana de ensayo con fondo rojo y el texto «WhisperBuddy test window · 30 days».
 
 ## Reproducción del fallo

@@ -1,0 +1,44 @@
+# WhisperBuddy development
+
+[Español](DEVELOPMENT.md)
+
+WhisperBuddy builds for Apple Silicon on macOS 14.2 or later. [Architecture](ARCHITECTURE.en.md) · [Reproducible tests](validation.en.md).
+
+## Build from a clean checkout
+
+Install the Xcode command line tools (`xcode-select --install`), [Node.js 24](https://nodejs.org/en/download), [stable Rust](https://rustup.rs/), and [CMake](https://cmake.org/download/). If you use Homebrew for CMake, run `brew install cmake`. Then run these commands from Terminal.
+
+```sh
+git clone https://github.com/OrlandoHVProg/whisper-buddy.git
+cd whisper-buddy
+npm ci
+./build-mac.sh --bundles app
+open src-tauri/target/release/bundle/macos/WhisperBuddy.app
+```
+
+The build produces an ad hoc signed app at `src-tauri/target/release/bundle/macos/WhisperBuddy.app`. It uses public dependencies from npm, crates.io, and PyPI. The script downloads ONNX Runtime 1.24.2 for arm64 from Microsoft's official distribution and verifies the SHA-256 checksums of the archive and extracted library. WhisperBuddy downloads speech models when you select them in the app. [ONNX Runtime 1.24.2](https://pypi.org/project/onnxruntime/1.24.2/) · [First meeting](whisperbuddy.en.md#set-up-your-first-meeting).
+
+For development with live interface reloads, run `source scripts/macos-env.sh` and `npm run tauri -- dev`. Quit the installed app first if both builds share the distribution bundle ID. Use fictitious data or a dedicated macOS account to validate migrations.
+
+## Run the tests
+
+```sh
+npm test
+npm run build
+source scripts/macos-env.sh
+export MACOSX_DEPLOYMENT_TARGET=14.2 CARGO_INCREMENTAL=0
+node scripts/fetch-onnxruntime.mjs
+(cd src-tauri && cargo test --locked --tests)
+```
+
+Rust cases marked `ignored` require the audio, engine, or service named in the test. For interface testing, serve `dist/` with `npm run preview -- --host 127.0.0.1 --port 5314` and follow the [validation guide](validation.en.md). For the self-hosted archive, follow the [Docker test](self-hosted.en.md).
+
+## Package for Apple Silicon
+
+Use `./build-mac.sh --bundles app,dmg` to create the DMG in `src-tauri/target/release/bundle/dmg/`. Run `hdiutil verify` on the DMG and `codesign --verify --deep --strict` on the mounted app bundle. License notices are copied into `Contents/Resources`. [Notices and regeneration](licenses/README.en.md).
+
+The public build's DMG is ad hoc signed. For notarized distribution, configure your Developer ID identity, notarize the package, and test it with Gatekeeper on another Mac. The explicit `--local-delivery` option uses a development identity and credential helper specific to that machine. [Tauri signing](https://v2.tauri.app/distribute/sign/macos/) · [Apple distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+
+## Development data
+
+WhisperBuddy stores its data in `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`. The diagnostic log is at `~/Library/Logs/com.orlandohurtado.whisperbuddy/whisperbuddy.log`. Keep recordings, credentials, and databases outside the repository. [Mac backups](whisperbuddy.en.md#data-and-backups) · [Contributing](../CONTRIBUTING.en.md).

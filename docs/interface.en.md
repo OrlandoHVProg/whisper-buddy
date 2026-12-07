@@ -1,0 +1,44 @@
+# The WhisperBuddy interface
+
+[Español](interface.md)
+
+Open **Settings → Appearance → Interface language** to follow the macOS language or choose English or Spanish. The app remembers your choice and applies it even during capture. Each meeting keeps its own transcription language.
+
+The library shows how many meetings match your search and how many sessions each meeting contains. It groups sessions that share the same setup and gives you access to Calendar. Each row has buttons with tooltips to set up another session or delete that one. **Settings** sits beside **New meeting**. From a saved session, **Meetings** takes you back to the library. Session setup has two steps. In **Details**, choose a profile, name, context, and PDFs. In **Settings**, choose a language, local transcriber, and provider, and decide whether to turn on Auto-Answer or save WAV tracks. The model selector marks Parakeet Ultra as **Recommended** for **Spanish and English**, and Whisper Turbo for **Spanish only** or **English only**. Changing the language keeps your selected model. **Settings → Local transcription** shows the recommendation for the current session language. Ultra detects the language on both tracks. Turbo supports a fixed language in single-language sessions.
+
+During a call, **Float** switches to a frameless, translucent window. On macOS, you can click its controls while the call app keeps keyboard focus. Drag from an empty part of the top bar or use the arrow keys on its handle. Drag the left corners to resize. With a panel open, you can adjust the width and height. With only the bar visible, you set the width and its height adapts to the controls. The pin toggles **Keep on top**. You can hide the latest-turn strip and use the lightbulb to open **Assistant** or the captions icon to open **Transcript**. Both panels open when you first switch to the floating view. The window remembers its width and last height with panels for the session and constrains them to the display. **Search** and **Type** open the full window and focus the corresponding field.
+
+**Settings → Window → Privacy mode** requests exclusion from captures, including in **Float**. It is on by default and the app remembers your choice. The presenting app controls what it captures. [Screen-sharing checks](screen-sharing.en.md).
+
+Each audio track has its own icon. A filled dot shows that the track is connected. The bars light up with the incoming audio level. **Connecting** and **No signal** appear beside the track indicator. To change the microphone or remote source within the same meeting, use **Settings → Apply audio changes**. If you close Settings, the pending selection stays available until you apply it, discard it, or end capture. **Use default devices** restores the system selection. If transcription fails on one track, **Retry** restarts it while capture and permitted WAV recording continue.
+
+Press **Reply ⌘↩** for a suggested reply to the latest confirmed remote turn. Every confirmed turn in a live meeting has two actions. **Suggest reply** (speech bubble with arrow) uses that turn and nearby earlier turns to find relevant sources and propose a reply. **Edit turn** (pencil) opens a form to correct the text, speaker, or classification for the minutes. The citation numbers in a reply open the source. **Back to suggestion** restores the request and search you had open. **Settings → Window → Floating background opacity** changes the background of the bar and panels from 32% to 100%.
+
+If your latest manual request fails, **Retry** asks for a reply to the same question or turn. You can switch providers first. An interrupted answer is saved only if it completes.
+
+When Auto-Answer detects a valid question and the available context does not support a verifiable answer, **Assistant** keeps the question with **No answer**. **Retry** asks the same question again and can use nearby confirmed clarifications from later turns. The card remains available when you reopen the meeting from the library.
+
+When a retry produces a supported response, the original card shows **Answered on retry** with a **View answer** button. **Details** counts the excerpts sent to the provider from the transcript, PDFs, screenshots, notes, and repositories. It also distinguishes a failed index lookup from a partial search timeout. Citation numbers open the sources used in the response.
+
+In **Settings → Assistant → Answer length**, choose **Brief**, **Standard**, or **Detailed**. **Standard** is the default. The change is saved and takes effect on the next request, including during a call. In responses about architecture, code, or debugging, **Suggestion** marks the proposed solution. **Detailed** gives it room to explain the technical approach, its risks, and how to assess it with the team.
+
+**Sources and attachments** distinguishes linked local sources from those available to the current provider. The count updates when you switch providers or indexing finishes. When reusing a setup, **Apply permissions from the previous session** restores the cloud permissions previously approved for copied sources so you can review them before creating the session.
+
+Click **End** twice to finish. **Confirm end** stays in place for five seconds, even at 510 px. You can enable, mute, and resume Auto-Answer from the bar even if the latest-turn strip is hidden. Gemini Live audio permissions are in **Assistant options**. The bar indicates when privacy is off. An amber notice appears below a response if it lacks a verifiable citation, the provider cut it short, or search was incomplete.
+
+Click a meeting heading to expand or collapse its sessions. Groups start collapsed, keep the session count visible, and remember your choice. Searching by name or description opens groups with matching sessions. Clearing the search restores the previous view. Use the row icons to set up another session or delete one. While searching, each group keeps its title and shows matches against the total number of sessions. Calendar groups events by day and lets you continue without an event. A recurring series uses the same group for multiple dates, and you can open a session that already exists for a specific occurrence. **Edit model** lets you change the answer model. You can download the voice model during setup.
+
+When you review a turn, the text and speaker are at hand. The minutes fields start collapsed and the save button stays visible. **Summary** lets you restore the previous draft and offers **Save PDF**, **Save Markdown**, and **Save note to folder** under **Export**. **Deliverables** keeps the same size when you switch documents or toggle Markdown. The content scrolls inside the dialog. Use the arrow keys to switch tabs. **Copy Markdown**, **Save all four**, and publishing use the same snapshot. During capture, **Refresh snapshot** adds newly confirmed turns. After saving, you can open the folder in Finder. Before publishing to the private server, the app lists the files and tells you who can access them with the read credential. [Review and save a summary](whisperbuddy.en.md#generate-and-save-a-meeting-summary).
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘↩ | Request a suggested reply to the latest confirmed remote turn during capture, even when Meet is in front and Auto-Answer is muted. macOS releases the shortcut when you pause or end capture. |
+| ↩ | Send the question you typed in Assistant. |
+| ⌘⇧↩ | Open the macOS picker during capture, even when another app is in front. WhisperBuddy attaches the screenshot after you confirm it in the preview. OCR runs on your Mac. To send the recognized text to a remote provider, grant permission from the screenshot attachment. |
+| ⌘⇧J | Toggle Assistant and split view when WhisperBuddy has focus. |
+
+Pausing or ending capture releases the global **Capture** shortcut. If another app uses the shortcut, click the button or use it while WhisperBuddy is in front. The macOS picker can bring WhisperBuddy forward while you select what to capture.
+
+The interface uses charcoal surfaces, warm text, and lavender for selection and primary actions. Amber indicates capture issues. Coral marks recording and ending a meeting. The app bundles Instrument Sans under the SIL Open Font License. It keeps focus visible, provides accessible labels, and reduces transitions when reduced motion is enabled. [Font license](licenses/instrument-sans-OFL.txt).
+
+Generate fresh screenshots with the [interface test](validation.en.md#interface-with-fictitious-data).

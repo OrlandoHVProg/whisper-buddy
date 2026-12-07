@@ -1,6 +1,8 @@
 # Procedencia y licencias
 
-WhisperBuddy parte del historial Git de NexQ v2.37.0, fijado al commit `8913be8f7f2c70e26d656babeebaf73e83dc2e69`. La compilación conserva el aviso MIT de NexQ. La aplicación usa un identificador, una carpeta de datos y credenciales propias. [Revisión de NexQ](https://github.com/naxhq/NexQ/commit/8913be8f7f2c70e26d656babeebaf73e83dc2e69) · [Licencia incluida](../LICENSE).
+[English](provenance.en.md)
+
+WhisperBuddy parte del historial Git de NexQ v2.37.0, fijado al commit `8913be8f7f2c70e26d656babeebaf73e83dc2e69`. La compilación conserva el aviso MIT de NexQ. La aplicación usa un identificador, una carpeta de datos y credenciales propias. [Revisión de NexQ](https://github.com/naxhq/NexQ/commit/8913be8f7f2c70e26d656babeebaf73e83dc2e69) · [Licencia MIT en español](../LICENSE.es.md).
 
 | Componente | Código de NexQ que conserva WhisperBuddy | Archivos |
 | --- | --- | --- |
@@ -10,7 +12,7 @@ WhisperBuddy parte del historial Git de NexQ v2.37.0, fijado al commit `8913be8f
 
 La interfaz, la memoria de reuniones, el índice de fuentes con citas, la integración con proveedores y el servidor de archivo se implementaron en WhisperBuddy. [Interfaz](../src/whisperbuddy/) · [Memoria](../src-tauri/src/whisperbuddy/memory.rs) · [Proveedores](../src-tauri/src/whisperbuddy/providers.rs) · [Servidor de archivo](../deploy/).
 
-El paquete incluye los avisos de ONNX Runtime y de Instrument Sans. [Licencias de dependencias empaquetadas](licenses/).
+El paquete incluye los avisos de ONNX Runtime y de Instrument Sans. [Licencias de dependencias empaquetadas](licenses/README.md).
 
 WhisperBuddy usa el detector de voz de Sonora AGC2, un port de WebRTC, antes de decodificar con Whisper o Parakeet. Los módulos de detección y SIMD ya formaban parte del árbol de dependencias. El DMG incluye su aviso BSD de tres cláusulas. [Licencia de Sonora y WebRTC](licenses/sonora-BSD-3-Clause.txt).
 

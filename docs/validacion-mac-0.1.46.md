@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.46
 
+[English](validacion-mac-0.1.46.en.md)
+
 ## Instalación desde cero
 
 Una clonación limpia en Apple Silicon instaló las dependencias de npm y Cargo con cachés vacías. La compilación obtuvo ONNX Runtime de PyPI y comprobó su SHA-256. Los modelos Parakeet Ultra y Whisper Turbo estaban accesibles sin credenciales. Sigue el [arranque desde código](DEVELOPMENT.md#compilar-desde-una-clonación-limpia) o la [instalación del DMG](whisperbuddy.md#abrir-en-apple-silicon).

@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.42 en macOS Apple Silicon
 
+[English](validacion-mac-0.1.42.en.md)
+
 Fecha de prueba 2026-12-02. El [informe de 0.1.41](validacion-mac-0.1.41.md) contiene el piloto de 50 minutos con el DMG firmado y dos entradas virtuales nativas, y separa los ensayos con Google Meet. El piloto de cierre conservó las 34 intervenciones y logró nueve respuestas automáticas útiles, con cita y en cinco segundos o menos. La transcripción dejó una pregunta oral de Slack como afirmación. Al consultarla manualmente, se recuperó la restricción en 711 ms.
 
 ## Regresión del resumen

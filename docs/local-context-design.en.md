@@ -1,0 +1,28 @@
+# Local Markdown and Git context
+
+[Español](local-context-design.md)
+
+From **Local sources**, WhisperBuddy indexes Markdown files and folders and Git repositories. Each citation points to a note section or a range of code lines.
+
+## Permissions
+
+Link a path to a meeting or profile. Each link has its own cloud provider permission. The index and permissions stay on your Mac. With Ollama, the assistant can use every active link for the meeting. With Gemini, it filters sources before searching and checks permission again before sending context. Revoking a link or editing a source updates which citations are available.
+
+In **Local sources**, you can check indexing status and refresh the index. You can choose any folder of `.md` files, including an Obsidian vault, and any repository you have cloned. [User guide](whisperbuddy.en.md#use-markdown-notes-and-git-repositories).
+
+## Retrieval
+
+| Source | Unit | Citation |
+| --- | --- | --- |
+| Transcript | Confirmed turn and nearby turns | Timestamp and speaker if available |
+| PDF | Page extracted with PDFKit or Vision OCR | Physical page number |
+| Markdown | Note split by headings, with links and aliases | Note and section |
+| Git | Code or documentation excerpt, with path and symbols when available | File, line range, and revision |
+
+SQLite FTS5 searches passages by term and uses related terms in both languages. When you request a reply to a turn, that turn provides the search topic and keeps the first citation. Each source type can use a small in-memory index. Git tries exact terms before widening the search to prefixes. Notes and code share a 400 ms search deadline. If it expires, the assistant keeps passages it has already checked. **Details** shows how much context the provider received from each source type. Open the citations to see the evidence the provider used.
+
+## Graphify and citation verification
+
+In a repo with a compatible Graphify artifact, WhisperBuddy can follow relationships for architecture queries. The source must still match the revision described by the graph. When the graph is missing or stale, search continues with FTS5. The app checks citations against the current file before including an excerpt.
+
+Project vocabulary can help Whisper Turbo spell terms correctly when a session uses a fixed language. WhisperBuddy builds vocabulary suggestions in the background from currently linked sources and applies them when confirming a spoken turn. [Architecture and persistence](ARCHITECTURE.en.md) · [Test with sample sources](validation.en.md#sources-and-permissions).

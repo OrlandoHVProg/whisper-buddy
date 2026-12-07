@@ -1,6 +1,6 @@
 # Install and use WhisperBuddy
 
-[Guía en español](whisperbuddy.md)
+[Español](whisperbuddy.md)
 
 ## Install on Apple Silicon
 
@@ -41,7 +41,7 @@ The microphone can pick up the other participants when you use speakers. Whisper
 
 ## Use WhisperBuddy during a call
 
-Click **Float** for a translucent toolbar with **Transcript** and **Assistant** open. The captions icon and lightbulb toggle those panels. Drag an empty part of the top bar to move it. Use the left corners to resize and the pin to **Keep on top**. Floating controls can be clicked while your call retains keyboard focus. Use **Type** to expand the app before entering a question. **Settings → Window → Floating background opacity** adjusts the background without dimming the text. [Additional interface details in Spanish](interface.md).
+Click **Float** for a translucent toolbar with **Transcript** and **Assistant** open. The captions icon and lightbulb toggle those panels. Drag an empty part of the top bar to move it. Use the left corners to resize and the pin to **Keep on top**. Floating controls can be clicked while your call retains keyboard focus. Use **Type** to expand the app before entering a question. **Settings → Window → Floating background opacity** adjusts the background without dimming the text. [Controls and shortcuts](interface.en.md).
 
 | Shortcut | What it does |
 | --- | --- |
@@ -60,13 +60,13 @@ The live transcript distinguishes draft captions from confirmed turns. WhisperBu
 
 ### Control screen visibility
 
-**Settings → Window → Privacy mode** is on by default and remembers your last choice. You can change it during capture, including in the floating window. It asks macOS to exclude WhisperBuddy from screenshots and screen sharing. For Meet, share the intended tab or window. If presenting the entire monitor, check from a second participant's view because the capture method determines whether exclusion is honored. Turn off **Privacy mode** when you want to show WhisperBuddy. [Screen-sharing tests and details in Spanish](screen-sharing.md).
+**Settings → Window → Privacy mode** is on by default and remembers your last choice. You can change it during capture, including in the floating window. It asks macOS to exclude WhisperBuddy from screenshots and screen sharing. For Meet, share the intended tab or window. If presenting the entire monitor, check from a second participant's view because the capture method determines whether exclusion is honored. Turn off **Privacy mode** when you want to show WhisperBuddy. [Screen-sharing behavior and tests](screen-sharing.en.md).
 
 ### Attach a PDF or screenshot
 
 - In **Assistant → Sources and attachments**, use **Meeting PDF** for a single session or **Profile PDF** to reuse a PDF across that profile. Text PDFs are extracted page by page. Image-only pages use English and Spanish OCR on the Mac. Citations show physical page numbers starting at one. Use an unencrypted PDF with at most 500 pages and 50 MiB.
 - During capture, click **Capture** or press `⌘⇧↩`. From a saved meeting, use **Take screenshot** under **Sources and attachments**. Choose a window or screen in the native picker, check **Screenshot preview**, and click **Attach to this meeting**. **Replace screenshot** replaces the current attachment.
-- Click **View attached screenshot** to see its time and recognized text. Enable **Allow sending the text to the remote provider** on the attachment to allow OCR excerpts in cloud requests. The image stays on the Mac. **Remove screenshot** invalidates its citations, and a replacement needs its own permission. [Integration details and tests in Spanish](integrations.md).
+- Click **View attached screenshot** to see its time and recognized text. Enable **Allow sending the text to the remote provider** on the attachment to allow OCR excerpts in cloud requests. The image stays on the Mac. **Remove screenshot** invalidates its citations, and a replacement needs its own permission. [Integration details and tests](integrations.en.md).
 
 ## Save your Gemini API key
 
@@ -100,7 +100,7 @@ WhisperBuddy combines full-meeting FTS5 search, bilingual search terms, recent t
 3. In **Assistant → Sources and attachments**, look at the count for PDFs, the attached screenshot, and local sources. The **Local sources** panel shows which sources are linked, which the selected provider can use, and their indexing status. You can add, reindex, or remove a source during a meeting or from its history. Remove a source before moving its original file or folder.
 4. Ask a question or use **Reply** with the sources linked. A Markdown citation opens the original-language passage with its heading or block. A Git citation shows the path, lines, and commit or **Local changes**. **Open original file** opens the note in your editor. For notes in a recognized Obsidian vault, it tries to jump to the cited passage there. You can ask in English about Spanish notes or in Spanish about English notes and code. The assistant uses the language of your question.
 
-If an authorized repository contains `graphify-out/graph.json`, WhisperBuddy reads it in the background to locate functions, files, callers, and related code. Citations are checked against the current code. If the graph is missing or stale, including when tracked files have changed, WhisperBuddy falls back to FTS5 text search. The `local-context.sqlite3` index stores excerpts and their session or profile permissions. Protect its backups alongside your meeting history. [Index design and limits in Spanish](local-context-design.md).
+If an authorized repository contains `graphify-out/graph.json`, WhisperBuddy reads it in the background to locate functions, files, callers, and related code. Citations are checked against the current code. If the graph is missing or stale, including when tracked files have changed, WhisperBuddy falls back to FTS5 text search. The `local-context.sqlite3` index stores excerpts and their session or profile permissions. Protect its backups alongside your meeting history. [Index design and limits](local-context-design.en.md).
 
 ## Review and export meeting deliverables
 
@@ -169,7 +169,7 @@ docker compose -p whisperbuddy-restored run --no-deps --rm -T whisperbuddy \
 WHISPERBUDDY_PORT=8791 docker compose -p whisperbuddy-restored up -d --wait
 ```
 
-In `http://127.0.0.1:8791/`, verify you can open a meeting, follow a citation, and download the original files. Use a fresh project name for each restore test. Stop the test instance with `docker compose -p whisperbuddy-restored down` when finished. From the repo root, `python3 deploy/test_deployment.py` exercises authentication, persistence, updates, backup, and restoration with fictitious data. [Server API and operating details in Spanish](self-hosted.md).
+In `http://127.0.0.1:8791/`, verify you can open a meeting, follow a citation, and download the original files. Use a fresh project name for each restore test. Stop the test instance with `docker compose -p whisperbuddy-restored down` when finished. From the repo root, `python3 deploy/test_deployment.py` exercises authentication, persistence, updates, backup, and restoration with fictitious data. [Server API and operating details](self-hosted.en.md).
 
 ## Build and verify
 
@@ -194,7 +194,7 @@ node scripts/fetch-onnxruntime.mjs
 (cd src-tauri && cargo test --locked --tests)
 ```
 
-Ignored Rust tests require the audio assets, engine or service named by each test. On Apple Silicon, `bash scripts/test-whisperbuddy-integrations.sh` tests PDF extraction, OCR, screen image handling and calendar event conversion. Use fictitious data when testing capture or cloud calls. The build verifies the ONNX Runtime hashes before bundling it and includes the notices for ONNX Runtime and the MIT-licensed NexQ code. Parakeet Ultra and Whisper Turbo download separately under their respective model licenses. [Provenance and model licenses](provenance.md) · [ONNX Runtime](https://pypi.org/project/onnxruntime/1.24.2/) · [Whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) · [Validation and test call in Spanish](validation.md).
+Ignored Rust tests require the audio assets, engine or service named by each test. On Apple Silicon, `bash scripts/test-whisperbuddy-integrations.sh` tests PDF extraction, OCR, screen image handling and calendar event conversion. Use fictitious data when testing capture or cloud calls. The build verifies the ONNX Runtime hashes before bundling it and includes the notices for ONNX Runtime and the MIT-licensed NexQ code. Parakeet Ultra and Whisper Turbo download separately under their respective model licenses. [Provenance and model licenses](provenance.en.md) · [ONNX Runtime](https://pypi.org/project/onnxruntime/1.24.2/) · [Whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) · [Validation](validation.en.md) · [Reference call](call-fixture.en.md).
 
 ### Preserve macOS permissions across updates
 

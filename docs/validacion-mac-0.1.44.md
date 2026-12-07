@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.44 en macOS Apple Silicon
 
+[English](validacion-mac-0.1.44.en.md)
+
 ## Borrado de una sesión con un índice grande
 
 En 0.1.43, el borrado de una sesión ficticia se confirmó en el historial y quedó registrado como pendiente de limpieza. El diálogo seguía en «Borrando…» mientras SQLite retiraba de FTS5, uno por uno, los 87.501 fragmentos de 12.500 notas enlazadas. Una muestra del proceso confirmó que el trabajador seguía ejecutando el borrado seguro del índice.

@@ -1,6 +1,6 @@
 # Instalar y usar WhisperBuddy
 
-[Read the user guide in English](whisperbuddy.en.md).
+[English](whisperbuddy.en.md)
 
 ## Abrir en Apple Silicon
 

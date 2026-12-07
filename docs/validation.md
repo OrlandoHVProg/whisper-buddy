@@ -1,5 +1,7 @@
 # Pruebas reproducibles de WhisperBuddy
 
+[English](validation.en.md)
+
 Ejecuta la batería en un Mac con Apple Silicon. Los guiones generan contenido ficticio. Conserva los artefactos en una carpeta temporal. [Preparar el entorno](DEVELOPMENT.md).
 
 ## Compilación y pruebas locales

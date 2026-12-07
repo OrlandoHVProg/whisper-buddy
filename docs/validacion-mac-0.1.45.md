@@ -1,5 +1,7 @@
 # WhisperBuddy 0.1.45 en macOS Apple Silicon
 
+[English](validacion-mac-0.1.45.en.md)
+
 ## Controles de la llamada
 
 Las intervenciones confirmadas de la llamada muestran dos botones. El bocadillo con flecha pide al asistente una sugerencia para esa línea con su contexto. El lápiz permite editar el texto, el hablante y la clasificación para el acta. Cada botón tiene una ayuda al pasar el puntero y un nombre accesible con el minuto.

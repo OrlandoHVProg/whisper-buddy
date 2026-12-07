@@ -1,5 +1,7 @@
 # PDF, calendario y capturas en macOS
 
+[English](integrations.en.md)
+
 ## Añadir un PDF
 
 Abre una reunión o elige su perfil y selecciona un PDF desde la app. La reunión limita el acceso a ese encuentro. El perfil permite recuperarlo en las reuniones de ese perfil.

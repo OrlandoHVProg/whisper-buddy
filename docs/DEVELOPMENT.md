@@ -1,5 +1,7 @@
 # Desarrollo de WhisperBuddy
 
+[English](DEVELOPMENT.en.md)
+
 WhisperBuddy se compila para macOS 14.2 o posterior en Apple Silicon. [Arquitectura](ARCHITECTURE.md) · [Pruebas reproducibles](validation.md).
 
 ## Compilar desde una clonación limpia

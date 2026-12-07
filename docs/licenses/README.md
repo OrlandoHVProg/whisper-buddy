@@ -1,5 +1,7 @@
 # Avisos de terceros
 
+[English](README.en.md)
+
 El paquete de macOS incluye el aviso MIT de NexQ, los avisos independientes de los componentes nativos, la fuente y los modelos, y un inventario de los paquetes resueltos por Cargo y npm. [Recursos del paquete](../../src-tauri/tauri.macos.conf.json).
 
 - [Avisos de dependencias](THIRD-PARTY-NOTICES.txt) enumera los paquetes de la ruta normal de Cargo para Apple Silicon y los de producción de npm, sus versiones, los archivos de código fuente de cada versión y sus textos de licencia. Incluye paquetes auxiliares usados durante la compilación, aunque su código no forme parte del binario.

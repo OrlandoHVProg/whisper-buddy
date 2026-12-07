@@ -1,5 +1,7 @@
 # Llamada ficticia de 50 minutos
 
+[English](call-fixture.en.md)
+
 La llamada de referencia incluye 34 intervenciones (14 de micrófono y 20 remotas), dos idiomas y diez preguntas. Las dos pistas son WAV mono a 16 kHz. Los silencios preservan la duración y las posiciones del guion. `schedule.json` registra el texto, idioma, pista, inicio y fin de cada intervención sintetizada.
 
 ## Generar las pistas

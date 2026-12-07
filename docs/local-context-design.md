@@ -1,5 +1,7 @@
 # Contexto local de Markdown y Git
 
+[English](local-context-design.en.md)
+
 Desde **Fuentes locales**, WhisperBuddy indexa archivos y carpetas Markdown y repositorios Git. Cada cita apunta al apartado de una nota o a un intervalo de líneas del código.
 
 ## Permisos
