@@ -202,7 +202,7 @@ def run(page, url, results, check):
 
     def home():
         button("Reuniones").click()
-        expect(page.get_by_role("heading", name="Reuniones", exact=True)).to_be_visible()
+        expect(library_heading).to_be_focused()
 
     def setup_from_original():
         session_action(ORIGINAL, "Preparar otra sesión")
