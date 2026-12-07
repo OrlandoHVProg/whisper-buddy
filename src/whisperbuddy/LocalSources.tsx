@@ -37,8 +37,8 @@ export function localSourceAvailability(sources: readonly SourceAccess[] | undef
 
 type RepoHint = { path: string; label: string };
 const sourceChoices = [
-  { kind: "obsidian", directory: false, title: "Añadir nota de Obsidian", icon: FileText },
-  { kind: "obsidian", directory: true, title: "Añadir carpeta de Obsidian", icon: FolderOpen },
+  { kind: "obsidian", directory: false, title: "Añadir nota Markdown", icon: FileText },
+  { kind: "obsidian", directory: true, title: "Añadir carpeta de notas Markdown", icon: FolderOpen },
   { kind: "git", directory: true, title: "Añadir repositorio Git", icon: GitBranch },
 ] as const;
 
@@ -99,7 +99,7 @@ function CloudToggle({ name, allowed, disabled, change }: { name: string; allowe
 function SourceDetails({ source, index, error }: { source: Pick<LocalSource, "label" | "kind" | "path">; index: string; error?: string | null }) {
   return <details className="local-source-details">
     <summary aria-label={`Detalles de ${source.label}`}>{error ? "Detalles · error de indexación" : "Detalles"}</summary>
-    <small>{source.kind === "git" ? "Git" : "Obsidian"} · {source.path}</small>
+    <small>{source.kind === "git" ? "Git" : "Markdown"} · {source.path}</small>
     <small>{index}</small>
     {error && <small className="warning">{error}</small>}
   </details>;

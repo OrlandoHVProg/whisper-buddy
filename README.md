@@ -1,24 +1,65 @@
-# WhisperBuddy
+<p align="center">
+  <img src="docs/media/whisperbuddy-banner.webp" alt="WhisperBuddy" width="100%">
+</p>
 
-WhisperBuddy es un asistente de reuniones para macOS en Apple Silicon. Transcribe el micrófono y el audio de la llamada por separado en español e inglés. Durante la conversación, recupera intervenciones, páginas de PDF, notas de Obsidian y código autorizado para responder con citas.
+<p align="center"><strong>Asistente de reuniones para macOS con transcripción local en español e inglés.</strong></p>
 
-- **Transcripción local.** Parakeet Ultra para reuniones bilingües y Whisper Turbo cuando quieres fijar el idioma. Puedes elegir otro motor disponible en cualquier reunión.
-- **Ayuda durante la llamada.** Preguntas manuales, Auto-Answer y una ventana flotante con Transcripción y Asistencia. Puedes usar Ollama en el Mac o configurar tu propia clave de Gemini.
-- **Seguimiento.** Busca en reuniones anteriores, revisa acuerdos y propuestas y exporta una transcripción, un acta, borradores de tickets y un brief. Puedes archivar las exportaciones en tu propio servidor con Docker Compose.
+<p align="center">
+  <a href="https://github.com/OrlandoHVProg/whisper-buddy/releases/latest"><strong>Descargar para Mac</strong></a> ·
+  <a href="#primera-reunión">Empezar</a> ·
+  <a href="docs/DEVELOPMENT.md#compilar-desde-una-clonación-limpia">Compilar</a> ·
+  <a href="https://whisperdev.es/">WhisperDev</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-## Empezar
+WhisperBuddy transcribe el micrófono y el audio de la llamada por separado. Mientras conversas, puedes preguntar qué se acordó o pedir una sugerencia para responder. Las citas te llevan al minuto de la reunión, a una página de PDF, a una nota Markdown o a una línea de un repo que hayas autorizado.
 
-Requiere un Mac con Apple Silicon y macOS 14.2 o posterior. El código se compila localmente con Node 24, Rust estable, CMake y las herramientas de línea de comandos de Xcode. [Compilar desde una clonación limpia](docs/DEVELOPMENT.md) · [Guía de uso](docs/whisperbuddy.md).
+![Una reunión ficticia con transcripción bilingüe y una respuesta que cita el acuerdo de 30 días y la propuesta pendiente de 90 días](docs/media/whisperbuddy-live.webp)
 
-El audio se transcribe en el Mac. Guardar las pistas WAV es opcional. Si eliges un proveedor en la nube, revisa qué fuentes autorizas y pide el consentimiento de los participantes antes de capturar o compartir su contenido. [Qué recibe cada proveedor](docs/whisperbuddy.md#proveedores) · [Permisos de fuentes](docs/local-context-design.md#permisos).
+*Interfaz de WhisperBuddy con una reunión ficticia simulada.*
+
+## Instalar
+
+Necesitas un **Mac con Apple Silicon y macOS 14.2 o posterior**. Abre el [DMG de la última versión](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) y arrastra **WhisperBuddy** a **Aplicaciones**. El DMG tiene firma ad hoc y está sin notarizar. Consulta cómo verificar su suma y abrirlo en macOS, o construye tu propia copia. [Instalación](docs/whisperbuddy.md#abrir-en-apple-silicon) · [Compilar desde una clonación limpia](docs/DEVELOPMENT.md#compilar-desde-una-clonación-limpia).
+
+## Primera reunión
+
+1. Pulsa **Nueva reunión** y elige el idioma. Para una sesión bilingüe, descarga **Parakeet Ultra**. Para fijar español o inglés, elige **Whisper Turbo**. La descarga se hace una vez y la transcripción se ejecuta en el Mac.
+2. Elige un proveedor de asistencia. Puedes empezar con **Simulador** para probar el flujo con respuestas de ejemplo o configurar tu proveedor en **Ajustes → Asistencia**. La captura local funciona sin clave.
+3. Pulsa **Crear reunión** y luego **Iniciar captura**. Concede acceso al micrófono y al audio del sistema cuando macOS lo solicite. Comprueba los dos indicadores de audio. Usa **Responder ⌘↩** para pedir una sugerencia o **Flotante** para seguir la llamada con los dos paneles a mano.
+4. Al terminar, revisa el resumen y guárdalo como **PDF** o **Markdown**. Puedes elegir el archivo o guardar una nota fechada en una carpeta. En **Entregables** encontrarás la transcripción, el acta, los tickets y el brief.
+
+| Si quieres… | Elige y configura |
+| --- | --- |
+| Respuestas en tu Mac | Abre [Ollama para macOS](https://docs.ollama.com/macos), ejecuta `ollama pull gemma3:4b` y elige **Ollama local**. |
+| Respuestas de Gemini por texto | Crea una clave en [Google AI Studio](https://aistudio.google.com/apikey). En **Ajustes → Asistencia**, elige **Gemini Flash · texto**, pega tu propia clave y pulsa **Guardar**. |
+| Usar audio reciente para una consulta | Elige **Gemini Live · audio** con tu clave y autoriza el envío de audio para esa reunión. |
+
+[Guía paso a paso](docs/whisperbuddy.md#primera-reunión) · [Qué recibe cada proveedor](docs/whisperbuddy.md#proveedores) · [Almacenamiento cifrado de la clave](docs/whisperbuddy.md#guardar-la-clave-de-gemini).
+
+## Durante y después de la llamada
+
+- **Citas que puedes comprobar.** Busca a lo largo de toda la reunión. Vincula PDF con texto o escaneados, archivos o carpetas Markdown y repositorios Git. Cada fuente tiene su propio permiso de envío a la nube.
+- **Una ventana pequeña durante la llamada.** Ajusta el fondo del flotante, abre los paneles que necesitas y usa el teclado para pedir una respuesta.
+- **Historial para dar seguimiento.** Reutiliza una preparación, revisa quién dijo qué y distingue los acuerdos de las propuestas.
+- **Archivo con Docker Compose.** Publica los cuatro Markdown de las reuniones que elijas en tu propio servidor. El resto del historial vive en el Mac.
+
+<details>
+  <summary>Ver la preparación y el modo flotante</summary>
+  <p><img src="docs/media/whisperbuddy-setup.webp" alt="Preparación ficticia con selección de idioma, motor local y proveedor" width="780"></p>
+  <p><img src="docs/media/whisperbuddy-floating.webp" alt="Barra flotante con el micrófono, el audio remoto y los paneles de transcripción y asistencia" width="780"></p>
+</details>
 
 ## Documentación
 
-- [Arquitectura](docs/ARCHITECTURE.md) · [Diseño de interfaz](DESIGN.md) · [Controles y atajos](docs/interface.md)
-- [Calendario, PDFs y capturas](docs/integrations.md) · [Compartir pantalla](docs/screen-sharing.md)
-- [Despliegue privado, copia y restauración](docs/self-hosted.md)
-- [Pruebas reproducibles](docs/validation.md) · [Cómo contribuir](CONTRIBUTING.md) · [Reportar un problema de seguridad](SECURITY.md)
+| Quiero… | Leer |
+| --- | --- |
+| Usar el calendario, fuentes locales o capturas | [Guía de uso](docs/whisperbuddy.md) · [Integraciones](docs/integrations.md) |
+| Configurar atajos o la privacidad de la ventana | [Controles y atajos](docs/interface.md) · [Compartir pantalla](docs/screen-sharing.md) |
+| Montar el archivo privado | [Docker Compose, copia y restauración](docs/self-hosted.md) |
+| Entender el código o contribuir | [Arquitectura](docs/ARCHITECTURE.md) · [Desarrollo](docs/DEVELOPMENT.md) · [Pruebas](docs/validation.md) · [Contribuir](CONTRIBUTING.md) |
+| Informar de un problema | [Issues](https://github.com/OrlandoHVProg/whisper-buddy/issues) · [Privacidad y seguridad](SECURITY.md) |
 
 ## Licencia
 
-WhisperBuddy es software MIT derivado de NexQ v2.37.0. Conserva el aviso original y las licencias de sus dependencias y modelos. [MIT](LICENSE) · [Procedencia](docs/provenance.md) · [Avisos de terceros](docs/licenses/README.md).
+WhisperBuddy usa la licencia MIT y parte de NexQ v2.37.0. El proyecto conserva los avisos originales y los de las dependencias y modelos. [MIT](LICENSE) · [Procedencia](docs/provenance.md) · [Avisos de terceros](docs/licenses/README.md) · [WhisperDev](https://whisperdev.es/).

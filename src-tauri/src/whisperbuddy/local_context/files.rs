@@ -1362,39 +1362,52 @@ impl SearchTerms {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(super) fn obsidian_note_url(
+    path: &Path,
+    block: Option<&str>,
+    heading: Option<&str>,
+) -> Option<url::Url> {
+    let vault = path
+        .ancestors()
+        .skip(1)
+        .find(|directory| directory.join(".obsidian").is_dir())?;
+    let name = vault.file_name()?.to_str()?;
+    let relative = path.strip_prefix(vault).ok()?.to_str()?;
+    let anchor = block
+        .map(|block| format!("#^{block}"))
+        .or_else(|| heading.map(|heading| format!("#{heading}")))
+        .unwrap_or_default();
+    let mut uri = url::Url::parse("obsidian://open").ok()?;
+    uri.query_pairs_mut()
+        .append_pair("vault", name)
+        .append_pair("file", &format!("{relative}{anchor}"));
+    Some(uri)
+}
+
+#[cfg(target_os = "macos")]
+fn open_with_macos(command: &mut Command) -> bool {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 pub(super) fn open_target(hit: &super::ContextHit) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
         let mut command = Command::new("/usr/bin/open");
         if hit.kind == Kind::Obsidian {
-            let mut uri = url::Url::parse("obsidian://open")
-                .map_err(|_| "No se pudo preparar el enlace de Obsidian")?;
-            let anchor = hit
-                .block
-                .as_deref()
-                .map(|block| format!("#^{block}"))
-                .or_else(|| hit.heading.as_deref().map(|heading| format!("#{heading}")));
-            let vault = hit
-                .path
-                .ancestors()
-                .skip(1)
-                .find(|directory| directory.join(".obsidian").is_dir());
-            if let Some((vault, name, relative)) = vault.and_then(|vault| {
-                Some((
-                    vault,
-                    vault.file_name()?.to_str()?,
-                    hit.path.strip_prefix(vault).ok()?.to_str()?,
-                ))
-            }) {
-                let _ = vault;
-                uri.query_pairs_mut()
-                    .append_pair("vault", name)
-                    .append_pair("file", &format!("{relative}{}", anchor.unwrap_or_default()));
-            } else {
-                uri.query_pairs_mut()
-                    .append_pair("path", &hit.path.to_string_lossy());
+            if let Some(uri) =
+                obsidian_note_url(&hit.path, hit.block.as_deref(), hit.heading.as_deref())
+            {
+                if open_with_macos(Command::new("/usr/bin/open").arg(uri.as_str())) {
+                    return Ok(());
+                }
             }
-            command.arg(uri.as_str());
+            command.arg("-t").arg(&hit.path);
         } else {
             let vscode = Path::new("/Applications/Visual Studio Code.app");
             if vscode.is_dir() {
@@ -1423,13 +1436,7 @@ pub(super) fn open_target(hit: &super::ContextHit) -> Result<()> {
                 command.args(["-a", "TextEdit"]).arg(&hit.path);
             }
         }
-        if command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-        {
+        if open_with_macos(&mut command) {
             Ok(())
         } else {
             Err("macOS no pudo abrir la fuente local".into())

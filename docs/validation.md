@@ -85,6 +85,10 @@ La batería de Docker usa proyectos y volúmenes desechables para publicación, 
 
 [Controles de la transcripción y la barra flotante](validacion-mac-0.1.45.md).
 
+## Resultados de la versión 0.1.46
+
+[Instalación, fuentes Markdown y archivo autoalojado](validacion-mac-0.1.46.md).
+
 ## Resultados de la versión 0.1.37
 
 | Entorno | Batería | Resultado |

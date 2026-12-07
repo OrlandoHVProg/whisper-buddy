@@ -40,7 +40,7 @@ MOCK_SUMMARY = r"""
   const formats = {
     pdf: "/fixtures/Resumen de Aster.pdf",
     markdown: "/fixtures/Resumen de Aster.md",
-    obsidian: "/fixtures/Vault/Reuniones/Resumen de Aster.md",
+    obsidian: "/fixtures/Notas/Reuniones/Resumen de Aster.md",
   };
   const commands = {
     wb_summary_draft: ({meetingId}) => drafts[meetingId] ?? {markdown: null, previous: null},
@@ -198,7 +198,7 @@ def exercise(page, url, results, check, artifacts):
     destinations = [
         ("Guardar PDF", "pdf", "/fixtures/Resumen de Aster.pdf"),
         ("Guardar Markdown", "markdown", "/fixtures/Resumen de Aster.md"),
-        ("Guardar en Obsidian", "obsidian", "/fixtures/Vault/Reuniones/Resumen de Aster.md"),
+        ("Guardar nota en carpeta", "obsidian", "/fixtures/Notas/Reuniones/Resumen de Aster.md"),
     ]
     for label, _, destination in destinations:
         save = dialog.get_by_role("button", name=label, exact=True)

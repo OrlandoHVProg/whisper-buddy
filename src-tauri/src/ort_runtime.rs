@@ -9,13 +9,14 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// Absolute candidate paths to the ONNX Runtime shared library, in priority order.
-fn library_candidates(exe_dir: &Path) -> [PathBuf; 3] {
-    let staged = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ort");
+fn library_candidates(exe_dir: &Path) -> impl Iterator<Item = PathBuf> {
     [
         exe_dir.join("../Resources/libonnxruntime.dylib"),
         exe_dir.join("libonnxruntime.dylib"),
-        staged.join("libonnxruntime.dylib"),
+        #[cfg(any(debug_assertions, test))]
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ort/libonnxruntime.dylib"),
     ]
+    .into_iter()
 }
 
 /// Load the bundled ONNX Runtime library. Must be called before any other `ort`
@@ -29,14 +30,10 @@ pub fn ensure_loaded() -> Result<(), String> {
             .parent()
             .ok_or("Executable has no parent directory")?;
 
-        let candidates = library_candidates(exe_dir);
-        let library = candidates
-            .iter()
+        let library = library_candidates(exe_dir)
             .find(|p| p.exists())
-            .cloned()
             .ok_or_else(|| {
-                let searched = candidates
-                    .iter()
+                let searched = library_candidates(exe_dir)
                     .map(|p| p.display().to_string())
                     .collect::<Vec<_>>()
                     .join(", ");

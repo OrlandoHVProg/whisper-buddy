@@ -116,7 +116,7 @@ La compilación del piloto se instaló en 3,76 s. La instalación de cierre inco
 
 ## Audio bilingüe con referencia humana
 
-Se reprodujeron a 1× dos pistas de 39,7 s en el arnés del motor nativo compilado desde `781d7b4`. La muestra incluyó nueve turnos de conversaciones anotadas y un control sintético. Se usó detección de idioma automática y el mismo audio para ambos motores. Se anotaron por separado los errores sobre los turnos humanos. [Bangor Miami Corpus, Deuchar y Parafita Couto, 2011](https://talkbank.org/biling/access/Bangor/Miami.html).
+Se reprodujeron a 1× dos pistas de 39,7 s en el arnés del motor nativo compilado con el código de `d4af68d`. La muestra incluyó nueve turnos de conversaciones anotadas y un control sintético. Se usó detección de idioma automática y el mismo audio para ambos motores. Se anotaron por separado los errores sobre los turnos humanos. [Bangor Miami Corpus, Deuchar y Parafita Couto, 2011](https://talkbank.org/biling/access/Bangor/Miami.html).
 
 | Motor | Turnos confirmados | Error de palabra total | Error en voz humana | P95 tras fin de voz |
 |---|---:|---:|---:|---:|

@@ -13,7 +13,7 @@ const labels: Record<SummaryProvider, string> = {
 const exports: { format: SummaryFormat; label: string; icon: typeof FileText }[] = [
   { format: "pdf", label: "Guardar PDF", icon: FileDown },
   { format: "markdown", label: "Guardar Markdown", icon: FileText },
-  { format: "obsidian", label: "Guardar en Obsidian", icon: FolderOpen },
+  { format: "obsidian", label: "Guardar nota en carpeta", icon: FolderOpen },
 ];
 
 function message(error: unknown) {

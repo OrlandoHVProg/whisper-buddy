@@ -1940,7 +1940,7 @@ export function Workspace() {
       {preview.image ? <img className="screenshot" src={preview.image} alt="Vista previa de la pantalla seleccionada" /> : <pre className={`export-preview ${preview.citation?.kind === "git" ? "" : "text-preview"}`} tabIndex={0} aria-label={preview.title}>{preview.text}</pre>}
       {preview.citation && <div className="modal-actions">
         <button type="button" onClick={() => void actOnCitation(preview.citation!, "copy")}><Clipboard size={15} aria-hidden="true" /> Copiar ruta y línea</button>
-        <button type="button" onClick={() => void actOnCitation(preview.citation!, "open")}><ExternalLink size={15} aria-hidden="true" /> {preview.citation.kind === "obsidian" ? "Abrir en Obsidian" : "Abrir archivo original"}</button>
+        <button type="button" onClick={() => void actOnCitation(preview.citation!, "open")}><ExternalLink size={15} aria-hidden="true" /> Abrir archivo original</button>
         {preview.citation.feedback && <p className={preview.citation.feedback.error ? "warning" : "muted-text"} role={preview.citation.feedback.error ? "alert" : "status"}>{preview.citation.feedback.text}</p>}
       </div>}
       {preview.attachment && selected && <>

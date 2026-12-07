@@ -20,11 +20,6 @@ if [[ ! -d node_modules ]]; then
   npm ci
 fi
 
-if [[ "$#" == 2 && "$1" == --bundles && "$2" == app,dmg && -z "${APPLE_SIGNING_IDENTITY:-}" \
-  && -d "$HOME/Library/Application Support/WhisperBuddy Signing/identity" ]]; then
-  set -- --local-delivery
-fi
-
 if [[ "${1:-}" == --local-delivery ]]; then
   shift
   version="$(node -p 'require("./package.json").version')"

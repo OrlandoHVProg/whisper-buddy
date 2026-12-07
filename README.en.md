@@ -1,0 +1,25 @@
+# WhisperBuddy
+
+<img src="docs/media/whisperbuddy-banner.webp" alt="WhisperBuddy" width="100%">
+
+WhisperBuddy is a meeting assistant for Apple Silicon Macs. It transcribes the microphone and the call audio separately in Spanish and English. Ask what the team agreed on or get a suggestion for what to say next. Citations link to a moment in the meeting, a PDF page, a Markdown note, or a line in a repository you authorized.
+
+[Download for Mac](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Español](README.md) · [WhisperDev](https://whisperdev.es/)
+
+## First meeting
+
+1. On an **Apple Silicon Mac with macOS 14.2 or later**, download the DMG and drag **WhisperBuddy** into **Applications**. The build is ad hoc signed and unnotarized. See [installation and verification](docs/whisperbuddy.md#abrir-en-apple-silicon) or [build it from source](docs/DEVELOPMENT.md#compilar-desde-una-clonación-limpia).
+2. Click **Nueva reunión** (New meeting). Download **Parakeet Ultra** for Spanish and English or **Whisper Turbo** for a single language.
+3. Select **Simulador** (Simulator) for example responses without credentials, or configure a provider in **Ajustes → Asistencia** (Settings → Assistance). Transcription runs on your Mac without an API key.
+4. Click **Crear reunión** (Create meeting), then **Iniciar captura** (Start capture). Grant microphone and system-audio permissions when macOS asks. **Responder ⌘↩** suggests a reply and **Flotante** opens the floating controls.
+5. After the call, review the summary and save it as a PDF, a Markdown file, or a dated Markdown note in a folder. **Entregables** includes the transcript, minutes, ticket drafts, and brief.
+
+| Provider | Setup |
+| --- | --- |
+| Ollama | Start [Ollama for macOS](https://docs.ollama.com/macos), run `ollama pull gemma3:4b`, then select **Ollama local**. |
+| Gemini Flash | Create your own key in [Google AI Studio](https://aistudio.google.com/apikey). Select **Gemini Flash · texto**, paste your key, and click **Guardar** (Save). |
+| Gemini Live | Select **Gemini Live · audio** with your own key and allow recent audio for that meeting. |
+
+The app and detailed guides use Spanish. [User guide](docs/whisperbuddy.md) · [Private Docker archive](docs/self-hosted.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md).
+
+WhisperBuddy is MIT-licensed and builds on NexQ v2.37.0. [License](LICENSE) · [Provenance](docs/provenance.md) · [Third-party notices](docs/licenses/README.md).

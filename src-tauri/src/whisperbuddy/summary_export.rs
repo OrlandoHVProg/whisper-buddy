@@ -14,14 +14,15 @@ use uuid::Uuid;
 pub(crate) enum SummaryFormat {
     Pdf,
     Markdown,
-    Obsidian,
+    #[serde(rename = "obsidian")]
+    MarkdownFolder,
 }
 
 impl SummaryFormat {
     fn extension(self) -> &'static str {
         match self {
             Self::Pdf => "pdf",
-            Self::Markdown | Self::Obsidian => "md",
+            Self::Markdown | Self::MarkdownFolder => "md",
         }
     }
 }
@@ -55,8 +56,8 @@ pub(crate) async fn wb_export_summary(
         let _ = send.send(path);
     };
     match format {
-        SummaryFormat::Obsidian => dialog
-            .set_title("Elige una carpeta del vault de Obsidian")
+        SummaryFormat::MarkdownFolder => dialog
+            .set_title("Elige una carpeta para el resumen")
             .pick_folder(selected),
         SummaryFormat::Markdown | SummaryFormat::Pdf => {
             let extension = format.extension();
@@ -143,8 +144,8 @@ fn export(
 ) -> Result<PathBuf, String> {
     let io_error = |error: io::Error| format!("No se pudo guardar el resumen. {error}");
     match format {
-        SummaryFormat::Obsidian => {
-            let folder = vault_folder(path)?;
+        SummaryFormat::MarkdownFolder => {
+            let folder = markdown_folder(path)?;
             let note = format!(
                 "---\ntipo: informe\ntags:\n  - informe/reunion\nfecha: {}\norigen: WhisperBuddy\nwhisperbuddy_reunion: \"{}\"\n---\n\n{markdown}",
                 name.date, meeting.id,
@@ -166,18 +167,19 @@ fn export(
     }
 }
 
-fn vault_folder(path: &Path) -> Result<PathBuf, String> {
+fn markdown_folder(path: &Path) -> Result<PathBuf, String> {
     let folder = path
         .canonicalize()
         .map_err(|_| "La carpeta elegida no está disponible.")?;
-    let vault = folder
-        .ancestors()
-        .find(|dir| fs::symlink_metadata(dir.join(".obsidian")).is_ok_and(|entry| entry.is_dir()));
-    let Some(vault) = vault else {
-        return Err("Elige una carpeta dentro de un vault de Obsidian.".into());
-    };
-    if !folder.is_dir() || folder.starts_with(vault.join(".obsidian")) {
-        return Err("Elige una carpeta de notas del vault de Obsidian.".into());
+    if !folder.is_dir() {
+        return Err("Elige una carpeta para guardar el resumen.".into());
+    }
+    if [path, folder.as_path()]
+        .into_iter()
+        .flat_map(Path::components)
+        .any(|component| component.as_os_str().eq_ignore_ascii_case(".obsidian"))
+    {
+        return Err("Elige una carpeta fuera de la configuración de Obsidian.".into());
     }
     Ok(folder)
 }
@@ -351,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn saves_the_reviewed_markdown_and_preserves_existing_vault_revisions() {
+    fn saves_the_reviewed_markdown_in_plain_folders_and_vaults() {
         let scratch = Scratch::new();
         let vault = scratch.0.join("Test Vault");
         let folder = vault.join("Reuniones");
@@ -367,13 +369,16 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(md).unwrap(), reviewed);
 
-        let save = |selected: &Path, text: &str| {
-            export(selected, SummaryFormat::Obsidian, &name, &record, text)
-        };
-        assert!(save(&scratch.0, reviewed).is_err());
+        let folder_format = serde_json::from_str::<SummaryFormat>(r#""obsidian""#).unwrap();
+        let save =
+            |selected: &Path, text: &str| export(selected, folder_format, &name, &record, text);
         assert!(save(&vault.join(".obsidian"), reviewed).is_err());
         let note = save(&folder, reviewed).unwrap();
         let original = fs::read_to_string(&note).unwrap();
+        let plain_note = save(&scratch.0, reviewed).unwrap();
+        assert_eq!(plain_note.parent(), Some(scratch.0.as_path()));
+        assert_eq!(plain_note.file_name(), note.file_name());
+        assert_eq!(fs::read_to_string(plain_note).unwrap(), original);
         assert!(note.starts_with(&folder));
         assert!(note
             .file_name()
@@ -395,24 +400,31 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn refuses_file_symlinks_and_folders_outside_a_real_vault() {
+    fn refuses_config_directories_and_never_overwrites_symlinks() {
         use std::os::unix::fs::symlink;
 
         let scratch = Scratch::new();
         let vault = scratch.0.join("Vault");
         let external = scratch.0.join("External");
-        fs::create_dir_all(vault.join(".obsidian")).unwrap();
+        fs::create_dir_all(vault.join(".obsidian/plugins")).unwrap();
         fs::create_dir(&external).unwrap();
         symlink(&external, vault.join("Out")).unwrap();
-        assert!(vault_folder(&vault.join("Out")).is_err());
+        assert_eq!(markdown_folder(&vault.join("Out")).unwrap(), external);
         symlink(vault.join(".obsidian"), external.join(".obsidian")).unwrap();
-        assert!(vault_folder(&external).is_err());
+        symlink(vault.join(".obsidian/plugins"), external.join("Config")).unwrap();
+        assert_eq!(markdown_folder(&external).unwrap(), external);
+        assert!(markdown_folder(&external.join(".obsidian")).is_err());
+        assert!(markdown_folder(&external.join("Config")).is_err());
         assert!(file_destination(&scratch.0.join("wrong.csv"), "md").is_err());
         let real = scratch.0.join("real.md");
         fs::write(&real, "user's file").unwrap();
         let redirected = external.join("summary.md");
         symlink(&real, &redirected).unwrap();
         assert!(file_destination(&redirected, "md").is_err());
+        let saved = save_note(&external, "summary", b"new summary").unwrap();
+        assert_eq!(saved, external.join("summary · 2.md"));
+        assert_eq!(fs::read_to_string(saved).unwrap(), "new summary");
+        assert!(fs::symlink_metadata(redirected).unwrap().is_symlink());
         assert_eq!(fs::read_to_string(real).unwrap(), "user's file");
     }
 

@@ -1,5 +1,9 @@
 # Cambios de WhisperBuddy
 
+## 0.1.46
+
+Primera publicación con DMG para Apple Silicon, arranque desde una clonación limpia y configuración de proveedores con credenciales propias. Las fuentes aceptan archivos o carpetas Markdown y las citas abren su original. Puedes guardar resúmenes fechados en cualquier carpeta de notas, incluidos los vaults de Obsidian. El archivo autoalojado arranca como usuario sin privilegios al construirlo desde una copia con permisos restrictivos. [Validación](docs/validacion-mac-0.1.46.md).
+
 ## 0.1.45
 
 Las intervenciones confirmadas muestran botones directos para sugerir una respuesta y editar la transcripción. En la barra flotante, Asistencia se abre con el icono de bombilla. [Validación](docs/validacion-mac-0.1.45.md).

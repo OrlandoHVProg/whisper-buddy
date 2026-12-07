@@ -2,11 +2,19 @@
 
 ## Abrir en Apple Silicon
 
-Compila la aplicación para macOS 14.2 o posterior en Apple Silicon y ábrela desde el bundle generado. Si instalas un paquete de distribución, abre el DMG y copia WhisperBuddy a Aplicaciones. Para actualizar, termina la captura en curso y cierra la app antes de reemplazarla. [Compilar e instalar](DEVELOPMENT.md).
+WhisperBuddy requiere un Mac con Apple Silicon y macOS 14.2 o posterior. Descarga el DMG de [GitHub Releases](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest), ábrelo y arrastra **WhisperBuddy** a **Aplicaciones**. Puedes [compilar y abrir tu propia copia](DEVELOPMENT.md#compilar-desde-una-clonación-limpia).
+
+La descarga tiene firma ad hoc y está sin notarizar. Si macOS la bloquea, verifica primero la suma SHA-256 de la versión descargada. Tras intentar abrirla, puedes autorizar esa copia con **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**, si tu Mac ofrece esa opción. En equipos que la restrinjan, usa la compilación local o la distribución aprobada por tu organización. [Cómo abrir una app en macOS](https://support.apple.com/es-es/102445).
+
+Para verificar la descarga, guarda `SHA256SUMS.txt` de la misma versión junto al DMG. En Terminal, desde esa carpeta, ejecuta `shasum -a 256 -c SHA256SUMS.txt`. El resultado debe indicar `OK`.
+
+Para actualizar, termina la captura y cierra la app antes de reemplazarla.
+
+## Primera reunión
 
 1. Elige **Parakeet Ultra** o **Whisper Turbo** en **Ajustes → Transcripción local**. Ultra detecta español e inglés automáticamente. Turbo usa Metal en Apple Silicon y permite fijar un idioma. Descarga el modelo una vez para usarlo sin red.
 2. Por defecto la captura usa el micrófono y la salida de macOS. Comprueba que la videollamada usa la misma salida, sobre todo con auriculares. **Usar audio del Mac** recupera esas fuentes. Para aislar una aplicación, empieza a reproducir audio en ella, pulsa **Actualizar fuentes de audio** y elige el proceso que genera ese audio. En navegadores, el proceso que reproduce puede ser un auxiliar y abarcar varias pestañas. También se admite una entrada virtual separada.
-3. Crea la reunión o elige un evento de calendario. En **Configuración**, elige **Español e inglés**, **Solo español** o **Solo inglés**. El selector marca **Recomendado** junto a Parakeet Ultra para una reunión bilingüe y junto a Whisper Turbo para cualquiera de los idiomas por separado. Cambiar de idioma conserva el modelo que elegiste. Si la preferencia guardada apunta a un modelo retirado, el selector muestra el recomendado para el idioma de la reunión. Inicia la captura y concede los permisos de micrófono o grabación de audio que solicite macOS. Core Audio puede tardar en abrir una fuente. Para cambiar de entrada o salida durante la llamada, selecciónala en **Ajustes** y pulsa **Aplicar fuentes**.
+3. Crea la reunión o elige un evento de calendario. En **Configuración**, elige **Español e inglés**, **Solo español** o **Solo inglés**. El selector marca **Recomendado** junto a Parakeet Ultra para una reunión bilingüe y junto a Whisper Turbo para cualquiera de los idiomas por separado. Cambiar de idioma conserva el modelo que elegiste. Si la preferencia guardada apunta a un modelo retirado, el selector muestra el recomendado para el idioma de la reunión. Pulsa **Crear reunión** y luego **Iniciar captura**. Concede los permisos de micrófono o grabación de audio que solicite macOS. Core Audio puede tardar en abrir una fuente. Para cambiar de entrada o salida durante la llamada, selecciónala en **Ajustes** y pulsa **Aplicar fuentes**.
 4. Usa la búsqueda o el asistente durante la llamada. **Flotante** abre una barra translúcida con Asistencia y Transcripción abiertas. Puedes plegar cada panel. La chincheta controla si permanece encima de otras ventanas. **Auto-Answer** espera una pregunta completa del audio remoto. Puede mostrar una respuesta con cita o una propuesta para un problema técnico. **Silenciar** cancela la consulta automática en curso. Los subtítulos provisionales se distinguen de las intervenciones guardadas. Al pausar o terminar se confirma el audio de voz que queda pendiente. [Controles y atajos](interface.md).
 5. Al terminar, revisa cifras, nombres y el estado de cada intervención. En las acciones, añade el responsable y la fecha que se hayan dicho explícitamente. Un acuerdo sustituido conserva la cita al anterior. Desde **Entregables**, previsualiza, copia o guarda los cuatro Markdown. Los borradores de tickets tienen la plantilla en inglés. Añade un resumen en inglés durante la revisión si quieres el texto de negocio en ese idioma. Al volver a exportar se crea una carpeta nueva con los cuatro archivos y sus enlaces relativos.
 6. Para publicar la reunión elegida en tu servidor, configura el token de publicación en Ajustes y abre **Entregables → Publicar en servidor privado**. La credencial de lectura del servidor permite abrir la reunión y el resto del archivo. [Despliegue y restauración](self-hosted.md).
@@ -27,7 +35,9 @@ Sin auriculares, el micrófono oye a los demás participantes. WhisperBuddy desc
 
 ## Guardar la clave de Gemini
 
-En **Ajustes → Asistencia**, elige Gemini. El campo muestra puntos cuando ya hay una clave guardada. Escribe una nueva para reemplazarla.
+1. Crea una clave en tu propio proyecto de [Google AI Studio](https://aistudio.google.com/apikey). El proyecto define el acceso a los modelos, la cuota y la facturación. [Guía de claves de Gemini](https://ai.google.dev/gemini-api/docs/api-key).
+2. En **Ajustes → Asistencia**, selecciona **Gemini Flash · texto**. Pega la clave en **Clave de Gemini** y pulsa **Guardar**. También puedes seleccionar **Activar almacenamiento local cifrado** al introducirla. Los puntos en el campo indican que ya hay una clave guardada.
+3. Abre una reunión de prueba y usa **Responder** o escribe una consulta en Asistencia. Si tu proyecto no ofrece el modelo por defecto, elige en **Modelo de respuestas** uno de los modelos compatibles habilitados en tu proyecto. Para usar **Gemini Live · audio**, selecciona ese proveedor y activa el permiso de audio de la reunión.
 
 Puedes seguir usando el Llavero de macOS o elegir **Activar almacenamiento local cifrado**. Define y confirma una contraseña local. Si ya hay una clave en el Llavero, marca **Copiar clave del Llavero** para reutilizarla. macOS puede pedir permiso durante esa copia. El almacén usa Argon2id y XChaCha20-Poly1305 y guarda el archivo en la carpeta de datos de WhisperBuddy.
 
@@ -39,7 +49,7 @@ Cuando abras de nuevo la app, usa **Desbloquear clave** en Ajustes una vez. Toda
 2. Pulsa **Generar borrador**. Revisa los acuerdos, acciones y propuestas en secciones separadas. Pulsa un minuto citado para volver a la intervención. Usa **Editar** para corregir nombres, cifras o redacción. WhisperBuddy conserva el borrador al salir de la revisión y al guardar un archivo. **Regenerar** permite sustituirlo por una versión basada en la transcripción actual.
 
    Con **Ollama local** o **Gemini Flash**, el borrador cruza los temas y las rectificaciones de toda la reunión. Los acuerdos, acciones y propuestas sugeridos aparecen como «por revisar» en el borrador. Las intervenciones conservan su texto y revisión. Un responsable o una fecha se incluye cuando consta en la cita. Si falla el modelo, el borrador indica dónde se usaron extractos como respaldo. **Cancelar resumen** detiene la generación en curso.
-3. Abre **Exportar** y elige **Guardar PDF**, **Guardar Markdown** o **Guardar en Obsidian**. Para Obsidian elige una carpeta del vault. La app crea una nota fechada con el identificador de la reunión. Si vuelves a guardar una versión distinta en la misma carpeta, se crea una revisión con otro nombre.
+3. Abre **Exportar** y elige **Guardar PDF**, **Guardar Markdown** o **Guardar nota en carpeta**. Con esta última opción, la app crea una nota Markdown fechada con el identificador de la reunión en la carpeta que elijas, incluido un vault de Obsidian. Si guardas allí una versión distinta, se crea una revisión con otro nombre.
 
 [Pruebas del resumen](validation.md#interfaz-con-datos-ficticios).
 
@@ -74,9 +84,9 @@ Al reabrir una reunión, **Asistencia** muestra sus respuestas guardadas y permi
 
 ## Usar notas y código durante la reunión
 
-1. En **Preparar reunión → Fuentes locales**, añade la nota de proyecto, la carpeta de notas o la raíz del repo. Si una nota tiene una propiedad `ruta` que señala un repo local, **Autorizar repositorio** permite añadirlo por separado.
+1. En **Preparar reunión → Fuentes locales**, añade un archivo `.md`, una carpeta de notas Markdown o la raíz de un repo Git. Si una nota tiene una propiedad `ruta` que señala un repo local, **Autorizar repositorio** permite añadirlo por separado.
 2. Deja **Solo esta reunión** para limitar el permiso a esa sesión o elige **Todas las sesiones del perfil** para reutilizar la fuente en reuniones o entrevistas del perfil correspondiente. Cada fuente se indexa en segundo plano.
-3. Usa el buscador de la transcripción, una pregunta al asistente o **Responder ⌘↩**. Una cita de Obsidian abre el pasaje con su encabezado o bloque. Una cita de Git muestra el archivo, las líneas y el commit o la indicación **Cambios locales**. Desde la vista previa puedes abrir el original o copiar la ruta y línea.
+3. Usa el buscador de la transcripción, una pregunta al asistente o **Responder ⌘↩**. Una cita Markdown muestra el pasaje con su encabezado o bloque. Una cita de Git muestra el archivo, las líneas y el commit o la indicación **Cambios locales**. **Abrir archivo original** abre la nota en tu editor de texto o, si pertenece a un vault reconocido, intenta saltar al pasaje en Obsidian.
 4. En **Asistencia**, **Fuentes y adjuntos** suma los PDF, la captura adjunta y las fuentes locales de la reunión y su perfil. El resumen de fuentes indica cuántas están enlazadas y cuántas puede usar el proveedor seleccionado. Abre **Fuentes locales** para consultar su estado, añadir, reindexar o retirar una fuente durante la reunión o desde el historial. **Permitir el envío a la nube** autoriza extractos de esa fuente en consultas remotas. El interruptor está desactivado al añadir una fuente. El permiso de audio de Live se configura aparte.
 
 Al pulsar **Preparar otra sesión**, los permisos de nube de las fuentes copiadas empiezan desactivados. **Aplicar permisos de la sesión anterior** recupera los que aprobaste para esa reunión. Puedes revisar cada fuente antes de crear la nueva. Cambiar una fuente de alcance vuelve a dejar su permiso apagado.
@@ -103,7 +113,7 @@ npm ci
 ./build-mac.sh --bundles app,dmg
 ```
 
-El DMG de firma local está en `src-tauri/target/delivery/`. El paquete ad hoc habitual queda en `src-tauri/target/release/bundle/`. Para desarrollo, usa `source scripts/macos-env.sh` y `npm run tauri -- dev`. El empaquetador verifica la suma del ONNX Runtime antes de incluirlo. El paquete conserva la licencia MIT de NexQ y los avisos del ONNX Runtime. Parakeet Ultra y Whisper Turbo se descargan aparte bajo las licencias de sus distribuidores. [Procedencia de los modelos](provenance.md) · [Whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) · [ONNX Runtime 1.24.2](https://pypi.org/project/onnxruntime/1.24.2/).
+El paquete ad hoc queda en `src-tauri/target/release/bundle/`. Para desarrollo, usa `source scripts/macos-env.sh` y `npm run tauri -- dev`. El empaquetador verifica la suma de ONNX Runtime antes de incluirlo. El paquete conserva la licencia MIT de NexQ y los avisos de ONNX Runtime. Parakeet Ultra y Whisper Turbo se descargan aparte bajo las licencias de sus distribuidores. [Procedencia de los modelos](provenance.md) · [Whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) · [ONNX Runtime 1.24.2](https://pypi.org/project/onnxruntime/1.24.2/).
 
 ### Conservar los permisos al actualizar
 

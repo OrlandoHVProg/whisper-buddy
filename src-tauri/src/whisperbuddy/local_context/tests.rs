@@ -55,6 +55,27 @@ fn add(index: &Index, kind: Kind, path: PathBuf, scope: Scope, cloud: bool) -> L
     linked
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn markdown_uses_an_obsidian_link_only_for_a_vault() {
+    let fixture = Fixture::new();
+    let plain = fixture.write("Project notes/Release.md", "# Release");
+    let vault_note = fixture.write("Test Vault/Notes/Retention.md", "# Retención");
+    fs::create_dir(fixture.0.join("Test Vault/.obsidian")).unwrap();
+
+    assert!(files::obsidian_note_url(&plain, None, Some("Release")).is_none());
+    let link = files::obsidian_note_url(&vault_note, Some("reviewed"), Some("Retención"))
+        .expect("an Obsidian note keeps its block link");
+    let query: Vec<_> = link.query_pairs().collect();
+    assert_eq!(
+        query,
+        vec![
+            ("vault".into(), "Test Vault".into()),
+            ("file".into(), "Notes/Retention.md#^reviewed".into())
+        ]
+    );
+}
+
 #[test]
 fn transient_writer_does_not_break_source_link_or_refresh() {
     let fixture = Fixture::new();

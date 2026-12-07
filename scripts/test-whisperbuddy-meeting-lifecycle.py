@@ -456,7 +456,7 @@ def run(page, url, results, check):
     page.get_by_role("button", name=re.compile("^Fuentes locales")).click()
     sources_dialog = page.get_by_role("dialog", name="Fuentes locales")
     shared = sources_dialog.locator(".local-source").filter(has_text="Biblioteca del perfil")
-    shared_path = shared.get_by_text("Obsidian · /fixtures/Perfil", exact=True)
+    shared_path = shared.get_by_text("Markdown · /fixtures/Perfil", exact=True)
     expect(shared_path).not_to_be_visible()
     expect(shared.get_by_text("Perfil", exact=True)).to_be_visible()
     expect(shared.get_by_label("Permitir el envío a la nube para Biblioteca del perfil")).not_to_be_checked()
