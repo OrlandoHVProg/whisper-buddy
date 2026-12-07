@@ -1,0 +1,210 @@
+# Install and use WhisperBuddy
+
+[Guía en español](whisperbuddy.md)
+
+## Install on Apple Silicon
+
+WhisperBuddy requires an Apple Silicon Mac running macOS 14.2 or later. Download the DMG from [GitHub Releases](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest). Download `SHA256SUMS.txt` from the same release and save it alongside the DMG. In Terminal, change to that folder and run:
+
+```sh
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+Check that the DMG reports `OK`. Open the DMG and drag **WhisperBuddy** into **Applications**.
+
+The public DMG is ad hoc signed and unnotarized. If macOS blocks it, verify the SHA-256 checksum first. After trying to open the app, go to **System Settings → Privacy & Security → Open Anyway**, if macOS offers that option. If your Mac restricts it, [build your own copy](#build-and-verify) or use a distribution approved by your organization. [Apple's instructions for opening an app](https://support.apple.com/en-us/102445).
+
+To update, finish any active capture and quit WhisperBuddy before replacing it.
+
+## Set up your first meeting
+
+1. Open **Settings → Appearance → Interface language** and select **English**, **Español**, or **System**. The app applies the change immediately and remembers it after relaunch. The interface and the transcript have separate language settings.
+2. Select **New meeting**, choose a meeting or interview profile and enter the title and any preparation notes. Click **Continue** to open **Session settings**. Set **Transcription language** to **Spanish and English**, **Spanish only**, or **English only**.
+3. Under **Local transcription**, **Recommended** marks **Parakeet Ultra** for bilingual meetings and **Whisper Turbo** for either language on its own. Ultra detects English and Spanish automatically. Turbo uses Metal on Apple Silicon and supports a fixed language. Changing the language preserves your model choice. If your saved choice has been retired, the selector uses the recommended model. Click **Download model** the first time you use it, including if you change the default under **Settings → Local transcription**. After downloading, transcription works offline.
+4. Choose an [answer provider](#answer-providers-and-permissions). You can leave **Auto-Answer** off and request suggestions manually. To save audio for later review, turn on **Save WAV tracks** before starting. Click **Create meeting**, then **Start capture**. Grant the microphone and system audio permissions when macOS prompts you. Core Audio can take a moment to open the tracks.
+
+### Select a calendar event
+
+Click **Choose from Calendar** in the library or during setup. If prompted, grant full access in the macOS Calendar dialog. If WhisperBuddy shows **Allow Calendar access**, click it to open the prompt. If you already declined, choose **Open Calendar Settings**, grant access to WhisperBuddy, and return to the picker. **Check again** refreshes the list. Select an event from the next seven days to use its title and time. Choose **Set up without an event** from the library or **Back to setup** if you already started. WhisperBuddy reads events through EventKit.
+
+For a recurring meeting, choose its occurrence for that day. When Calendar provides series and occurrence identifiers, WhisperBuddy groups the dates. From the library's calendar picker, choose **Open this session** if the occurrence already has one or **Set up another session** to add a new occurrence to its group. To reuse sources or refer to what was discussed previously, see [Reuse or delete a session](#reuse-or-delete-a-session).
+
+### Capture your voice and the other participants
+
+Under **Settings → Audio sources**, set **Microphone** to the input you use in the call. Set **Remote source** to **System output**, and set **Remote device** to the output the call is actually playing through. Leave **Audio app** on **All audio from selected output** to capture that entire output. **Use default devices** restores the macOS defaults.
+
+To isolate an application, start playing audio in it, click **Refresh audio sources**, and choose the process under **Audio app**. A browser helper process may cover several tabs. If you already route the call through a virtual audio input, choose **Virtual input** and select that input separately from the microphone.
+
+For Bluetooth headphones, choose the MacBook microphone as input in both the call and WhisperBuddy and the headphones as output. This lets macOS use the headphones' higher-quality listening mode. If an output disconnects, reconnect it and use **Settings → Reconnect audio**. To select a different source during a call, change it in **Audio sources**, then click **Apply audio changes**. The other track can continue capturing and the transcript marks any gap. [Apple's guidance on Bluetooth audio quality](https://support.apple.com/en-us/102217).
+
+The microphone can pick up the other participants when you use speakers. WhisperBuddy filters overlapping microphone turns when they repeat at least 70% of the remote words in order. It retains replies of three words or fewer and replies made after the remote turn ends. If a local transcriber stops, WhisperBuddy retries that track after 2, 10, and 30 seconds and marks the gap. If the track still fails, use **Retry** on its status indicator or pause and resume the capture.
+
+## Use WhisperBuddy during a call
+
+Click **Float** for a translucent toolbar with **Transcript** and **Assistant** open. The captions icon and lightbulb toggle those panels. Drag an empty part of the top bar to move it. Use the left corners to resize and the pin to **Keep on top**. Floating controls can be clicked while your call retains keyboard focus. Use **Type** to expand the app before entering a question. **Settings → Window → Floating background opacity** adjusts the background without dimming the text. [Additional interface details in Spanish](interface.md).
+
+| Shortcut | What it does |
+| --- | --- |
+| `⌘↩` | Uses **Reply** to suggest what to say in response to the latest confirmed remote turn, even with Meet in front or Auto-Answer muted. |
+| `⌘⇧↩` | Opens the native screen picker during capture, even when another app has focus. Confirm the preview before attaching it. |
+| `↩` | Sends the question you typed in **Assistant**. |
+| `⌘⇧J` | Toggles Assistant and split view when WhisperBuddy has focus. |
+
+Pausing or ending capture releases the global shortcuts. If a shortcut conflicts with another app, use its on-screen button. The native screen picker can bring WhisperBuddy forward. To finish recording, click **End**, then **Confirm end** within five seconds.
+
+The live transcript distinguishes draft captions from confirmed turns. WhisperBuddy finalizes pending speech when you pause or end capture. Both tracks can reuse technical spellings from recent turns in the meeting. For example, an earlier mention of `OpenTelemetry` can restore that spelling when a later turn is finalized. Use the pencil icon or **Review** on a saved turn to correct its text, speaker, or classification, then click **Save review**. If the text changed, **Original text** shows what the speech engine recognized. The speech bubble with an arrow asks for a reply to that particular turn.
+
+**Reply** suggests a contribution you can make in the conversation. Ask for a technical alternative to get a proposal, the reasoning behind it, and a way to check it. You can also ask **Assistant** to formulate a question for the group. Facts about the meeting or project link to their sources. Open a citation before relying on a number, name, or negation.
+
+**Auto-Answer** checks whether a confirmed remote turn contains a complete question or request addressed to the participants. It can extract the question while preserving the original turn as context. Use **Mute** in **Assistant options** or **Auto** on the toolbar to cancel an automatic request in progress. A valid question stays in the Assistant history with **No answer** if evidence was insufficient. A manual **Retry** can use up to two confirmed turns from the next 30 seconds as well as prior context. Manual questions and **Reply** remain available. **Details** shows the model, response time, and which types of excerpts were used. Saved responses and their available citations reopen with the meeting.
+
+### Control screen visibility
+
+**Settings → Window → Privacy mode** is on by default and remembers your last choice. You can change it during capture, including in the floating window. It asks macOS to exclude WhisperBuddy from screenshots and screen sharing. For Meet, share the intended tab or window. If presenting the entire monitor, check from a second participant's view because the capture method determines whether exclusion is honored. Turn off **Privacy mode** when you want to show WhisperBuddy. [Screen-sharing tests and details in Spanish](screen-sharing.md).
+
+### Attach a PDF or screenshot
+
+- In **Assistant → Sources and attachments**, use **Meeting PDF** for a single session or **Profile PDF** to reuse a PDF across that profile. Text PDFs are extracted page by page. Image-only pages use English and Spanish OCR on the Mac. Citations show physical page numbers starting at one. Use an unencrypted PDF with at most 500 pages and 50 MiB.
+- During capture, click **Capture** or press `⌘⇧↩`. From a saved meeting, use **Take screenshot** under **Sources and attachments**. Choose a window or screen in the native picker, check **Screenshot preview**, and click **Attach to this meeting**. **Replace screenshot** replaces the current attachment.
+- Click **View attached screenshot** to see its time and recognized text. Enable **Allow sending the text to the remote provider** on the attachment to allow OCR excerpts in cloud requests. The image stays on the Mac. **Remove screenshot** invalidates its citations, and a replacement needs its own permission. [Integration details and tests in Spanish](integrations.md).
+
+## Save your Gemini API key
+
+1. Create a key in a project you control in [Google AI Studio](https://aistudio.google.com/apikey). The project controls which models you can access, along with quota and billing. [Gemini API key guide](https://ai.google.dev/gemini-api/docs/api-key).
+2. In **Settings → Assistant**, select **Gemini Flash · text** as **Provider**. Paste your key into **Gemini API key** and click **Save** for macOS Keychain, or select **Enable encrypted local storage**. Dots in the field indicate a saved key.
+3. In a test meeting, use **Reply** after a confirmed remote turn or type a question in **Assistant**. If your project lacks access to the default model, open **Edit model** and set **Response model** to a compatible model enabled in your project. For **Gemini Live · audio**, enable that provider's audio permission separately.
+
+You can switch from Keychain to a locally encrypted credential. Select **Enable encrypted local storage**, enter a **Local password** with at least 12 characters, and repeat it in **Confirm password**. To reuse a previously saved key, select **Copy key from Keychain**. Click **Enable**. macOS may request Keychain access during migration. The app uses Argon2id and XChaCha20-Poly1305 for the credential file in its data folder.
+
+When you relaunch WhisperBuddy, use **Unlock key** once in **Settings → Assistant** to use the locally encrypted key for all requests in that run. **Lock key** clears access until you unlock it again. Keep the password separately from your data backup. You need it to unlock the restored file on another Mac.
+
+## Answer providers and permissions
+
+Use **Settings → Assistant → Provider** and **Edit model** to configure your preferred provider and **Response model**. During a call, switch the current provider in **Assistant**. **Answer length** applies to typed questions, **Reply**, and Auto-Answer. Choose **Brief**, **Standard**, or **Detailed**. A standard technical proposal starts with what you can say on the call and covers how it works, when the alternative fits, and how to verify it. Choose **Detailed** for more explanation of the proposal, risks, and checks.
+
+| Provider | Setup | Data used |
+| --- | --- | --- |
+| **Local Ollama** | Install Ollama, start it with `ollama serve` if it is not already running, and run `ollama pull gemma3:4b`. WhisperBuddy uses `127.0.0.1:11434` without a proxy. It warms the model when capture begins and uses a 30-minute keepalive. You can change the model in Settings. | The question and retrieved evidence stay on the Mac. |
+| **Gemini Flash · text** | Save your Gemini key. The default is `gemini-3.5-flash-lite`. You can select `gemini-3.8-flash` in **Response model** if your project supports it. | The question, preparation brief, and relevant excerpts available to the provider. |
+| **Gemini Live · audio** | Use the same key and choose `gemini-3.8-live` or a compatible model. In **Session settings**, select **Allow audio for Gemini Live**. During capture, the switch is **Assistant options → Send up to 12 seconds of recent audio**. | Text context and up to 12 seconds of recent audio per request. Each request opens a new connection using the local session record. |
+| **Simulator** | Select it in session setup or the Assistant panel to exercise retrieval and citations without credentials. | Data stays on the Mac. |
+
+The local transcript keeps recording and saving to SQLite during provider or network outages. Click **Retry** after the provider comes back or switch providers before retrying. [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) · [Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live).
+
+WhisperBuddy combines full-meeting FTS5 search, bilingual search terms, recent turns and reviewed statuses. For a reply anchored to a confirmed turn, the assistant prioritizes its topic and up to four previous turns from the last 40 seconds. An explicit topic narrows the linked notes and code to relevant passages. For a follow-up like “How would we do that?”, the nearby turns guide the search. Local source excerpts, screenshot OCR, Live audio, and full transcripts for cloud summaries each have their own permissions.
+
+## Use Markdown notes and Git repositories
+
+1. In meeting setup, open **Local sources**. Use **Add Markdown note**, **Add Markdown folder**, or **Add Git repository**. Pick a `.md` file, a folder of Markdown notes, or the Git repository root. If a Markdown note contains a `ruta` property pointing to a repository on your Mac, **Authorize repository** adds it separately. The sources are indexed in the background.
+2. Select **This meeting only** for single-session access or **All sessions in this profile** to use the source in meetings or interviews in that profile. For remote providers, **Allow sending to the cloud** authorizes excerpts from the selected source. It starts off for newly linked sources. Changing a source's scope clears its cloud permission.
+3. In **Assistant → Sources and attachments**, look at the count for PDFs, the attached screenshot, and local sources. The **Local sources** panel shows which sources are linked, which the selected provider can use, and their indexing status. You can add, reindex, or remove a source during a meeting or from its history. Remove a source before moving its original file or folder.
+4. Ask a question or use **Reply** with the sources linked. A Markdown citation opens the original-language passage with its heading or block. A Git citation shows the path, lines, and commit or **Local changes**. **Open original file** opens the note in your editor. For notes in a recognized Obsidian vault, it tries to jump to the cited passage there. You can ask in English about Spanish notes or in Spanish about English notes and code. The assistant uses the language of your question.
+
+If an authorized repository contains `graphify-out/graph.json`, WhisperBuddy reads it in the background to locate functions, files, callers, and related code. Citations are checked against the current code. If the graph is missing or stale, including when tracked files have changed, WhisperBuddy falls back to FTS5 text search. The `local-context.sqlite3` index stores excerpts and their session or profile permissions. Protect its backups alongside your meeting history. [Index design and limits in Spanish](local-context-design.md).
+
+## Review and export meeting deliverables
+
+Correct the numbers, names and speaker labels in the transcript first. Classify decisions, requirements and pending proposals. In action items, add an owner and due date when the meeting explicitly established them. A decision that supersedes a prior one can retain a link to it.
+
+Open **Deliverables** and choose **Transcript**, **Minutes**, **Tickets**, or **Brief**. Use **Show Markdown** to view the raw text and **Copy Markdown** to copy the selected document. **Save all four** creates a new folder with `transcripcion.md`, `acta.md`, `tickets.md`, and `brief-claude.md`. Keep the files together so their relative links to the transcript work. The ticket template is in English. Add an English **Summary for the minutes** during turn review if you need that wording in the draft. During capture, **Refresh snapshot** includes newly confirmed turns.
+
+## Generate and save a meeting summary
+
+1. Open a finished meeting and click **Summary**. Under **Process with**, **Local · no model** extracts key points on the Mac. **Local Ollama** and **Gemini Flash · text** synthesize the confirmed transcript in sections, from the first turn to the last. Gemini requires **Send the full transcript to the provider** each time. The summary uses the selected session's transcript.
+2. Click **Generate draft**. Review agreements, actions and proposals separately and click the cited time to open a source turn. A model-generated draft relates topics and later corrections across the meeting. Suggested agreements, actions and proposals are marked for review. The underlying transcript and its review status remain available. Owners and dates come from the cited evidence. If the model fails on part of the transcript, the draft shows where it used extracted passages as a fallback. **Cancel summary** stops generation.
+3. Use **Edit** to correct names, figures, or wording. The draft persists when you close the review or export. **Regenerate** makes a draft from the current transcript and **Restore previous draft** returns to the preceding version.
+4. Choose **Export → Save PDF**, **Save Markdown**, or **Save note to folder**. The folder option writes a dated Markdown note with the session ID into a folder of your choice. You can choose your regular notes folder or a vault. Exporting a different version to that folder creates a separate revision.
+
+## Reuse or delete a session
+
+Click **Set up another session** on a session row to reuse its title, description, profile, and transcription language. Review the copied PDFs and local sources. The new session has its own transcript and appears within the same meeting group. Click a group header to expand or collapse its sessions.
+
+To continue a topic from a prior session, enable **Use the previous conversation as context**. Citations to those turns show the prior session's name, time, and speaker where known. To let a remote provider use those excerpts, enable **Allow cloud access** in the previous-session section. Copied local sources start with their cloud permissions off. **Apply permissions from the previous session** restores the previously approved permissions for those sources so you can review them before creating the session.
+
+**Delete session** asks for confirmation and removes its transcript, attachments, saved answers, and retained audio. Follow-up sessions keep their own data and copied PDFs. The previous conversation stops appearing in their context. Manage original notes, repositories, exports, and any published copy in their respective locations.
+
+## Data and backups
+
+The data directory is `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`. `meetings.sqlite3` stores the meeting history, saved answers, and citation references. `local-context.sqlite3` stores the Markdown and Git index. The folder also contains downloaded models, saved attachments, and provider metrics. PDF text is stored by page. If **Save WAV tracks** is enabled, look for a file per track in `recordings/<meeting-id>/` for each span between pauses.
+
+To back up, quit WhisperBuddy and copy the entire data directory to a protected location. To restore it, quit the app, move the current directory aside, and copy the backup into place. Reopen, check that your meetings appear, and open a citation. Keep the previous folder until you've verified the restore. On a different Mac, configure Keychain credentials again or unlock the locally encrypted Gemini credential with its password.
+
+## Run an optional private archive
+
+The archive receives only the four Markdown deliverables you choose to publish. The Mac runs capture, transcription and provider requests. The server uses SQLite on a persistent Docker volume. Use Docker Engine or Docker Desktop with Docker Compose 2.20.2 or later.
+
+From a checkout, run these commands to create two independent tokens and start the archive. Keep your existing `deploy/.env` when you update the server.
+
+```sh
+cd deploy
+test ! -e .env && (
+  umask 077
+  printf 'WHISPERBUDDY_PORT=8790\nWHISPERBUDDY_PUBLISH_TOKEN=%s\nWHISPERBUDDY_VIEW_TOKEN=%s\n' \
+    "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+)
+docker compose up -d --build --wait
+curl --fail --silent http://127.0.0.1:8790/health
+```
+
+The health check should return `{"status": "ok"}`. Open `http://127.0.0.1:8790/` and sign in as `viewer` with `WHISPERBUDDY_VIEW_TOKEN`. That token can read every published meeting. Keep the publishing token private and protect a separate copy of the `.env` file. Compose binds to loopback. For a remote server, create a tunnel with `ssh -N -L 8790:127.0.0.1:8790 user@server` or use an HTTPS proxy with `Authorization` forwarding and a 12 MiB request body limit.
+
+In **Settings → Private publishing**, save `WHISPERBUDDY_PUBLISH_TOKEN` as the **Publishing token**. In the chosen meeting, open **Deliverables → Publish to private server**, fill in **Server URL**, and confirm. Republish the same session to replace its four documents. To remove an archive copy, the server accepts `DELETE /api/meetings/<id>` with the publishing token as a Bearer credential.
+
+From `deploy/`, back up the running archive:
+
+```sh
+umask 077
+snapshot_dir="$HOME/WhisperBuddy Backups"
+mkdir -p "$snapshot_dir"
+snapshot="$snapshot_dir/whisperbuddy-$(date +%F-%H%M%S).sqlite3"
+docker compose exec -T whisperbuddy python storage.py backup > "$snapshot.tmp" && mv "$snapshot.tmp" "$snapshot"
+```
+
+Once the backup succeeds, restore it into a separate Compose project and empty volume:
+
+```sh
+docker compose -p whisperbuddy-restored build
+docker compose -p whisperbuddy-restored run --no-deps --rm -T whisperbuddy \
+  python storage.py restore < "$snapshot"
+WHISPERBUDDY_PORT=8791 docker compose -p whisperbuddy-restored up -d --wait
+```
+
+In `http://127.0.0.1:8791/`, verify you can open a meeting, follow a citation, and download the original files. Use a fresh project name for each restore test. Stop the test instance with `docker compose -p whisperbuddy-restored down` when finished. From the repo root, `python3 deploy/test_deployment.py` exercises authentication, persistence, updates, backup, and restoration with fictitious data. [Server API and operating details in Spanish](self-hosted.md).
+
+## Build and verify
+
+Use Xcode and its command-line tools, stable Rust, Node.js 24, and CMake. Install the command-line tools with `xcode-select --install` if needed. Ninja can speed up the build. npm and Cargo dependencies are pinned by their lockfiles. If you use Homebrew, install CMake and Ninja with `brew install cmake ninja`.
+
+```sh
+git clone https://github.com/OrlandoHVProg/whisper-buddy.git
+cd whisper-buddy
+npm ci
+./build-mac.sh --bundles app,dmg
+open src-tauri/target/release/bundle/macos/WhisperBuddy.app
+```
+
+The ad hoc signed app and DMG are under `src-tauri/target/release/bundle/`. Use `hdiutil verify` on the DMG and `codesign --verify --deep --strict` on the app. For development, run `source scripts/macos-env.sh` and `npm run tauri -- dev`. Quit the installed app first if it shares the development build's bundle identifier. Use a dedicated test account or fake data when testing storage migration.
+
+```sh
+npm test
+npm run build
+source scripts/macos-env.sh
+export MACOSX_DEPLOYMENT_TARGET=14.2 CARGO_INCREMENTAL=0
+node scripts/fetch-onnxruntime.mjs
+(cd src-tauri && cargo test --locked --tests)
+```
+
+Ignored Rust tests require the audio assets, engine or service named by each test. On Apple Silicon, `bash scripts/test-whisperbuddy-integrations.sh` tests PDF extraction, OCR, screen image handling and calendar event conversion. Use fictitious data when testing capture or cloud calls. The build verifies the ONNX Runtime hashes before bundling it and includes the notices for ONNX Runtime and the MIT-licensed NexQ code. Parakeet Ultra and Whisper Turbo download separately under their respective model licenses. [Provenance and model licenses](provenance.md) · [ONNX Runtime](https://pypi.org/project/onnxruntime/1.24.2/) · [Whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) · [Validation and test call in Spanish](validation.md).
+
+### Preserve macOS permissions across updates
+
+For a consistently signed distribution, keep the bundle identifier `com.orlandohurtado.whisperbuddy` and use the same Developer ID Application team across builds. The first update from an ad hoc build may require new approval. macOS manages microphone, system audio, Calendar and Keychain permissions independently. The stable credential helper used for local delivery retains its signed bytes between updates. If **Settings → Assistant** shows **Allow access** when migrating a Keychain entry, select that action to authorize migration.
+
+```sh
+security find-identity -v -p codesigning
+APPLE_SIGNING_IDENTITY='Developer ID Application: Your Name (TEAMID)' ./build-mac.sh --bundles app,dmg
+codesign -d -r- src-tauri/target/release/bundle/macos/WhisperBuddy.app
+codesign --verify --deep --strict src-tauri/target/release/bundle/macos/WhisperBuddy.app
+```
+
+To test an update, choose **Always Allow** on the first consistently signed version with a test key. Compare the output of `codesign -d -r-` for both builds, quit the old app and replace it in place. Run a test query in the new version and verify that it answers without another Keychain prompt. For your own notarized distribution, configure Apple notarization credentials and run `xcrun stapler validate` and `spctl --assess --type execute -vv` on the notarized app. [Apple distribution signing](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac) · [macOS Keychain](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) · [Tauri signing and notarization](https://v2.tauri.app/distribute/sign/macos/).

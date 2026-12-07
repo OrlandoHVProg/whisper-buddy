@@ -56,7 +56,7 @@ WhisperBuddy sigue el idioma preferido de macOS. Puedes elegir **Sistema**, **Es
 
 | Quiero… | Leer |
 | --- | --- |
-| Usar el calendario, fuentes locales o capturas | [Guía de uso](docs/whisperbuddy.md) · [Integraciones](docs/integrations.md) |
+| Usar el calendario, fuentes locales o capturas | [Guía de uso](docs/whisperbuddy.md) · [User guide in English](docs/whisperbuddy.en.md) · [Integraciones](docs/integrations.md) |
 | Configurar atajos o la privacidad de la ventana | [Controles y atajos](docs/interface.md) · [Compartir pantalla](docs/screen-sharing.md) |
 | Montar el archivo privado | [Docker Compose, copia y restauración](docs/self-hosted.md) |
 | Entender el código o contribuir | [Arquitectura](docs/ARCHITECTURE.md) · [Desarrollo](docs/DEVELOPMENT.md) · [Pruebas](docs/validation.md) · [Contribuir](CONTRIBUTING.md) |
