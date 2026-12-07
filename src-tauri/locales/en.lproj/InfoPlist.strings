@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "WhisperBuddy captures microphone audio to transcribe your side of the meeting.";
+"NSAudioCaptureUsageDescription" = "WhisperBuddy captures audio from the selected output device to transcribe the other participants.";
+"NSCalendarsUsageDescription" = "WhisperBuddy reads event titles and dates so you can choose a meeting.";
+"NSCalendarsFullAccessUsageDescription" = "WhisperBuddy reads event titles and dates so you can choose a meeting.";

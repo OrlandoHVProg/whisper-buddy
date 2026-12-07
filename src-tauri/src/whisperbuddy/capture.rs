@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::{tr, tr_format};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -58,7 +59,7 @@ impl Capture {
     ) -> Result<T, String> {
         let run = self.run.try_lock().map_err(|_| "Espera a que termine el cambio de captura")?;
         if run.as_ref().is_some_and(|run| run.meeting_id == meeting_id) {
-            return Err("Termina la captura antes de borrar esta reunión".into());
+            return Err(tr("Termina la captura antes de borrar esta reunión", "Stop capturing before deleting this meeting").into());
         }
         let result = operation()?;
         if let Ok(mut audio) = self.audio.lock() {
@@ -173,7 +174,7 @@ impl CaptureOptions {
                 || self.system_device == "default"
                 || self.system_device == mic_device)
         {
-            return Err("Elige dos fuentes diferentes".into());
+            return Err(tr("Elige dos fuentes diferentes", "Choose two different audio sources").into());
         }
         let mic = DeviceSource::Input(mic_device);
         let remote = if self.system_is_input {
@@ -484,7 +485,7 @@ impl CaptureModel {
                     Self::Whisper(WHISPER_TURBO_ID)
                 }
             }),
-            _ => Err("Selecciona un modelo local válido".into()),
+            _ => Err(tr("Selecciona un modelo local válido", "Choose a valid local transcription model").into()),
         }
     }
 
@@ -521,7 +522,7 @@ impl Transcriber {
             .lock()
             .map_err(|_| "Modelos no disponibles")?
             .get_model_path(engine, model_id)
-            .ok_or("Descarga el modelo de transcripción seleccionado en Ajustes")?;
+            .ok_or(tr("Descarga el modelo de transcripción seleccionado en Ajustes", "Download the selected transcription model in Settings"))?;
         if matches!(model, CaptureModel::Parakeet(_)) {
             crate::ort_runtime::ensure_loaded()?;
         }
@@ -1077,7 +1078,7 @@ fn run_device(
                     audio::system_capture::start_selected_process(tx, stop.clone(), device, pid)
                 }
                 #[cfg(not(target_os = "macos"))]
-                Some(_) => Err("La selección por aplicación requiere macOS".into()),
+                Some(_) => Err(tr("La selección por aplicación requiere macOS", "Per-app audio capture requires macOS").into()),
                 None => {
                     audio::system_capture::start_system_capture_device(tx, stop.clone(), device)
                 }
@@ -1122,7 +1123,7 @@ impl DeviceWorker {
         let thread = std::thread::Builder::new()
             .name("whisperbuddy-audio".into())
             .spawn(move || run_device(device, source, tx, worker_stop, ready))
-            .map_err(|err| format!("No se pudo abrir el dispositivo de audio: {err}"))?;
+            .map_err(|err| tr_format!("No se pudo abrir el dispositivo de audio: {err}", "Could not open the audio device: {err}"))?;
         let worker = Self {
             stop,
             missing_samples: Arc::new(AtomicBool::new(false)),
@@ -1130,7 +1131,7 @@ impl DeviceWorker {
         };
         response
             .await
-            .map_err(|_| "El dispositivo de audio se cerró al iniciar")??;
+            .map_err(|_| tr("El dispositivo de audio se cerró al iniciar", "The audio device closed during startup"))??;
         let audio = DeviceAudio {
             receiver,
             first: None,
@@ -1155,12 +1156,12 @@ impl DeviceWorker {
                     .receiver
                     .recv()
                     .await
-                    .ok_or("La fuente de audio se cerró antes de entregar datos")?,
+                    .ok_or(tr("La fuente de audio se cerró antes de entregar datos", "The audio source closed before sending data"))?,
             );
             Ok(Some((worker, audio)))
         })
         .await
-        .map_err(|_| "La nueva fuente de audio no entregó datos a tiempo")?
+        .map_err(|_| tr("La nueva fuente de audio no entregó datos a tiempo", "The new audio source did not send data in time"))?
     }
 
     fn is_receiving(&self) -> bool {
@@ -1185,7 +1186,7 @@ impl DeviceWorker {
             tokio::task::spawn_blocking(move || thread.join())
                 .await
                 .map_err(|err| err.to_string())?
-                .map_err(|_| "El dispositivo de audio se cerró inesperadamente")?;
+                .map_err(|_| tr("El dispositivo de audio se cerró inesperadamente", "The audio device closed unexpectedly"))?;
         }
         Ok(())
     }
@@ -1217,11 +1218,11 @@ pub async fn wb_start_capture(
 ) -> Result<CaptureStart, String> {
     let mut run = state.run.lock().await;
     if run.is_some() {
-        return Err("Ya hay una reunión en captura".into());
+        return Err(tr("Ya hay una reunión en captura", "Another meeting is already capturing audio").into());
     }
     let record = memory::wb_meeting(app.clone(), meeting_id.clone())?;
     if record.meeting.ended_at.is_some() {
-        return Err("La reunión ya terminó".into());
+        return Err(tr("La reunión ya terminó", "The meeting has already ended").into());
     }
     let sources = options.sources()?;
     let preferred = record.meeting.options.capture_model.as_deref().unwrap_or(&options.model);
@@ -1259,7 +1260,7 @@ pub async fn wb_start_capture(
     );
     let errors = [mic.as_ref().err().cloned(), system.as_ref().err().cloned()];
     if let [Some(mic), Some(system)] = &errors {
-        return Err(format!("Micrófono: {mic}. Audio remoto: {system}"));
+        return Err(tr_format!("Micrófono: {mic}. Audio remoto: {system}", "Microphone: {mic}. Call audio: {system}"));
     }
     let [(mic_device, mic_rx), (system_device, system_rx)] =
         [mic, system].map(|device| match device {
@@ -1408,7 +1409,7 @@ pub async fn wb_start_capture(
 
         let registration = match super::answer_shortcut::register(&app, shortcut_meeting) {
             Ok(completion) => completion.await.unwrap_or_else(|_| {
-                Availability::unavailable("No se pudieron activar los atajos globales.".into())
+                Availability::unavailable(tr("No se pudieron activar los atajos globales.", "Could not enable the global shortcuts.").into())
             }),
             Err(error) => Availability::unavailable(error),
         };
@@ -1441,7 +1442,7 @@ pub async fn wb_change_capture_sources(
     let run = active
         .as_mut()
         .filter(|run| run.meeting_id == meeting_id && !run.task.is_finished())
-        .ok_or("La reunión no está capturando audio")?;
+        .ok_or(tr("La reunión no está capturando audio", "The meeting is not capturing audio"))?;
     let sources = options.sources()?;
     let (mic, system) = tokio::try_join!(
         async {
@@ -1452,7 +1453,7 @@ pub async fn wb_change_capture_sources(
                 AudioSource::Mic,
             )
             .await
-            .map_err(|error| format!("Micrófono: {error}"))
+            .map_err(|error| tr_format!("Micrófono: {error}", "Microphone: {error}"))
         },
         async {
             DeviceWorker::replacement(
@@ -1462,7 +1463,7 @@ pub async fn wb_change_capture_sources(
                 AudioSource::System,
             )
             .await
-            .map_err(|error| format!("Audio remoto: {error}"))
+            .map_err(|error| tr_format!("Audio remoto: {error}", "Call audio: {error}"))
         },
     )?;
     if mic.is_none() && system.is_none() {
@@ -1473,7 +1474,7 @@ pub async fn wb_change_capture_sources(
     let now = epoch_ms();
     for (worker, audio) in candidates.iter_mut().flatten() {
         if !worker.is_receiving() || audio.receiver.is_closed() {
-            return Err("La nueva fuente de audio se desconectó antes del cambio".into());
+            return Err(tr("La nueva fuente de audio se desconectó antes del cambio", "The new audio source disconnected before the switch").into());
         }
         audio.discard_old_candidate_audio(now);
     }
@@ -1481,7 +1482,7 @@ pub async fn wb_change_capture_sources(
         .changes
         .reserve()
         .await
-        .map_err(|_| "La captura se cerró durante el cambio de fuentes")?;
+        .map_err(|_| tr("La captura se cerró durante el cambio de fuentes", "Capture stopped while changing audio sources"))?;
     let (applied, confirmed) = oneshot::channel();
     let mut change = SourceChange {
         receivers: [None, None],
@@ -1498,7 +1499,7 @@ pub async fn wb_change_capture_sources(
     slot.send(CaptureChange::Sources(change));
     confirmed
         .await
-        .map_err(|_| "La captura se cerró durante el cambio de fuentes".into())
+        .map_err(|_| tr("La captura se cerró durante el cambio de fuentes", "Capture stopped while changing audio sources").into())
 }
 
 #[tauri::command]
@@ -1509,9 +1510,9 @@ pub async fn wb_retry_transcription(
 ) -> Result<(), String> {
     let active = state.run.lock().await;
     let run = active.as_ref().filter(|run| run.meeting_id == meeting_id && !run.task.is_finished())
-        .ok_or("La reunión no está capturando audio")?;
+        .ok_or(tr("La reunión no está capturando audio", "The meeting is not capturing audio"))?;
     run.changes.send(CaptureChange::RetryDecoder(channel)).await
-        .map_err(|_| "La captura se cerró antes de reiniciar la transcripción".into())
+        .map_err(|_| tr("La captura se cerró antes de reiniciar la transcripción", "Capture stopped before transcription could restart").into())
 }
 
 async fn finish_devices(devices: [Option<DeviceWorker>; 2]) -> Result<(), String> {
@@ -1539,7 +1540,7 @@ async fn stop_unstarted_track(mut track: Track) {
 async fn stop_run(app: &AppHandle, state: &Capture, id: &str, pause: bool) -> Result<(), String> {
     let mut active = state.run.lock().await;
     if active.as_ref().is_some_and(|run| run.meeting_id != id) {
-        return Err("Otra reunión está capturando audio".into());
+        return Err(tr("Otra reunión está capturando audio", "Another meeting is capturing audio").into());
     }
     if let Some(run) = active.take() {
         #[cfg(target_os = "macos")]

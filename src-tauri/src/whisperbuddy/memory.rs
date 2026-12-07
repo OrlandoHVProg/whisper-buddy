@@ -1,5 +1,6 @@
 //! Durable, meeting-scoped transcript and evidence for the WhisperBuddy workspace.
 
+use crate::whisperbuddy::localization::{tr, tr_format};
 use chrono::Utc;
 use rusqlite::{
     named_params, params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior,
@@ -535,7 +536,7 @@ const SEGMENT_COLUMNS: &str = "s.id, s.start_ms, s.end_ms, s.channel, s.speaker,
 type Result<T> = std::result::Result<T, String>;
 
 fn db_error(error: rusqlite::Error) -> String {
-    format!("No se pudo acceder al historial: {error}")
+    tr_format!("No se pudo acceder al historial: {error}", "Could not access meeting history: {error}")
 }
 
 fn init(connection: &mut Connection) -> Result<()> {
@@ -564,7 +565,7 @@ fn init(connection: &mut Connection) -> Result<()> {
         }
         1 => migrate_capture_clock(&tx)?,
         2..=SCHEMA_VERSION => {}
-        _ => return Err("Este historial pertenece a una versión posterior de WhisperBuddy".into()),
+        _ => return Err(tr("Este historial pertenece a una versión posterior de WhisperBuddy", "This history was created by a newer version of WhisperBuddy").into()),
     }
     if version < 3 {
         tx.execute_batch(
@@ -688,7 +689,7 @@ fn validate_id(id: &str) -> Result<()> {
     {
         Ok(())
     } else {
-        Err("Identificador de transcripción inválido".into())
+        Err(tr("Identificador de transcripción inválido", "Invalid transcript identifier").into())
     }
 }
 
@@ -738,7 +739,7 @@ fn create_meeting(
 }
 
 fn meeting_by_id(connection: &Connection, meeting_id: &str) -> Result<Meeting> {
-    find_meeting(connection, meeting_id)?.ok_or_else(|| "No se encuentra la reunión".into())
+    find_meeting(connection, meeting_id)?.ok_or_else(|| tr("No se encuentra la reunión", "Meeting not found").into())
 }
 
 fn find_meeting(connection: &Connection, meeting_id: &str) -> Result<Option<Meeting>> {
@@ -1110,7 +1111,7 @@ fn write_segments<'a>(
         for (segment, original_text) in segments {
             validate_id(&segment.id)?;
             if segment.start_ms < 0 || segment.end_ms < segment.start_ms {
-                return Err("Intervalo de transcripción inválido".into());
+                return Err(tr("Intervalo de transcripción inválido", "Invalid transcript range").into());
             }
             let text = require_text(segment.text, "la transcripción")?;
             insert
@@ -1135,7 +1136,7 @@ fn write_segments<'a>(
 fn record_gap(connection: &Connection, meeting_id: &str, gap: Gap) -> Result<()> {
     validate_id(&gap.id)?;
     if gap.start_ms < 0 || gap.end_ms.is_some_and(|end| end < gap.start_ms) {
-        return Err("Intervalo de interrupción inválido".into());
+        return Err(tr("Intervalo de interrupción inválido", "Invalid interruption range").into());
     }
     connection
         .execute(
@@ -1175,15 +1176,15 @@ fn review_segment(
         )
         .optional()
         .map_err(db_error)?
-        .ok_or("No se encuentra la intervención")?;
+        .ok_or(tr("No se encuentra la intervención", "Transcript entry not found"))?;
     // A classification-only edit can leave the previously confirmed replacement in place.
     let requested = review.supersedes_id.and_then(clean);
     if previous.is_some() && requested.is_some() && requested != previous {
-        return Err("Esta intervención ya sustituye a otra decisión".into());
+        return Err(tr("Esta intervención ya sustituye a otra decisión", "This entry already replaces another decision").into());
     }
     if currently_replaced && review.status != Status::Superseded {
         return Err(
-            "Esta decisión está marcada como sustituida por una intervención posterior".into(),
+            tr("Esta decisión está marcada como sustituida por una intervención posterior", "This decision was replaced by a later entry").into(),
         );
     }
     let supersedes = requested.or(previous);
@@ -1195,7 +1196,7 @@ fn review_segment(
             )
         {
             return Err(
-                "La sustitución requiere otro turno y una decisión o requisito vigente".into(),
+                tr("La sustitución requiere otro turno y una decisión o requisito vigente", "Replacing a decision requires another entry and a current decision or requirement").into(),
             );
         }
         let updated = tx
@@ -1209,7 +1210,7 @@ fn review_segment(
             )
             .map_err(db_error)?;
         if updated != 1 {
-            return Err("La decisión sustituida no está disponible en esta reunión".into());
+            return Err(tr("La decisión sustituida no está disponible en esta reunión", "The replaced decision is not available in this meeting").into());
         }
     }
     tx.execute(
@@ -1239,13 +1240,13 @@ fn add_document(
     pages: Vec<Page>,
 ) -> Result<Document> {
     if meeting_id.is_some() == profile.is_some() {
-        return Err("Selecciona una reunión o un perfil para autorizar el documento".into());
+        return Err(tr("Selecciona una reunión o un perfil para autorizar el documento", "Choose a meeting or profile to authorize the document").into());
     }
     if pages.is_empty()
         || pages.len() > 1_000
         || !pages.iter().any(|page| !page.text.trim().is_empty())
     {
-        return Err("El PDF no contiene texto utilizable o supera 1.000 páginas".into());
+        return Err(tr("El PDF no contiene texto utilizable o supera 1.000 páginas", "The PDF has no usable text or exceeds 1,000 pages").into());
     }
     let document = Document {
         id: Uuid::new_v4().to_string(),
@@ -1289,7 +1290,7 @@ fn remove_document(connection: &Connection, meeting_id: &str, document_id: &str)
         )
         .map_err(db_error)?;
     if changed == 0 {
-        return Err("El documento no está autorizado para esta reunión".into());
+        return Err(tr("El documento no está autorizado para esta reunión", "The document has not been authorized for this meeting").into());
     }
     Ok(())
 }
@@ -1622,7 +1623,7 @@ impl ContextFocus {
         )
         .optional()
         .map_err(db_error)?
-        .ok_or_else(|| "No se encuentra la intervención confirmada en esta reunión".into())
+        .ok_or_else(|| tr("No se encuentra la intervención confirmada en esta reunión", "The confirmed entry was not found in this meeting").into())
     }
 }
 
@@ -2178,7 +2179,7 @@ pub fn set_capture_origin(app: &AppHandle, meeting_id: &str, origin: i64) -> Res
         params![meeting_id, origin],
     ).map_err(db_error)?;
     if changed == 0 {
-        return Err("La reunión ya terminó o no existe".into());
+        return Err(tr("La reunión ya terminó o no existe", "The meeting has ended or no longer exists").into());
     }
     Ok(())
 }
@@ -2350,7 +2351,7 @@ fn set_meeting_options(
     mut options: MeetingOptions,
 ) -> Result<MeetingOptions> {
     if options.capture_model.as_deref().is_some_and(|model| !matches!(model, "parakeet-ultra" | "whisper-turbo")) {
-        return Err("Elige un modelo de transcripción disponible".into());
+        return Err(tr("Elige un modelo de transcripción disponible", "Choose an available transcription model").into());
     }
     if let Some(provider) = options.provider {
         options.response_model = Some(response_model(provider, options.response_model.as_deref())?);
@@ -2374,7 +2375,7 @@ fn set_meeting_options(
         )
         .map_err(db_error)?;
     if changed == 0 {
-        return Err("No se encuentra la reunión".into());
+        return Err(tr("No se encuentra la reunión", "Meeting not found").into());
     }
     Ok(options)
 }
@@ -2552,7 +2553,7 @@ pub fn wb_document_page(
         )
         .optional()
         .map_err(db_error)?
-        .ok_or_else(|| "No se encuentra una página autorizada".into())
+        .ok_or_else(|| tr("No se encuentra una página autorizada", "No authorized page found").into())
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -2565,7 +2566,7 @@ pub struct ExportSnapshot {
 
 pub(super) fn snapshot_documents(meeting_id: &str, snapshot: ExportSnapshot) -> Result<Exports> {
     if snapshot.meeting_id != meeting_id {
-        return Err("Vuelve a preparar los entregables de esta reunión".into());
+        return Err(tr("Vuelve a preparar los entregables de esta reunión", "Prepare this meeting's deliverables again").into());
     }
     Ok(snapshot.documents)
 }
@@ -2582,7 +2583,7 @@ pub async fn wb_export(app: AppHandle, meeting_id: String, directory: PathBuf, s
     let meeting = meeting_for(&app, &meeting_id)?;
     let documents = snapshot_documents(&meeting.id, snapshot)?;
     tokio::task::spawn_blocking(move || save_snapshot(&directory, &meeting.id, &documents))
-        .await.map_err(|_| "No se pudo guardar la exportación".to_owned())?
+        .await.map_err(|_| tr("No se pudo guardar la exportación", "Could not save the export").to_owned())?
 }
 
 #[tauri::command]
@@ -2599,7 +2600,7 @@ pub async fn wb_reveal_export(path: PathBuf) -> Result<()> {
             return Ok(());
         }
     }
-    Err("No se pudo mostrar la exportación. Comprueba que siga en la carpeta elegida.".into())
+    Err(tr("No se pudo mostrar la exportación. Comprueba que siga en la carpeta elegida.", "Could not show the export. Check that it is still in the selected folder.").into())
 }
 
 #[derive(Debug, Serialize)]
@@ -2618,12 +2619,12 @@ fn load_summary_draft(connection: &Connection, meeting_id: &str) -> Result<Summa
         )
         .optional()
         .map_err(db_error)?
-        .ok_or_else(|| "Termina la reunión para revisar su resumen".into())
+        .ok_or_else(|| tr("Termina la reunión para revisar su resumen", "End the meeting to review its summary").into())
 }
 
 fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str, preserve_previous: bool) -> Result<()> {
     if markdown.len() > 512 * 1024 {
-        return Err("El borrador supera el tamaño máximo de 512 KB".into());
+        return Err(tr("El borrador supera el tamaño máximo de 512 KB", "The draft exceeds the 512 KB limit").into());
     }
     let saved = connection
         .execute(
@@ -2636,7 +2637,7 @@ fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str,
         )
         .map_err(db_error)?;
     if saved == 0 {
-        return Err("Termina la reunión para guardar su resumen".into());
+        return Err(tr("Termina la reunión para guardar su resumen", "End the meeting to save its summary").into());
     }
     Ok(())
 }

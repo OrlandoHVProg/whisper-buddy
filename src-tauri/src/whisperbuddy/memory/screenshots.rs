@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::{tr, tr_format};
 use super::{connect, db_error, fold, meeting_by_id, Result, Source, SourceKind};
 use crate::whisperbuddy::integrations;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -39,7 +40,7 @@ pub(super) fn migrate(connection: &Connection) -> Result<()> {
 }
 
 fn legacy_path(app: &AppHandle, meeting_id: &str) -> Result<PathBuf> {
-    Uuid::parse_str(meeting_id).map_err(|_| "Identificador de reunión no válido")?;
+    Uuid::parse_str(meeting_id).map_err(|_| tr("Identificador de reunión no válido", "Invalid meeting identifier"))?;
     app.path()
         .app_data_dir()
         .map(|dir| {
@@ -65,7 +66,7 @@ fn remove_legacy(path: &std::path::Path) -> Result<()> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("No se pudo retirar la captura anterior: {error}")),
+        Err(error) => Err(tr_format!("No se pudo retirar la captura anterior: {error}", "Could not remove the previous screenshot: {error}")),
     }
 }
 
@@ -80,12 +81,12 @@ pub async fn wb_attach_screenshot(
     let encoded = preview
         .strip_prefix(PNG_PREFIX)
         .filter(|data| data.len() < 8_000_000)
-        .ok_or("Vista previa no válida")?;
+        .ok_or(tr("Vista previa no válida", "Invalid screenshot preview"))?;
     let png = STANDARD
         .decode(encoded)
-        .map_err(|_| "Vista previa no válida")?;
+        .map_err(|_| tr("Vista previa no válida", "Invalid screenshot preview"))?;
     if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err("Vista previa no válida".into());
+        return Err(tr("Vista previa no válida", "Invalid screenshot preview").into());
     }
     let now = chrono::Utc::now().timestamp_millis();
     let observed = observed_at.unwrap_or(now).min(now);
@@ -99,7 +100,7 @@ pub async fn wb_attach_screenshot(
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
         let meeting = meeting_by_id(&tx, &meeting_id)?;
         let current = saved_id(&tx, &meeting_id)?.or_else(|| path.is_file().then(|| LEGACY_ID.to_owned()));
-        if current != replace_id { return Err("La captura adjunta cambió. Vuelve a abrir la vista previa.".into()); }
+        if current != replace_id { return Err(tr("La captura adjunta cambió. Vuelve a abrir la vista previa.", "The attached screenshot changed. Reopen the preview.").into()); }
         let end = meeting.ended_at.as_deref().and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
             .map_or(observed, |time| time.timestamp_millis().min(observed));
         let start_ms = end.saturating_sub(meeting.capture_started_ms.unwrap_or(end)).max(0);
@@ -114,7 +115,7 @@ pub async fn wb_attach_screenshot(
         tx.commit().map_err(db_error)?;
         if let Err(error) = remove_legacy(&path) { log::warn!("{error}"); }
         Ok(Screenshot { id, start_ms: Some(start_ms), preview, text, ocr_error, allow_gemini: false, legacy: false })
-    }).await.map_err(|_| "Se interrumpió el reconocimiento de la captura")?
+    }).await.map_err(|_| tr("Se interrumpió el reconocimiento de la captura", "Screenshot text recognition was interrupted"))?
 }
 
 #[tauri::command]
@@ -173,7 +174,7 @@ pub fn wb_remove_screenshot(
     let current =
         saved_id(&tx, &meeting_id)?.or_else(|| path.is_file().then(|| LEGACY_ID.to_owned()));
     if current.as_deref() != Some(&screenshot_id) {
-        return Err("La captura adjunta cambió".into());
+        return Err(tr("La captura adjunta cambió", "The attached screenshot changed").into());
     }
     remove_legacy(&path)?;
     tx.execute(
@@ -196,7 +197,7 @@ pub fn wb_set_screenshot_consent(
         params![meeting_id, screenshot_id, allow],
     ).map_err(db_error)?;
     if changed == 0 {
-        return Err("Esta captura no tiene texto disponible".into());
+        return Err(tr("Esta captura no tiene texto disponible", "No text is available for this screenshot").into());
     }
     Ok(())
 }

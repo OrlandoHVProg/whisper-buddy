@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use super::localization::tr;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct PdfPage {
@@ -56,7 +57,7 @@ pub async fn wb_calendar_events(
         || chrono::DateTime::from_timestamp_millis(from_ms).is_none()
         || chrono::DateTime::from_timestamp_millis(to_ms).is_none()
     {
-        return Err("Elige un intervalo de calendario de hasta un año.".into());
+        return Err(tr("Elige un intervalo de calendario de hasta un año.", "Choose a calendar range of up to one year.").into());
     }
     platform::calendar_events(from_ms, to_ms, request_access.unwrap_or(true)).await
 }
@@ -74,8 +75,13 @@ pub(crate) async fn wb_screenshot_preview(
 }
 
 #[cfg(target_os = "macos")]
+pub(super) fn set_native_ui_english(english: bool) {
+    platform::set_native_ui_english(english);
+}
+
+#[cfg(target_os = "macos")]
 mod platform {
-    use super::{CalendarResult, PdfPage};
+    use super::{tr, CalendarResult, PdfPage};
     use serde::de::DeserializeOwned;
     use serde::Deserialize;
     use std::ffi::{c_char, c_void, CStr, CString};
@@ -85,6 +91,7 @@ mod platform {
     type NativeCompletion = extern "C" fn(*mut c_void, *mut c_char);
 
     extern "C" {
+        fn wb_native_set_ui_english(english: bool);
         fn wb_native_pdf_pages(path: *const c_char) -> *mut c_char;
         fn wb_native_screenshot_text(bytes: *const u8, len: usize) -> *mut c_char;
         fn wb_native_calendar_events(
@@ -101,6 +108,10 @@ mod platform {
             context: *mut c_void,
         );
         fn wb_native_free(json: *mut c_char);
+    }
+
+    pub(super) fn set_native_ui_english(english: bool) {
+        unsafe { wb_native_set_ui_english(english) };
     }
 
     #[derive(Deserialize)]
@@ -120,7 +131,7 @@ mod platform {
     // The native bridge sends an owned C string and a one-shot context.
     fn take_reply(json: *mut c_char) -> Result<String, String> {
         if json.is_null() {
-            return Err("macOS did not return a result.".into());
+            return Err(tr("macOS no devolvió un resultado.", "macOS did not return a result.").into());
         }
         let result = unsafe { CStr::from_ptr(json) }
             .to_str()
@@ -148,7 +159,7 @@ mod platform {
         start(native_complete, Box::into_raw(Box::new(sender)).cast());
         let reply = receiver
             .await
-            .map_err(|_| "The macOS request was interrupted.".to_string())??;
+            .map_err(|_| tr("Se interrumpió la solicitud a macOS.", "The macOS request was interrupted.").to_string())??;
         decode(reply)
     }
 
@@ -160,13 +171,13 @@ mod platform {
                 .and_then(|extension| extension.to_str())
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
         {
-            return Err("Choose a local PDF file.".into());
+            return Err(tr("Elige un archivo PDF local.", "Choose a local PDF file.").into());
         }
         let metadata = source.metadata().map_err(|error| error.to_string())?;
         if !metadata.is_file() || metadata.len() > 50 * 1024 * 1024 {
-            return Err("Choose a PDF file of at most 50 MiB.".into());
+            return Err(tr("Elige un PDF de hasta 50 MiB.", "Choose a PDF file of at most 50 MiB.").into());
         }
-        let path = CString::new(path).map_err(|_| "Invalid PDF path.")?;
+        let path = CString::new(path).map_err(|_| tr("Ruta de PDF no válida.", "Invalid PDF path."))?;
         let reply = take_reply(unsafe { wb_native_pdf_pages(path.as_ptr()) })?;
         decode(reply)
     }
@@ -244,14 +255,14 @@ mod platform {
 
 #[cfg(not(target_os = "macos"))]
 mod platform {
-    use super::{CalendarResult, PdfPage};
+    use super::{tr, CalendarResult, PdfPage};
 
     pub(super) fn pdf_pages(_path: String) -> Result<Vec<PdfPage>, String> {
-        Err("Local PDF OCR requires macOS.".into())
+        Err(tr("El OCR local de PDF requiere macOS.", "Local PDF OCR requires macOS.").into())
     }
 
     pub(super) fn screenshot_text(_bytes: &[u8]) -> Result<String, String> {
-        Err("El OCR de capturas requiere macOS.".into())
+        Err(tr("El OCR de capturas requiere macOS.", "Screenshot OCR requires macOS.").into())
     }
 
     pub(super) async fn calendar_events(
@@ -259,15 +270,15 @@ mod platform {
         _to_ms: i64,
         _request_access: bool,
     ) -> Result<CalendarResult, String> {
-        Err("El calendario de WhisperBuddy requiere macOS.".into())
+        Err(tr("El calendario de WhisperBuddy requiere macOS.", "WhisperBuddy's calendar requires macOS.").into())
     }
 
     pub(super) async fn open_calendar_settings() -> Result<(), String> {
-        Err("Los ajustes de Calendario requieren macOS.".into())
+        Err(tr("Los ajustes de Calendario requieren macOS.", "Calendar settings require macOS.").into())
     }
 
     pub(super) async fn screenshot_preview(_privacy_enabled: bool) -> Result<Option<String>, String> {
-        Err("The system screenshot picker requires macOS.".into())
+        Err(tr("El selector de capturas requiere macOS.", "The system screenshot picker requires macOS.").into())
     }
 }
 

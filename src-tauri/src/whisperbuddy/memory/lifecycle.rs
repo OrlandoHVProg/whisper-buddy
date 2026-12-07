@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::tr;
 use super::{
     connect, context_query, db_error, meeting_by_id, phrase_query, Meeting, Result, Segment,
     Source, Status, SEGMENT_COLUMNS,
@@ -69,7 +70,7 @@ pub(super) fn link_calendar_occurrence(connection: &Connection, meeting: &mut Me
     };
     let valid_key = |key: &str| !key.trim().is_empty() && key.len() <= 4096;
     if !valid_key(&event.occurrence_key) || event.series_key.as_deref().is_some_and(|key| !valid_key(key)) {
-        return Err("Identificador de Calendario inválido".into());
+        return Err(tr("Identificador de Calendario inválido", "Invalid Calendar identifier").into());
     }
     let exists: bool = connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM meetings WHERE calendar_occurrence=?1)",
@@ -77,7 +78,7 @@ pub(super) fn link_calendar_occurrence(connection: &Connection, meeting: &mut Me
         |row| row.get(0),
     ).map_err(db_error)?;
     if exists {
-        return Err("Ya hay una sesión para este evento. Ábrela desde Calendario".into());
+        return Err(tr("Ya hay una sesión para este evento. Ábrela desde Calendario", "A session already exists for this event. Open it from Calendar").into());
     }
     if let Some(key) = &event.series_key {
         let group = connection.query_row(
@@ -121,7 +122,7 @@ pub(super) fn reuse_preparation(
 ) -> Result<()> {
     let Some(source_id) = source_meeting_id else {
         if use_previous_context || cloud || !documents.is_empty() {
-            return Err("Elige la reunión cuya preparación quieres reutilizar".into());
+            return Err(tr("Elige la reunión cuya preparación quieres reutilizar", "Choose the meeting whose setup you want to reuse").into());
         }
         return Ok(());
     };
@@ -137,7 +138,7 @@ pub(super) fn reuse_preparation(
             )
             .map_err(db_error)?;
         if copied == 0 {
-            return Err("Un PDF seleccionado ya no está en la reunión anterior".into());
+            return Err(tr("Un PDF seleccionado ya no está en la reunión anterior", "A selected PDF is no longer in the previous meeting").into());
         }
         connection
             .execute(
@@ -280,7 +281,7 @@ pub(in crate::whisperbuddy) fn with_meeting_write<T>(
 }
 
 pub(super) async fn delete_meeting(app: AppHandle, meeting_id: String) -> Result<()> {
-    Uuid::parse_str(&meeting_id).map_err(|_| "Identificador de reunión no válido")?;
+    Uuid::parse_str(&meeting_id).map_err(|_| tr("Identificador de reunión no válido", "Invalid meeting identifier"))?;
     let handle = app.clone();
     let id = meeting_id.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -291,17 +292,17 @@ pub(super) async fn delete_meeting(app: AppHandle, meeting_id: String) -> Result
         })
     })
     .await
-    .map_err(|_| "No se pudo borrar la reunión")??;
+    .map_err(|_| tr("No se pudo borrar la reunión", "Could not delete the meeting"))??;
 
     app.state::<Requests>().forget_meeting(&meeting_id).await;
     tauri::async_runtime::spawn_blocking(move || finish_deletion(&app, &meeting_id))
         .await
         .map_err(|_| {
-            "La reunión ya se borró del historial. Sus archivos se limpiarán al abrir la app."
+            tr("La reunión ya se borró del historial. Sus archivos se limpiarán al abrir la app.", "The meeting was removed from history. Its files will be cleaned up when the app opens.")
         })?
         .map_err(|error| {
             log::warn!("WhisperBuddy pending deletion: {error}");
-            "La reunión ya se borró del historial. Sus archivos se limpiarán al abrir la app."
+            tr("La reunión ya se borró del historial. Sus archivos se limpiarán al abrir la app.", "The meeting was removed from history. Its files will be cleaned up when the app opens.")
                 .into()
         })
 }
@@ -332,7 +333,7 @@ pub(super) fn record_deletion(connection: &mut Connection, id: &str) -> Result<(
             .map_err(db_error)?
             == 0
         {
-            return Err("No se encuentra la reunión".into());
+            return Err(tr("No se encuentra la reunión", "Meeting not found").into());
         }
         tx.execute(
             "INSERT INTO pending_meeting_deletions(id) VALUES (?1)",
@@ -344,7 +345,7 @@ pub(super) fn record_deletion(connection: &mut Connection, id: &str) -> Result<(
 }
 
 fn finish_deletion(app: &AppHandle, id: &str) -> Result<()> {
-    Uuid::parse_str(id).map_err(|_| "Identificador de reunión no válido")?;
+    Uuid::parse_str(id).map_err(|_| tr("Identificador de reunión no válido", "Invalid meeting identifier"))?;
     app.state::<Index>().revoke_meeting(id)?;
     let app_data = app
         .path()
@@ -358,7 +359,7 @@ fn finish_deletion(app: &AppHandle, id: &str) -> Result<()> {
 }
 
 pub(super) fn remove_meeting_files(app_data: &Path, id: &str) -> Result<()> {
-    Uuid::parse_str(id).map_err(|_| "Identificador de reunión no válido")?;
+    Uuid::parse_str(id).map_err(|_| tr("Identificador de reunión no válido", "Invalid meeting identifier"))?;
     for folder in ["meeting-files", "recordings"] {
         let base = app_data.join(folder);
         match std::fs::symlink_metadata(&base) {

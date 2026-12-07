@@ -1,4 +1,6 @@
 //! Authorized, rebuildable local evidence. This database is independent of meeting capture.
+
+use crate::whisperbuddy::localization::tr;
 mod files;
 mod graphify;
 mod graphify_evidence;
@@ -437,7 +439,7 @@ impl Index {
                 Ok(_) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(_) => {
-                    return Err("No se pudo preparar el índice privado de fuentes locales".into())
+                    return Err(tr("No se pudo preparar el índice privado de fuentes locales", "Could not prepare the private local sources index").into())
                 }
             }
         }
@@ -445,7 +447,7 @@ impl Index {
             .map(|file| file.is_file() && !file.file_type().is_symlink())
             .unwrap_or(cfg!(not(unix)))
         {
-            return Err("No se pudo abrir el índice privado de fuentes locales".into());
+            return Err(tr("No se pudo abrir el índice privado de fuentes locales", "Could not open the private local sources index").into());
         }
         let mut connection = Connection::open(&self.path).map_err(index_error)?;
         connection.busy_timeout(timeout).map_err(index_error)?;
@@ -490,7 +492,7 @@ impl Index {
             initialized = self.share_roots(&mut connection, timeout)?;
         }
         if initialized != SCHEMA_VERSION {
-            return Err("El índice local requiere una versión más reciente de WhisperBuddy".into());
+            return Err(tr("El índice local requiere una versión más reciente de WhisperBuddy", "The local index requires a newer version of WhisperBuddy").into());
         }
         Ok(connection)
     }
@@ -666,7 +668,7 @@ impl Index {
             params![path_text, source.kind.as_str(), scope, id], |row| row.get::<_, String>(0),
         ).optional().map_err(index_error)?;
         if duplicate.is_some() {
-            return Err("Esta fuente ya está vinculada a ese alcance".into());
+            return Err(tr("Esta fuente ya está vinculada a ese alcance", "This source is already linked to that scope").into());
         }
         let new_id = Uuid::new_v4().to_string();
         // A path already indexed for another meeting or profile is ready at once.
@@ -693,7 +695,7 @@ impl Index {
             )
             .map_err(index_error)?;
         if grants >= MAX_GRANTS || (shared.is_none() && roots >= MAX_SOURCES) {
-            return Err("Se alcanzó el límite de fuentes locales vinculadas".into());
+            return Err(tr("Se alcanzó el límite de fuentes locales vinculadas", "The limit for linked local sources has been reached").into());
         }
         let (root_id, updated_at, error) = shared.unwrap_or_else(|| (new_id.clone(), None, None));
         tx.execute(
@@ -719,7 +721,7 @@ impl Index {
             .map_err(index_error)?
             == 0
         {
-            return Err("La fuente local ya no está vinculada".into());
+            return Err(tr("La fuente local ya no está vinculada", "The local source is no longer linked").into());
         }
         let mut source = source_by_id(&connection, source_id)?;
         drop(change);
@@ -1272,13 +1274,13 @@ impl Index {
         let (id, revision) = parse_citation(citation_id)?;
         let connection = self.open()?;
         let mut candidate = Self::citation_candidate(&connection, scope, id)?
-            .ok_or("El pasaje ya no está disponible en las fuentes autorizadas")?;
+            .ok_or(tr("El pasaje ya no está disponible en las fuentes autorizadas", "The passage is no longer available in the authorized sources"))?;
         let file = files::verify(
             &candidate.source,
             &candidate.hit.relative_path,
             &mut HashMap::new(),
         )
-        .ok_or("La fuente cambió de ubicación o ya no está disponible")?;
+        .ok_or(tr("La fuente cambió de ubicación o ya no está disponible", "The source has moved or is no longer available"))?;
         if file.revision != candidate.hit.revision {
             let chunks =
                 files::fragments(&candidate.source, &candidate.hit.relative_path, &file.text);
@@ -1291,7 +1293,7 @@ impl Index {
                         &chunk.key,
                     ) == id
                 })
-                .ok_or("El pasaje cambió y ya no se encuentra en la fuente")?;
+                .ok_or(tr("El pasaje cambió y ya no se encuentra en la fuente", "The passage changed and is no longer in the source"))?;
             candidate.hit.title = chunk.title;
             candidate.hit.heading = chunk.heading;
             candidate.hit.block = chunk.block;
@@ -1301,7 +1303,7 @@ impl Index {
         }
         let Some(allow_cloud) = still_allowed(&connection, &candidate.source.id, scope, false)?
         else {
-            return Err("La fuente local ya no está vinculada".into());
+            return Err(tr("La fuente local ya no está vinculada", "The local source is no longer linked").into());
         };
         candidate.hit.allow_cloud = allow_cloud;
         candidate.hit.revision = file.revision;
@@ -1402,7 +1404,7 @@ impl Index {
                     }
                     source_bytes = source_bytes.saturating_add(stamp.len());
                     if source_bytes > files::source_byte_limit() {
-                        return Err("La fuente supera el límite total de texto indexable".into());
+                        return Err(tr("La fuente supera el límite total de texto indexable", "The source exceeds the indexable text limit").into());
                     }
                     present.insert(path.clone());
                     if let (Some(checkout), Some(stamp)) = (&mut checkout, before) {
@@ -1429,7 +1431,7 @@ impl Index {
             };
             source_bytes = source_bytes.saturating_add(file.text.len());
             if source_bytes > files::source_byte_limit() {
-                return Err("La fuente supera el límite total de texto indexable".into());
+                return Err(tr("La fuente supera el límite total de texto indexable", "The source exceeds the indexable text limit").into());
             }
             present.insert(path.clone());
             if let Some((revision, commit, stored)) = old.get(path) {
@@ -1557,23 +1559,23 @@ fn graph_direction(query: &str) -> Option<(graphify::Direction, usize)> {
 
 fn path_text(path: &Path) -> Result<&str> {
     path.to_str()
-        .ok_or_else(|| "La ruta contiene caracteres que no se pueden indexar".into())
+        .ok_or_else(|| tr("La ruta contiene caracteres que no se pueden indexar", "The path contains characters that cannot be indexed").into())
 }
 
 fn index_error(error: rusqlite::Error) -> String {
     if matches!(error, rusqlite::Error::SqliteFailure(failure, _)
         if failure.code == rusqlite::ErrorCode::OperationInterrupted)
     {
-        return "La búsqueda en fuentes locales superó el tiempo de espera".into();
+        return tr("La búsqueda en fuentes locales superó el tiempo de espera", "Searching local sources timed out").into();
     }
     log::warn!("Local context SQLite operation failed: {error}");
     if matches!(error, rusqlite::Error::SqliteFailure(failure, _)
         if matches!(failure.code, rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked))
     {
-        return "El índice de fuentes locales está ocupado. Vuelve a intentarlo en unos segundos."
+        return tr("El índice de fuentes locales está ocupado. Vuelve a intentarlo en unos segundos.", "The local sources index is busy. Try again in a few seconds.")
             .into();
     }
-    "No se pudo acceder al índice de fuentes locales".into()
+    tr("No se pudo acceder al índice de fuentes locales", "Could not access the local sources index").into()
 }
 
 fn read_source(row: &Row<'_>) -> rusqlite::Result<LocalSource> {
@@ -1646,7 +1648,7 @@ fn source_by_id(connection: &Connection, id: &str) -> Result<LocalSource> {
         )
         .optional()
         .map_err(index_error)?
-        .ok_or_else(|| "La fuente local ya no está vinculada".into())
+        .ok_or_else(|| tr("La fuente local ya no está vinculada", "The local source is no longer linked").into())
 }
 
 fn still_allowed(
@@ -1690,12 +1692,12 @@ fn citation(id: &str, revision: &str) -> String {
 }
 
 fn parse_citation(id: &str) -> Result<(&str, &str)> {
-    let (fragment, revision) = id.split_once(':').ok_or("Cita local inválida")?;
+    let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]
         .into_iter()
         .all(|part| part.len() == 64 && part.bytes().all(|byte| byte.is_ascii_hexdigit()))
     {
-        return Err("Cita local inválida".into());
+        return Err(tr("Cita local inválida", "Invalid local citation").into());
     }
     Ok((fragment, revision))
 }
@@ -1840,7 +1842,7 @@ pub async fn wb_local_context_link(
     let scope = match (source.meeting_id, source.profile) {
         (Some(id), None) => Scope::Meeting(id),
         (None, Some(profile)) => Scope::Profile(profile_name(profile).into()),
-        _ => return Err("Elige una reunión o un perfil para la fuente".into()),
+        _ => return Err(tr("Elige una reunión o un perfil para la fuente", "Choose a meeting or profile for the source").into()),
     };
     let index = index.inner().clone();
     let worker = index.clone();
@@ -1862,7 +1864,7 @@ pub async fn wb_local_context_link(
         }
     })
     .await
-    .map_err(|_| "No se pudo vincular la fuente local")??;
+    .map_err(|_| tr("No se pudo vincular la fuente local", "Could not link the local source"))??;
     linked.indexing = true;
     background_refresh(worker, vec![linked.id.clone()]);
     Ok(linked)
@@ -1877,7 +1879,7 @@ pub async fn wb_local_context_update(
     let index = index.inner().clone();
     tauri::async_runtime::spawn_blocking(move || index.configure(&source_id, allow_gemini))
         .await
-        .map_err(|_| "No se pudo actualizar la fuente local")?
+        .map_err(|_| tr("No se pudo actualizar la fuente local", "Could not update the local source"))?
 }
 
 #[tauri::command]
@@ -1892,7 +1894,7 @@ pub async fn wb_local_context_unlink(index: State<'_, Index>, source_id: String)
     let index = index.inner().clone();
     tauri::async_runtime::spawn_blocking(move || index.revoke(&source_id))
         .await
-        .map_err(|_| "No se pudo retirar la fuente local")?
+        .map_err(|_| tr("No se pudo retirar la fuente local", "Could not remove the local source"))?
 }
 
 #[tauri::command]
@@ -1915,7 +1917,7 @@ pub async fn wb_local_context_resolve(
         )
     })
     .await
-    .map_err(|_| "No se pudo abrir el pasaje local")?
+    .map_err(|_| tr("No se pudo abrir el pasaje local", "Could not open the local passage"))?
 }
 
 #[tauri::command]
@@ -1939,7 +1941,7 @@ pub async fn wb_local_context_open(
         files::open_target(&resolved.hit)
     })
     .await
-    .map_err(|_| "No se pudo abrir la fuente local")?
+    .map_err(|_| tr("No se pudo abrir la fuente local", "Could not open the local source"))?
 }
 
 #[derive(Serialize)]

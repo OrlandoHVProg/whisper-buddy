@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { FileText, FolderOpen, GitBranch, RotateCw, X } from "lucide-react";
 import { commands, type LocalSource, type LocalSourceKind, type Profile, type Provider } from "./api";
 import { Modal } from "./Dialog";
+import { useI18n, type Translate } from "./i18n";
 
 export interface DraftLocalSource {
   kind: LocalSourceKind;
@@ -21,31 +22,34 @@ export function countLocalSources(sources: readonly SourceAccess[]) {
   return new Set(sources.map(({ kind, path }) => `${kind}:${path}`)).size;
 }
 
-export function localSourceAvailability(sources: readonly SourceAccess[] | undefined, provider: Provider, { preparing = false, error = false } = {}) {
-  if (error) return "Estado de fuentes locales no disponible";
-  if (!sources) return "Consultando fuentes locales…";
-  if (!sources.length) return "Sin fuentes locales";
+export function localSourceAvailability(sources: readonly SourceAccess[] | undefined, provider: Provider, { preparing = false, error = false } = {}, t: Translate = (es) => es) {
+  if (error) return t("Estado de fuentes locales no disponible", "Local source status unavailable");
+  if (!sources) return t("Consultando fuentes locales…", "Checking local sources…");
+  if (!sources.length) return t("Sin fuentes locales", "No local sources");
 
   const cloud = provider === "gemini_flash" || provider === "gemini_live";
-  const name = cloud ? "Gemini" : provider === "ollama" ? "Ollama" : "el simulador";
+  const name = cloud ? "Gemini" : provider === "ollama" ? "Ollama" : t("el simulador", "the simulator");
   const linked = countLocalSources(sources);
   const eligible = countLocalSources(sources.filter((source) => (!cloud || source.allowGemini) && (preparing || Boolean(source.files))));
-  const permission = preparing && cloud ? "con permiso" : eligible === 1 ? "disponible" : "disponibles";
-  const indexing = !preparing && sources.some(awaitingIndex) ? " · Indexando…" : "";
-  return `${linked} ${linked === 1 ? "fuente enlazada" : "fuentes enlazadas"} · ${eligible} ${permission} para ${name}${indexing}`;
+  const permission = preparing && cloud ? t("con permiso", "authorized") : t(eligible === 1 ? "disponible" : "disponibles", "available");
+  const indexing = !preparing && sources.some(awaitingIndex) ? t(" · Indexando…", " · Indexing…") : "";
+  const linkedLabel = linked === 1 ? t("fuente enlazada", "linked source") : t("fuentes enlazadas", "linked sources");
+  return t(`${linked} ${linkedLabel} · ${eligible} ${permission} para ${name}${indexing}`,
+    `${linked} ${linkedLabel} · ${eligible} ${permission} for ${name}${indexing}`);
 }
 
 type RepoHint = { path: string; label: string };
 const sourceChoices = [
-  { kind: "obsidian", directory: false, title: "Añadir nota Markdown", icon: FileText },
-  { kind: "obsidian", directory: true, title: "Añadir carpeta de notas Markdown", icon: FolderOpen },
-  { kind: "git", directory: true, title: "Añadir repositorio Git", icon: GitBranch },
+  { kind: "obsidian", directory: false, title: ["Añadir nota Markdown", "Add Markdown note"], icon: FileText },
+  { kind: "obsidian", directory: true, title: ["Añadir carpeta de notas Markdown", "Add Markdown folder"], icon: FolderOpen },
+  { kind: "git", directory: true, title: ["Añadir repositorio Git", "Add Git repository"], icon: GitBranch },
 ] as const;
 
 export const localSourceName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function SourcePicker({ disabled, onPick }: { disabled: boolean; onPick: (kind: LocalSourceKind, path: string) => Promise<void> }) {
+  const { t } = useI18n();
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -62,7 +66,7 @@ function SourcePicker({ disabled, onPick }: { disabled: boolean; onPick: (kind: 
     setWorking(true);
     setError("");
     try {
-      const path = await open({ title: choice.title, directory: choice.directory,
+      const path = await open({ title: t(choice.title[0], choice.title[1]), directory: choice.directory,
         filters: choice.directory ? undefined : [{ name: "Markdown", extensions: ["md"] }] });
       if (typeof path === "string") await onPick(choice.kind, path);
     } catch (error) {
@@ -73,32 +77,35 @@ function SourcePicker({ disabled, onPick }: { disabled: boolean; onPick: (kind: 
   }
 
   return <>
-    <div className="local-source-actions source-picker-actions">{sourceChoices.map((choice) => <button key={choice.title} type="button" disabled={disabled || working} onClick={(event) => void pick(choice, event.currentTarget)}>
-      <choice.icon size={15} aria-hidden="true" /> {choice.title}
+    <div className="local-source-actions source-picker-actions">{sourceChoices.map((choice) => <button key={`${choice.kind}:${choice.directory}`} type="button" disabled={disabled || working} onClick={(event) => void pick(choice, event.currentTarget)}>
+      <choice.icon size={15} aria-hidden="true" /> {t(choice.title[0], choice.title[1])}
     </button>)}</div>
     {error && <p className="warning" role="alert">{error}</p>}
   </>;
 }
 
 function ScopeSelect({ label, value, change }: { label: string; value: DraftLocalSource["scope"]; change: (value: DraftLocalSource["scope"]) => void }) {
+  const { t } = useI18n();
   return <select aria-label={label} value={value} onChange={(event) => change(event.target.value === "profile" ? "profile" : "meeting")}>
-    <option value="meeting">Solo esta reunión</option>
-    <option value="profile">Todas las sesiones del perfil</option>
+    <option value="meeting">{t("Solo esta reunión", "This meeting only")}</option>
+    <option value="profile">{t("Todas las sesiones del perfil", "All sessions in this profile")}</option>
   </select>;
 }
 
 function CloudToggle({ name, allowed, disabled, change }: { name: string; allowed: boolean; disabled?: boolean; change: (value: boolean) => void }) {
-  return <label className="local-source-consent" title="El proveedor en la nube puede recibir extractos de esta fuente.">
-    <input type="checkbox" aria-label={`Permitir el envío a la nube para ${name}`}
-      aria-description="El proveedor en la nube puede recibir extractos de esta fuente."
+  const { t } = useI18n();
+  return <label className="local-source-consent" title={t("El proveedor en la nube puede recibir extractos de esta fuente.", "The cloud provider may receive excerpts from this source.")}>
+    <input type="checkbox" aria-label={t(`Permitir el envío a la nube para ${name}`, `Allow cloud access for ${name}`)}
+      aria-description={t("El proveedor en la nube puede recibir extractos de esta fuente.", "The cloud provider may receive excerpts from this source.")}
       checked={allowed} disabled={disabled} onChange={(event) => change(event.target.checked)} />
-    Permitir el envío a la nube
+    {t("Permitir el envío a la nube", "Allow sending to the cloud")}
   </label>;
 }
 
 function SourceDetails({ source, index, error }: { source: Pick<LocalSource, "label" | "kind" | "path">; index: string; error?: string | null }) {
+  const { t } = useI18n();
   return <details className="local-source-details">
-    <summary aria-label={`Detalles de ${source.label}`}>{error ? "Detalles · error de indexación" : "Detalles"}</summary>
+    <summary aria-label={t(`Detalles de ${source.label}`, `Details for ${source.label}`)}>{error ? t("Detalles · error de indexación", "Details · indexing error") : t("Detalles", "Details")}</summary>
     <small>{source.kind === "git" ? "Git" : "Markdown"} · {source.path}</small>
     <small>{index}</small>
     {error && <small className="warning">{error}</small>}
@@ -106,24 +113,26 @@ function SourceDetails({ source, index, error }: { source: Pick<LocalSource, "la
 }
 
 function LinkedSource({ source, showPermission = false }: { source: LocalSource; showPermission?: boolean }) {
+  const { t } = useI18n();
   const KindIcon = source.kind === "git" ? GitBranch : FileText;
-  const scope = source.scope.kind === "profile" ? "Perfil" : source.scope.kind === "project" ? "Proyecto" : "Esta reunión";
-  const index = source.indexing ? "Indexando…" : source.error ? "Error de indexación" : source.updatedAt
-    ? `${source.files} ${source.files === 1 ? "archivo" : "archivos"}` : "Pendiente de indexar";
+  const scope = source.scope.kind === "profile" ? t("Perfil", "Profile") : source.scope.kind === "project" ? t("Proyecto", "Project") : t("Esta reunión", "This meeting");
+  const index = source.indexing ? t("Indexando…", "Indexing…") : source.error ? t("Error de indexación", "Indexing error") : source.updatedAt
+    ? `${source.files} ${source.files === 1 ? t("archivo", "file") : t("archivos", "files")}` : t("Pendiente de indexar", "Waiting to be indexed");
   return <div className="local-source-name">
     <strong><KindIcon size={16} aria-hidden="true" />{source.label}</strong>
     <div className="local-source-status">
       <small>{scope}</small>
-      {showPermission && <small>{source.allowGemini ? "Envío a la nube permitido" : "Solo local"}</small>}
+      {showPermission && <small>{source.allowGemini ? t("Envío a la nube permitido", "Cloud access allowed") : t("Solo local", "Local only")}</small>}
     </div>
     <SourceDetails source={source} index={index} error={source.error} />
   </div>;
 }
 
 function RepoSuggestion({ hint, disabled, onAdd }: { hint?: RepoHint; disabled?: boolean; onAdd: (hint: RepoHint) => void }) {
+  const { t } = useI18n();
   if (!hint) return null;
-  return <div className="local-source-hint"><span>Repositorio indicado en la nota <strong title={hint.path}>{hint.label}</strong></span>
-    <button type="button" disabled={disabled} onClick={() => onAdd(hint)}><GitBranch size={15} aria-hidden="true" /> Autorizar repositorio</button>
+  return <div className="local-source-hint"><span>{t("Repositorio indicado en la nota", "Repository referenced in the note")} <strong title={hint.path}>{hint.label}</strong></span>
+    <button type="button" disabled={disabled} onClick={() => onAdd(hint)}><GitBranch size={15} aria-hidden="true" /> {t("Autorizar repositorio", "Authorize repository")}</button>
   </div>;
 }
 
@@ -173,6 +182,7 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
   summaryRef: Ref<HTMLElement>;
   onChange: (sources: DraftLocalSource[]) => void;
 }) {
+  const { t } = useI18n();
   const [hint, setHint] = useState<RepoHint>();
 
   const add = (kind: LocalSourceKind, path: string) => {
@@ -185,19 +195,19 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
   const count = countLocalSources([...sources, ...(inherited ?? [])]);
   const previousPermissions = sources.filter(({ previouslyAllowedGemini, scope }) => previouslyAllowedGemini && scope === "meeting");
   return <details className="local-sources-setup" open={expanded} onToggle={(event) => onExpand(event.currentTarget.open)}>
-    <summary ref={summaryRef}>Fuentes locales {count > 0 && <span>{count}</span>}</summary>
+    <summary ref={summaryRef}>{t("Fuentes locales", "Local sources")} {count > 0 && <span>{count}</span>}</summary>
     <div className="local-sources-body">
       {!profileError && <p className="muted-text" role="status">{availability}</p>}
       {profileError && <div className="local-source-feedback">
-        <p className="warning" role="alert">No se pudieron consultar las fuentes del perfil. {profileError}</p>
-        <button type="button" onClick={retryProfile}>Reintentar</button>
+        <p className="warning" role="alert">{t("No se pudieron consultar las fuentes del perfil.", "Could not load profile sources.")} {profileError}</p>
+        <button type="button" onClick={retryProfile}>{t("Reintentar", "Retry")}</button>
       </div>}
-      {!!inherited?.length && <ul className="local-source-list" aria-label="Fuentes del perfil">
+      {!!inherited?.length && <ul className="local-source-list" aria-label={t("Fuentes del perfil", "Profile sources")}>
         {inherited.map((source) => <li className="local-source" key={source.id}><LinkedSource source={source} showPermission /></li>)}
       </ul>}
       {previousPermissions.length > 0 && <div className="local-source-actions">
         <button type="button" disabled={previousPermissions.every((source) => source.allowGemini)} onClick={() => onChange(sources.map((source) => previousPermissions.includes(source)
-          ? { ...source, allowGemini: true } : source))}>Aplicar permisos de la sesión anterior</button>
+          ? { ...source, allowGemini: true } : source))}>{t("Aplicar permisos de la sesión anterior", "Apply permissions from the previous session")}</button>
       </div>}
       <SourcePicker disabled={false} onPick={async (kind, path) => {
         add(kind, path);
@@ -209,13 +219,13 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
         const Icon = source.kind === "git" ? GitBranch : FileText;
         return <li className="local-source" key={`${source.kind}:${source.path}`}>
           <div className="local-source-name"><strong><Icon size={16} aria-hidden="true" />{name}</strong>
-            {source.previouslyAllowedGemini && source.scope === "meeting" && <small>Envío a la nube permitido en la sesión anterior</small>}
-            <SourceDetails source={{ ...source, label: name }} index="Se indexará al crear la reunión" />
+            {source.previouslyAllowedGemini && source.scope === "meeting" && <small>{t("Envío a la nube permitido en la sesión anterior", "Cloud access allowed in the previous session")}</small>}
+            <SourceDetails source={{ ...source, label: name }} index={t("Se indexará al crear la reunión", "Indexed when the meeting is created")} />
           </div>
           <div className="local-source-actions">
-            <ScopeSelect label={`Alcance de ${name}`} value={source.scope} change={(scope) => change(source, { scope, allowGemini: false })} />
+            <ScopeSelect label={t(`Alcance de ${name}`, `Scope for ${name}`)} value={source.scope} change={(scope) => change(source, { scope, allowGemini: false })} />
             <CloudToggle name={name} allowed={source.allowGemini} change={(allowGemini) => change(source, { allowGemini })} />
-            <button className="icon-button" type="button" aria-label={`Retirar ${name}`} onClick={() => onChange(sources.filter((item) => item !== source))}><X size={16} aria-hidden="true" /></button>
+            <button className="icon-button" type="button" aria-label={t(`Retirar ${name}`, `Remove ${name}`)} onClick={() => onChange(sources.filter((item) => item !== source))}><X size={16} aria-hidden="true" /></button>
           </div>
         </li>;
       })}</ul>}
@@ -269,6 +279,7 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
   onChange: () => void;
   onRetry: () => void;
 }) {
+  const { t } = useI18n();
   const [scope, setScope] = useState<DraftLocalSource["scope"]>("meeting");
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
@@ -299,7 +310,7 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
   }
 
   async function add(kind: LocalSourceKind, path: string) {
-    await mutate("Vinculando fuente…", async () => {
+    await mutate(t("Vinculando fuente…", "Linking source…"), async () => {
       await commands.linkLocalSource({ kind, path, allowGemini: false, ...(scope === "meeting" ? { meetingId } : { profile }) });
       setHint(await relatedRepo(kind, path));
     });
@@ -307,42 +318,45 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
 
   function unlink(source: LocalSource) {
     setUnlinkTarget(undefined);
-    void mutate("Retirando fuente…", async () => {
+    void mutate(t("Retirando fuente…", "Removing source…"), async () => {
       await commands.unlinkLocalSource(source.id);
       focusControlsAfterUnlink.current = true;
     });
   }
 
   return <div className="local-sources-body">
-    {sources && !listError && <p className="muted-text" role="status">{localSourceAvailability(sources, provider)}</p>}
+    {sources && !listError && <p className="muted-text" role="status">{localSourceAvailability(sources, provider, {}, t)}</p>}
     <fieldset ref={controls} className="local-sources-controls" disabled={Boolean(pending)}>
-      <label>Alcance<ScopeSelect label="Alcance de las nuevas fuentes" value={scope} change={setScope} /></label>
+      <label>{t("Alcance", "Scope")}<ScopeSelect label={t("Alcance de las nuevas fuentes", "Scope for new sources")} value={scope} change={setScope} /></label>
       <SourcePicker disabled={Boolean(pending)} onPick={add} />
       <RepoSuggestion hint={hint} disabled={Boolean(pending)} onAdd={({ path }) => void add("git", path)} />
     </fieldset>
     {pending && <p className="muted-text" role="status">{pending}</p>}
     {error && <p className="warning local-source-error" role="alert">{error}</p>}
     {listError && <div className="local-source-feedback">
-      <p className="warning" role="alert">No se pudieron consultar las fuentes. {listError}</p>
-      <button type="button" disabled={Boolean(pending)} onClick={onRetry}>Reintentar</button>
+      <p className="warning" role="alert">{t("No se pudieron consultar las fuentes.", "Could not load sources.")} {listError}</p>
+      <button type="button" disabled={Boolean(pending)} onClick={onRetry}>{t("Reintentar", "Retry")}</button>
     </div>}
-    {sources === undefined ? !listError && <p className="muted-text" role="status">Consultando fuentes…</p> : !!sources.length &&
+    {sources === undefined ? !listError && <p className="muted-text" role="status">{t("Consultando fuentes…", "Checking sources…")}</p> : !!sources.length &&
       <ul className="local-source-list">{sources.map((source) => <li className="local-source" key={source.id}>
         <LinkedSource source={source} />
         <div className="local-source-actions">
-          <CloudToggle name={source.label} allowed={source.allowGemini} disabled={Boolean(pending)} change={(allowed) => void mutate("Guardando permiso…", () => commands.allowGeminiForSource(source.id, allowed))} />
-          <button type="button" className="icon-button" title="Reindexar" aria-label={`Reindexar ${source.label}`} disabled={Boolean(pending) || source.indexing} onClick={() => void mutate("Reindexando…", () => commands.reindexLocalSource(source.id))}><RotateCw size={16} aria-hidden="true" /></button>
-          <button type="button" className="icon-button" title="Retirar fuente" aria-label={`Retirar ${source.label}`} disabled={Boolean(pending)} onClick={(event) => {
+          <CloudToggle name={source.label} allowed={source.allowGemini} disabled={Boolean(pending)} change={(allowed) => void mutate(t("Guardando permiso…", "Saving permission…"), () => commands.allowGeminiForSource(source.id, allowed))} />
+          <button type="button" className="icon-button" title={t("Reindexar", "Reindex")} aria-label={t(`Reindexar ${source.label}`, `Reindex ${source.label}`)} disabled={Boolean(pending) || source.indexing} onClick={() => void mutate(t("Reindexando…", "Reindexing…"), () => commands.reindexLocalSource(source.id))}><RotateCw size={16} aria-hidden="true" /></button>
+          <button type="button" className="icon-button" title={t("Retirar fuente", "Remove source")} aria-label={t(`Retirar ${source.label}`, `Remove ${source.label}`)} disabled={Boolean(pending)} onClick={(event) => {
             if (source.scope.kind === "meeting") unlink(source);
             else { unlinkTrigger.current = event.currentTarget; setUnlinkTarget(source); }
           }}><X size={16} aria-hidden="true" /></button>
         </div>
       </li>)}</ul>}
-    {unlinkTarget && <Modal title="Retirar fuente compartida" close={() => setUnlinkTarget(undefined)} restoreFocusTo={unlinkTrigger.current}>
-      <p className="muted-text">«{unlinkTarget.label}» dejará de estar disponible en las sesiones del {unlinkTarget.scope.kind === "profile" ? "perfil" : "proyecto"}.</p>
+    {unlinkTarget && <Modal title={t("Retirar fuente compartida", "Remove shared source")} close={() => setUnlinkTarget(undefined)} restoreFocusTo={unlinkTrigger.current}>
+      <p className="muted-text">{t(
+        `«${unlinkTarget.label}» dejará de estar disponible en las sesiones del ${unlinkTarget.scope.kind === "profile" ? "perfil" : "proyecto"}.`,
+        `“${unlinkTarget.label}” will no longer be available in sessions for this ${unlinkTarget.scope.kind === "profile" ? "profile" : "project"}.`,
+      )}</p>
       <footer className="modal-actions">
-        <button type="button" data-dialog-focus onClick={() => setUnlinkTarget(undefined)}>Cancelar</button>
-        <button type="button" className="danger" onClick={() => unlink(unlinkTarget)}>Retirar fuente</button>
+        <button type="button" data-dialog-focus onClick={() => setUnlinkTarget(undefined)}>{t("Cancelar", "Cancel")}</button>
+        <button type="button" className="danger" onClick={() => unlink(unlinkTarget)}>{t("Retirar fuente", "Remove source")}</button>
       </footer>
     </Modal>}
   </div>;

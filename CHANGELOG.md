@@ -1,5 +1,9 @@
 # Cambios de WhisperBuddy
 
+## 0.1.47
+
+Interfaz en español e inglés, con detección del idioma de macOS y un selector persistente en Ajustes. Cada reunión conserva su configuración de transcripción. La guía en inglés utiliza las etiquetas de la interfaz en ese idioma. [Validación](docs/validacion-mac-0.1.47.md).
+
 ## 0.1.46
 
 Primera publicación con DMG para Apple Silicon, arranque desde una clonación limpia y configuración de proveedores con credenciales propias. Las fuentes aceptan archivos o carpetas Markdown y las citas abren su original. Puedes guardar resúmenes fechados en cualquier carpeta de notas, incluidos los vaults de Obsidian. El archivo autoalojado arranca como usuario sin privilegios al construirlo desde una copia con permisos restrictivos. [Validación](docs/validacion-mac-0.1.46.md).

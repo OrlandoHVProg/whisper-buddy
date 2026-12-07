@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Segment } from "./api";
+import { useI18n } from "./i18n";
 
 export interface Feedback { text: string; error: boolean }
 
@@ -10,6 +11,7 @@ export function DialogFeedback({ feedback, busy }: { feedback?: Feedback; busy?:
 }
 
 export function Modal({ title, children, close, className = "", header = true, closeDisabled = false, restoreFocusTo }: { title: string; children: ReactNode; close: () => void; className?: string; header?: boolean; closeDisabled?: boolean; restoreFocusTo?: HTMLElement | null }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useLayoutEffect(() => {
@@ -30,20 +32,24 @@ export function Modal({ title, children, close, className = "", header = true, c
     event.stopPropagation();
     if (!closeDisabled) close();
   }}>
-    {header && <header><h2 id={heading}>{title}</h2><button type="button" className="icon-button" aria-label="Cerrar" disabled={closeDisabled} onClick={close}><X size={19} /></button></header>}
+    {header && <header><h2 id={heading}>{title}</h2><button type="button" className="icon-button" aria-label={t("Cerrar", "Close")} disabled={closeDisabled} onClick={close}><X size={19} /></button></header>}
     {children}
   </dialog>;
 }
 
 export function TranscriptCitation({ segment, returnLabel, returnTo, close }: { segment: Segment; returnLabel: string; returnTo: string; close: () => void }) {
+  const { t } = useI18n();
   const minutes = Math.floor(segment.startMs / 60_000).toString().padStart(2, "0");
   const seconds = (Math.floor(segment.startMs / 1000) % 60).toString().padStart(2, "0");
   function returnToDocument() {
     close();
     requestAnimationFrame(() => document.getElementById(returnTo)?.focus({ preventScroll: true }));
   }
-  return <Modal title={`Intervención · ${minutes}:${seconds}`} className="transcript-citation-modal" close={returnToDocument}>
-    <p className="muted-text">{segment.speaker || (segment.channel === "mic" ? "Micrófono" : "Audio remoto")}</p>
+  const speaker = segment.speaker === "Tú" ? t("Tú", "You")
+    : segment.speaker === "Audio remoto" ? t("Audio remoto", "Remote audio")
+    : segment.speaker || (segment.channel === "mic" ? t("Micrófono", "Microphone") : t("Audio remoto", "Remote audio"));
+  return <Modal title={t(`Intervención · ${minutes}:${seconds}`, `Transcript excerpt · ${minutes}:${seconds}`)} className="transcript-citation-modal" close={returnToDocument}>
+    <p className="muted-text">{speaker}</p>
     <blockquote className="transcript-citation-text" tabIndex={0}>{segment.text}</blockquote>
     <footer className="modal-actions"><button type="button" data-dialog-focus onClick={returnToDocument}>{returnLabel}</button></footer>
   </Modal>;

@@ -4,6 +4,7 @@ pub mod capture;
 mod echo;
 pub mod integrations;
 pub mod local_context;
+pub(crate) mod localization;
 pub mod memory;
 pub mod overlay;
 pub mod privacy;

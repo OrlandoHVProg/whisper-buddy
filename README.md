@@ -2,7 +2,7 @@
   <img src="docs/media/whisperbuddy-banner.webp" alt="WhisperBuddy" width="100%">
 </p>
 
-<p align="center"><strong>Asistente de reuniones para macOS con transcripción local en español e inglés.</strong></p>
+<p align="center"><strong>Asistente de reuniones para macOS. Interfaz y transcripción local en español e inglés.</strong></p>
 
 <p align="center">
   <a href="https://github.com/OrlandoHVProg/whisper-buddy/releases/latest"><strong>Descargar para Mac</strong></a> ·
@@ -23,6 +23,8 @@ WhisperBuddy transcribe el micrófono y el audio de la llamada por separado. Mie
 Necesitas un **Mac con Apple Silicon y macOS 14.2 o posterior**. Abre el [DMG de la última versión](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) y arrastra **WhisperBuddy** a **Aplicaciones**. El DMG tiene firma ad hoc y está sin notarizar. Consulta cómo verificar su suma y abrirlo en macOS, o construye tu propia copia. [Instalación](docs/whisperbuddy.md#abrir-en-apple-silicon) · [Compilar desde una clonación limpia](docs/DEVELOPMENT.md#compilar-desde-una-clonación-limpia).
 
 ## Primera reunión
+
+WhisperBuddy sigue el idioma preferido de macOS. Puedes elegir **Sistema**, **Español** o **English** en **Ajustes → Apariencia → Idioma de la interfaz**. El idioma de transcripción se elige al preparar cada reunión.
 
 1. Pulsa **Nueva reunión** y elige el idioma. Para una sesión bilingüe, descarga **Parakeet Ultra**. Para fijar español o inglés, elige **Whisper Turbo**. La descarga se hace una vez y la transcripción se ejecuta en el Mac.
 2. Elige un proveedor de asistencia. Puedes empezar con **Simulador** para probar el flujo con respuestas de ejemplo o configurar tu proveedor en **Ajustes → Asistencia**. La captura local funciona sin clave.

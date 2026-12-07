@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Settings2 } from "lucide-react";
 import { commands, type CalendarEvent, type CalendarResult } from "./api";
 import { Modal } from "./Dialog";
+import { useI18n } from "./i18n";
 
-const day = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "short" });
-const time = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" });
 type View = { kind: "loading" } | { kind: "error" } | { kind: "loaded"; result: CalendarResult };
 
 function groupByDay(events: readonly CalendarEvent[]) {
@@ -27,6 +26,11 @@ export function CalendarPicker({ onChoose, onClose, onManual, fromSetup, busy, a
   actionFor: (event: CalendarEvent) => string | undefined;
   restoreFocusTo: HTMLButtonElement | null;
 }) {
+  const { t, locale } = useI18n();
+  const day = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "short" }), [locale]);
+  const time = useMemo(() => new Intl.DateTimeFormat(locale, {
+    hour: locale === "en-US" ? "numeric" : "2-digit", minute: "2-digit",
+  }), [locale]);
   const [view, setView] = useState<View>({ kind: "loading" });
   const [settingsError, setSettingsError] = useState(false);
   const mounted = useRef(false);
@@ -80,25 +84,25 @@ export function CalendarPicker({ onChoose, onClose, onManual, fromSetup, busy, a
   }
 
   function body() {
-    if (view.kind === "loading") return <p className="muted-text" role="status">Consultando el calendario…</p>;
+    if (view.kind === "loading") return <p className="muted-text" role="status">{t("Consultando el calendario…", "Checking Calendar…")}</p>;
     if (view.kind === "error") return <>
-      <p className="calendar-feedback warning" role="alert">No se pudo consultar el calendario.</p>
-      <button type="button" onClick={() => void load(true)}>Reintentar</button>
+      <p className="calendar-feedback warning" role="alert">{t("No se pudo consultar el calendario.", "Could not access Calendar.")}</p>
+      <button type="button" onClick={() => void load(true)}>{t("Reintentar", "Retry")}</button>
     </>;
 
     const { access, events } = view.result;
-    if (access === "restricted") return <p className="calendar-feedback warning" role="alert">El acceso al calendario está restringido en este Mac.</p>;
-    if (access === "notDetermined") return <button type="button" className="primary" onClick={() => void load(true)}>Permitir acceso al calendario</button>;
+    if (access === "restricted") return <p className="calendar-feedback warning" role="alert">{t("El acceso al calendario está restringido en este Mac.", "Calendar access is restricted on this Mac.")}</p>;
+    if (access === "notDetermined") return <button type="button" className="primary" onClick={() => void load(true)}>{t("Permitir acceso al calendario", "Allow Calendar access")}</button>;
     if (access !== "granted") return <>
-      <p className="calendar-feedback warning" role="alert">Permite que WhisperBuddy lea tus eventos en Ajustes del Sistema.</p>
+      <p className="calendar-feedback warning" role="alert">{t("Permite que WhisperBuddy lea tus eventos en Ajustes del Sistema.", "Allow WhisperBuddy to read your events in System Settings.")}</p>
       <div className="row">
-        <button type="button" className="primary" onClick={() => void openSettings()}><Settings2 size={16} aria-hidden="true" /> Abrir Ajustes de Calendarios</button>
-        <button type="button" onClick={() => { awaitingSettings.current = false; void load(false); }}>Volver a comprobar</button>
+        <button type="button" className="primary" onClick={() => void openSettings()}><Settings2 size={16} aria-hidden="true" /> {t("Abrir Ajustes de Calendarios", "Open Calendar Settings")}</button>
+        <button type="button" onClick={() => { awaitingSettings.current = false; void load(false); }}>{t("Volver a comprobar", "Check again")}</button>
       </div>
-      {settingsError && <p className="warning" role="alert">Abre Privacidad y seguridad → Calendarios en Ajustes del Sistema.</p>}
+      {settingsError && <p className="warning" role="alert">{t("Abre Privacidad y seguridad → Calendarios en Ajustes del Sistema.", "Open Privacy & Security → Calendars in System Settings.")}</p>}
     </>;
 
-    if (!events.length) return <p className="calendar-feedback muted-text" role="status">No hay eventos en los próximos siete días.</p>;
+    if (!events.length) return <p className="calendar-feedback muted-text" role="status">{t("No hay eventos en los próximos siete días.", "No events in the next seven days.")}</p>;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -106,15 +110,18 @@ export function CalendarPicker({ onChoose, onClose, onManual, fromSetup, busy, a
     tomorrow.setDate(today.getDate() + 1);
     return <div className="calendar-days">
       {groupByDay(events).map(([date, entries]) => {
-        const label = date === +today ? "Hoy" : date === +tomorrow ? "Mañana" : day.format(date);
+        const label = date === +today ? t("Hoy", "Today") : date === +tomorrow ? t("Mañana", "Tomorrow") : day.format(date);
         return <section key={date} aria-labelledby={`calendar-day-${date}`}>
           <h3 id={`calendar-day-${date}`}>{label}</h3>
           <ul className="calendar-events">
             {entries.map((event) => {
               const action = actionFor(event);
+              const when = event.allDay ? t("Todo el día", "All day")
+                : locale === "en-US" && event.startMs <= event.endMs ? time.formatRange(event.startMs, event.endMs)
+                : `${time.format(event.startMs)}–${time.format(event.endMs)}`;
               return <li key={event.occurrenceKey ?? `${event.id}-${event.startMs}`}>
                 <button type="button" className="calendar-event" disabled={busy} onClick={() => onChoose(event)}>
-                  <span className="calendar-when">{event.allDay ? "Todo el día" : `${time.format(event.startMs)}–${time.format(event.endMs)}`}</span>
+                  <span className="calendar-when">{when}</span>
                   <span className="calendar-what"><strong>{event.title}</strong>{event.calendar && <small>{event.calendar}</small>}{action && <small>{action}</small>}</span>
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
@@ -126,10 +133,10 @@ export function CalendarPicker({ onChoose, onClose, onManual, fromSetup, busy, a
     </div>;
   }
 
-  return <Modal title="Calendario de macOS" className="calendar-modal" close={onClose} closeDisabled={busy} restoreFocusTo={restoreFocusTo}>
+  return <Modal title={t("Calendario de macOS", "macOS Calendar")} className="calendar-modal" close={onClose} closeDisabled={busy} restoreFocusTo={restoreFocusTo}>
     <div className="calendar-assist">{body()}</div>
     <footer className="modal-actions">
-      <button type="button" onClick={onManual} disabled={busy}>{fromSetup ? "Volver a la preparación" : "Preparar sin evento"}</button>
+      <button type="button" onClick={onManual} disabled={busy}>{fromSetup ? t("Volver a la preparación", "Back to setup") : t("Preparar sin evento", "Set up without an event")}</button>
     </footer>
   </Modal>;
 }

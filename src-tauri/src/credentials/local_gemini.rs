@@ -2,6 +2,7 @@
 //! The file remains authoritative when locked or empty, so an older Keychain
 //! value cannot silently replace a credential the user removed here.
 
+use crate::whisperbuddy::localization::tr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -20,9 +21,15 @@ const VERSION: u8 = 1;
 const MAX_FILE_BYTES: usize = 32 * 1024;
 const MAX_KEY_BYTES: usize = 2048;
 const AAD: &[u8] = b"WhisperBuddy Gemini credential vault v1";
-const STORAGE_ERROR: &str = "No se pudo acceder al almacén local de Gemini";
-const UNLOCK_ERROR: &str = "La contraseña no es correcta o el almacén local está dañado";
-const LOCKED_ERROR: &str = "Desbloquea la clave local de Gemini en Ajustes";
+fn storage_error() -> &'static str {
+    tr("No se pudo acceder al almacén local de Gemini", "Could not access the local Gemini vault")
+}
+fn unlock_error() -> &'static str {
+    tr("La contraseña no es correcta o el almacén local está dañado", "The password is incorrect or the local vault is damaged")
+}
+fn locked_error() -> &'static str {
+    tr("Desbloquea la clave local de Gemini en Ajustes", "Unlock the local Gemini key in Settings")
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,15 +92,15 @@ impl LocalGemini {
         validate_passphrase(passphrase)?;
         validate_key(value)?;
         if self.current()?.is_some() {
-            return Err("Ya existe una clave local. Desbloquéala para cambiarla".into());
+            return Err(tr("Ya existe una clave local. Desbloquéala para cambiarla", "A local key already exists. Unlock it to replace it").into());
         }
         let mut salt = [0; 16];
-        getrandom::fill(&mut salt).map_err(|_| STORAGE_ERROR)?;
+        getrandom::fill(&mut salt).map_err(|_| storage_error())?;
         let key = derive_key(passphrase, &salt)?;
         let encoded = encrypt(&key, salt, value)?;
         let check = decrypt(&key, &decode(&encoded)?)?;
         if check.as_str() != value {
-            return Err(STORAGE_ERROR.into());
+            return Err(storage_error().into());
         }
         write_atomic(&self.path, &encoded, false)?;
         self.session = Some(Session {
@@ -107,7 +114,7 @@ impl LocalGemini {
 
     pub fn unlock(&mut self, passphrase: &str) -> Result<(), String> {
         if passphrase.is_empty() || passphrase.len() > 1024 {
-            return Err(UNLOCK_ERROR.into());
+            return Err(unlock_error().into());
         }
         let encoded = self
             .current()?
@@ -136,9 +143,9 @@ impl LocalGemini {
             validate_key(value)?;
         }
         if self.current()?.is_none() {
-            return Err("Configura primero el almacén local de Gemini".into());
+            return Err(tr("Configura primero el almacén local de Gemini", "Set up the local Gemini vault first").into());
         }
-        let session = self.session.as_mut().ok_or(LOCKED_ERROR)?;
+        let session = self.session.as_mut().ok_or(locked_error())?;
         let encoded = encrypt(&session.key, session.salt, value)?;
         write_atomic(&self.path, &encoded, true)?;
         session.value = Zeroizing::new(value.to_owned());
@@ -165,14 +172,14 @@ impl LocalGemini {
 
 pub(crate) fn validate_passphrase(passphrase: &str) -> Result<(), String> {
     if passphrase.chars().count() < 12 || passphrase.len() > 1024 {
-        return Err("Usa una contraseña de al menos 12 caracteres y hasta 1.024 bytes".into());
+        return Err(tr("Usa una contraseña de al menos 12 caracteres y hasta 1.024 bytes", "Use a password of at least 12 characters and at most 1,024 bytes").into());
     }
     Ok(())
 }
 
 fn validate_key(value: &str) -> Result<(), String> {
     if value.is_empty() || value.len() > MAX_KEY_BYTES || value.chars().any(char::is_control) {
-        return Err("Formato de clave de Gemini no válido".into());
+        return Err(tr("Formato de clave de Gemini no válido", "Invalid Gemini key format").into());
     }
     Ok(())
 }
@@ -180,18 +187,18 @@ fn validate_key(value: &str) -> Result<(), String> {
 fn derive_key(passphrase: &str, salt: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>, String> {
     // Fixed parameters form part of version 1. File contents cannot raise KDF
     // resource use. This derivation runs only on configure or explicit unlock.
-    let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| STORAGE_ERROR)?;
+    let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| storage_error())?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     let mut key = Zeroizing::new([0; 32]);
     argon
         .hash_password_into(passphrase.as_bytes(), salt, key.as_mut())
-        .map_err(|_| STORAGE_ERROR)?;
+        .map_err(|_| storage_error())?;
     Ok(key)
 }
 
 fn encrypt(key: &[u8; 32], salt: [u8; 16], value: &str) -> Result<Vec<u8>, String> {
     let mut nonce = [0; 24];
-    getrandom::fill(&mut nonce).map_err(|_| STORAGE_ERROR)?;
+    getrandom::fill(&mut nonce).map_err(|_| storage_error())?;
     let cipher = XChaCha20Poly1305::new(key.into());
     let ciphertext = cipher
         .encrypt(
@@ -201,23 +208,23 @@ fn encrypt(key: &[u8; 32], salt: [u8; 16], value: &str) -> Result<Vec<u8>, Strin
                 aad: AAD,
             },
         )
-        .map_err(|_| STORAGE_ERROR)?;
+        .map_err(|_| storage_error())?;
     serde_json::to_vec(&Envelope {
         version: VERSION,
         salt,
         nonce,
         ciphertext,
     })
-    .map_err(|_| STORAGE_ERROR.into())
+    .map_err(|_| storage_error().into())
 }
 
 fn decode(encoded: &[u8]) -> Result<Envelope, String> {
-    let envelope: Envelope = serde_json::from_slice(encoded).map_err(|_| UNLOCK_ERROR)?;
+    let envelope: Envelope = serde_json::from_slice(encoded).map_err(|_| unlock_error())?;
     if envelope.version != VERSION
         || envelope.ciphertext.len() > MAX_KEY_BYTES + 16
         || envelope.ciphertext.len() < 16
     {
-        return Err(UNLOCK_ERROR.into());
+        return Err(unlock_error().into());
     }
     Ok(envelope)
 }
@@ -233,11 +240,11 @@ fn decrypt(key: &[u8; 32], envelope: &Envelope) -> Result<Zeroizing<String>, Str
                     aad: AAD,
                 },
             )
-            .map_err(|_| UNLOCK_ERROR)?,
+            .map_err(|_| unlock_error())?,
     );
-    let text = std::str::from_utf8(&bytes).map_err(|_| UNLOCK_ERROR)?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| unlock_error())?;
     if !text.is_empty() {
-        validate_key(text).map_err(|_| UNLOCK_ERROR)?;
+        validate_key(text).map_err(|_| unlock_error())?;
     }
     Ok(Zeroizing::new(text.to_owned()))
 }
@@ -245,19 +252,19 @@ fn decrypt(key: &[u8; 32], envelope: &Envelope) -> Result<Zeroizing<String>, Str
 fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     if let Some(directory) = path.parent() {
         match fs::symlink_metadata(directory) {
-            Ok(metadata) if !metadata.is_dir() => return Err(STORAGE_ERROR.into()),
+            Ok(metadata) if !metadata.is_dir() => return Err(storage_error().into()),
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(STORAGE_ERROR.into())
+                return Err(storage_error().into())
             }
             _ => {}
         }
     }
     let metadata = match fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        value => value.map_err(|_| STORAGE_ERROR)?,
+        value => value.map_err(|_| storage_error())?,
     };
     if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES as u64 {
-        return Err(STORAGE_ERROR.into());
+        return Err(storage_error().into());
     }
     let mut options = OpenOptions::new();
     options.read(true);
@@ -265,7 +272,7 @@ fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         if metadata.permissions().mode() & 0o077 != 0 {
-            return Err(STORAGE_ERROR.into());
+            return Err(storage_error().into());
         }
         options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
     }
@@ -276,27 +283,27 @@ fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
             file.take((MAX_FILE_BYTES + 1) as u64)
                 .read_to_end(&mut encoded)
         })
-        .map_err(|_| STORAGE_ERROR)?;
+        .map_err(|_| storage_error())?;
     if encoded.len() > MAX_FILE_BYTES {
-        return Err(STORAGE_ERROR.into());
+        return Err(storage_error().into());
     }
     Ok(Some(encoded))
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], replace: bool) -> Result<(), String> {
-    let directory = path.parent().ok_or(STORAGE_ERROR)?;
-    fs::create_dir_all(directory).map_err(|_| STORAGE_ERROR)?;
+    let directory = path.parent().ok_or(storage_error())?;
+    fs::create_dir_all(directory).map_err(|_| storage_error())?;
     if !fs::symlink_metadata(directory)
-        .map_err(|_| STORAGE_ERROR)?
+        .map_err(|_| storage_error())?
         .is_dir()
     {
-        return Err(STORAGE_ERROR.into());
+        return Err(storage_error().into());
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(directory, fs::Permissions::from_mode(0o700))
-            .map_err(|_| STORAGE_ERROR)?;
+            .map_err(|_| storage_error())?;
     }
     let staged = directory.join(format!(".gemini-{}.tmp", uuid::Uuid::new_v4()));
     let mut options = OpenOptions::new();
@@ -307,14 +314,14 @@ fn write_atomic(path: &Path, bytes: &[u8], replace: bool) -> Result<(), String> 
         options.mode(0o600);
     }
     let result = (|| {
-        let mut file = options.open(&staged).map_err(|_| STORAGE_ERROR)?;
+        let mut file = options.open(&staged).map_err(|_| storage_error())?;
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
-            .map_err(|_| STORAGE_ERROR)?;
+            .map_err(|_| storage_error())?;
         if replace {
-            fs::rename(&staged, path).map_err(|_| STORAGE_ERROR)?;
+            fs::rename(&staged, path).map_err(|_| storage_error())?;
         } else {
-            fs::hard_link(&staged, path).map_err(|_| STORAGE_ERROR)?;
+            fs::hard_link(&staged, path).map_err(|_| storage_error())?;
         }
         // The atomic change has completed. A directory-sync failure cannot
         // be rolled back safely and must not report the old value as current.

@@ -728,7 +728,7 @@ def main():
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
             for verify in (run, run_preparation):
-                page = browser.new_page(viewport={"width": 1280, "height": 900})
+                page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
                 page.add_init_script(
                     f"({testing['MOCK']})({{turns:[], controls:[]}});"
                     f"({LIFECYCLE_MOCK})({json.dumps(params, ensure_ascii=False)});"

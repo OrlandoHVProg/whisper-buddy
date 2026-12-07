@@ -56,6 +56,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            whisperbuddy::localization::wb_set_ui_locale,
             commands::audio_commands::list_audio_devices,
             commands::model_commands::list_local_stt_engines,
             commands::model_commands::download_local_stt_model,

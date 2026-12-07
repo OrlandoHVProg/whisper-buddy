@@ -4,6 +4,7 @@
 //! never appear on a command line. Key naming matches the Windows backend:
 //! service `com.orlandohurtado.whisperbuddy:{provider}`, account `{provider}`.
 
+use crate::whisperbuddy::localization::tr;
 use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use security_framework::item::{ItemClass, ItemSearchOptions};
@@ -28,7 +29,7 @@ static KEYCHAIN_OPERATIONS: Mutex<()> = Mutex::new(());
 fn keychain_operation() -> Result<MutexGuard<'static, ()>, String> {
     KEYCHAIN_OPERATIONS
         .lock()
-        .map_err(|_| "No se pudo abrir el Llavero".into())
+        .map_err(|_| tr("No se pudo abrir el Llavero", "Could not open Keychain").into())
 }
 
 fn interaction_disabled() -> Result<Option<KeychainUserInteractionLock>, String> {
@@ -93,7 +94,7 @@ pub fn credential_read(provider: &str) -> Result<Option<String>, String> {
             broker::State::Present(key) => return Ok(Some(key.to_string())),
             broker::State::Empty => return Ok(None),
             broker::State::Locked => {
-                return Err("Autoriza el acceso a la clave de Gemini en Ajustes".into())
+                return Err(tr("Autoriza el acceso a la clave de Gemini en Ajustes", "Authorize access to the Gemini key in Settings").into())
             }
             broker::State::Uninitialized => {
                 let Some(key) = legacy_read(provider)?.map(Zeroizing::new) else {
@@ -135,7 +136,7 @@ pub fn credential_read_quietly(provider: &str) -> Result<CredentialRead, String>
     let _operation = match KEYCHAIN_OPERATIONS.try_lock() {
         Ok(guard) => guard,
         Err(TryLockError::WouldBlock) => return Ok(CredentialRead::Locked),
-        Err(TryLockError::Poisoned(_)) => return Err("No se pudo abrir el Llavero".into()),
+        Err(TryLockError::Poisoned(_)) => return Err(tr("No se pudo abrir el Llavero", "Could not open Keychain").into()),
     };
     let _quiet = interaction_disabled()?;
     // The current items live in the legacy Keychain. Use its matching API so

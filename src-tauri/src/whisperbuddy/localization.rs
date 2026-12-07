@@ -1,0 +1,80 @@
+use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::memory::Channel;
+
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum UiLocale {
+    Es,
+    En,
+}
+
+#[tauri::command]
+pub(crate) fn wb_set_ui_locale(locale: UiLocale) {
+    let english = matches!(locale, UiLocale::En);
+    ENGLISH.store(english, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    super::integrations::set_native_ui_english(english);
+}
+
+pub(crate) fn english() -> bool {
+    ENGLISH.load(Ordering::Relaxed)
+}
+
+pub(crate) fn tr<'a>(spanish: &'a str, english_text: &'a str) -> &'a str {
+    if english() {
+        english_text
+    } else {
+        spanish
+    }
+}
+
+pub(super) fn channel_label(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Mic => tr("Micrófono", "Microphone"),
+        Channel::System => tr("Audio remoto", "Call audio"),
+    }
+}
+
+pub(super) fn speaker_label(channel: Channel, speaker: Option<&str>, reviewed: bool) -> &str {
+    match (channel, speaker, reviewed) {
+        (Channel::Mic, None, _) | (Channel::Mic, Some("Tú"), false) => tr("Tú", "You"),
+        (Channel::System, None, _) | (Channel::System, Some("Audio remoto"), false) => {
+            channel_label(channel)
+        }
+        (_, Some(name), _) => name,
+    }
+}
+
+pub(super) fn gap_reason(reason: &str) -> &str {
+    match reason {
+        "Sin señal del dispositivo" => tr(reason, "No signal from the device"),
+        "Interrupción al cambiar la fuente de audio" => {
+            tr(reason, "Interruption while changing the audio source")
+        }
+        "Interrupción al recuperar el audio remoto" => {
+            tr(reason, "Interruption while restoring call audio")
+        }
+        "Transcripción local interrumpida" => tr(reason, "Local transcription interrupted"),
+        "Captura en pausa" => tr(reason, "Capture paused"),
+        "Cierre inesperado desde el último punto de captura registrado" => {
+            tr(reason, "Unexpected shutdown after the last capture checkpoint")
+        }
+        _ => reason,
+    }
+}
+
+macro_rules! tr_format {
+    ($spanish:literal, $english:literal $(, $arg:expr)* $(,)?) => {
+        if $crate::whisperbuddy::localization::english() {
+            format!($english $(, $arg)*)
+        } else {
+            format!($spanish $(, $arg)*)
+        }
+    };
+}
+
+pub(crate) use tr_format;

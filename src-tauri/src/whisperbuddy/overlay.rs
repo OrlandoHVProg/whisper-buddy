@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::tr;
 #[tauri::command]
 pub async fn wb_set_overlay_mode(
     window: tauri::WebviewWindow,
@@ -5,7 +6,7 @@ pub async fn wb_set_overlay_mode(
     focus: Option<bool>,
 ) -> Result<(), String> {
     if window.label() != "launcher" {
-        return Err("La vista flotante solo está disponible en la ventana de WhisperBuddy".into());
+        return Err(tr("La vista flotante solo está disponible en la ventana de WhisperBuddy", "The floating view is only available in the WhisperBuddy window").into());
     }
     #[cfg(target_os = "macos")]
     {
@@ -37,7 +38,7 @@ pub async fn wb_set_overlay_mode(
                             }
                             Ok(())
                         } else {
-                            Err("macOS no pudo cambiar el foco de la ventana flotante".into())
+                            Err(tr("macOS no pudo cambiar el foco de la ventana flotante", "macOS could not change focus for the floating window").into())
                         }
                     });
                 let _ = done.send(applied);
@@ -61,7 +62,7 @@ pub async fn wb_start_overlay_resize(
     minimum_height: Option<f64>,
 ) -> Result<(), String> {
     if window.label() != "launcher" {
-        return Err("La vista flotante solo está disponible en la ventana de WhisperBuddy".into());
+        return Err(tr("La vista flotante solo está disponible en la ventana de WhisperBuddy", "The floating view is only available in the WhisperBuddy window").into());
     }
     #[cfg(target_os = "macos")]
     {

@@ -85,7 +85,7 @@ def fixture_data():
 
 
 def open_app(browser, mock, url, load_library=False):
-    page = browser.new_page(viewport={"width": 760, "height": 580})
+    page = browser.new_page(locale="es-ES", viewport={"width": 760, "height": 580})
     config = {"libraryError": LIBRARY_ERROR, "copyError": COPY_ERROR, "exportError": EXPORT_ERROR, "publishError": PUBLISH_ERROR,
               "privateUrl": PRIVATE_URL, "loadLibrary": load_library}
     page.add_init_script(

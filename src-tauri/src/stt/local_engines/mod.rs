@@ -84,13 +84,16 @@ impl ModelManager {
         model_id: &str,
         app_handle: AppHandle,
     ) -> Result<(), String> {
-        let def = get_model(engine, model_id)
-            .ok_or_else(|| format!("Unknown model: {}:{}", engine, model_id))?;
+        use crate::whisperbuddy::localization::{tr, tr_format};
+
+        let def = get_model(engine, model_id).ok_or_else(|| {
+            tr_format!("Modelo desconocido: {engine}:{model_id}", "Unknown model: {engine}:{model_id}")
+        })?;
 
         // Ensure engine subdirectory exists
         let engine_dir = self.models_dir.join(engine);
         std::fs::create_dir_all(&engine_dir)
-            .map_err(|e| format!("Failed to create engine directory: {}", e))?;
+            .map_err(|error| tr_format!("No se pudo crear el directorio de modelos: {error}", "Could not create the model directory: {error}"))?;
 
         let download_key = format!("{}:{}", engine, model_id);
         if self.active_downloads.contains_key(&download_key) {
@@ -103,10 +106,10 @@ impl ModelManager {
             let tmp_path = check_path.with_extension("download");
             // Still downloading (temp file exists) or still extracting (archive exists)
             if tmp_path.exists() {
-                return Err("Download already in progress".to_string());
+                return Err(tr("La descarga ya está en curso", "Download already in progress").into());
             }
             if def.is_archive && check_path.exists() {
-                return Err("Extraction in progress".to_string());
+                return Err(tr("El modelo se está descomprimiendo", "Extraction in progress").into());
             }
             // Stale entry — previous download finished, clean up
             self.active_downloads.remove(&download_key);

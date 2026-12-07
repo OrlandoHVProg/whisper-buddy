@@ -1,5 +1,6 @@
 //! Global meeting shortcuts, registered exclusively during a live capture.
 
+use crate::whisperbuddy::localization::{tr_format};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -219,7 +220,7 @@ fn register_key(target: CarbonRef, action: Shortcut) -> Result<RegisteredKey, St
     }
     let label = action.label();
     Err(if status == ALREADY_REGISTERED {
-        format!("Otra aplicación está usando {label}.")
+        tr_format!("Otra aplicación está usando {label}.", "Another app is using {label}.")
     } else {
         format!("No se pudo activar {label} fuera de WhisperBuddy ({status}).")
     })

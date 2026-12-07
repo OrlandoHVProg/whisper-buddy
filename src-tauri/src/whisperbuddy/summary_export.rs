@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::{tr, tr_format};
 use super::memory::{meeting_for, Meeting};
 use chrono::{DateTime, Local};
 use serde::Deserialize;
@@ -36,18 +37,18 @@ pub(crate) async fn wb_export_summary(
     format: SummaryFormat,
 ) -> Result<Option<String>, String> {
     if markdown.trim().is_empty() {
-        return Err("Escribe un resumen antes de guardar.".into());
+        return Err(tr("Escribe un resumen antes de guardar.", "Write a summary before saving.").into());
     }
     #[cfg(not(target_os = "macos"))]
     if matches!(format, SummaryFormat::Pdf) {
-        return Err("El guardado en PDF está disponible en macOS.".into());
+        return Err(tr("El guardado en PDF está disponible en macOS.", "Saving as PDF is available on macOS.").into());
     }
     if markdown.len() > 512 * 1024 {
-        return Err("El resumen supera el tamaño máximo de 512 KB.".into());
+        return Err(tr("El resumen supera el tamaño máximo de 512 KB.", "The summary exceeds the 512 KB limit.").into());
     }
     let meeting = meeting_for(&app, &meeting_id)?;
     if meeting.ended_at.is_none() {
-        return Err("Finaliza la reunión antes de guardar el resumen.".into());
+        return Err(tr("Finaliza la reunión antes de guardar el resumen.", "End the meeting before saving its summary.").into());
     }
     let name = prepared_name(&meeting)?;
     let (send, receive) = oneshot::channel();
@@ -57,13 +58,13 @@ pub(crate) async fn wb_export_summary(
     };
     match format {
         SummaryFormat::MarkdownFolder => dialog
-            .set_title("Elige una carpeta para el resumen")
+            .set_title(tr("Elige una carpeta para el resumen", "Choose a folder for the summary"))
             .pick_folder(selected),
         SummaryFormat::Markdown | SummaryFormat::Pdf => {
             let extension = format.extension();
             let label = if extension == "md" { "Markdown" } else { "PDF" };
             dialog
-                .set_title(format!("Guardar resumen en {label}"))
+                .set_title(tr_format!("Guardar resumen en {label}", "Save summary as {label}"))
                 .set_file_name(format!("{}.{}", name.stem, extension))
                 .add_filter(label, &[extension])
                 .save_file(selected);
@@ -71,13 +72,13 @@ pub(crate) async fn wb_export_summary(
     }
     let Some(selected) = receive
         .await
-        .map_err(|_| "Se interrumpió el selector de destino.")?
+        .map_err(|_| tr("Se interrumpió el selector de destino.", "The save dialog was interrupted."))?
     else {
         return Ok(None);
     };
     let path = selected
         .into_path()
-        .map_err(|_| "Elige un destino local.")?;
+        .map_err(|_| tr("Elige un destino local.", "Choose a local destination."))?;
     tauri::async_runtime::spawn_blocking(move || export(&path, format, &name, &meeting, &markdown))
         .await
         .map_err(|error| error.to_string())?
@@ -91,12 +92,12 @@ struct ExportName {
 
 fn prepared_name(meeting: &Meeting) -> Result<ExportName, String> {
     let date = DateTime::parse_from_rfc3339(&meeting.created_at)
-        .map_err(|_| "La reunión tiene una fecha inválida.")?
+        .map_err(|_| tr("La reunión tiene una fecha inválida.", "The meeting date is invalid."))?
         .with_timezone(&Local)
         .format("%Y-%m-%d")
         .to_string();
     let id =
-        Uuid::parse_str(&meeting.id).map_err(|_| "La reunión tiene un identificador inválido.")?;
+        Uuid::parse_str(&meeting.id).map_err(|_| tr("La reunión tiene un identificador inválido.", "The meeting identifier is invalid."))?;
     let title: String = meeting
         .title
         .chars()
@@ -142,7 +143,7 @@ fn export(
     meeting: &Meeting,
     markdown: &str,
 ) -> Result<PathBuf, String> {
-    let io_error = |error: io::Error| format!("No se pudo guardar el resumen. {error}");
+    let io_error = |error: io::Error| tr_format!("No se pudo guardar el resumen. {error}", "Could not save the summary. {error}");
     match format {
         SummaryFormat::MarkdownFolder => {
             let folder = markdown_folder(path)?;
@@ -170,16 +171,16 @@ fn export(
 fn markdown_folder(path: &Path) -> Result<PathBuf, String> {
     let folder = path
         .canonicalize()
-        .map_err(|_| "La carpeta elegida no está disponible.")?;
+        .map_err(|_| tr("La carpeta elegida no está disponible.", "The selected folder is unavailable."))?;
     if !folder.is_dir() {
-        return Err("Elige una carpeta para guardar el resumen.".into());
+        return Err(tr("Elige una carpeta para guardar el resumen.", "Choose a folder to save the summary.").into());
     }
     if [path, folder.as_path()]
         .into_iter()
         .flat_map(Path::components)
         .any(|component| component.as_os_str().eq_ignore_ascii_case(".obsidian"))
     {
-        return Err("Elige una carpeta fuera de la configuración de Obsidian.".into());
+        return Err(tr("Elige una carpeta fuera de la configuración de Obsidian.", "Choose a folder outside the Obsidian configuration folder.").into());
     }
     Ok(folder)
 }
@@ -190,19 +191,18 @@ fn file_destination(path: &Path, extension: &str) -> Result<PathBuf, String> {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
     {
-        return Err(format!(
-            "Elige un archivo local con extensión .{extension}."
+        return Err(tr_format!("Elige un archivo local con extensión .{extension}.", "Choose a local file ending in .{extension}."
         ));
     }
     let directory = path
         .parent()
         .and_then(|parent| parent.canonicalize().ok())
-        .ok_or("La carpeta elegida no está disponible.")?;
-    let path = directory.join(path.file_name().ok_or("Falta el nombre del archivo.")?);
+        .ok_or(tr("La carpeta elegida no está disponible.", "The selected folder is unavailable."))?;
+    let path = directory.join(path.file_name().ok_or(tr("Falta el nombre del archivo.", "Enter a file name."))?);
     match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.is_file() => Ok(path),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(path),
-        _ => Err("Elige un archivo normal para guardar el resumen.".into()),
+        _ => Err(tr("Elige un archivo normal para guardar el resumen.", "Choose a regular file to save the summary.").into()),
     }
 }
 
@@ -286,8 +286,8 @@ fn render_pdf(markdown: &str, title: &str) -> Result<Vec<u8>, String> {
         output.extend_from_slice(unsafe { std::slice::from_raw_parts(bytes, len) });
     }
     let markdown =
-        CString::new(markdown).map_err(|_| "El resumen contiene un carácter inválido.")?;
-    let title = CString::new(title).map_err(|_| "El título contiene un carácter inválido.")?;
+        CString::new(markdown).map_err(|_| tr("El resumen contiene un carácter inválido.", "The summary contains an invalid character."))?;
+    let title = CString::new(title).map_err(|_| tr("El título contiene un carácter inválido.", "The title contains an invalid character."))?;
     let mut output = Vec::new();
     let result = unsafe {
         wb_native_render_summary_pdf(
@@ -299,14 +299,14 @@ fn render_pdf(markdown: &str, title: &str) -> Result<Vec<u8>, String> {
     };
     match result {
         0 if !output.is_empty() => Ok(output),
-        2 => Err("El resumen no contiene texto para el PDF.".into()),
-        _ => Err("No se pudo generar el PDF del resumen.".into()),
+        2 => Err(tr("El resumen no contiene texto para el PDF.", "The summary has no text to save as PDF.").into()),
+        _ => Err(tr("No se pudo generar el PDF del resumen.", "Could not export the summary as PDF.").into()),
     }
 }
 
 #[cfg(not(target_os = "macos"))]
 fn render_pdf(_markdown: &str, _title: &str) -> Result<Vec<u8>, String> {
-    Err("El guardado en PDF está disponible en macOS.".into())
+    Err(tr("El guardado en PDF está disponible en macOS.", "Saving as PDF is available on macOS.").into())
 }
 
 #[cfg(test)]

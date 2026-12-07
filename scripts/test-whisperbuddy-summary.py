@@ -306,7 +306,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
-            page = browser.new_page(viewport={"width": 760, "height": 580})
+            page = browser.new_page(locale="es-ES", viewport={"width": 760, "height": 580})
             page.add_init_script(
                 f"if (!sessionStorage.getItem('wb-fixture')) sessionStorage.setItem('wb-fixture', JSON.stringify({json.dumps(fixture_data())}));"
                 f"({base['MOCK']})({{turns:[], controls:[]}});"

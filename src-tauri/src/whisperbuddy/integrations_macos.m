@@ -9,6 +9,7 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <Vision/Vision.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,12 +17,24 @@
 // The Rust caller owns the returned JSON buffer and releases it with wb_native_free.
 typedef void (*WBCompletion)(void *context, char *json);
 
+static atomic_bool wb_ui_english = false;
+
+void wb_native_set_ui_english(bool english) {
+    atomic_store_explicit(&wb_ui_english, english, memory_order_relaxed);
+}
+
+static NSString *wb_ui(NSString *spanish, NSString *english) {
+    return atomic_load_explicit(&wb_ui_english, memory_order_relaxed) ? english : spanish;
+}
+
 static char *wb_json(id value, NSString *error) {
     NSDictionary *envelope = error == nil ? @{@"value": value ?: NSNull.null}
                                          : @{@"error": error};
     NSData *encoded = [NSJSONSerialization dataWithJSONObject:envelope options:0 error:nil];
     NSString *string = [[NSString alloc] initWithData:encoded encoding:NSUTF8StringEncoding];
-    return strdup(string.UTF8String ?: "{\"error\":\"Could not encode the macOS result.\"}");
+    NSString *fallback = wb_ui(@"{\"error\":\"No se pudo codificar el resultado de macOS.\"}",
+                               @"{\"error\":\"Could not encode the macOS result.\"}");
+    return strdup(string.UTF8String ?: fallback.UTF8String);
 }
 
 void wb_native_free(char *value) {
@@ -47,16 +60,16 @@ char *wb_native_screenshot_text(const uint8_t *bytes, size_t length) {
     @autoreleasepool {
         NSData *data = [NSData dataWithBytes:bytes length:length];
         CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
-        if (source == NULL) return wb_json(nil, @"No se pudo leer la imagen de la captura.");
+        if (source == NULL) return wb_json(nil, wb_ui(@"No se pudo leer la imagen de la captura.", @"Could not read the screenshot image."));
         NSDictionary *options = @{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
                                   (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize: @4096};
         CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
         CFRelease(source);
-        if (image == NULL) return wb_json(nil, @"No se pudo leer la imagen de la captura.");
+        if (image == NULL) return wb_json(nil, wb_ui(@"No se pudo leer la imagen de la captura.", @"Could not read the screenshot image."));
         NSError *error = nil;
         NSString *text = wb_recognize_image(image, &error);
         CGImageRelease(image);
-        return text != nil ? wb_json(text, nil) : wb_json(nil, @"No se pudo reconocer el texto de la captura.");
+        return text != nil ? wb_json(text, nil) : wb_json(nil, wb_ui(@"No se pudo reconocer el texto de la captura.", @"Could not recognize text in the screenshot."));
     }
 }
 
@@ -101,14 +114,14 @@ char *wb_native_pdf_pages(const char *path) {
     @autoreleasepool {
         NSString *file = [NSString stringWithUTF8String:path];
         if (file == nil) {
-            return wb_json(nil, @"The PDF path is invalid.");
+            return wb_json(nil, wb_ui(@"La ruta del PDF no es válida.", @"The PDF path is invalid."));
         }
         PDFDocument *document = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:file]];
         if (document == nil || document.isLocked || document.pageCount == 0) {
-            return wb_json(nil, @"The PDF could not be read. Check that it opens without a password.");
+            return wb_json(nil, wb_ui(@"No se pudo leer el PDF. Comprueba que se abre sin contraseña.", @"The PDF could not be read. Check that it opens without a password."));
         }
         if (document.pageCount > 500) {
-            return wb_json(nil, @"Choose a PDF of at most 500 pages.");
+            return wb_json(nil, wb_ui(@"Elige un PDF de hasta 500 páginas.", @"Choose a PDF of at most 500 pages."));
         }
         NSMutableArray *pages = [NSMutableArray arrayWithCapacity:document.pageCount];
         NSCharacterSet *whitespace = NSCharacterSet.whitespaceAndNewlineCharacterSet;
@@ -116,7 +129,7 @@ char *wb_native_pdf_pages(const char *path) {
             @autoreleasepool {
                 PDFPage *page = [document pageAtIndex:index];
                 if (page == nil) {
-                    return wb_json(nil, [NSString stringWithFormat:@"PDF page %lu could not be read.", index + 1]);
+                    return wb_json(nil, [NSString stringWithFormat:wb_ui(@"No se pudo leer la página %lu del PDF.", @"PDF page %lu could not be read."), index + 1]);
                 }
                 NSString *text = [page.string stringByTrimmingCharactersInSet:whitespace];
                 BOOL ocr = text.length == 0;
@@ -124,8 +137,8 @@ char *wb_native_pdf_pages(const char *path) {
                     NSError *error = nil;
                     text = wb_recognize_page(page, &error);
                     if (text == nil) {
-                        return wb_json(nil, [NSString stringWithFormat:@"OCR failed on page %lu. %@",
-                                             index + 1, error.localizedDescription ?: @"The page could not be rendered."]);
+                        return wb_json(nil, [NSString stringWithFormat:wb_ui(@"Falló el OCR en la página %lu. %@", @"OCR failed on page %lu. %@"),
+                                             index + 1, error.localizedDescription ?: wb_ui(@"No se pudo renderizar la página.", @"The page could not be rendered.")]);
                     }
                 }
                 [pages addObject:@{@"page": @(index + 1), @"text": text ?: @"", @"ocr": @(ocr)}];
@@ -163,7 +176,7 @@ static NSArray *wb_calendar_result(NSArray<EKEvent *> *events) {
         NSString *eventId = event.eventIdentifier ?: event.calendarItemIdentifier;
         NSString *occurrence = [NSString stringWithFormat:@"%@/%lld", eventId, startMs];
         NSMutableDictionary *entry = [@{
-            @"id": occurrence, @"title": event.title.length ? event.title : @"(Evento sin título)",
+            @"id": occurrence, @"title": event.title.length ? event.title : wb_ui(@"(Evento sin título)", @"(Untitled event)"),
             @"startMs": @(startMs), @"endMs": @(endMs),
             @"calendar": event.calendar.title ?: @"", @"allDay": @(event.allDay)
         } mutableCopy];
@@ -239,7 +252,7 @@ void wb_native_calendar_events(int64_t fromMs, int64_t toMs, bool requestAccess,
             }
             NSString *updated = wb_calendar_access(wb_calendar_status());
             if (error != nil && [updated isEqualToString:@"notDetermined"]) {
-                complete(context, wb_json(nil, @"macOS no pudo solicitar acceso a Calendario."));
+                complete(context, wb_json(nil, wb_ui(@"macOS no pudo solicitar acceso a Calendario.", @"macOS could not request access to Calendar.")));
             } else if ([updated isEqualToString:@"granted"]) {
                 wb_calendar_read(store, fromMs, toMs, complete, context);
             } else {
@@ -266,7 +279,7 @@ void wb_native_open_calendar_settings(WBCompletion complete, void *context) {
             NSURL *fallback = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"];
             opened = [NSWorkspace.sharedWorkspace openURL:fallback];
         }
-        complete(context, wb_json(nil, opened ? nil : @"No se pudieron abrir los ajustes de Calendario."));
+        complete(context, wb_json(nil, opened ? nil : wb_ui(@"No se pudieron abrir los ajustes de Calendario.", @"Could not open Calendar settings.")));
     });
 }
 
@@ -357,7 +370,7 @@ API_AVAILABLE(macos(14.0))
 
 - (void)finishFrame {
     NSString *preview = self.preview;
-    [self finish:preview error:preview == nil ? @"Could not encode the screenshot preview." : nil];
+    [self finish:preview error:preview == nil ? wb_ui(@"No se pudo codificar la vista previa de la captura.", @"Could not encode the screenshot preview.") : nil];
 }
 
 - (void)captureDidStart:(NSError *)error {
@@ -385,7 +398,7 @@ API_AVAILABLE(macos(14.0))
                 [stream removeStreamOutput:self type:SCStreamOutputTypeScreen error:NULL];
             }
             self.stream = nil;
-            [self finish:nil error:error.localizedDescription ?: @"Screen capture stopped."];
+            [self finish:nil error:error.localizedDescription ?: wb_ui(@"La captura de pantalla se detuvo.", @"Screen capture stopped.")];
         }
     });
 }
@@ -416,7 +429,7 @@ static WBPreviewCapture *wb_capture_preview(
     double longest = fmax(rect.size.width, rect.size.height);
     double scale = fmin(filter.pointPixelScale, 1280.0 / longest);
     if (!isfinite(longest) || longest <= 0 || !isfinite(scale) || scale <= 0) {
-        complete(nil, @"The selected screen content has no visible area.");
+        complete(nil, wb_ui(@"La selección no tiene un área visible.", @"The selected screen content has no visible area."));
         return nil;
     }
     SCStreamConfiguration *config = [SCStreamConfiguration new];
@@ -439,7 +452,7 @@ static WBPreviewCapture *wb_capture_preview(
     if (![capture.stream addStreamOutput:capture type:SCStreamOutputTypeScreen
                       sampleHandlerQueue:dispatch_get_main_queue() error:&error]) {
         capture.stream = nil;
-        [capture finish:nil error:error.localizedDescription ?: @"Screen capture failed."];
+        [capture finish:nil error:error.localizedDescription ?: wb_ui(@"Falló la captura de pantalla.", @"Screen capture failed.")];
         return nil;
     }
     __weak WBPreviewCapture *weakCapture = capture;
@@ -449,7 +462,7 @@ static WBPreviewCapture *wb_capture_preview(
         });
     }];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        [capture finish:nil error:@"The selected window or screen did not return a frame."];
+        [capture finish:nil error:wb_ui(@"La ventana o pantalla seleccionada no devolvió una imagen.", @"The selected window or screen did not return a frame.")];
     });
     return capture;
 }
@@ -509,7 +522,7 @@ void wb_native_screenshot_preview(bool privacyEnabled, WBCompletion complete, vo
     dispatch_async(dispatch_get_main_queue(), ^{
         if (@available(macOS 14.0, *)) {
             if (activeRequest != nil) {
-                complete(context, wb_json(nil, @"A screenshot selection is already open."));
+                complete(context, wb_json(nil, wb_ui(@"Ya hay un selector de captura abierto.", @"A screenshot selection is already open.")));
                 return;
             }
             WBScreenshotRequest *request = [WBScreenshotRequest new];
@@ -531,10 +544,10 @@ void wb_native_screenshot_preview(bool privacyEnabled, WBCompletion complete, vo
             [picker present];
             __weak WBScreenshotRequest *weakRequest = request;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                [weakRequest finish:nil error:@"Screenshot selection timed out."];
+                [weakRequest finish:nil error:wb_ui(@"Se agotó el tiempo para seleccionar la captura.", @"Screenshot selection timed out.")];
             });
         } else {
-            complete(context, wb_json(nil, @"The system screenshot picker requires macOS 14 or later."));
+            complete(context, wb_json(nil, wb_ui(@"El selector de capturas requiere macOS 14 o posterior.", @"The system screenshot picker requires macOS 14 or later.")));
         }
     });
 }

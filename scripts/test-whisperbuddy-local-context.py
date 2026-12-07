@@ -561,7 +561,7 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel="chrome", headless=True)
             try:
-                page = browser.new_page(viewport={"width": 1280, "height": 900})
+                page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
                 page.add_init_script(f"({testing['MOCK']})({{turns:[], controls:[]}}); ({LOCAL_MOCK})({json.dumps(data, ensure_ascii=False)});")
                 results = run(page, args.url, args.artifacts, testing["check"])
             finally:

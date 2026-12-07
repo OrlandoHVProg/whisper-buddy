@@ -167,6 +167,7 @@ MOCK = r"""
     })[options.provider],
   });
   const handlers = {
+    wb_set_ui_locale: () => {},
     wb_set_overlay_mode: () => {},
     wb_start_overlay_resize: () => {},
     wb_get_window_privacy: () => state.windowPrivacy ?? true,
@@ -466,12 +467,102 @@ def check(results, name, begin):
     print(f"{name}: PASS {elapsed_ms:.1f} ms", flush=True)
 
 
+def check_ui_languages(browser, manifest, url, artifacts, results):
+    meeting_id = "language-fixture"
+    title = "Aster · Reunión de prueba"
+    meeting = {
+        "id": meeting_id, "title": title, "createdAt": "2026-11-13T12:00:00Z",
+        "language": "es", "profile": "meeting",
+        "options": {"captureModel": "parakeet-ultra", "provider": "ollama"},
+    }
+    page = browser.new_page(locale="en-US", viewport={"width": 1080, "height": 720})
+    page.set_default_timeout(8000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    setup = {**manifest, "savedMeetings": [meeting]}
+    page.add_init_script(f"({MOCK})({json.dumps(setup, ensure_ascii=False)})")
+    try:
+        start = perf_counter()
+        page.goto(url, wait_until="networkidle")
+        button = lambda name: page.get_by_role("button", name=name, exact=True)
+        document = page.locator("html")
+        expect(document).to_have_attribute("lang", "en")
+        expect(button("New meeting")).to_be_visible()
+        page.wait_for_function(
+            "fixture.calls.some(({name,args}) => name === 'wb_set_ui_locale' && args.locale === 'en')"
+        )
+        button("Settings").click()
+        language_picker = page.locator("#ui-language")
+        expect(language_picker).to_have_value("system")
+        page.get_by_role("combobox", name="Interface language", exact=True).select_option("es")
+        expect(document).to_have_attribute("lang", "es")
+        expect(page.get_by_role("combobox", name="Idioma de la interfaz", exact=True)).to_have_value("es")
+        page.wait_for_function(
+            "fixture.calls.some(({name,args}) => name === 'wb_set_ui_locale' && args.locale === 'es')"
+        )
+        page.reload(wait_until="networkidle")
+        expect(button("Nueva reunión")).to_be_visible()
+        button("Ajustes").click()
+        expect(language_picker).to_have_value("es")
+        language_picker.select_option("en")
+        expect(document).to_have_attribute("lang", "en")
+        expect(page.get_by_role("combobox", name="Interface language", exact=True)).to_have_value("en")
+        page.reload(wait_until="networkidle")
+        expect(button("New meeting")).to_be_visible()
+        button("Settings").click()
+        expect(language_picker).to_have_value("en")
+        language_picker.select_option("system")
+        expect(language_picker).to_have_value("system")
+        button("Close").click()
+        check(results, "Interface follows system language and persists explicit Spanish and English preferences", start)
+
+        start = perf_counter()
+        page.get_by_role("button", name=re.compile(f"^{re.escape(title)}")).click()
+        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        button("Start capture").click()
+        page.wait_for_function("fixture.calls.some(({name}) => name === 'wb_start_capture')")
+        assert page.evaluate(
+            "(id) => fixture.state.meetings.find(meeting => meeting.id === id).language", meeting_id
+        ) == "es"
+        sentence = "Acordamos conservar los datos durante treinta días."
+        page.evaluate(
+            "(text) => fixture.speech({id: 'locale-turn', text, channel: 'remote', at: 180, isFinal: true})",
+            sentence,
+        )
+        expect(page.locator("#segment-locale-turn")).to_contain_text(sentence)
+        expect(page.get_by_role("heading", name="Transcript", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Assistant", exact=True)).to_be_visible()
+        page.locator(".live-toolbar").get_by_role("button", name="Settings", exact=True).click()
+        language_picker.select_option("es")
+        expect(document).to_have_attribute("lang", "es")
+        language_picker.select_option("en")
+        expect(document).to_have_attribute("lang", "en")
+        button("Close").click()
+        assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_start_capture').length") == 1
+        expect(page.locator("#segment-locale-turn")).to_contain_text(sentence)
+        if artifacts:
+            artifacts.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=artifacts / "whisperbuddy-live-en-simulated.png")
+        button("Compact mode").click()
+        page.set_viewport_size({"width": 510, "height": 410})
+        expect(page.locator(".workspace")).to_have_class(re.compile("compact-mode"))
+        toolbar = page.locator(".live-toolbar")
+        expect(toolbar.get_by_role("button", name="Assistant", exact=True)).to_be_visible()
+        expect(toolbar.get_by_role("button", name="Transcript", exact=True)).to_be_visible()
+        assert toolbar.evaluate("(element) => element.scrollWidth <= element.clientWidth + 1")
+        expect(page.locator("#segment-locale-turn")).to_contain_text(sentence)
+        check(results, "English live and floating controls keep Spanish transcription and fit at 510 px", start)
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def check_live_capture_context(browser, manifest, url, results):
     title = "Continuidad de captura ficticia"
     meeting = {"id": "live-context", "title": title, "createdAt": "2026-11-13T12:00:00Z",
                "language": "auto", "profile": "meeting", "options": {"autoAnswer": False,
                "retainAudio": True, "audioConsent": False, "captureModel": "parakeet-ultra", "provider": "ollama"}}
-    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
     try:
         page.add_init_script(f"({MOCK})({json.dumps({**manifest, 'savedMeetings': [meeting]}, ensure_ascii=False)})")
         page.goto(url, wait_until="networkidle")
@@ -621,7 +712,7 @@ def check_audio_preferences(browser, manifest, url, results):
         ("MacBook Pro Microphone", "Virtual Desktop Speakers", "MacBook Pro Microphone", "output", "default"),
     )
     for old_mic, old_system, new_mic, new_source, new_system in scenarios:
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
         try:
             page.add_init_script(f"({MOCK})({json.dumps(manifest, ensure_ascii=False)})")
             pilot_preferences = {"capture": {
@@ -674,7 +765,7 @@ def check_retired_model_preferences(browser, manifest, url, results):
         ("whisper-small", "en", "whisper-turbo"),
         ("unknown", "es", "whisper-turbo"),
     ):
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
         try:
             meeting = {"id": "saved-meeting", "title": "Sesión ficticia guardada", "language": language,
                        "createdAt": "2026-11-13T12:00:00Z", "profile": "meeting"}
@@ -703,7 +794,7 @@ def check_retired_model_preferences(browser, manifest, url, results):
 
 def check_response_length_preferences(browser, manifest, url, results):
     start = perf_counter()
-    page = browser.new_page(viewport={"width": 760, "height": 580})
+    page = browser.new_page(locale="es-ES", viewport={"width": 760, "height": 580})
     try:
         page.add_init_script(f"({MOCK})({json.dumps(manifest, ensure_ascii=False)})")
         page.goto(url, wait_until="networkidle")
@@ -731,7 +822,7 @@ def check_response_length_preferences(browser, manifest, url, results):
 
 def check_gemini_permission(browser, manifest, url, results):
     start = perf_counter()
-    page = browser.new_page(viewport={"width": 1000, "height": 760})
+    page = browser.new_page(locale="es-ES", viewport={"width": 1000, "height": 760})
     try:
         page.add_init_script(f"({MOCK})({json.dumps(manifest, ensure_ascii=False)})")
         page.goto(url, wait_until="networkidle")
@@ -786,7 +877,7 @@ def check_gemini_permission(browser, manifest, url, results):
 
 def check_meeting_provider_policy(browser, manifest, url, results):
     start = perf_counter()
-    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
     try:
         page.add_init_script(f"""({MOCK})({json.dumps(manifest, ensure_ascii=False)});
             fixture.setModelDownloaded('large-v3-turbo-q5_0', true);
@@ -876,7 +967,7 @@ def check_meeting_provider_policy(browser, manifest, url, results):
 
 def check_local_gemini_storage(browser, manifest, url, results):
     start = perf_counter()
-    page = browser.new_page(viewport={"width": 760, "height": 580})
+    page = browser.new_page(locale="es-ES", viewport={"width": 760, "height": 580})
     try:
         page.add_init_script(f"({MOCK})({json.dumps(manifest, ensure_ascii=False)})")
         page.goto(url, wait_until="networkidle")
@@ -963,7 +1054,7 @@ def check_local_gemini_storage(browser, manifest, url, results):
 
 
 def check_calendar_permissions(browser, manifest, url, results):
-    page = browser.new_page(viewport={"width": 760, "height": 580})
+    page = browser.new_page(locale="es-ES", viewport={"width": 760, "height": 580})
     try:
         page.set_default_timeout(8000)
         page.add_init_script(f"({MOCK})({json.dumps(manifest, ensure_ascii=False)})")
@@ -1093,7 +1184,7 @@ def check_mixed_scale_window(browser, url, results):
     full_size = {"width": 1280, "height": 900}
     for initial_scale, target_scale in ((1, 2), (2, 1)):
         start = perf_counter()
-        page = browser.new_page(viewport=full_size)
+        page = browser.new_page(locale="es-ES", viewport=full_size)
         try:
             page.set_default_timeout(5000)
             page.add_init_script(f"({MOCK})({json.dumps(manifest)})")
@@ -1143,7 +1234,7 @@ def check_delivery_geometry(browser, url, results):
          "createdAt": "2026-11-27T14:00:00Z", "endedAt": "2026-11-27T14:55:00Z"},
     ]}
     for width, height in ((1280, 900), (400, 410)):
-        page = browser.new_page(viewport={"width": width, "height": height})
+        page = browser.new_page(locale="es-ES", viewport={"width": width, "height": height})
         try:
             page.add_init_script(f"({MOCK})({json.dumps(manifest, ensure_ascii=False)})")
             page.goto(url, wait_until="networkidle")
@@ -2308,6 +2399,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
+            check_ui_languages(browser, manifest, args.url, args.artifacts, results)
             check_live_capture_context(browser, manifest, args.url, results)
             check_audio_preferences(browser, manifest, args.url, results)
             check_retired_model_preferences(browser, manifest, args.url, results)
@@ -2318,7 +2410,7 @@ if __name__ == "__main__":
             check_calendar_permissions(browser, manifest, args.url, results)
             check_mixed_scale_window(browser, args.url, results)
             check_delivery_geometry(browser, args.url, results)
-            run(browser.new_page(viewport={"width": 1280, "height": 900}), manifest, args.url, args.artifacts, results)
+            run(browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900}), manifest, args.url, args.artifacts, results)
         finally:
             browser.close()
     check(results, "Simulated Tauri / real Chromium UI", started)

@@ -6,6 +6,8 @@
     ],
     "resources": {
       "ort/libonnxruntime.dylib": "libonnxruntime.dylib",
+      "locales/es.lproj/InfoPlist.strings": "es.lproj/InfoPlist.strings",
+      "locales/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
       "../LICENSE": "LICENSE-NexQ.txt",
       "../docs/licenses/onnxruntime-LICENSE.txt": "LICENSE-ONNX-Runtime.txt",
       "../docs/licenses/onnxruntime-ThirdPartyNotices.txt": "NOTICE-ONNX-Runtime.txt",

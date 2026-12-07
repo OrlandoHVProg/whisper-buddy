@@ -73,6 +73,18 @@ static void verify_pdf(NSURL *path, NSString *phrase, BOOL ocr) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         require(argc == 2, @"Pass the fixture directory.");
+        CFAbsoluteTime localizationStart = CFAbsoluteTimeGetCurrent();
+        const char invalidPath[] = {(char)0xFF, '\0'};
+        wb_native_set_ui_english(true);
+        char *error = wb_native_pdf_pages(invalidPath);
+        require([@(error) containsString:@"The PDF path is invalid."], @"Expected the native PDF error in English.");
+        wb_native_free(error);
+        wb_native_set_ui_english(false);
+        error = wb_native_pdf_pages(invalidPath);
+        require([@(error) containsString:@"La ruta del PDF no es válida."], @"Expected the native PDF error in Spanish.");
+        wb_native_free(error);
+        print_time("Native error switches between Spanish and English", localizationStart);
+
         NSURL *folder = [NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]] isDirectory:YES];
         NSURL *text = [folder URLByAppendingPathComponent:@"whisperbuddy-text-fixture.pdf"];
         NSURL *scanned = [folder URLByAppendingPathComponent:@"whisperbuddy-scan-fixture.pdf"];

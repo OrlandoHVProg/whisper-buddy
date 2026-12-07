@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Cpu, FileText, History, Languages, Plus, SlidersHorizontal, Users, UserRound, X } from "lucide-react";
 import type { CalendarEvent, Document, Download, Profile, Provider, TranscriptionLanguage } from "./api";
+import { useI18n, type Translate } from "./i18n";
 import { localSourceAvailability, SetupLocalSources, useProfileLocalSources, type DraftLocalSource } from "./LocalSources";
 
 export interface SessionDraft {
@@ -47,8 +48,8 @@ interface SessionSetupProps {
 }
 
 const profiles = [
-  { id: "meeting", label: "Reunión", icon: Users },
-  { id: "interview", label: "Entrevista", icon: UserRound },
+  { id: "meeting", label: ["Reunión", "Meeting"], icon: Users },
+  { id: "interview", label: ["Entrevista", "Interview"], icon: UserRound },
 ] as const;
 
 export const captureModels = {
@@ -70,40 +71,48 @@ export function captureModelFor(preferred: string, language: TranscriptionLangua
 }
 
 export function CaptureModelOptions({ language }: { language: TranscriptionLanguage }) {
+  const { t } = useI18n();
   return Object.entries(captureModels).map(([id, { label }]) =>
     <option key={id} value={id}>
-      {id === recommendedCaptureModels[language] ? `${label} · Recomendado` : label}
+      {id === recommendedCaptureModels[language] ? `${label} · ${t("Recomendado", "Recommended")}` : label}
     </option>
   );
 }
 
-export const transcriptionLanguages: Record<TranscriptionLanguage, string> = {
-  auto: "Español e inglés",
-  es: "Solo español",
-  en: "Solo inglés",
+export const transcriptionLanguages: Record<TranscriptionLanguage, readonly [string, string]> = {
+  auto: ["Español e inglés", "Spanish and English"],
+  es: ["Solo español", "Spanish only"],
+  en: ["Solo inglés", "English only"],
 };
 
-export const providers: Record<Provider, string> = {
-  ollama: "Ollama local",
-  gemini_flash: "Gemini Flash · texto",
-  gemini_live: "Gemini Live · audio",
-  demo: "Simulador",
+export function transcriptionLanguageLabel(language: TranscriptionLanguage, t: Translate) {
+  return t(...transcriptionLanguages[language]);
+}
+
+export const providers: Record<Provider, readonly [string, string]> = {
+  ollama: ["Ollama local", "Local Ollama"],
+  gemini_flash: ["Gemini Flash · texto", "Gemini Flash · text"],
+  gemini_live: ["Gemini Live · audio", "Gemini Live · audio"],
+  demo: ["Simulador", "Simulator"],
 };
+export function providerLabel(provider: Provider, t: Translate) {
+  return t(...providers[provider]);
+}
 export const modelDefaults: Record<Exclude<Provider, "demo">, string> = {
   ollama: "gemma3:4b",
   gemini_flash: "gemini-3.5-flash-lite",
   gemini_live: "gemini-3.8-live",
 };
 
-const downloadStatuses: Record<string, string> = {
-  starting: "Preparando descarga",
-  downloading: "Descargando",
-  verifying: "Verificando",
-  extracting: "Instalando",
-  cancelling: "Cancelando descarga",
-  complete: "Descarga completa",
-  cancelled: "Descarga cancelada",
-  error: "No se pudo descargar",
+const downloadStatuses: Record<string, readonly [string, string]> = {
+  starting: ["Preparando descarga", "Preparing download"],
+  downloading: ["Descargando", "Downloading"],
+  verifying: ["Verificando", "Verifying"],
+  extracting: ["Instalando", "Installing"],
+  cancelling: ["Cancelando descarga", "Cancelling download"],
+  complete: ["Descarga completa", "Download complete"],
+  cancelled: ["Descarga cancelada", "Download cancelled"],
+  error: ["No se pudo descargar", "Download failed"],
 };
 
 export function modelDownloadActive(download?: Download) {
@@ -119,6 +128,7 @@ export function CaptureModelDownload({ model, available, download, onDownload, o
   className?: string;
   buttonLabel?: string;
 }) {
+  const { t } = useI18n();
   const active = modelDownloadActive(download);
   const current = captureModels[model];
   const matching = download?.engine === current.engine && download.model_id === current.id;
@@ -133,18 +143,18 @@ export function CaptureModelDownload({ model, available, download, onDownload, o
   if (available && (!shown || matching)) return null;
   return <div className={className ? `model-download ${className}` : "model-download"}>
     {!available && !(active && matching) && <button type="button" disabled={active} onClick={() => onDownload(model)}>
-      {matching && download?.status === "error" ? "Reintentar descarga" : buttonLabel ?? "Descargar modelo"}
+      {matching && download?.status === "error" ? t("Reintentar descarga", "Retry download") : buttonLabel ?? t("Descargar modelo", "Download model")}
     </button>}
     {shown && !(available && matching) && <div ref={progress} className="download-status">
       <span className={shown.status === "error" ? "warning" : "muted-text"} role={shown.status === "error" ? "alert" : "status"}>
-        {downloadStatuses[shown.status] ?? "Preparando modelo"}{modelLabel && <> · {modelLabel}</>}
+        {t(...(downloadStatuses[shown.status] ?? ["Preparando modelo", "Preparing model"]))}{modelLabel && <> · {modelLabel}</>}
       </span>
       {active && <div className="download-progress">
-        <progress max={100} value={shown.status === "starting" ? undefined : shown.percent} aria-label="Progreso de la descarga" />
+        <progress max={100} value={shown.status === "starting" ? undefined : shown.percent} aria-label={t("Progreso de la descarga", "Download progress")} />
         {shown.status !== "starting" && <span aria-hidden="true">{Math.round(shown.percent)} %</span>}
       </div>}
       {shown.status === "downloading" && <div>
-        <button type="button" onClick={onCancelDownload}>Cancelar descarga</button>
+        <button type="button" onClick={onCancelDownload}>{t("Cancelar descarga", "Cancel download")}</button>
       </div>}
     </div>}
   </div>;
@@ -155,17 +165,18 @@ export function ResponseModelSetting({ provider, value, onChange }: {
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const listId = useId();
   const defaultModel = modelDefaults[provider];
   return <div className="response-model">
     <div className="response-model-current">
-      <strong>Modelo en uso</strong>
+      <strong>{t("Modelo en uso", "Current model")}</strong>
       <span>{value.trim() || defaultModel}</span>
     </div>
     <details className="response-model-advanced">
-      <summary>Editar modelo</summary>
+      <summary>{t("Editar modelo", "Edit model")}</summary>
       <div className="response-model-editor">
-        <label>Modelo de respuestas
+        <label>{t("Modelo de respuestas", "Response model")}
           <input list={provider === "gemini_flash" ? listId : undefined} value={value}
             placeholder={defaultModel} onChange={(event) => onChange(event.target.value)} />
         </label>
@@ -173,14 +184,11 @@ export function ResponseModelSetting({ provider, value, onChange }: {
           <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
           <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
         </datalist>}
-        {value.trim() && <button type="button" onClick={() => onChange("")}>Usar modelo predeterminado</button>}
+        {value.trim() && <button type="button" onClick={() => onChange("")}>{t("Usar modelo predeterminado", "Use default model")}</button>}
       </div>
     </details>
   </div>;
 }
-
-const eventDate = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
-const allDayDate = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" });
 
 function SettingsRow({ id, title, detail, children }: { id: string; title: ReactNode; detail?: string; children: ReactNode }) {
   return <div className="session-setting-row">
@@ -197,14 +205,17 @@ function SwitchSetting({ id, label, detail, checked, onChange }: { id: string; l
 }
 
 export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onCalendar, onClearCalendar, onChoosePdf, onSubmit, onClose, busy, error, readyModels, download, onDownload, onCancelDownload }: SessionSetupProps) {
+  const { t, locale } = useI18n();
+  const eventDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }), [locale]);
+  const allDayDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }), [locale]);
   const update = (change: Partial<SessionDraft>) => onChange({ ...draft, ...change });
   const selectedModel = captureModelFor(draft.captureModel, draft.language);
-  const languageDetail = draft.language === "auto" ? "Detección automática" : undefined;
+  const languageDetail = draft.language === "auto" ? t("Detección automática", "Automatic detection") : undefined;
   const reuse = draft.reuse;
   const { inherited, profileError, retryProfile } = useProfileLocalSources(draft.profile);
   const availability = localSourceAvailability(inherited && [...inherited, ...draft.localSources], draft.provider, {
     preparing: true, error: Boolean(profileError),
-  });
+  }, t);
   const [sourcesExpanded, setSourcesExpanded] = useState(Boolean(reuse && draft.localSources.length));
   const sourceSummary = useRef<HTMLElement>(null);
   const focusSources = useRef(false);
@@ -251,58 +262,58 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
   }
 
   return <form className="session-setup" onSubmit={submit} aria-describedby={error ? "session-setup-error" : undefined}>
-    <nav className="session-setup-steps" aria-label="Pasos de creación">
+    <nav className="session-setup-steps" aria-label={t("Pasos de creación", "Session setup steps")}>
       <button className="session-setup-step" type="button" aria-controls="session-setup-content" aria-current={step === 1 ? "step" : undefined} onClick={(event) => changeStep(1, event.detail > 0)} disabled={busy}>
         <span className="session-step-icon" aria-hidden="true">{step === 2 ? <Check size={17} /> : <CalendarDays size={17} />}</span>
-        <span>Información</span>
+        <span>{t("Información", "Details")}</span>
       </button>
       <button className="session-setup-step" type="button" aria-controls="session-setup-content" aria-current={step === 2 ? "step" : undefined} onClick={(event) => changeStep(2, event.detail > 0)} disabled={busy || !draft.title.trim()}>
         <span className="session-step-icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
-        <span>Configuración</span>
+        <span>{t("Configuración", "Settings")}</span>
       </button>
     </nav>
     <section id="session-setup-content" className="session-setup-content" aria-labelledby="session-setup-title">
       <header className="session-setup-heading">
-        <div><h2 id="session-setup-title" ref={stepHeading} tabIndex={-1}>{step === 1 ? reuse ? "Preparar otra sesión" : "Nueva reunión" : "Configurar la sesión"}</h2>
+        <div><h2 id="session-setup-title" ref={stepHeading} tabIndex={-1}>{step === 1 ? reuse ? t("Preparar otra sesión", "Set up another session") : t("Nueva reunión", "New meeting") : t("Configurar la sesión", "Session settings")}</h2>
           {step === 2 && <p>{draft.title}</p>}
         </div>
-        <button className="icon-button" type="button" aria-label="Cerrar" onClick={onClose} disabled={busy}><X size={19} /></button>
+        <button className="icon-button" type="button" aria-label={t("Cerrar", "Close")} onClick={onClose} disabled={busy}><X size={19} /></button>
       </header>
       <div className="session-setup-scroll" key={step}>
       <fieldset className="session-setup-body" disabled={busy} data-step-motion={transitionStep === step ? step === 1 ? "back" : "next" : undefined}
         onAnimationEnd={(event) => { if (event.target === event.currentTarget) setTransitionStep(undefined); }}>
         {step === 1 ? <>
           <fieldset className="session-profile-options">
-            <legend>Perfil</legend>
+            <legend>{t("Perfil", "Profile")}</legend>
             {profiles.map(({ id, label, icon: Icon }) => <label className="session-profile-option" key={id} data-selected={draft.profile === id}>
               <input type="radio" name="session-profile" value={id} checked={draft.profile === id} onChange={() => update({ profile: id })} />
-              <Icon aria-hidden="true" size={19} /><span>{label}</span>
+              <Icon aria-hidden="true" size={19} /><span>{t(label[0], label[1])}</span>
             </label>)}
           </fieldset>
-          <label>Nombre<input ref={titleField} data-dialog-focus name="session-title" required value={draft.title}
+          <label>{t("Nombre", "Name")}<input ref={titleField} data-dialog-focus name="session-title" required value={draft.title}
             onChange={(event) => update({ title: event.target.value })} /></label>
           <div className="session-calendar" data-linked={Boolean(selectedEvent)}>
             {selectedEvent && <div className="session-calendar-linked">
               <CalendarDays size={16} aria-hidden="true" />
               <div><strong>{selectedEvent.title}</strong><small>{selectedEvent.allDay
-                ? `${allDayDate.format(selectedEvent.startMs)} · Todo el día`
+                ? `${allDayDate.format(selectedEvent.startMs)} · ${t("Todo el día", "All day")}`
                 : eventDate.format(selectedEvent.startMs)} · {selectedEvent.calendar}</small></div>
             </div>}
             <div className="session-calendar-actions">
-              <button ref={calendarButton} type="button" onClick={(event) => onCalendar(event.currentTarget)}>{!selectedEvent && <CalendarDays size={15} aria-hidden="true" />}{selectedEvent ? "Cambiar evento" : "Elegir del calendario"}</button>
-              {selectedEvent && <button type="button" className="icon-button" title="Quitar evento del calendario" aria-label="Quitar evento del calendario" onClick={() => {
+              <button ref={calendarButton} type="button" onClick={(event) => onCalendar(event.currentTarget)}>{!selectedEvent && <CalendarDays size={15} aria-hidden="true" />}{selectedEvent ? t("Cambiar evento", "Change event") : t("Elegir del calendario", "Choose from Calendar")}</button>
+              {selectedEvent && <button type="button" className="icon-button" title={t("Quitar evento del calendario", "Remove calendar event")} aria-label={t("Quitar evento del calendario", "Remove calendar event")} onClick={() => {
                 calendarButton.current?.focus({ preventScroll: true });
                 onClearCalendar();
               }}><X size={15} aria-hidden="true" /></button>}
             </div>
           </div>
-          <label>Contexto o preparación<textarea name="session-brief" rows={3} value={draft.brief}
-            onChange={(event) => update({ brief: event.target.value })} placeholder="Agenda o notas" /></label>
+          <label>{t("Contexto o preparación", "Context or preparation")}<textarea name="session-brief" rows={3} value={draft.brief}
+            onChange={(event) => update({ brief: event.target.value })} placeholder={t("Agenda o notas", "Agenda or notes")} /></label>
           {reuse && <section className="session-previous" aria-labelledby="session-previous-label">
             <div className="session-previous-heading">
               <History size={16} aria-hidden="true" />
               <div>
-                <h3 id="session-previous-label">Sesión anterior</h3>
+                <h3 id="session-previous-label">{t("Sesión anterior", "Previous session")}</h3>
                 <p>{reuse.title} · {eventDate.format(new Date(reuse.createdAt))}</p>
               </div>
             </div>
@@ -312,21 +323,21 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
                   usePreviousContext: event.target.checked,
                   allowPreviousContextInGemini: false,
                 })} />
-                <span>Usar la conversación anterior como contexto</span>
+                <span>{t("Usar la conversación anterior como contexto", "Use the previous conversation as context")}</span>
               </label>
               {reuse.usePreviousContext && <label className="session-previous-choice">
-                <input type="checkbox" aria-label="Permitir el envío a la nube para la conversación anterior" checked={reuse.allowPreviousContextInGemini}
+                <input type="checkbox" aria-label={t("Permitir el envío a la nube para la conversación anterior", "Allow the previous conversation to be sent to the cloud")} checked={reuse.allowPreviousContextInGemini}
                   aria-describedby="session-previous-cloud-detail"
                   onChange={(event) => updateReuse({ allowPreviousContextInGemini: event.target.checked })} />
-                <span>Permitir el envío a la nube<small id="session-previous-cloud-detail">Solo extractos de esta conversación.</small></span>
+                <span>{t("Permitir el envío a la nube", "Allow cloud access")}<small id="session-previous-cloud-detail">{t("Solo extractos de esta conversación.", "Only excerpts from this conversation.")}</small></span>
               </label>}
             </>}
           </section>}
           <section className="session-documents" aria-labelledby="session-pdf-label">
-            <h3 id="session-pdf-label">Documentos PDF</h3>
+            <h3 id="session-pdf-label">{t("Documentos PDF", "PDF documents")}</h3>
             {(draft.pdfPaths.length > 0 || Boolean(reuse?.documents.length)) && <ul className="session-document-list">
               {reuse?.documents.map((document) => <li key={document.id}><FileText aria-hidden="true" size={16} /><span>{document.name}</span>
-                <button className="icon-button" type="button" aria-label={`Retirar ${document.name}`}
+                <button className="icon-button" type="button" aria-label={t(`Retirar ${document.name}`, `Remove ${document.name}`)}
                   onClick={() => {
                     addPdf.current?.focus();
                     updateReuse({ documents: reuse.documents.filter((item) => item.id !== document.id) });
@@ -334,26 +345,26 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
               {draft.pdfPaths.map((path, index) => {
                 const name = path.split(/[\\/]/).pop() ?? path;
                 return <li key={path}><FileText aria-hidden="true" size={16} /><span title={path}>{name}</span>
-                  <button className="icon-button" type="button" aria-label={`Retirar ${name}`} onClick={() => {
+                  <button className="icon-button" type="button" aria-label={t(`Retirar ${name}`, `Remove ${name}`)} onClick={() => {
                     addPdf.current?.focus();
                     update({ pdfPaths: draft.pdfPaths.filter((_, i) => i !== index) });
                   }}><X size={15} aria-hidden="true" /></button></li>;
               })}
             </ul>}
-            <button className="session-add-pdf" ref={addPdf} type="button" onClick={() => { restorePdfFocus.current = true; onChoosePdf(); }}><Plus size={16} aria-hidden="true" /> Añadir PDF</button>
+            <button className="session-add-pdf" ref={addPdf} type="button" onClick={() => { restorePdfFocus.current = true; onChoosePdf(); }}><Plus size={16} aria-hidden="true" /> {t("Añadir PDF", "Add PDF")}</button>
           </section>
           <SetupLocalSources sources={draft.localSources} inherited={inherited} profileError={profileError} retryProfile={retryProfile}
             availability={availability} expanded={sourcesExpanded} onExpand={setSourcesExpanded} summaryRef={sourceSummary}
             onChange={(localSources) => update({ localSources })} />
         </> : <div className="session-settings">
           <section className="session-settings-group" aria-labelledby="session-transcription-title">
-          <h3 id="session-transcription-title">Transcripción</h3>
-          <SettingsRow id="session-language" title={<><Languages size={15} aria-hidden="true" /> Idioma de transcripción</>} detail={languageDetail}>
+          <h3 id="session-transcription-title">{t("Transcripción", "Transcript")}</h3>
+          <SettingsRow id="session-language" title={<><Languages size={15} aria-hidden="true" /> {t("Idioma de transcripción", "Transcription language")}</>} detail={languageDetail}>
             <select id="session-language" aria-describedby={languageDetail ? "session-language-detail" : undefined} value={draft.language} onChange={(event) => update({ language: event.target.value as TranscriptionLanguage })}>
-              {Object.entries(transcriptionLanguages).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {Object.entries(transcriptionLanguages).map(([id, label]) => <option key={id} value={id}>{t(...label)}</option>)}
             </select>
           </SettingsRow>
-          <SettingsRow id="session-capture-model" title={<><Cpu size={15} aria-hidden="true" /> Transcripción local</>}>
+          <SettingsRow id="session-capture-model" title={<><Cpu size={15} aria-hidden="true" /> {t("Transcripción local", "Local transcription")}</>}>
             <select id="session-capture-model" value={selectedModel} onChange={(event) => update({ captureModel: event.target.value })}>
               <CaptureModelOptions language={draft.language} />
             </select>
@@ -362,28 +373,28 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
             onDownload={onDownload} onCancelDownload={onCancelDownload} />
           </section>
           <section className="session-settings-group" aria-labelledby="session-assistance-title">
-          <h3 id="session-assistance-title">Asistencia</h3>
-          <SettingsRow id="session-provider" title="Proveedor de respuestas">
+          <h3 id="session-assistance-title">{t("Asistencia", "Assistant")}</h3>
+          <SettingsRow id="session-provider" title={t("Proveedor de respuestas", "Response provider")}>
             <select id="session-provider" value={draft.provider} onChange={(event) => update({ provider: event.target.value as Provider, model: "", audioConsent: false })}>
-              {Object.entries(providers).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+              {Object.entries(providers).map(([id, label]) => <option value={id} key={id}>{t(...label)}</option>)}
             </select>
           </SettingsRow>
-          <SettingsRow id="session-review-sources" title="Fuentes locales" detail={availability}>
-            <button id="session-review-sources" type="button" aria-label="Revisar fuentes locales" aria-describedby="session-review-sources-detail" onClick={() => {
+          <SettingsRow id="session-review-sources" title={t("Fuentes locales", "Local sources")} detail={availability}>
+            <button id="session-review-sources" type="button" aria-label={t("Revisar fuentes locales", "Review local sources")} aria-describedby="session-review-sources-detail" onClick={() => {
               focusSources.current = true;
               setSourcesExpanded(true);
               onStep(1);
-            }}>Revisar fuentes locales</button>
+            }}>{t("Revisar fuentes locales", "Review local sources")}</button>
           </SettingsRow>
           {draft.provider !== "demo" && <ResponseModelSetting provider={draft.provider} value={draft.model} onChange={(model) => update({ model })} />}
-          {draft.provider === "gemini_live" && <SwitchSetting id="session-audio-consent" label="Autorizar audio para Gemini Live"
-            detail="Hasta 12 segundos de audio reciente por consulta." checked={draft.audioConsent} onChange={(audioConsent) => update({ audioConsent })} />}
+          {draft.provider === "gemini_live" && <SwitchSetting id="session-audio-consent" label={t("Autorizar audio para Gemini Live", "Allow audio for Gemini Live")}
+            detail={t("Hasta 12 segundos de audio reciente por consulta.", "Up to 12 seconds of recent audio per request.")} checked={draft.audioConsent} onChange={(audioConsent) => update({ audioConsent })} />}
           <SwitchSetting id="session-auto-answer" label="Auto-Answer"
             checked={draft.auto} onChange={(auto) => update({ auto })} />
           </section>
           <section className="session-settings-group" aria-labelledby="session-recording-title">
-            <h3 id="session-recording-title">Grabación</h3>
-            <SwitchSetting id="session-retain-audio" label="Guardar pistas WAV"
+            <h3 id="session-recording-title">{t("Grabación", "Recording")}</h3>
+            <SwitchSetting id="session-retain-audio" label={t("Guardar pistas WAV", "Save WAV tracks")}
               checked={draft.retainAudio} onChange={(retainAudio) => update({ retainAudio })} />
           </section>
         </div>}
@@ -391,9 +402,9 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
       </div>
       {error && <p id="session-setup-error" className="warning session-setup-error" role="alert">{error}</p>}
       <footer className="session-setup-footer">
-        {step === 1 ? <button type="button" onClick={onClose} disabled={busy}>Cancelar</button> : <button type="button" onClick={(event) => changeStep(1, event.detail > 0)} disabled={busy}><ArrowLeft size={16} /> Atrás</button>}
+        {step === 1 ? <button type="button" onClick={onClose} disabled={busy}>{t("Cancelar", "Cancel")}</button> : <button type="button" onClick={(event) => changeStep(1, event.detail > 0)} disabled={busy}><ArrowLeft size={16} /> {t("Atrás", "Back")}</button>}
         <button className="primary" type="submit" disabled={busy || !draft.title.trim()} onClick={(event) => { pointerSubmit.current = event.detail > 0; }}>
-          {step === 1 ? <>Continuar <ArrowRight size={16} /></> : busy ? "Creando…" : "Crear reunión"}
+          {step === 1 ? <>{t("Continuar", "Continue")} <ArrowRight size={16} /></> : busy ? t("Creando…", "Creating…") : t("Crear reunión", "Create meeting")}
         </button>
       </footer>
     </section>

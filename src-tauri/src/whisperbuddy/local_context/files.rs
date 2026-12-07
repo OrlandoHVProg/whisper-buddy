@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::tr;
 use super::{hexadecimal, Kind, LocalSource, RepoHint, Result};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -221,18 +222,18 @@ pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {
 
 pub(super) fn registration_path(kind: Kind, path: &Path) -> Result<PathBuf> {
     if !path.is_absolute() || protected_path(path) || path.parent().is_none() {
-        return Err("Elige un archivo o una carpeta de fuentes permitida".into());
+        return Err(tr("Elige un archivo o una carpeta de fuentes permitida", "Choose an allowed file or source folder").into());
     }
     let metadata =
-        fs::symlink_metadata(path).map_err(|_| "La fuente elegida no está disponible")?;
+        fs::symlink_metadata(path).map_err(|_| tr("La fuente elegida no está disponible", "The selected source is unavailable"))?;
     if metadata.file_type().is_symlink() {
-        return Err("Elige la fuente directamente, sin un enlace simbólico".into());
+        return Err(tr("Elige la fuente directamente, sin un enlace simbólico", "Choose the source directly instead of a symbolic link").into());
     }
     let canonical = path
         .canonicalize()
-        .map_err(|_| "La fuente elegida no está disponible")?;
+        .map_err(|_| tr("La fuente elegida no está disponible", "The selected source is unavailable"))?;
     if protected_path(&canonical) {
-        return Err("La ruta pertenece a una carpeta excluida del índice".into());
+        return Err(tr("La ruta pertenece a una carpeta excluida del índice", "This path is in a folder excluded from the index").into());
     }
     match kind {
         Kind::Obsidian
@@ -247,12 +248,12 @@ pub(super) fn registration_path(kind: Kind, path: &Path) -> Result<PathBuf> {
         }
         Kind::Git if metadata.is_dir() => {
             if repository_root(&canonical).as_ref() != Some(&canonical) {
-                return Err("Elige la raíz de un checkout local de Git".into());
+                return Err(tr("Elige la raíz de un checkout local de Git", "Choose the root of a local Git repository").into());
             }
             Ok(canonical)
         }
-        Kind::Obsidian => Err("Elige una nota Markdown o una carpeta de notas".into()),
-        Kind::Git => Err("Elige la raíz de un checkout local de Git".into()),
+        Kind::Obsidian => Err(tr("Elige una nota Markdown o una carpeta de notas", "Choose a Markdown note or a folder of notes").into()),
+        Kind::Git => Err(tr("Elige la raíz de un checkout local de Git", "Choose the root of a local Git repository").into()),
     }
 }
 
@@ -273,7 +274,7 @@ fn roots_match(source: &LocalSource) -> bool {
 
 pub(super) fn enumerate(source: &LocalSource) -> Result<Scan> {
     if !roots_match(source) {
-        return Err("La fuente cambió de ubicación o ya no está disponible".into());
+        return Err(tr("La fuente cambió de ubicación o ya no está disponible", "The source has moved or is no longer available").into());
     }
     match source.kind {
         Kind::Git => {
@@ -281,7 +282,7 @@ pub(super) fn enumerate(source: &LocalSource) -> Result<Scan> {
             let mut paths: Vec<_> = git.tracked.iter().cloned().collect();
             paths.sort_unstable();
             if paths.len() > MAX_FILES {
-                return Err("El repositorio supera el límite de archivos indexables".into());
+                return Err(tr("El repositorio supera el límite de archivos indexables", "The repository exceeds the file indexing limit").into());
             }
             Ok(Scan {
                 paths,
@@ -297,7 +298,7 @@ pub(super) fn enumerate(source: &LocalSource) -> Result<Scan> {
             let mut paths = Vec::new();
             while let Some(directory) = pending.pop() {
                 let children = fs::read_dir(&directory)
-                    .map_err(|_| "Una carpeta de la fuente ya no está disponible")?;
+                    .map_err(|_| tr("Una carpeta de la fuente ya no está disponible", "A folder in the source is no longer available"))?;
                 for entry in children.filter_map(std::result::Result::ok) {
                     let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                         continue;
@@ -317,12 +318,12 @@ pub(super) fn enumerate(source: &LocalSource) -> Result<Scan> {
                     } else if kind.is_file() {
                         let relative = path
                             .strip_prefix(&source.path)
-                            .map_err(|_| "Ruta de nota no válida")?;
+                            .map_err(|_| tr("Ruta de nota no válida", "Invalid note path"))?;
                         if allowed_file(source.kind, relative) {
                             paths.push(relative.to_owned());
                         }
                         if paths.len() > MAX_FILES {
-                            return Err("La carpeta supera el límite de notas indexables".into());
+                            return Err(tr("La carpeta supera el límite de notas indexables", "The folder exceeds the note indexing limit").into());
                         }
                     }
                 }
@@ -505,21 +506,21 @@ pub(super) fn safe_open(path: &Path) -> std::io::Result<File> {
 
 fn read_text(path: &Path) -> Result<String> {
     let file =
-        safe_open(path).map_err(|_| "No se pudo abrir el archivo local sin seguir enlaces")?;
+        safe_open(path).map_err(|_| tr("No se pudo abrir el archivo local sin seguir enlaces", "Could not open the local file without following links"))?;
     let metadata = file
         .metadata()
-        .map_err(|_| "No se pudo comprobar el archivo local")?;
+        .map_err(|_| tr("No se pudo comprobar el archivo local", "Could not check the local file"))?;
     if !metadata.is_file() || metadata.len() > MAX_FILE {
-        return Err("El archivo local no es texto o supera el límite de tamaño".into());
+        return Err(tr("El archivo local no es texto o supera el límite de tamaño", "The local file is not text or exceeds the size limit").into());
     }
     let mut buffer = Vec::new();
     file.take(MAX_FILE + 1)
         .read_to_end(&mut buffer)
-        .map_err(|_| "No se pudo leer el archivo local")?;
+        .map_err(|_| tr("No se pudo leer el archivo local", "Could not read the local file"))?;
     if buffer.len() as u64 > MAX_FILE || buffer.contains(&0) {
-        return Err("El archivo local no es texto o supera el límite de tamaño".into());
+        return Err(tr("El archivo local no es texto o supera el límite de tamaño", "The local file is not text or exceeds the size limit").into());
     }
-    String::from_utf8(buffer).map_err(|_| "El archivo local no está en UTF-8".into())
+    String::from_utf8(buffer).map_err(|_| tr("El archivo local no está en UTF-8", "The local file is not UTF-8 encoded").into())
 }
 
 // Detect known credential formats and encrypted containers before persistence.
@@ -649,10 +650,10 @@ fn git_info(root: &Path, filters: &[PathBuf]) -> Result<GitInfo> {
     if !fs::symlink_metadata(git_dir)
         .is_ok_and(|meta| !meta.file_type().is_symlink() && (meta.is_file() || meta.is_dir()))
     {
-        return Err("La raíz de Git ya no está disponible".into());
+        return Err(tr("La raíz de Git ya no está disponible", "The Git root is no longer available").into());
     }
     let listing = git_output(root, &["ls-files", "--stage", "-z"], filters)
-        .ok_or("No se pudo leer la lista de archivos rastreados por Git")?;
+        .ok_or(tr("No se pudo leer la lista de archivos rastreados por Git", "Could not list the files tracked by Git"))?;
     let tracked = path_entries(&listing.stdout)
         .filter_map(|(meta, path)| {
             let mut columns = meta.split_ascii_whitespace();
@@ -1412,10 +1413,10 @@ pub(super) fn open_target(hit: &super::ContextHit) -> Result<()> {
             let vscode = Path::new("/Applications/Visual Studio Code.app");
             if vscode.is_dir() {
                 let mut uri = url::Url::parse("vscode://file/")
-                    .map_err(|_| "No se pudo preparar el enlace al código")?;
+                    .map_err(|_| tr("No se pudo preparar el enlace al código", "Could not prepare the link to the code"))?;
                 let mut segments = uri
                     .path_segments_mut()
-                    .map_err(|_| "No se pudo preparar el enlace al código")?;
+                    .map_err(|_| tr("No se pudo preparar el enlace al código", "Could not prepare the link to the code"))?;
                 segments.pop_if_empty();
                 let mut path = hit
                     .path
@@ -1439,13 +1440,13 @@ pub(super) fn open_target(hit: &super::ContextHit) -> Result<()> {
         if open_with_macos(&mut command) {
             Ok(())
         } else {
-            Err("macOS no pudo abrir la fuente local".into())
+            Err(tr("macOS no pudo abrir la fuente local", "macOS could not open the local source").into())
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = hit;
-        Err("Abre el archivo desde su ruta local".into())
+        Err(tr("Abre el archivo desde su ruta local", "Open the file from its local path").into())
     }
 }
 

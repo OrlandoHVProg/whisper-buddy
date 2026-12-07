@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::{channel_label, speaker_label, tr, tr_format};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::future::Future;
@@ -9,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
 
-use super::memory::{self, Channel, MeetingRecord, Segment, Status};
+use super::memory::{self, Channel, MeetingRecord, Segment, Status, TranscriptionLanguage};
 use super::providers::{self, GeminiCredential, Provider};
 
 mod evidence;
@@ -22,7 +23,7 @@ const MERGE_BYTES: usize = 11_000;
 const BLOCK_POINTS: usize = 7;
 const FINAL_POINTS: usize = 12;
 
-const POINT_FORMAT: &str = r#"Devuelve solo JSON {"points":[{"kind":"topic","text":"Frase en español","turns":[7],"quote":null,"owner":null,"due":null}]}.
+const POINT_FORMAT: &str = r#"Devuelve solo JSON {"points":[{"kind":"topic","text":"Texto del punto","turns":[7],"quote":null,"owner":null,"due":null}]}.
 kind puede ser topic (hechos o bloqueos), requirement (obligación explícita), agreed (acuerdo explícito),
 action (compromiso asumido o tarea asignada), proposed (idea pendiente) o question (duda sustantiva sin resolver).
 Cada frase debe conservar las cifras, nombres, negaciones y condiciones que la limitan. Cita uno a tres IDs de
@@ -62,8 +63,8 @@ identifica qué va a analizar cuando el asunto sea inequívoco, incluso si está
 después el turno que explica el asunto. Si el asunto es ambiguo, no lo completes con suposiciones. Comprometerse a evaluar
 una propuesta no equivale a aprobarla. Separa propuestas pendientes de acuerdos. Omite dudas aclaradas, saludos, anécdotas,
 comentarios ajenos al trabajo y repeticiones. Descarta charlas y anécdotas posteriores al cierre; conserva el traspaso de
-trabajo al final. Una nota puede ser un extracto literal de baja calidad: toma solo lo relevante y redáctalo en español
-limpio. Los valores reviewed no nulos fueron revisados y se añaden aparte.
+trabajo al final. Una nota puede ser un extracto literal de baja calidad: toma solo lo relevante y redáctalo con
+claridad. Los valores reviewed no nulos fueron revisados y se añaden aparte.
 Escribe hasta 12 puntos distintos con consecuencias concretas, sin inventar responsables ni fechas."#;
 
 /// Attempts per block before its points are extracted without the model.
@@ -84,7 +85,7 @@ impl SummaryProvider {
             Self::Ollama => Ok(Some(Provider::Ollama)),
             Self::GeminiFlash if allow_remote => Ok(Some(Provider::GeminiFlash)),
             Self::GeminiFlash => {
-                Err("Autoriza el envío de la transcripción para usar el proveedor remoto.".into())
+                Err(tr("Autoriza el envío de la transcripción para usar el proveedor remoto.", "Authorize sending the transcript to use the remote provider.").into())
             }
         }
     }
@@ -371,10 +372,10 @@ fn parse_points(
 ) -> Result<Vec<Point>, String> {
     // In the provider schema topic corresponds to a neutral point, not a stored status.
     let raw: Value = serde_json::from_str(text)
-        .map_err(|_| "El proveedor devolvió un resumen con formato no válido.")?;
+        .map_err(|_| tr("El proveedor devolvió un resumen con formato no válido.", "The provider returned an invalid summary."))?;
     let rows = raw["points"]
         .as_array()
-        .ok_or("El proveedor devolvió puntos con formato no válido.")?;
+        .ok_or(tr("El proveedor devolvió puntos con formato no válido.", "The provider returned points in an invalid format."))?;
     let mut seen = HashSet::new();
     let mut points = Vec::new();
     for row in rows {
@@ -456,7 +457,7 @@ fn parse_points(
         }
     }
     if !rows.is_empty() && points.is_empty() {
-        return Err("El proveedor devolvió puntos sin citas válidas.".into());
+        return Err(tr("El proveedor devolvió puntos sin citas válidas.", "The provider returned points without valid citations.").into());
     }
     Ok(points)
 }
@@ -494,7 +495,7 @@ impl<'a> SummaryRun<'a> {
     fn start(meeting_id: &'a str) -> Result<Self, String> {
         let mut active = ACTIVE.lock().unwrap_or_else(|poison| poison.into_inner());
         if active.contains_key(meeting_id) {
-            return Err("Ya se está generando un resumen para esta reunión.".into());
+            return Err(tr("Ya se está generando un resumen para esta reunión.", "A summary is already being generated for this meeting.").into());
         }
         let cancelled = Arc::new(AtomicBool::new(false));
         active.insert(meeting_id.to_owned(), Arc::clone(&cancelled));
@@ -524,7 +525,7 @@ pub fn wb_cancel_summary(meeting_id: String) {
 
 fn ensure_running(cancelled: &AtomicBool) -> Result<(), String> {
     if cancelled.load(Ordering::Relaxed) {
-        return Err("Resumen cancelado.".into());
+        return Err(tr("Resumen cancelado.", "Summary canceled.").into());
     }
     Ok(())
 }
@@ -539,26 +540,31 @@ async fn wait_for_cancel(cancelled: &AtomicBool) {
 fn permanent(error: &str) -> bool {
     error.contains("HTTP 4") && !error.contains("HTTP 408") && !error.contains("HTTP 429")
         || error.contains("Guarda la clave")
+        || error.contains("Save the Gemini key")
+}
+
+fn displayed_speaker(segment: &Segment) -> &str {
+    speaker_label(segment.capture.channel, segment.capture.speaker.as_deref(), segment.reviewed)
 }
 
 fn citation(segment: &Segment) -> String {
     format!(
         "[{} · {}](#wb-segment-{})",
         time(segment.capture.start_ms),
-        inline(speaker(segment)),
+        inline(displayed_speaker(segment)),
         segment.capture.id,
     )
 }
 
 fn status_name(status: Status) -> &'static str {
     match status {
-        Status::Requirement => "Requisitos",
-        Status::Agreed => "Acuerdos",
-        Status::Action => "Próximos pasos",
-        Status::Proposed => "Propuestas pendientes",
-        Status::Question => "Preguntas abiertas",
-        Status::Superseded => "Decisiones sustituidas",
-        Status::Unreviewed => "Puntos tratados",
+        Status::Requirement => tr("Requisitos", "Requirements"),
+        Status::Agreed => tr("Acuerdos", "Agreements"),
+        Status::Action => tr("Próximos pasos", "Next steps"),
+        Status::Proposed => tr("Propuestas pendientes", "Pending proposals"),
+        Status::Question => tr("Preguntas abiertas", "Open questions"),
+        Status::Superseded => tr("Decisiones sustituidas", "Superseded decisions"),
+        Status::Unreviewed => tr("Puntos tratados", "Topics discussed"),
     }
 }
 
@@ -598,7 +604,7 @@ fn write_status(
                 .find(|(_, row)| row.capture.id == *old)
             {
                 sources.insert(previous_index + 1);
-                let _ = write!(doc, " · Sustituye a {}", citation(previous));
+                let _ = write!(doc, " · {} {}", tr("Sustituye a", "Replaces"), citation(previous));
             }
         }
         doc.push('\n');
@@ -617,7 +623,7 @@ fn write_status(
             .join(", ");
         let _ = write!(doc, "- {} — {links}", inline(&point.text));
         if status != Status::Unreviewed {
-            doc.push_str(" · por revisar");
+            doc.push_str(tr(" · por revisar", " · needs review"));
         }
         write_ownership(doc, point.owner.as_deref(), point.due.as_deref());
         doc.push('\n');
@@ -626,15 +632,15 @@ fn write_status(
 
 fn write_ownership(doc: &mut String, owner: Option<&str>, due: Option<&str>) {
     if let Some(owner) = owner {
-        let _ = write!(doc, " · Responsable: {}", inline(owner));
+        let _ = write!(doc, " · {}: {}", tr("Responsable", "Owner"), inline(owner));
     }
     if let Some(due) = due {
-        let _ = write!(doc, " · Fecha: {}", inline(due));
+        let _ = write!(doc, " · {}: {}", tr("Fecha", "Due"), inline(due));
     }
 }
 
 fn markdown(record: &MeetingRecord, points: Vec<Point>, note: Option<&str>) -> String {
-    let mut doc = format!("# Resumen · {}\n", inline(&record.meeting.title));
+    let mut doc = format!("# {} · {}\n", tr("Resumen", "Summary"), inline(&record.meeting.title));
     if let Ok(start) = chrono::DateTime::parse_from_rfc3339(&record.meeting.created_at) {
         let _ = writeln!(
             doc,
@@ -658,24 +664,21 @@ fn markdown(record: &MeetingRecord, points: Vec<Point>, note: Option<&str>) -> S
         write_status(&mut doc, &mut sources, record, &points, status);
     }
     if !record.gaps.is_empty() {
-        doc.push_str("\n## Huecos de captura\n\n");
+        doc.push_str(tr("\n## Huecos de captura\n\n", "\n## Capture gaps\n\n"));
         for gap in &record.gaps {
             let start = time(gap.start_ms);
             let interval = gap
                 .end_ms
                 .map(|end| format!("{start}–{}", time(end)))
                 .unwrap_or(start);
-            let channel = match gap.channel {
-                Channel::Mic => "Micrófono",
-                Channel::System => "Audio remoto",
-            };
+            let channel = channel_label(gap.channel);
             let _ = writeln!(doc, "- {interval} · {channel}");
         }
     }
     if sources.is_empty() {
-        doc.push_str("\nSin puntos destacados en la transcripción.\n");
+        doc.push_str(tr("\nSin puntos destacados en la transcripción.\n", "\nNo highlights found in the transcript.\n"));
     } else {
-        doc.push_str("\n## Fuentes\n\n");
+        doc.push_str(tr("\n## Fuentes\n\n", "\n## Sources\n\n"));
         for id in sources {
             let segment = &record.segments[id - 1];
             let _ = writeln!(
@@ -683,7 +686,7 @@ fn markdown(record: &MeetingRecord, points: Vec<Point>, note: Option<&str>) -> S
                 "<a id=\"wb-segment-{}\"></a>\n\n**{} · {}** · {}\n",
                 segment.capture.id,
                 time(segment.capture.start_ms),
-                inline(speaker(segment)),
+                inline(displayed_speaker(segment)),
                 inline(&excerpt(&segment.capture.text, 210)),
             );
         }
@@ -694,6 +697,7 @@ fn markdown(record: &MeetingRecord, points: Vec<Point>, note: Option<&str>) -> S
 struct Stage<'a> {
     label: String,
     instructions: &'static str,
+    output_language: &'static str,
     evidence: Value,
     ids: &'a HashSet<usize>,
     limit: usize,
@@ -709,12 +713,15 @@ where
     F: Fn(String, Value) -> Fut,
     Fut: Future<Output = Result<String, String>>,
 {
-    let instructions = format!("{}\n{}", stage.instructions, POINT_FORMAT);
+    let instructions = format!(
+        "{}\n{}\nEscribe el campo text en {}. Conserva quote en el idioma original.",
+        stage.instructions, POINT_FORMAT, stage.output_language
+    );
     for attempt in 0..BLOCK_ATTEMPTS {
         ensure_running(cancelled)?;
         let response = tokio::select! {
             response = request(instructions.clone(), stage.evidence.clone()) => response,
-            _ = wait_for_cancel(cancelled) => return Err("Resumen cancelado.".into()),
+            _ = wait_for_cancel(cancelled) => return Err(tr("Resumen cancelado.", "Summary canceled.").into()),
         };
         match response.and_then(|text| parse_points(&text, stage.ids, segments, stage.limit)) {
             Ok(points) => return Ok(points),
@@ -729,7 +736,7 @@ where
                 );
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(1 << (2 * attempt))) => {}
-                    _ = wait_for_cancel(cancelled) => return Err("Resumen cancelado.".into()),
+                    _ = wait_for_cancel(cancelled) => return Err(tr("Resumen cancelado.", "Summary canceled.").into()),
                 }
             }
         }
@@ -917,6 +924,27 @@ fn preserve_explicit_statements(
     points.extend(kept);
 }
 
+fn summary_language(record: &MeetingRecord) -> &'static str {
+    match record.meeting.language {
+        TranscriptionLanguage::Spanish => "español",
+        TranscriptionLanguage::English => "inglés",
+        TranscriptionLanguage::Auto => {
+            let (spanish, english) = record.segments.iter().fold((0, 0), |(es, en), segment| {
+                match segment.capture.language.as_deref() {
+                    Some("es") => (es + segment.capture.text.chars().count(), en),
+                    Some("en") => (es, en + segment.capture.text.chars().count()),
+                    _ => (es, en),
+                }
+            });
+            match english.cmp(&spanish) {
+                std::cmp::Ordering::Greater => "inglés",
+                std::cmp::Ordering::Less => "español",
+                std::cmp::Ordering::Equal => tr("español", "inglés"),
+            }
+        }
+    }
+}
+
 async fn summarize_with<F, Fut>(
     record: &MeetingRecord,
     request: F,
@@ -928,6 +956,7 @@ where
 {
     let hints = Evidence::gather(&record.segments);
     let batches = batches(&record.segments);
+    let output_language = summary_language(record);
     let blocks = batches.len();
     let mut fallback_blocks = 0;
     let mut candidates = Vec::new();
@@ -936,8 +965,9 @@ where
         let batch = &batches[0];
         let result = request_points(
             Stage {
-                label: "Síntesis de la reunión".into(),
+                label: tr("Síntesis de la reunión", "Meeting synthesis").into(),
                 instructions: SYNTHESIZE,
+                output_language,
                 evidence: json!({ "turns": batch.turns }),
                 ids: &batch.ids,
                 limit: FINAL_POINTS,
@@ -964,8 +994,9 @@ where
     for (index, batch) in batches.into_iter().enumerate() {
         let result = request_points(
             Stage {
-                label: format!("Bloque {}/{blocks}", index + 1),
+                label: tr_format!("Bloque {}/{blocks}", "Block {}/{blocks}", index + 1),
                 instructions: EXTRACT,
+                output_language,
                 evidence: json!({ "turns": batch.turns }),
                 ids: &batch.ids,
                 limit: BLOCK_POINTS,
@@ -1017,8 +1048,9 @@ where
                 .collect();
             let result = request_points(
                 Stage {
-                    label: "Síntesis de la reunión".into(),
+                    label: tr("Síntesis de la reunión", "Meeting synthesis").into(),
                     instructions: SYNTHESIZE,
+                    output_language,
                     evidence: json!({ "points": group }),
                     ids: &ids,
                     limit: if final_pass {
@@ -1041,7 +1073,7 @@ where
                 Err(error) => {
                     log::warn!("{error}");
                     return Ok(draft(record, local_points(&record.segments, None), blocks, fallback_blocks,
-                        Some("No se pudo sintetizar la reunión completa. El borrador conserva extractos de la transcripción.")));
+                        Some(tr("No se pudo sintetizar la reunión completa. El borrador conserva extractos de la transcripción.", "Could not synthesize the full meeting. The draft keeps excerpts from the transcript."))));
                 }
             }
         }
@@ -1065,8 +1097,7 @@ fn draft(
     preserve_explicit_statements(&mut points, &record.segments, &evidence);
     let mut notes = Vec::new();
     if fallback_blocks > 0 {
-        notes.push(format!(
-            "{fallback_blocks} de {blocks} bloques se resumieron sin modelo porque el proveedor falló."
+        notes.push(tr_format!("{fallback_blocks} de {blocks} bloques se resumieron sin modelo porque el proveedor falló.", "{fallback_blocks} of {blocks} blocks were summarized without a model after a provider failure."
         ));
     }
     if let Some(note) = synthesis_note {
@@ -1104,12 +1135,12 @@ pub async fn wb_generate_summary(
     let source_id = meeting_id.clone();
     let record = tokio::task::spawn_blocking(move || memory::wb_meeting(source_app, source_id))
         .await
-        .map_err(|_| "No se pudo cargar la transcripción.")??;
+        .map_err(|_| tr("No se pudo cargar la transcripción.", "Could not load the transcript."))??;
     if record.meeting.ended_at.is_none() {
-        return Err("Termina la reunión antes de generar el resumen.".into());
+        return Err(tr("Termina la reunión antes de generar el resumen.", "End the meeting before generating its summary.").into());
     }
     if record.segments.is_empty() {
-        return Err("Esta reunión no tiene intervenciones transcritas.".into());
+        return Err(tr("Esta reunión no tiene intervenciones transcritas.", "This meeting has no transcript entries.").into());
     }
 
     let Some(text_provider) = text_provider else {
@@ -1365,6 +1396,19 @@ mod tests {
             gaps: Vec::new(),
             documents: Vec::new(),
         }
+    }
+
+    #[test]
+    fn summary_prose_uses_the_meeting_language() {
+        let mut english = segment(1, 0, "This is the agreed requirement.".into(), Status::Agreed, false);
+        english.capture.language = Some("en".into());
+        let mut spanish = segment(2, 1_000, "De acuerdo.".into(), Status::Unreviewed, false);
+        spanish.capture.language = Some("es".into());
+        let mut record = fixture(vec![english, spanish]);
+
+        assert_eq!(summary_language(&record), "inglés");
+        record.meeting.language = TranscriptionLanguage::Spanish;
+        assert_eq!(summary_language(&record), "español");
     }
 
     #[tokio::test]

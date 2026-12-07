@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use tauri::{command, AppHandle, Manager};
 
 use crate::stt::local_engines::ModelManager;
+use crate::whisperbuddy::localization::{tr, tr_format};
 
 /// List all local STT engines with their models and download status.
 #[command]
@@ -12,11 +13,11 @@ pub async fn list_local_stt_engines(app: AppHandle) -> Result<String, String> {
     let model_mgr = app.state::<Mutex<ModelManager>>();
     let mgr = model_mgr
         .lock()
-        .map_err(|_| "Model manager lock poisoned".to_string())?;
+        .map_err(|_| tr("No se pudo acceder al gestor de modelos", "Could not access the model manager").to_owned())?;
 
     let engines = mgr.list_engines_with_status();
     serde_json::to_string(&engines)
-        .map_err(|e| format!("Failed to serialize engine list: {}", e))
+        .map_err(|error| tr_format!("No se pudo preparar la lista de motores: {error}", "Could not prepare the engine list: {error}"))
 }
 
 /// Start downloading a local STT model. Progress emitted via `model_download_progress` events.
@@ -30,7 +31,7 @@ pub async fn download_local_stt_model(
 
     let mut mgr = model_mgr
         .lock()
-        .map_err(|_| "Model manager lock poisoned".to_string())?;
+        .map_err(|_| tr("No se pudo acceder al gestor de modelos", "Could not access the model manager").to_owned())?;
 
     mgr.download_model(&engine, &model_id, app.clone())
 }
@@ -46,7 +47,7 @@ pub async fn cancel_model_download(
 
     let mut mgr = model_mgr
         .lock()
-        .map_err(|_| "Model manager lock poisoned".to_string())?;
+        .map_err(|_| tr("No se pudo acceder al gestor de modelos", "Could not access the model manager").to_owned())?;
 
     mgr.cancel_download(&engine, &model_id);
     Ok(())

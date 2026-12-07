@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::{tr, tr_format};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex as BlockingMutex, RwLock, TryLockError};
 use std::time::{Duration, Instant};
@@ -55,7 +56,7 @@ impl Requests {
 
     fn flash_http(&self) -> Result<reqwest::Client, String> {
         let mut client = self.flash_http.lock()
-            .map_err(|_| "No se pudo preparar la conexión con Gemini".to_owned())?;
+            .map_err(|_| tr("No se pudo preparar la conexión con Gemini", "Could not prepare the Gemini connection").to_owned())?;
         if let Some(client) = client.as_ref() {
             return Ok(client.clone());
         }
@@ -95,8 +96,8 @@ enum GeminiKey {
 impl GeminiKey {
     fn require(self) -> Result<Arc<Zeroizing<String>>, String> {
         match self {
-            Self::Missing => Err("Guarda la clave de Gemini en Ajustes".into()),
-            Self::Locked => Err("Autoriza el acceso a la clave de Gemini en Ajustes".into()),
+            Self::Missing => Err(tr("Guarda la clave de Gemini en Ajustes", "Save the Gemini key in Settings").into()),
+            Self::Locked => Err(tr("Autoriza el acceso a la clave de Gemini en Ajustes", "Authorize access to the Gemini key in Settings").into()),
             Self::Ready(key) => Ok(key),
         }
     }
@@ -219,21 +220,21 @@ impl GeminiCredential {
             .0
             .interaction
             .write()
-            .map_err(|_| "No se pudo configurar la clave local de Gemini")?;
+            .map_err(|_| tr("No se pudo configurar la clave local de Gemini", "Could not set up the local Gemini key"))?;
         let mut cached = self
             .0
             .key
             .lock()
-            .map_err(|_| "No se pudo configurar la clave local de Gemini")?;
+            .map_err(|_| tr("No se pudo configurar la clave local de Gemini", "Could not set up the local Gemini key"))?;
         let mut local = self
             .0
             .local
             .as_ref()
-            .ok_or("Almacén local de Gemini no disponible")?
+            .ok_or(tr("Almacén local de Gemini no disponible", "The local Gemini vault is unavailable"))?
             .lock()
-            .map_err(|_| "No se pudo configurar la clave local de Gemini")?;
+            .map_err(|_| tr("No se pudo configurar la clave local de Gemini", "Could not set up the local Gemini key"))?;
         if local.status()?.enabled {
-            return Err("Ya existe una clave local. Desbloquéala para cambiarla".into());
+            return Err(tr("Ya existe una clave local. Desbloquéala para cambiarla", "A local key already exists. Unlock it to replace it").into());
         }
         let key = if let Some(value) = value {
             Zeroizing::new(value.trim().to_owned())
@@ -241,7 +242,7 @@ impl GeminiCredential {
             match cached.as_ref() {
                 Some(key) => Zeroizing::new(key.to_string()),
                 None => Zeroizing::new(
-                    load_existing()?.ok_or("No hay una clave anterior de Gemini para importar")?,
+                    load_existing()?.ok_or(tr("No hay una clave anterior de Gemini para importar", "There is no saved Gemini key to import"))?,
                 ),
             }
         };
@@ -266,13 +267,13 @@ impl GeminiCredential {
             })
         })
         .await
-        .map_err(|_| "No se pudo consultar la clave de Gemini")?
+        .map_err(|_| tr("No se pudo consultar la clave de Gemini", "Could not check the Gemini key"))?
     }
 
     pub(super) async fn authorized_key(&self) -> Result<Arc<Zeroizing<String>>, String> {
         match self.lookup(false).await? {
             GeminiKey::Locked if self.local_status()?.enabled => {
-                Err("Desbloquea la clave local de Gemini en Ajustes".into())
+                Err(tr("Desbloquea la clave local de Gemini en Ajustes", "Unlock the local Gemini key in Settings").into())
             }
             key => key.require(),
         }
@@ -356,17 +357,17 @@ pub struct Ask {
 
 fn authorized_response_model(options: &MeetingOptions, ask: &Ask) -> Result<String, String> {
     if options.provider.unwrap_or(Provider::Ollama) != ask.provider {
-        return Err("Confirma el proveedor de esta reunión antes de consultar".into());
+        return Err(tr("Confirma el proveedor de esta reunión antes de consultar", "Confirm the provider for this meeting before asking").into());
     }
     if ask.automatic && !options.auto_answer {
-        return Err("Auto-Answer está desactivado en esta reunión".into());
+        return Err(tr("Auto-Answer está desactivado en esta reunión", "Auto-Answer is off for this meeting").into());
     }
     if ask.provider == Provider::GeminiLive && (!options.audio_consent || !ask.audio_consent) {
-        return Err("Autoriza el audio para esta reunión".into());
+        return Err(tr("Autoriza el audio para esta reunión", "Allow audio access for this meeting").into());
     }
     let saved = response_model(ask.provider, options.response_model.as_deref())?;
     if ask.model.as_deref().is_some_and(|model| response_model(ask.provider, Some(model)).as_ref() != Ok(&saved)) {
-        return Err("Cambió el modelo de esta reunión. Vuelve a pedir la respuesta".into());
+        return Err(tr("Cambió el modelo de esta reunión. Vuelve a pedir la respuesta", "The model for this meeting changed. Ask again").into());
     }
     Ok(saved)
 }
@@ -374,7 +375,7 @@ fn authorized_response_model(options: &MeetingOptions, ask: &Ask) -> Result<Stri
 fn check_response_policy(app: &AppHandle, ask: &Ask, model: &str) -> Result<(), String> {
     let current = memory::meeting_for(app, &ask.meeting_id)?;
     if authorized_response_model(&current.options, ask)? != model {
-        return Err("Cambió el modelo de esta reunión. Vuelve a pedir la respuesta".into());
+        return Err(tr("Cambió el modelo de esta reunión. Vuelve a pedir la respuesta", "The model for this meeting changed. Ask again").into());
     }
     Ok(())
 }
@@ -555,7 +556,7 @@ impl ProviderPrompt {
 fn key_name(key: &str) -> Result<&str, String> {
     match key {
         "gemini" | "self_hosted" => Ok(key),
-        _ => Err("Credencial desconocida".into()),
+        _ => Err(tr("Credencial desconocida", "Unknown credential").into()),
     }
 }
 
@@ -569,7 +570,7 @@ pub async fn wb_set_secret(
     let value = Zeroizing::new(value);
     let value = value.trim();
     if value.len() > 2048 || value.chars().any(char::is_control) {
-        return Err("Formato de credencial no válido".into());
+        return Err(tr("Formato de credencial no válido", "Invalid credential format").into());
     }
     let value = (!value.is_empty()).then(|| Zeroizing::new(value.to_owned()));
     let cache = gemini.inner().clone();
@@ -586,7 +587,7 @@ pub async fn wb_set_secret(
         }
     })
     .await
-    .map_err(|_| "No se pudo actualizar la credencial")?
+    .map_err(|_| tr("No se pudo actualizar la credencial", "Could not update the credential"))?
 }
 
 #[tauri::command]
@@ -597,7 +598,7 @@ pub async fn wb_has_secret(gemini: State<'_, GeminiCredential>, kind: String) ->
     }
     tokio::task::spawn_blocking(move || CredentialManager::new().has_key(&kind))
         .await
-        .map_err(|_| "No se pudo consultar el estado de la credencial".to_owned())?
+        .map_err(|_| tr("No se pudo consultar el estado de la credencial", "Could not check the credential status").to_owned())?
 }
 
 #[derive(Serialize)]
@@ -640,7 +641,7 @@ pub async fn wb_configure_local_gemini(
     let passphrase = Zeroizing::new(passphrase);
     let value = value.map(Zeroizing::new);
     if import_existing == value.is_some() {
-        return Err("Elige importar la clave anterior o guardar una clave nueva".into());
+        return Err(tr("Elige importar la clave anterior o guardar una clave nueva", "Choose to import the saved key or save a new one").into());
     }
     let cache = gemini.inner().clone();
     tokio::task::spawn_blocking(move || {
@@ -653,7 +654,7 @@ pub async fn wb_configure_local_gemini(
         )
     })
     .await
-    .map_err(|_| "No se pudo configurar la clave local de Gemini")?
+    .map_err(|_| tr("No se pudo configurar la clave local de Gemini", "Could not set up the local Gemini key"))?
 }
 
 #[tauri::command]
@@ -668,25 +669,25 @@ pub async fn wb_unlock_local_gemini(
             .0
             .interaction
             .write()
-            .map_err(|_| "No se pudo desbloquear la clave local de Gemini")?;
+            .map_err(|_| tr("No se pudo desbloquear la clave local de Gemini", "Could not unlock the local Gemini key"))?;
         let mut cached = cache
             .0
             .key
             .lock()
-            .map_err(|_| "No se pudo desbloquear la clave local de Gemini")?;
+            .map_err(|_| tr("No se pudo desbloquear la clave local de Gemini", "Could not unlock the local Gemini key"))?;
         cache
             .0
             .local
             .as_ref()
-            .ok_or("Almacén local de Gemini no disponible")?
+            .ok_or(tr("Almacén local de Gemini no disponible", "The local Gemini vault is unavailable"))?
             .lock()
-            .map_err(|_| "No se pudo desbloquear la clave local de Gemini")?
+            .map_err(|_| tr("No se pudo desbloquear la clave local de Gemini", "Could not unlock the local Gemini key"))?
             .unlock(&passphrase)?;
         *cached = None;
         Ok(())
     })
     .await
-    .map_err(|_| "No se pudo desbloquear la clave local de Gemini")?
+    .map_err(|_| tr("No se pudo desbloquear la clave local de Gemini", "Could not unlock the local Gemini key"))?
 }
 
 #[tauri::command]
@@ -695,19 +696,19 @@ pub async fn wb_lock_local_gemini(gemini: State<'_, GeminiCredential>) -> Result
         .0
         .interaction
         .write()
-        .map_err(|_| "No se pudo bloquear la clave local de Gemini")?;
+        .map_err(|_| tr("No se pudo bloquear la clave local de Gemini", "Could not lock the local Gemini key"))?;
     let mut cached = gemini
         .0
         .key
         .lock()
-        .map_err(|_| "No se pudo bloquear la clave local de Gemini")?;
+        .map_err(|_| tr("No se pudo bloquear la clave local de Gemini", "Could not lock the local Gemini key"))?;
     gemini
         .0
         .local
         .as_ref()
-        .ok_or("Almacén local de Gemini no disponible")?
+        .ok_or(tr("Almacén local de Gemini no disponible", "The local Gemini vault is unavailable"))?
         .lock()
-        .map_err(|_| "No se pudo bloquear la clave local de Gemini")?
+        .map_err(|_| tr("No se pudo bloquear la clave local de Gemini", "Could not lock the local Gemini key"))?
         .lock();
     *cached = None;
     Ok(())
@@ -716,7 +717,7 @@ pub async fn wb_lock_local_gemini(gemini: State<'_, GeminiCredential>) -> Result
 fn secret(kind: &str) -> Result<String, String> {
     CredentialManager::new()
         .get_key(kind)?
-        .ok_or("Guarda la credencial en Ajustes".into())
+        .ok_or(tr("Guarda la credencial en Ajustes", "Save the credential in Settings").into())
 }
 
 pub(super) fn http() -> Result<reqwest::Client, String> {
@@ -747,7 +748,7 @@ pub(super) fn response_model(provider: Provider, value: Option<&str>) -> Result<
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-:".contains(&byte))
     {
-        return Err("Identificador de modelo no válido".into());
+        return Err(tr("Identificador de modelo no válido", "Invalid model identifier").into());
     }
     Ok(model.into())
 }
@@ -1250,13 +1251,12 @@ pub async fn wb_prepare_provider(
                 .json(&ollama_warmup_request(&model))
                 .send()
                 .await
-                .map_err(|_| "Ollama no responde en 127.0.0.1:11434. Ábrelo o elige otro proveedor.".to_owned())?;
+                .map_err(|_| tr("Ollama no responde en 127.0.0.1:11434. Ábrelo o elige otro proveedor.", "Ollama is not responding at 127.0.0.1:11434. Start it or choose another provider.").to_owned())?;
             match response.status() {
                 status if status.is_success() => Ok(()),
-                reqwest::StatusCode::NOT_FOUND => Err(format!(
-                    "Ollama no tiene el modelo {model}. Descárgalo con «ollama pull {model}»."
+                reqwest::StatusCode::NOT_FOUND => Err(tr_format!("Ollama no tiene el modelo {model}. Descárgalo con «ollama pull {model}».", "Ollama does not have the {model} model. Download it with `ollama pull {model}`."
                 )),
-                status => Err(format!("Ollama devolvió HTTP {status} al cargar {model}")),
+                status => Err(tr_format!("Ollama devolvió HTTP {status} al cargar {model}", "Ollama returned HTTP {status} while loading {model}")),
             }
         }
     }
@@ -1270,7 +1270,7 @@ fn gemini_text_request(
     config: Value,
 ) -> Result<reqwest::RequestBuilder, String> {
     let mut header = reqwest::header::HeaderValue::from_str(key)
-        .map_err(|_| "La clave de Gemini no tiene un formato válido")?;
+        .map_err(|_| tr("La clave de Gemini no tiene un formato válido", "The Gemini key format is invalid"))?;
     header.set_sensitive(true);
     Ok(client.post(format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"))
         .header("x-goog-api-key", header)
@@ -1299,7 +1299,7 @@ pub(super) async fn summarize_text(
     let prompt = ProviderPrompt { instructions: instructions.into(), evidence, lookup: None };
     let request = match provider {
         Provider::GeminiFlash => gemini_text_request(
-            client, model, gemini_key.ok_or("Guarda la clave de Gemini en Ajustes")?, &prompt,
+            client, model, gemini_key.ok_or(tr("Guarda la clave de Gemini en Ajustes", "Save the Gemini key in Settings"))?, &prompt,
             json!({"maxOutputTokens": 1600, "responseMimeType": "application/json"}),
         )?,
         Provider::Ollama => {
@@ -1324,17 +1324,17 @@ pub(super) async fn summarize_text(
             });
             client.post(OLLAMA_ENDPOINT).json(&body)
         }
-        _ => return Err("Elige un proveedor de texto para el resumen".into()),
+        _ => return Err(tr("Elige un proveedor de texto para el resumen", "Choose a text provider for the summary").into()),
     };
     let start = Instant::now();
     let response = request.timeout(Duration::from_secs(120)).send().await
-        .map_err(|_| "El proveedor no respondió. Revisa la conexión o el modelo.".to_owned())?;
+        .map_err(|_| tr("El proveedor no respondió. Revisa la conexión o el modelo.", "The provider did not respond. Check the connection or the model.").to_owned())?;
     let generated = read_text_response(response, provider, |_| {}, start).await
         .map_err(|failure| failure.message)?;
     let complete_json = stopped_at_limit(generated.finish.as_deref())
         && serde_json::from_str::<Value>(&generated.text).is_ok();
     if !matches!(generated.finish.as_deref(), Some("STOP" | "stop")) && !complete_json {
-        return Err("El proveedor devolvió un resumen incompleto".into());
+        return Err(tr("El proveedor devolvió un resumen incompleto", "The provider returned an incomplete summary").into());
     }
     Ok(generated.text)
 }
@@ -1351,7 +1351,7 @@ async fn stream_text(
     may_retry: impl Fn() -> bool,
 ) -> Result<Generation, TextFailure> {
     if !may_retry() {
-        return Err(TextFailure::new("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.",
+        return Err(TextFailure::new(tr("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.", "Settings or source access changed. Ask again."),
             "authorization", 0));
     }
     let client = if ask.provider == Provider::GeminiFlash { state.flash_http() } else { http() }
@@ -1403,7 +1403,7 @@ impl TextFailure {
         let message = if provider == Provider::GeminiFlash {
             gemini_failure_message(status.as_u16())
         } else {
-            format!("El proveedor devolvió HTTP {status}")
+            tr_format!("El proveedor devolvió HTTP {status}", "The provider returned HTTP {status}")
         };
         let mut failure = Self::new(message, "http", retries);
         failure.http_status = Some(status.as_u16());
@@ -1412,7 +1412,7 @@ impl TextFailure {
 
     fn event(provider: Provider, error: &Value) -> Self {
         if provider == Provider::Ollama {
-            return Self::new("Ollama interrumpió la respuesta. Comprueba que el modelo sigue disponible.", "provider_event", 0);
+            return Self::new(tr("Ollama interrumpió la respuesta. Comprueba que el modelo sigue disponible.", "Ollama interrupted the response. Check that the model is still available."), "provider_event", 0);
         }
         // Only use machine-readable codes. The provider's message can echo private input.
         let code = error.get("code").and_then(Value::as_u64)
@@ -1429,7 +1429,7 @@ impl TextFailure {
                 _ => None,
             });
         let message = code.map_or_else(
-            || "Gemini interrumpió la respuesta. Vuelve a intentarlo.".into(),
+            || tr("Gemini interrumpió la respuesta. Vuelve a intentarlo.", "Gemini interrupted the response. Try again.").into(),
             gemini_failure_message,
         );
         let mut failure = Self::new(message, "provider_event", 0);
@@ -1440,12 +1440,12 @@ impl TextFailure {
 
 fn gemini_failure_message(status: u16) -> String {
     match status {
-        400 => "Gemini no pudo procesar la consulta. Comprueba el modelo seleccionado en Ajustes.".into(),
-        401 | 403 => "Gemini no pudo autorizar la consulta. Revisa la clave y los permisos del proyecto en Ajustes.".into(),
-        404 => "El modelo seleccionado no está disponible en Gemini. Puedes elegir otro en Ajustes.".into(),
-        429 => "Gemini alcanzó un límite de uso. Revisa la cuota o vuelve a intentarlo en unos minutos.".into(),
-        500 | 502 | 503 | 504 => "Gemini no está disponible temporalmente. Vuelve a intentarlo en unos segundos.".into(),
-        code => format!("Gemini no completó la consulta (código {code})."),
+        400 => tr("Gemini no pudo procesar la consulta. Comprueba el modelo seleccionado en Ajustes.", "Gemini could not process the request. Check the selected model in Settings.").into(),
+        401 | 403 => tr("Gemini no pudo autorizar la consulta. Revisa la clave y los permisos del proyecto en Ajustes.", "Gemini could not authorize the request. Check the key and project permissions in Settings.").into(),
+        404 => tr("El modelo seleccionado no está disponible en Gemini. Puedes elegir otro en Ajustes.", "The selected model is unavailable in Gemini. Choose another model in Settings.").into(),
+        429 => tr("Gemini alcanzó un límite de uso. Revisa la cuota o vuelve a intentarlo en unos minutos.", "Gemini reached a usage limit. Check your quota or try again in a few minutes.").into(),
+        500 | 502 | 503 | 504 => tr("Gemini no está disponible temporalmente. Vuelve a intentarlo en unos segundos.", "Gemini is temporarily unavailable. Try again in a few seconds.").into(),
+        code => tr_format!("Gemini no completó la consulta (código {code}).", "Gemini did not complete the request (code {code})."),
     }
 }
 
@@ -1496,7 +1496,7 @@ async fn send_text_answer(
         });
         let attempt = timing.attempts.last_mut().expect("just added text attempt");
         let response = request.send().await.map_err(|_| TextFailure::new(
-            "El proveedor no respondió. Revisa la conexión o el modelo.", "connection", retries,
+            tr("El proveedor no respondió. Revisa la conexión o el modelo.", "The provider did not respond. Check the connection or the model."), "connection", retries,
         ))?;
         attempt.headers_received_ms = Some(start.elapsed().as_millis() as u64);
         let status = response.status();
@@ -1530,7 +1530,7 @@ async fn send_text_answer(
         };
         tokio::time::sleep(delay).await;
         if !may_retry() {
-            return Err(TextFailure::new("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.",
+            return Err(TextFailure::new(tr("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.", "Settings or source access changed. Ask again."),
                 "authorization", retries));
         }
         // Progress carries the whole draft. Clear any partial text before replaying.
@@ -1556,7 +1556,7 @@ async fn read_text_response(
     let mut pending = Vec::new();
     let mut generated = Generation::default();
     while let Some(chunk) = stream.next().await {
-        pending.extend_from_slice(&chunk.map_err(|_| TextFailure::new("Se cortó la conexión con el proveedor", "stream", 0))?);
+        pending.extend_from_slice(&chunk.map_err(|_| TextFailure::new(tr("Se cortó la conexión con el proveedor", "The connection to the provider was interrupted"), "stream", 0))?);
         if pending.len() > 2_000_000 {
             return Err(TextFailure::new("Respuesta demasiado grande", "stream", 0));
         }
@@ -1590,7 +1590,7 @@ fn read_text_line(
     };
     if let Some(data) = data.filter(|line| !line.is_empty() && *line != "[DONE]") {
         let value: Value = serde_json::from_str(data)
-            .map_err(|_| TextFailure::new("Respuesta del proveedor no válida", "stream", 0))?;
+            .map_err(|_| TextFailure::new(tr("Respuesta del proveedor no válida", "Invalid provider response"), "stream", 0))?;
         if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
             return Err(TextFailure::event(provider, error));
         }
@@ -1600,7 +1600,7 @@ fn read_text_line(
             let output_blocked = matches!(value.pointer("/candidates/0/finishReason").and_then(Value::as_str),
                 Some("SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" | "MODEL_ARMOR"));
             if prompt_blocked || output_blocked {
-                return Err(TextFailure::new("El filtro de Gemini bloqueó esta respuesta.", "content_blocked", 0));
+                return Err(TextFailure::new(tr("El filtro de Gemini bloqueó esta respuesta.", "Gemini's filter blocked this response."), "content_blocked", 0));
             }
         }
         record_text_value(generated, &value, provider, notify, start);
@@ -1662,11 +1662,11 @@ async fn stream_live(
             // audio chunks even when the server delayed setup or frames are queued.
             let permit = requests.active.lock().await;
             if permit.get(&ask.request_id).is_none_or(|request| *request.cancel.borrow()) {
-                return Err("Consulta cancelada".into());
+                return Err(tr("Consulta cancelada", "Request canceled").into());
             }
             check_response_policy(app, ask, model)?;
             if !sources_authorized() {
-                return Err("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.".into());
+                return Err(tr("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.", "Source access changed. Ask again.").into());
             }
             Ok(permit)
         },
@@ -1688,7 +1688,7 @@ where
 {
     let (mut socket, _) = tokio_tungstenite::connect_async(url.as_str())
         .await
-        .map_err(|_| "Gemini Live no pudo conectarse")?;
+        .map_err(|_| tr("Gemini Live no pudo conectarse", "Gemini Live could not connect"))?;
     {
         let _permit = permit().await?;
         send_live_frame(&mut socket, json!({"setup":{
@@ -1700,19 +1700,19 @@ where
     let mut ready = false;
     let mut generated = Generation::default();
     while let Some(message) = socket.next().await {
-        let message = message.map_err(|_| "Gemini Live perdió la conexión")?;
+        let message = message.map_err(|_| tr("Gemini Live perdió la conexión", "Gemini Live lost its connection"))?;
         let data: &[u8] = match &message {
             Message::Text(text) => text.as_bytes(),
             Message::Binary(bytes) => bytes.as_ref(),
             Message::Close(_) => {
-                return Err("Gemini Live cerró la conexión antes de terminar".into())
+                return Err(tr("Gemini Live cerró la conexión antes de terminar", "Gemini Live closed the connection before finishing").into())
             }
             _ => continue,
         };
         let value: Value =
-            serde_json::from_slice(data).map_err(|_| "Respuesta de Gemini Live no válida")?;
+            serde_json::from_slice(data).map_err(|_| tr("Respuesta de Gemini Live no válida", "Invalid response from Gemini Live"))?;
         if value.get("error").is_some() || value.get("goAway").is_some() {
-            return Err("Gemini Live interrumpió la solicitud".into());
+            return Err(tr("Gemini Live interrumpió la solicitud", "Gemini Live interrupted the request").into());
         }
         if value.get("setupComplete").is_some() && !ready {
             ready = true;
@@ -1756,7 +1756,7 @@ where
             return Ok(generated);
         }
     }
-    Err("Gemini Live no completó la respuesta".into())
+    Err(tr("Gemini Live no completó la respuesta", "Gemini Live did not complete the response").into())
 }
 
 async fn send_live_frame<S>(socket: &mut tokio_tungstenite::WebSocketStream<S>, value: Value) -> Result<(), String>
@@ -1764,8 +1764,8 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     tokio::time::timeout(Duration::from_secs(2), socket.send(Message::Text(value.to_string().into())))
-        .await.map_err(|_| "Gemini Live tardó demasiado al enviar la consulta".to_owned())?
-        .map_err(|_| "Gemini Live perdió la conexión".to_owned())
+        .await.map_err(|_| tr("Gemini Live tardó demasiado al enviar la consulta", "Sending the request to Gemini Live timed out").to_owned())?
+        .map_err(|_| tr("Gemini Live perdió la conexión", "Gemini Live lost its connection").to_owned())
 }
 
 #[tauri::command]
@@ -1786,7 +1786,7 @@ pub async fn wb_ask(
     let start = Instant::now();
     let question = ask.question.trim();
     if question.is_empty() || question.len() > 4000 {
-        return Err("Escribe una pregunta de hasta 4.000 caracteres".into());
+        return Err(tr("Escribe una pregunta de hasta 4.000 caracteres", "Enter a question of up to 4,000 characters").into());
     }
     let record = memory::meeting_for(&app, &ask.meeting_id)?;
     let model = authorized_response_model(&record.options, &ask)?;
@@ -1807,7 +1807,7 @@ pub async fn wb_ask(
     {
         let mut requests = state.active.lock().await;
         if requests.contains_key(&ask.request_id) {
-            return Err("La pregunta ya está en curso".into());
+            return Err(tr("La pregunta ya está en curso", "The request is already in progress").into());
         }
         check_response_policy(&app, &ask, &model)?;
         requests.insert(ask.request_id.clone(), ActiveRequest {
@@ -1905,7 +1905,7 @@ pub async fn wb_ask(
         if previous_meeting_id.is_some() {
             let mut requests = state.active.lock().await;
             if memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())? != previous_meeting_id {
-                return Err("Se borró la reunión anterior durante la consulta".into());
+                return Err(tr("Se borró la reunión anterior durante la consulta", "The previous meeting was deleted during the request").into());
             }
             if let Some(request) = requests.get_mut(&ask.request_id) {
                 request.previous_meeting_id = previous_meeting_id.clone();
@@ -1958,7 +1958,7 @@ pub async fn wb_ask(
             (Some(text), _) => {
                 check_response_policy(&app, &ask, &model)?;
                 if !sources_authorized() {
-                    return Err("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.".into());
+                    return Err(tr("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.", "Source access changed. Ask again.").into());
                 }
                 let mut generated = Generation {
                     local_method: Some(("sql_conflict", "Guía SQL local")),
@@ -1991,7 +1991,7 @@ pub async fn wb_ask(
                 Ok(generated)
             }
             (None, Provider::GeminiLive) => stream_live(&app, &state, &ask, &model, &prompt, &audio, start,
-                key.as_ref().ok_or("Guarda la clave de Gemini en Ajustes")?.as_str(), sources_authorized).await,
+                key.as_ref().ok_or(tr("Guarda la clave de Gemini en Ajustes", "Save the Gemini key in Settings"))?.as_str(), sources_authorized).await,
             (None, Provider::GeminiFlash | Provider::Ollama) => match stream_text(
                 &app, &state, &ask, &model, &prompt, start, key.as_ref().map(|key| key.as_str()),
                 &mut text_timing,
@@ -2019,7 +2019,7 @@ pub async fn wb_ask(
         if factual_lookup {
             check_response_policy(&app, &ask, &model)?;
             if !sources_authorized() {
-                return Err("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.".into());
+                return Err(tr("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.", "Source access changed. Ask again.").into());
             }
             generated.text = render_factual_lookup(&prompt, &generated.text, &sources, ask.automatic);
         }
@@ -2036,11 +2036,11 @@ pub async fn wb_ask(
         biased;
         _ = cancelled.changed() => {
             interrupted = Some("cancelled");
-            Err("Consulta cancelada".into())
+            Err(tr("Consulta cancelada", "Request canceled").into())
         },
         result = tokio::time::timeout(ASK_TIMEOUT, generate) => result.unwrap_or_else(|_| {
             interrupted = Some("timed_out");
-            Err("El proveedor superó el tiempo de espera".into())
+            Err(tr("El proveedor superó el tiempo de espera", "The provider timed out").into())
         }),
     };
     state.active.lock().await.remove(&ask.request_id);
@@ -2095,7 +2095,7 @@ pub async fn wb_ask(
     let mut proposals = state.proposals.lock().await;
     let current_previous = memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())?;
     if previous_meeting_id.is_some() && previous_meeting_id != current_previous {
-        return Err("Se borró la reunión anterior durante la consulta".into());
+        return Err(tr("Se borró la reunión anterior durante la consulta", "The previous meeting was deleted during the request").into());
     }
     if is_proposal && dependencies.len() <= 16 {
         proposals.retain(|reply| reply.id != ask.request_id);
@@ -2149,7 +2149,7 @@ pub async fn wb_ask(
         log::warn!("Could not record provider metrics: {err}");
     }
     if missing_text {
-        return Err("El proveedor no devolvió texto".into());
+        return Err(tr("El proveedor no devolvió texto", "The provider did not return any text").into());
     }
     let retry_of = if let Some(id) = ask.retry_of.filter(|_| !ask.automatic) {
         memory::unanswered_retry_origin(&app, &ask.meeting_id, &id, question, ask.focus_segment_id.as_deref())?.then_some(id)
@@ -2232,7 +2232,7 @@ impl Answer {
 
 fn meeting_files(app: &AppHandle, id: &str) -> Result<std::path::PathBuf, String> {
     if uuid::Uuid::parse_str(id).is_err() {
-        return Err("Identificador de reunión no válido".into());
+        return Err(tr("Identificador de reunión no válido", "Invalid meeting identifier").into());
     }
     app.path()
         .app_data_dir()
@@ -2256,7 +2256,7 @@ fn audit_result(app: &AppHandle, id: &str, entry: Value) -> Result<(), String> {
 }
 
 fn publish_url(raw: &str) -> Result<url::Url, String> {
-    let mut url = url::Url::parse(raw.trim()).map_err(|_| "Dirección de servidor no válida")?;
+    let mut url = url::Url::parse(raw.trim()).map_err(|_| tr("Dirección de servidor no válida", "Invalid server address"))?;
     let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
     if !(url.scheme() == "https" || (url.scheme() == "http" && loopback))
         || url.host().is_none()
@@ -2267,7 +2267,7 @@ fn publish_url(raw: &str) -> Result<url::Url, String> {
         || url.fragment().is_some()
     {
         return Err(
-            "Usa el origen HTTPS de tu servidor o http://127.0.0.1 para una prueba local".into(),
+            tr("Usa el origen HTTPS de tu servidor o http://127.0.0.1 para una prueba local", "Use the HTTPS origin of your server or http://127.0.0.1 for a local test").into(),
         );
     }
     url.set_path("/api/meetings");
@@ -2296,9 +2296,9 @@ pub async fn wb_publish(
         }))
         .send()
         .await
-        .map_err(|_| "No se pudo conectar al servidor privado")?;
+        .map_err(|_| tr("No se pudo conectar al servidor privado", "Could not connect to the private server"))?;
     if !response.status().is_success() {
-        return Err(format!("El servidor devolvió HTTP {}", response.status()));
+        return Err(tr_format!("El servidor devolvió HTTP {}", "The server returned HTTP {}", response.status()));
     }
     endpoint.set_path(&format!("/meetings/{meeting_id}"));
     Ok(endpoint.to_string())

@@ -1,3 +1,4 @@
+use crate::whisperbuddy::localization::{tr, tr_format};
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -78,7 +79,7 @@ impl WindowPrivacy {
         }
         window
             .set_content_protected(enabled)
-            .map_err(|error| format!("No se pudo cambiar la privacidad de la ventana: {error}"))?;
+            .map_err(|error| tr_format!("No se pudo cambiar la privacidad de la ventana: {error}", "Could not change window privacy: {error}"))?;
         if let Err(error) = save_privacy(&self.opt_out, enabled) {
             if let Err(restore_error) = window.set_content_protected(previous) {
                 log::error!("Could not restore window privacy: {restore_error}");
@@ -103,7 +104,7 @@ pub(crate) async fn wb_set_window_privacy(
     enabled: bool,
 ) -> Result<(), String> {
     if window.label() != "launcher" {
-        return Err("Solo se puede cambiar la privacidad desde WhisperBuddy".into());
+        return Err(tr("Solo se puede cambiar la privacidad desde WhisperBuddy", "Window privacy can only be changed from WhisperBuddy").into());
     }
     let target = window.clone();
     let (done, result) = tokio::sync::oneshot::channel();
