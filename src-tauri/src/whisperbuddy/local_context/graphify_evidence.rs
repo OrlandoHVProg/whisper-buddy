@@ -1,6 +1,21 @@
 use super::{files::MAX_FRAGMENT_CHARS, graphify::Location};
 use std::path::Path;
 
+/// Lexical ranking hint for a passage when a graph is unavailable. Only
+/// matches on actual source lines, never on a path or heading alone.
+pub(super) fn mentions_call(path: &Path, passage: &str, symbol: &str) -> bool {
+    let dialect = Dialect::for_path(path);
+    if dialect == Dialect::Other || !passage.contains(symbol) {
+        return false;
+    }
+    let mut scanner = Scanner { dialect, block_depth: 0, quote: None };
+    passage.lines().any(|line| {
+        let mut visible = vec![b' '; line.len()];
+        scanner.scan(line.as_bytes(), Some(&mut visible));
+        std::str::from_utf8(&visible).is_ok_and(|code| matches_symbol(code, symbol, true, dialect))
+    })
+}
+
 pub(super) fn matches(text: &str, location: &Location) -> bool {
     let Some(symbol) = location.expected_symbol.as_deref() else {
         return false;
@@ -45,12 +60,16 @@ pub(super) fn matches(text: &str, location: &Location) -> bool {
     let Ok(code) = std::str::from_utf8(&visible) else {
         return false;
     };
+    matches_symbol(code, symbol, location.is_callsite, dialect)
+}
+
+fn matches_symbol(code: &str, symbol: &str, is_callsite: bool, dialect: Dialect) -> bool {
     code.match_indices(symbol).any(|(offset, _)| {
         let before = &code[..offset];
         let after = &code[offset + symbol.len()..];
         !before.chars().next_back().is_some_and(identifier)
             && !after.chars().next().is_some_and(identifier)
-            && (!location.is_callsite || invocation(before, after, dialect))
+            && (!is_callsite || invocation(before, after, dialect))
     })
 }
 

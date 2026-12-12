@@ -1021,6 +1021,8 @@ impl Index {
                     candidate.hit.path.clone(),
                     candidate.hit.start_line,
                     candidate.hit.end_line,
+                    // A long physical line may contain several distinct passages.
+                    candidate.hit.text.clone(),
                 );
                 let count = file_counts.entry(candidate.hit.path.clone()).or_insert(0);
                 if *count >= 2 || seen.contains(&key) {
@@ -1483,7 +1485,9 @@ impl Index {
             }
             present.insert(path.clone());
             if let Some((revision, commit, stored)) = old.get(path) {
-                if *revision == file.revision && *commit == file.commit {
+                if *revision == file.revision && *commit == file.commit
+                    && !files::missing_line_tails(stored.as_deref(), &file.text)
+                {
                     if *stored != token {
                         restamp.push((path.clone(), token));
                     }

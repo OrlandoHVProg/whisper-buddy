@@ -257,6 +257,21 @@ fn graph_paths(index: &Index, cloud: bool) -> Vec<PathBuf> {
 }
 
 #[test]
+fn caller_search_ranks_invocations_above_comments_without_a_graph() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/help.ts", "export function help() {\n // retryInvoice();\n return 'retryInvoice()';\n}\n");
+    git(&root, &["add", "src/help.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    add(&index, Kind::Git, root, Scope::Meeting("graph".into()), false);
+    let hits = index.search(meeting("graph"), "Who calls retryInvoice in production?", false, 5).unwrap();
+    let rank = |path: &str| hits.iter().position(|hit| hit.relative_path == Path::new(path));
+    let call = rank("src/dispatch.ts").expect("the invocation should be retrieved");
+    assert!(call < rank("src/help.ts").unwrap_or(hits.len()));
+    assert!(hits[call].text.contains("return retryInvoice();"));
+}
+
+#[test]
 fn graphify_prefers_the_current_caller_with_an_openable_citation() {
     let (fixture, root, commit) = graph_repo();
     let index = fixture.index();
@@ -936,6 +951,83 @@ fn large_git_search_verifies_exact_hits_and_falls_back_to_bilingual_prefixes() {
 
     let broad = index.search_with_progress(scope, "recibos", true, Some(Kind::Git), 2, None, |_| true).unwrap();
     assert!(broad.iter().any(|hit| hit.relative_path == Path::new("src/policy.ts")));
+}
+
+#[test]
+fn local_evidence_at_both_ends_of_one_long_vault_line_remains_citable() {
+    let fixture = Fixture::new();
+    let text = format!(
+        "# Acuerdos\nNebulaStart {} NebulaEnd exige 37 días. ^plazo\nSeguimiento NebulaNext.",
+        "contexto bilingüe 💬 ".repeat(180)
+    );
+    let note = fixture.write("vault/Política.md", &text);
+    let index = fixture.index();
+    let source = add(&index, Kind::Obsidian, note.clone(), Scope::Profile("meeting".into()), true);
+    let scope = meeting("aster");
+    let first = index.search(scope, "NebulaStart", false, 5).unwrap().remove(0);
+    let next = index.search(scope, "NebulaNext", false, 5).unwrap().remove(0);
+    let hits = index.search(scope, "NebulaStart NebulaEnd", true, 5).unwrap();
+    assert_eq!(hits.len(), 2, "one physical line can carry two independent facts");
+    let last = hits.iter().find(|hit| hit.text.contains("NebulaEnd")).unwrap();
+    assert_ne!(first.id, last.id);
+    assert_eq!(last.block.as_deref(), Some("plazo"));
+    assert!(last.text.contains("37 días"));
+    for hit in [&first, last] {
+        assert_eq!((hit.start_line, hit.end_line), (2, 2));
+        assert!(hit.text.chars().count() <= files::MAX_FRAGMENT_CHARS);
+        let opened = index.resolve(scope, &hit.id).unwrap();
+        assert!(!opened.changed);
+        assert_eq!(opened.hit.text, hit.text);
+    }
+
+    // Reproduce an older index which stored the same SHA but dropped the tail.
+    let db = index.open().unwrap();
+    db.execute("DELETE FROM local_fragments WHERE text LIKE '%NebulaEnd%'", []).unwrap();
+    db.execute("UPDATE local_files SET stamp='legacy'", []).unwrap();
+    assert!(index.search(scope, "NebulaEnd", false, 5).unwrap().is_empty());
+    index.refresh(&source.id).unwrap();
+    assert_eq!(index.search(scope, "NebulaEnd", false, 5).unwrap()[0].id, last.id);
+    assert_eq!(index.search(scope, "NebulaNext", false, 5).unwrap()[0].id, next.id);
+
+    fs::write(note, text.replace("37 días", "42 días")).unwrap();
+    assert!(index.search(scope, "NebulaEnd", true, 5).unwrap().is_empty());
+    let changed = index.resolve(scope, &last.id).unwrap();
+    assert!(changed.changed && changed.hit.text.contains("42 días"));
+    index.exclude_profile_sources(scope, &[source.id]).unwrap();
+    assert!(index.resolve(scope, &last.id).is_err());
+}
+
+#[test]
+fn local_evidence_at_the_end_of_a_long_git_line_uses_global_fts_and_the_current_checkout() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("repo");
+    // One long line large enough to exceed the scoped in-memory FTS path.
+    let filler = "ñ".repeat(files::MAX_FRAGMENT_CHARS * MAX_SCOPED_SEARCH_FRAGMENTS);
+    let text = format!("/*{filler}*/ export const NebulaAttempts = 3;\n");
+    let path = fixture.write("repo/src/limits.ts", &text);
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    let commit = commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("aster");
+    let source = add(&index, Kind::Git, root, Scope::Meeting("aster".into()), true);
+    let lookup = |scope, cloud| index.search(scope, "NebulaAttempts", cloud, 3).unwrap();
+    let hit = lookup(scope, true).remove(0);
+    assert_eq!(hit.commit.as_deref(), Some(commit.as_str()));
+    assert_eq!((hit.start_line, hit.end_line), (1, 1));
+    assert!(hit.text.contains("NebulaAttempts = 3"));
+    assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
+    assert!(lookup(meeting("other"), false).is_empty());
+
+    fs::write(path, text.replace(" = 3", " = 5")).unwrap();
+    assert!(lookup(scope, false).is_empty());
+    assert!(!index.revisions_current(scope, &[hit.id]).unwrap());
+    index.configure(&source.id, false).unwrap();
+    index.refresh(&source.id).unwrap();
+    assert!(lookup(scope, true).is_empty());
+    let changed = lookup(scope, false).remove(0);
+    assert!(changed.dirty && changed.commit.is_none());
+    assert!(changed.text.contains("NebulaAttempts = 5"));
 }
 
 #[test]

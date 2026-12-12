@@ -13,6 +13,15 @@ const MAX_FILES: usize = 20_000;
 const MAX_FILE: u64 = 512 * 1024;
 const MAX_SOURCE_BYTES: usize = 96 * 1024 * 1024;
 pub(super) const MAX_FRAGMENT_CHARS: usize = 1_450;
+const WRAPPED_LINES: &str = "lines2:";
+
+/// Older indexes retained only the first passage of each physical line.
+/// A refresh must revisit affected files even when their content hash matches.
+pub(super) fn missing_line_tails(stamp: Option<&str>, text: &str) -> bool {
+    text.len() > MAX_FRAGMENT_CHARS
+        && !stamp.is_some_and(|stamp| stamp.starts_with(WRAPPED_LINES))
+        && text.lines().any(|line| line.chars().nth(MAX_FRAGMENT_CHARS).is_some())
+}
 
 pub(super) struct IndexedFile {
     pub text: String,
@@ -88,17 +97,18 @@ impl FileStamp {
 
     /// Text that changes whenever the file is rewritten, replaced or touched.
     pub fn token(&self) -> String {
+        let version = if self.len() > MAX_FRAGMENT_CHARS { WRAPPED_LINES } else { "" };
         let modified = self
             .modified
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos());
         #[cfg(unix)]
         return format!(
-            "{}:{modified}:{}:{}:{}:{}",
+            "{version}{}:{modified}:{}:{}:{}:{}",
             self.len, self.identity.0, self.identity.1, self.identity.2, self.identity.3
         );
         #[cfg(not(unix))]
-        format!("{}:{modified}", self.len)
+        format!("{version}{}:{modified}", self.len)
     }
 }
 
@@ -919,6 +929,25 @@ fn symbol(line: &str, extension: &str) -> Option<String> {
     Some(name.to_owned())
 }
 
+/// Split oversized paragraphs without changing physical line numbers. Prefer
+/// a nearby word boundary, but make progress even on unbroken UTF-8 input.
+fn passages(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if text.is_empty() {
+            return None;
+        }
+        let end = match text.char_indices().nth(MAX_FRAGMENT_CHARS) {
+            Some((end, _)) => text[..end].char_indices().rev().take(128)
+                .find(|(_, ch)| ch.is_whitespace())
+                .map_or(end, |(offset, ch)| offset + ch.len_utf8()),
+            None => text.len(),
+        };
+        let (part, rest) = text.split_at(end);
+        text = rest;
+        Some(part)
+    })
+}
+
 pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fragment> {
     let lines: Vec<_> = text.lines().collect();
     if lines.is_empty() {
@@ -967,7 +996,7 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
                 }
                 None
             } else if code_fence.is_none() {
-                heading(line).map(str::to_owned)
+                heading(line).map(|name| name.chars().take(MAX_FRAGMENT_CHARS).collect())
             } else {
                 None
             }
@@ -1000,28 +1029,26 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
             let mut text = String::new();
             while chunk_end < end && chunk_end < chunk_start + 42 {
                 let line = lines[chunk_end];
-                let usable = line.chars().take(MAX_FRAGMENT_CHARS).collect::<String>();
                 if !text.is_empty()
-                    && text.chars().count() + usable.chars().count() + 1 > MAX_FRAGMENT_CHARS
+                    && text.chars().count() + line.chars().count() + 1 > MAX_FRAGMENT_CHARS
                 {
                     break;
                 }
                 if !text.is_empty() {
                     text.push('\n');
                 }
-                text.push_str(&usable);
+                text.push_str(line);
                 chunk_end += 1;
             }
-            let body = text.trim().to_owned();
-            if !body.is_empty() {
-                let block = markdown
-                    .then(|| {
-                        lines[chunk_start..chunk_end]
-                            .iter()
-                            .find_map(|line| block_id(line))
-                    })
-                    .flatten()
-                    .map(str::to_owned);
+            let block = markdown
+                .then(|| lines[chunk_start..chunk_end].iter().find_map(|line| block_id(line)))
+                .flatten()
+                .map(str::to_owned);
+            for (part, passage) in passages(&text).enumerate() {
+                let body = passage.trim().to_owned();
+                if body.is_empty() {
+                    continue;
+                }
                 let links = if markdown {
                     wiki_links(&body).collect::<Vec<_>>().join(" ")
                 } else {
@@ -1035,16 +1062,20 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
                         .map(|symbol| lexical_words(symbol).join(" "))
                         .unwrap_or_default()
                 };
-                let key = if let Some(block) = &block {
+                let mut key = if let Some(block) = &block {
                     format!("block:{block}:{occurrence}:{ordinal}")
                 } else {
                     format!("section:{label_key}:{occurrence}:{ordinal}")
                 };
+                // Preserve both the original anchor and the ordinals of later lines.
+                if part > 0 {
+                    key.push_str(&format!(":part:{part}"));
+                }
                 chunks.push(Fragment {
                     key,
                     title: title.to_owned(),
                     heading: label.clone(),
-                    block,
+                    block: block.clone(),
                     start_line: chunk_start + 1,
                     end_line: chunk_end,
                     metadata: format!(
@@ -1106,6 +1137,7 @@ pub(super) struct SearchTerms {
     pub precise_expression: Option<String>,
     groups: Vec<Vec<String>>,
     code_intent: Option<CodeIntent>,
+    caller_symbols: Vec<String>,
     exact: Vec<String>,
     full: String,
 }
@@ -1259,11 +1291,22 @@ impl SearchTerms {
             .trim_matches(['?', '¿', '!', '¡', '`', '\'', '"'])
             .trim()
             .to_lowercase();
+        let caller_symbols = if matches!(super::graph_direction(query), Some((super::graphify::Direction::Incoming, _))) {
+            query.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                .filter(|s| (3..=80).contains(&s.len()))
+                .filter(|s| s.contains('_') || s.chars().skip(1).any(char::is_uppercase))
+                .take(4)
+                .map(str::to_owned)
+                .collect()
+        } else {
+            Vec::new()
+        };
         Some(Self {
             expression,
             precise_expression: (!precise.is_empty()).then(|| precise.join(" OR ")),
             groups,
             code_intent,
+            caller_symbols,
             exact,
             full,
         })
@@ -1345,6 +1388,13 @@ impl SearchTerms {
                 && (term == &heading || term.rsplit("::").next() == Some(heading.as_str()))
         }) {
             return 6;
+        }
+        // Keep the declaration as a graph seed. Even without a current graph,
+        // rank invocations ahead of incidental mentions in prose and comments.
+        if candidate.kind == Kind::Git && self.caller_symbols.iter().any(|name| {
+            super::graphify_evidence::mentions_call(&candidate.relative_path, &candidate.text, name)
+        }) {
+            return 5;
         }
         if self
             .exact
