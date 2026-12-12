@@ -37,7 +37,7 @@ To isolate an application, start playing audio in it, click **Refresh audio sour
 
 Before joining, choose **Settings → Audio → Test audio for 10 s**. Speak and play sound on the remote source. Each track reports sound, a low level or a lack of incoming data. You can stop the test at any time. It runs on your Mac without saving audio, creating a meeting or contacting a provider.
 
-For Bluetooth headphones, choose the MacBook microphone as input in both the call and WhisperBuddy and the headphones as output. This lets macOS use the headphones' higher-quality listening mode. If an output disconnects, reconnect it and use **Settings → Reconnect audio**. To select a different source during a call, change it in **Audio sources**, then click **Apply audio changes**. The other track can continue capturing and the transcript marks any gap. [Apple's guidance on Bluetooth audio quality](https://support.apple.com/en-us/102217).
+For Bluetooth headphones, choose the MacBook microphone as input in both the call and WhisperBuddy and the headphones as output. This lets macOS use the headphones' higher-quality listening mode. If an output disconnects, reconnect it and use **Settings → Audio → Reconnect audio**. To select a different source during a call, change it in **Audio sources**, then click **Apply audio changes**. The other track can continue capturing and the transcript marks any gap. [Apple's guidance on Bluetooth audio quality](https://support.apple.com/en-us/102217).
 
 The microphone can pick up the other participants when you use speakers. WhisperBuddy filters overlapping microphone turns when they repeat at least 70% of the remote words in order. It retains replies of three words or fewer and replies made after the remote turn ends. If a local transcriber stops, WhisperBuddy retries that track after 2, 10, and 30 seconds and marks the gap. If the track still fails, use **Retry** on its status indicator or pause and resume the capture.
 
@@ -54,7 +54,7 @@ Click **Float** for a translucent toolbar with **Transcript** and **Assistant** 
 
 Pausing or ending capture releases the global shortcuts. If a shortcut conflicts with another app, use its on-screen button. The native screen picker can bring WhisperBuddy forward. To finish recording, click **End**, then **Confirm end** within five seconds.
 
-The live transcript distinguishes draft captions from confirmed turns. WhisperBuddy finalizes pending speech when you pause or end capture. Both tracks can reuse technical spellings from recent turns in the meeting. For example, an earlier mention of `OpenTelemetry` can restore that spelling when a later turn is finalized. Use the pencil icon or **Review** on a saved turn to correct its text, speaker, or classification, then click **Save review**. If the text changed, **Original text** shows what the speech engine recognized. The speech bubble with an arrow asks for a reply to that particular turn.
+The live transcript distinguishes draft captions from confirmed turns. WhisperBuddy finalizes pending speech when you pause or end capture. Both tracks can reuse technical spellings from recent turns in the meeting. For example, an earlier mention of `OpenTelemetry` can restore that spelling when a later turn is finalized. Use the pencil icon or **Review** on a saved turn. To change the text or speaker without approving the classification, click **Save correction**. To approve the classification, click **Confirm classification**. If the text changed, **Original text** shows what the speech engine recognized. The speech bubble with an arrow asks for a reply to that particular turn.
 
 **Reply** suggests a contribution you can make in the conversation. Ask for a technical alternative to get a proposal, the reasoning behind it, and a way to check it. You can also ask **Assistant** to formulate a question for the group. Facts about the meeting or project link to their sources. Open a citation before relying on a number, name, or negation.
 
@@ -122,7 +122,7 @@ Open **Review and deliver → Prepare delivery** after the call, or **Deliverabl
 
 ## Generate and save a meeting summary
 
-1. Open a finished meeting and click **Review and deliver → Summary**. Under **Process with**, **Local · no model** extracts key points on the Mac. **Local Ollama** and **Gemini Flash · text** synthesize the confirmed transcript in sections, from the first turn to the last. Gemini requires **Send the full transcript to the provider** each time. The summary uses the selected session's transcript.
+1. Open a finished meeting and click **Review and deliver → Summary**. Under **Process with**, **Local · no model** extracts key points on the Mac. **Local Ollama** and **Gemini Flash · text** synthesize the confirmed transcript in sections, from the first turn to the last. Each time you use Gemini, select **Send the full transcript to Gemini for this summary**. The summary uses the selected session's transcript.
 2. Click **Generate draft**. Review agreements, actions and proposals separately and click the cited time to open a source turn. A model-generated draft relates topics and later corrections across the meeting. Suggested agreements, actions and proposals are marked for review. The underlying transcript and its review status remain available. Owners and dates come from the cited evidence. If the model fails on part of the transcript, the draft shows where it used extracted passages as a fallback. **Cancel summary** stops generation.
 3. Use **Edit** to correct names, figures, or wording. The draft persists when you close the review or export. **Regenerate** makes a draft from the current transcript and **Restore previous draft** returns to the preceding version.
 4. Choose **Export → Save PDF**, **Save Markdown**, or **Save note to folder**. The folder option writes a dated Markdown note with the session ID into a folder of your choice. You can choose your regular notes folder or a vault. Exporting a different version to that folder creates a separate revision.
@@ -143,7 +143,7 @@ The data directory is `~/Library/Application Support/com.orlandohurtado.whisperb
 
 Once you pause or end capture, open a turn and click **Listen to excerpt** to hear up to 20 seconds of that turn with a second of context on each side when available. New recordings include a local timing index (`.timing.json`) to track device switches and interruptions. Playback positions for older recordings are approximate.
 
-To remove the recordings and their timing indexes while keeping the transcript, use **Settings → Delete audio only** and confirm. If you delete while paused and want to stop saving audio when you resume, also clear **Keep audio on this Mac (WAV)**.
+To remove the recordings and their timing indexes while keeping the transcript, use **Settings → Audio → Delete audio only** and confirm. If you delete while paused and want to stop saving audio when you resume, also clear **Keep audio on this Mac (WAV)**.
 
 To back up, quit WhisperBuddy and copy the entire data directory to a protected location. To restore it, quit the app, move the current directory aside, and copy the backup into place. Reopen, check that your meetings appear, and open a citation. Keep the previous folder until you've verified the restore. On a different Mac, configure Keychain credentials again or unlock the locally encrypted Gemini credential with its password.
 
@@ -166,7 +166,7 @@ curl --fail --silent http://127.0.0.1:8790/health
 
 The health check should return `{"status": "ok"}`. Open `http://127.0.0.1:8790/` and sign in as `viewer` with `WHISPERBUDDY_VIEW_TOKEN`. That token can read every published meeting. Keep the publishing token private and protect a separate copy of the `.env` file. Compose binds to loopback. For a remote server, create a tunnel with `ssh -N -L 8790:127.0.0.1:8790 user@server` or use an HTTPS proxy with `Authorization` forwarding and a 12 MiB request body limit.
 
-In **Settings → Publishing**, save `WHISPERBUDDY_PUBLISH_TOKEN` as the **Publishing token**. In the chosen meeting, open **Deliverables → Publish to private server**, fill in **Server URL**, and confirm. Republish the same session to replace its four documents. To remove an archive copy, the server accepts `DELETE /api/meetings/<id>` with the publishing token as a Bearer credential.
+In **Settings → Publishing**, save `WHISPERBUDDY_PUBLISH_TOKEN` as the **Publishing token**. In a finished meeting, open **Review and deliver → Prepare delivery → Publish to private server**. Enter the **Server URL**, review the four files and click **Publish meeting**. Republish the same session to replace its four documents. To remove an archive copy, the server accepts `DELETE /api/meetings/<id>` with the publishing token as a Bearer credential.
 
 From `deploy/`, back up the running archive:
 

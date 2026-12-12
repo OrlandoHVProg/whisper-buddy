@@ -21,16 +21,16 @@ Rust comprueba captura, límites de voz, persistencia, permisos, transporte de p
 
 ## Interfaz con datos ficticios
 
-Instala `uv`, FFmpeg y las voces de macOS que usa el [generador](call-fixture.md). Instala Chromium para Playwright y prepara el manifiesto desde la raíz.
+Instala Google Chrome, `uv`, FFmpeg y las voces de macOS que usa el [generador](call-fixture.md). Los cinco guiones de interfaz usan el canal `chrome` de Playwright. Desde la raíz del repositorio, genera el manifiesto e inicia la vista previa.
 
 ```sh
-uv run --python 3.12 --with playwright==1.61.0 python -m playwright install chromium
 fixture="$(mktemp -d /tmp/whisperbuddy-call.XXXXXX)"
+printf 'fixture="%s"\n' "$fixture"
 python3 scripts/whisperbuddy-call-fixture.py "$fixture"
 npm run preview -- --host 127.0.0.1 --port 5314
 ```
 
-En otra terminal, conserva la ruta de `fixture` y ejecuta:
+En otra terminal, desde la raíz del repositorio, pega y ejecuta la asignación `fixture="…"` que imprimió el bloque anterior. Después ejecuta estas pruebas.
 
 ```sh
 uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-ui.py "$fixture/schedule.json" --url http://127.0.0.1:5314 --artifacts "$fixture/ui"
@@ -39,7 +39,7 @@ uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-
 uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-meeting-lifecycle.py --url http://127.0.0.1:5314 --artifacts "$fixture/lifecycle"
 ```
 
-Estas pruebas usan Chromium y simulan el puente nativo. Verifican el recorrido desde la preparación hasta la reapertura, los recorridos de error, los atajos, las citas y las exportaciones. El registro incluye el tiempo de cada caso.
+Estas pruebas se ejecutan en Google Chrome y simulan el puente nativo. Verifican el recorrido desde la preparación hasta la reapertura, los recorridos de error, los atajos, las citas y las exportaciones. El registro incluye el tiempo de cada caso.
 
 ## Fuentes y permisos
 
@@ -91,13 +91,13 @@ La batería de Docker usa proyectos y volúmenes desechables para publicación, 
 
 [Instalación, fuentes Markdown y archivo autoalojado](validacion-mac-0.1.46.md).
 
-## Resultados de la versión 0.1.48
-
-[Permisos, audio, latencia, revisión y pruebas de actualización](validacion-mac-0.1.48.md).
-
 ## Resultados de la versión 0.1.47
 
 [Interfaz en español e inglés](validacion-mac-0.1.47.md).
+
+## Resultados de la versión 0.1.48
+
+[Permisos, audio, latencia, revisión y pruebas de actualización](validacion-mac-0.1.48.md).
 
 ## Resultados de la versión 0.1.37
 
@@ -110,7 +110,6 @@ La batería de Docker usa proyectos y volúmenes desechables para publicación, 
 | Chromium, puente nativo simulado | Entregables y Ajustes | Diálogo estable a 400 y 1280 px. Clave enmascarada y controles de cifrado operativos. Texto al 100 % con el fondo al 32 % |
 | Apple Silicon, entradas ficticias | Integraciones nativas | 5 casos pasaron. PDF de texto en 45 ms, OCR en 680 ms |
 | Docker Desktop y Chromium | Archivo privado | 11 casos pasaron. Copia en 214 ms y restauración en 3,1 s |
-
 | Mac con la aplicación instalada | DMG firmado, apertura e historial | Firma e integridad SQLite verificadas. La actualización conserva el historial y agrupa las sesiones en la biblioteca |
 
 Los tiempos corresponden al equipo de prueba. El recorrido en Chromium usa audio, permisos y proveedores simulados. Las pruebas nativas de la tabla ejecutan las integraciones con entradas ficticias.

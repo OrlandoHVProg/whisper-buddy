@@ -21,16 +21,16 @@ The Rust tests cover capture, voice boundaries, persistence, permissions, provid
 
 ## Interface with fictitious data
 
-Install `uv`, FFmpeg, and the macOS voices used by the [fixture generator](call-fixture.en.md). Install Chromium for Playwright and generate the manifest from the repository root.
+Install Google Chrome, `uv`, FFmpeg, and the macOS voices used by the [fixture generator](call-fixture.en.md). All five interface scripts use Playwright’s `chrome` channel. From the repository root, generate the manifest and start the preview.
 
 ```sh
-uv run --python 3.12 --with playwright==1.61.0 python -m playwright install chromium
 fixture="$(mktemp -d /tmp/whisperbuddy-call.XXXXXX)"
+printf 'fixture="%s"\n' "$fixture"
 python3 scripts/whisperbuddy-call-fixture.py "$fixture"
 npm run preview -- --host 127.0.0.1 --port 5314
 ```
 
-In another terminal, set `fixture` to the same directory and run the suites below.
+In another terminal at the repository root, paste and run the `fixture="…"` assignment printed by the previous block. Then run the suites below.
 
 ```sh
 uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-ui.py "$fixture/schedule.json" --url http://127.0.0.1:5314 --artifacts "$fixture/ui"
@@ -39,7 +39,7 @@ uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-
 uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-meeting-lifecycle.py --url http://127.0.0.1:5314 --artifacts "$fixture/lifecycle"
 ```
 
-These tests run in Chromium with a simulated native bridge. They cover setup through reopening, error paths, shortcuts, citations, and exports. The log records the time for each case.
+These tests run in Google Chrome with a simulated native bridge. They cover setup through reopening, error paths, shortcuts, citations, and exports. The log records the time for each case.
 
 ## Sources and permissions
 
@@ -91,13 +91,13 @@ The Docker suite uses disposable projects and volumes to test publishing, authen
 
 [Installation, Markdown sources, and the self-hosted archive](validacion-mac-0.1.46.en.md).
 
-## Release 0.1.48 results
-
-[Permissions, audio, latency, review and upgrade tests](validacion-mac-0.1.48.en.md).
-
 ## Release 0.1.47 results
 
 [English and Spanish interface](validacion-mac-0.1.47.en.md).
+
+## Release 0.1.48 results
+
+[Permissions, audio, latency, review and upgrade tests](validacion-mac-0.1.48.en.md).
 
 ## Release 0.1.37 results
 

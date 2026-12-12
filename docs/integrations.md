@@ -67,7 +67,7 @@ En una terminal, abre la ventana de prueba. El comando se mantiene activo hasta 
 bash scripts/test-whisperbuddy-screenshot-native.sh --show-window
 ```
 
-1. En WhisperBuddy abre una reunión ficticia y pulsa **Captura** o **Documentos y capturas → Capturar pantalla**.
+1. En WhisperBuddy abre una reunión ficticia y pulsa **Captura** o **Fuentes y adjuntos → Capturar pantalla**.
 2. En el selector de macOS elige únicamente **WhisperBuddy Screenshot Fixture**. Si el selector propone otra ventana o una pantalla completa, abre la vista de todas las ventanas y busca la ventana ficticia por su título.
 3. Verifica que **Vista previa de la captura** contiene el fondo rojo y el texto ficticio. Anota el tiempo entre la confirmación del selector y la vista previa.
 4. Pulsa **Adjuntar a esta reunión**. Comprueba **Ver captura adjunta** y abre la reunión de nuevo desde el historial para verificar que el adjunto persiste.

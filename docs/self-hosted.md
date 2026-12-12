@@ -42,7 +42,7 @@ El contrato de publicación usa `POST /api/meetings` con el token `WHISPERBUDDY_
 }
 ```
 
-En la app, configura el token de publicación en **Ajustes → Publicación**. Desde una reunión terminada, abre **Entregables → Publicar en servidor privado** e indica la dirección local del archivo o la de tu proxy HTTPS.
+En la app, guarda el **Token de publicación** en **Ajustes → Publicación**. En una reunión terminada, abre **Revisar y entregar → Preparar entrega → Publicar en servidor privado**. En **Dirección del servidor**, introduce la dirección local del archivo o la URL de tu proxy HTTPS. Revisa la lista de los cuatro archivos y pulsa **Publicar reunión**.
 
 Para importar los cuatro archivos desde un directorio exportado, ejecuta este ejemplo desde `deploy/` y cambia la ruta, el ID y el título. El token se lee del fichero local y no forma parte de los argumentos del proceso.
 
