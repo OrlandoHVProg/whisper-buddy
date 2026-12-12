@@ -119,6 +119,10 @@ The Docker suite uses disposable projects and volumes to test publishing, authen
 
 [Permissions, audio, latency, review and upgrade tests](validacion-mac-0.1.48.en.md).
 
+## Local validation of 0.1.49
+
+[Code retrieval, citation coverage, Gemini Live and packaging](validacion-mac-0.1.49.en.md).
+
 ## Release 0.1.37 results
 
 | Environment | Suite | Result |

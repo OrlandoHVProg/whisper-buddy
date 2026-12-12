@@ -119,6 +119,10 @@ La batería de Docker usa proyectos y volúmenes desechables para publicación, 
 
 [Permisos, audio, latencia, revisión y pruebas de actualización](validacion-mac-0.1.48.md).
 
+## Validación local de la versión 0.1.49
+
+[Recuperación de código, cobertura de citas, Gemini Live y empaquetado](validacion-mac-0.1.49.md).
+
 ## Resultados de la versión 0.1.37
 
 | Entorno | Batería | Resultado |

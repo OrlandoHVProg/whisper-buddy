@@ -1,0 +1,50 @@
+# WhisperBuddy 0.1.49 · Local validation
+
+[Español](validacion-mac-0.1.49.md) · 2026-12-13 · Apple Silicon · Public baseline [0.1.48](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.48)
+
+This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
+
+## Notes and code
+
+These measurements used temporary local indexes without sending questions to a model. A hit means that the expected passage or target line of code appeared among the first five citations, unless specified otherwise.
+
+| Test | 0.1.48 | 0.1.49 |
+| --- | ---: | ---: |
+| Synthetic Markdown and Git, first result | 39/43 | 41/43 |
+| Same set, first five | 43/43 | 43/43 |
+| Correct exclusions | 11/11 | 11/11 |
+| Three project notes and the repository | 11/12 | 11/12 |
+| Code, 18 familiar questions | 8/18 | 17/18 |
+| Behavior, 12 exploratory questions | 0/12 | 2/12 |
+| Eight other modules, independent questions | 2/8 | 4/8 |
+
+The 18 familiar questions include five with identifiers, five implementation descriptions and eight open-ended questions. The candidate found 5, 5 and 7 target lines respectively. It returned a test for per-session PDF permission in the remaining case. The 12 exploratory questions informed the vocabulary changes. The right file appeared in eight cases, with sufficient evidence in two and partial evidence in three. The separate eight-case set gained three lines and lost one about validating follow-ups. First place remained at 1/8. The current graph and FTS5 produced the same hit counts. These samples cover one project and cannot establish the accuracy of generated answers.
+
+The project notes exposed a regression for an uppercase constant. Prioritizing named declarations restored eight first-place results and all four exclusion checks passed. Behavior searches can cost more. On the exploratory set under concurrent load, the median of per-case FTS5 medians rose from 62 to 98 ms. The application's search budget remains 400 ms.
+
+In the [local pilot](validation.en.md), Ollama with Gemma 3 4B found the 37 days in a synthetic note and the three attempts configured in the working tree, despite two in the last commit. Both citations opened and the cloud search returned zero passages. A cold request took 6.76 s. On one run with 10,000 notes, indexing took 5.68 s and the 95th percentile of 100 searches was 5.24 ms. Another run under load took 19.36 s and 30.77 ms.
+
+## Gemini in the installed app
+
+Two synthetic bilingual tracks played at normal speed during an interview without attachments, linked sources or a previous meeting. The question concerned an approved 30-day policy and a pending proposal for 90 days. Repeating the question increased the turn count. These samples measure completed answers. A trial with ten distinct questions and spontaneous speech is still pending.
+
+| Provider and input | Total time | Audio frames sent |
+| --- | ---: | ---: |
+| Flash | 0.756 s | 0 |
+| Live with voice, three attempts | 5.069 / 3.872 / 3.704 s | 23 each |
+| Live during digital silence | 2.545 s | 0 |
+| Live while paused | 3.298 s | 0 |
+
+A 0.1.48 control took 15.49 s with voice and 10.76 s while paused. Delivering at the end of generation before trimming silence took 5.63 and 3.41 s. The default Live model uses the [generationComplete event](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent). Token totals may be absent when they arrive later. Client counters remain independent. Trimming silence at the edges may save no bytes during continuous speech.
+
+All three voice answers retained the agreement and the rejection. Two mentioned 90 days without citing the turn containing that number. The third omitted the proposed number. A subsequent duration warning was tested with digits and words in both languages. It leaves the citations intact. **Compare** also flags uncited groups. Open the references before acting. Two citations alone cannot establish that a conclusion is correct.
+
+## Scope and distribution
+
+Gemini and Ollama measurements used validation build `059de98`, before adding the duration warning, correcting the input byte count and completing work on the index. The earlier 50-minute call is documented in [0.1.48](validacion-mac-0.1.48.en.md). History and permissions were compared against a backup made with the app closed.
+
+On `4573d35`, 138 frontend tests passed with one skipped. Rust passed 267 tests with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 96 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
+
+The first refresh of an old index can use significant CPU and delay other index writes. Bulk migrations stage metadata, validate each reference and rebuild FTS5 in a transaction per repository. Updating 2,048 synthetic passages took 533 ms individually and 23 ms in a batch. A partially migrated copy of five repositories refreshed in 77.51 s and the repeat took 239 ms. Each pass included an integrity check. Back up the application data before upgrading.
+
+The [distribution workflow](DEVELOPMENT.en.md#rehearse-and-notarize-the-public-distribution) separates ad hoc, local and rehearsal images. Checks covered signatures, resource manifests, image integrity and loading ONNX. A valid Developer ID Application identity is unavailable. Nothing was submitted to Apple. Gatekeeper acceptance on a separate Mac remains untested. The published download remains 0.1.48.

@@ -1,5 +1,14 @@
 # Cambios de WhisperBuddy
 
+## 0.1.49 · En validación local
+
+[Resultados y límites](docs/validacion-mac-0.1.49.md) · [English notes and results](docs/validacion-mac-0.1.49.en.md)
+
+- **Fuentes locales.** Las preguntas en español e inglés pueden encontrar palabras dentro de identificadores compuestos. El índice tiene en cuenta declaraciones cercanas y la función que contiene una variable. Actualiza la fuente para incorporar esas pistas. Un archivo correcto puede contener varios fragmentos parecidos.
+- **Contrastar.** La respuesta distingue lo dicho, lo documentado y lo implementado. El aviso «Fuentes sin citar» señala los grupos de evidencia enviados sin una cita que se pueda abrir.
+- **Gemini Live.** El modelo predeterminado entrega la transcripción al terminar de generarla. Se recorta el silencio digital de los extremos del audio autorizado. El registro local distingue preparación, conexión, escritura y entrega sin guardar muestras.
+- **Distribución.** Se puede ensayar el empaquetado con el entorno de ejecución reforzado. El envío a Apple requiere Developer ID Application y un perfil del Llavero y se ejecuta por separado.
+
 ## 0.1.48
 
 [English release notes](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.48) · [Pruebas y límites](docs/validacion-mac-0.1.48.md)
