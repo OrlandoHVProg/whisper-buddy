@@ -100,7 +100,13 @@ fn invocation(before: &str, after: &str, dialect: Dialect) -> bool {
                     // A bare method signature can omit its declaration keyword.
                     // Control flow and member calls are expressions, including
                     // when an opening block follows the closing parenthesis.
-                    let expression = before.ends_with(['.', '>', '=', '(', ',', '!'])
+                    // The colon after a JavaScript conditional's true branch
+                    // separates its two values, unlike a TS return annotation.
+                    let conditional = dialect == Dialect::JavaScript
+                        && before.ends_with('?')
+                        && !before.ends_with("??")
+                        && rest.starts_with(':');
+                    let expression = conditional || before.ends_with(['.', '>', '=', '(', ',', '!'])
                         || ["if", "while", "when", "switch", "await", "return", "new"]
                             .contains(&previous);
                     let c_prototype = dialect == Dialect::CLike
@@ -409,6 +415,29 @@ mod tests {
         assert!(!matches("int lookup(void);", &call("app.c", 1)));
         assert!(!matches("// lookup()\n", &call("app.ts", 1)));
         assert!(!matches("# lookup()\n", &call("app.py", 1)));
+    }
+
+    #[test]
+    fn checks_javascript_conditional_calls_without_accepting_type_declarations() {
+        for path in ["view.tsx", "view.ts", "view.js"] {
+            for source in [
+                "const values = current ? lookup(current.turns) : [];",
+                "return ready?lookup(nested(1, 2)):null;",
+                "const x = enabled ? /* choose */ lookup(arg) : fallback();",
+            ] {
+                assert!(matches(source, &call(path, 1)));
+                assert!(mentions_call(Path::new(path), source, "lookup"));
+            }
+            for source in [
+                "interface API { lookup(arg: string): Result; }",
+                "interface API { lookup?(): Result; }",
+                "const x = 'ready ? lookup() : null';",
+                "// ready ? lookup() : null",
+            ] {
+                assert!(!matches(source, &call(path, 1)));
+                assert!(!mentions_call(Path::new(path), source, "lookup"));
+            }
+        }
     }
 
     #[test]

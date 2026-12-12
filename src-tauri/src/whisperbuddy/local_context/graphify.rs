@@ -47,8 +47,26 @@ pub(super) enum Direction {
 
 struct Node {
     path: PathBuf,
+    test_path: bool,
     line: usize,
     label: String,
+}
+
+pub(super) fn is_test_path(path: &Path) -> bool {
+    path.iter().any(|component| {
+        let name = component.to_string_lossy().to_ascii_lowercase();
+        let stem = name.split('.').next().unwrap_or_default();
+        matches!(
+            stem,
+            "test" | "tests" | "__tests__" | "fixture" | "fixtures" | "spec" | "specs"
+                | "mock" | "mocks" | "__mocks__"
+        ) || stem.starts_with("test_")
+            || stem.starts_with("test-")
+            || stem.ends_with("_test")
+            || stem.ends_with("_tests")
+            || name.contains(".test.")
+            || name.contains(".spec.")
+    })
 }
 
 struct Neighbor {
@@ -243,8 +261,10 @@ impl Graph {
             } = raw;
             let record = (file_type.as_deref() == Some("code"))
                 .then(|| {
+                    let path = source_path(source_file.as_deref()?)?;
                     let node = Node {
-                        path: source_path(source_file.as_deref()?)?,
+                        test_path: is_test_path(&path),
+                        path,
                         line: source_location?.one_based()?,
                         label: label.unwrap_or_default(),
                     };
@@ -288,7 +308,9 @@ impl Graph {
             return None;
         }
         for neighbors in incoming.iter_mut().chain(&mut outgoing) {
-            neighbors.sort_unstable_by_key(|edge| (edge.priority, edge.line, edge.node));
+            neighbors.sort_unstable_by_key(|edge| {
+                (nodes[edge.node].test_path, edge.priority, edge.line, edge.node)
+            });
         }
         Some(Self {
             stamp,
@@ -325,7 +347,28 @@ impl Graph {
         files.next().is_none().then_some(file)
     }
 
-    pub(super) fn neighbors(&self, seeds: &[Seed<'_>], direction: Direction) -> Vec<Location> {
+    // Merge the two pre-sorted slices lazily so even a heavily referenced
+    // symbol only visits the requested number of neighbors. Source preference
+    // breaks ties and never promotes inferred links above extracted ones.
+    fn ranked<'a>(&self, edges: &'a [Neighbor], prefer_tests: bool) -> impl Iterator<Item = &'a Neighbor> {
+        let split = edges.partition_point(|edge| !self.nodes[edge.node].test_path);
+        let (production, tests) = edges.split_at(split);
+        let (first, second) = if prefer_tests { (tests, production) } else { (production, tests) };
+        let mut preferred = first.iter().peekable();
+        let mut other = second.iter().peekable();
+        std::iter::from_fn(move || match (preferred.peek(), other.peek()) {
+            (Some(a), Some(b)) if a.priority <= b.priority => preferred.next(),
+            (_, Some(_)) => other.next(),
+            _ => preferred.next(),
+        })
+    }
+
+    pub(super) fn neighbors(
+        &self,
+        seeds: &[Seed<'_>],
+        direction: Direction,
+        prefer_tests: bool,
+    ) -> Vec<Location> {
         let seeds: Vec<_> = seeds
             .iter()
             .take(MAX_SEEDS)
@@ -344,8 +387,8 @@ impl Graph {
                 Direction::Outgoing | Direction::Both => self.outgoing[node].as_slice(),
                 Direction::Incoming => &[],
             };
-            let mut incoming = incoming.iter();
-            let mut outgoing = outgoing.iter();
+            let mut incoming = self.ranked(incoming, prefer_tests);
+            let mut outgoing = self.ranked(outgoing, prefer_tests);
             for position in 0..MAX_PER_NODE {
                 let next = if position % 2 == 0 {
                     incoming.next().or_else(|| outgoing.next())
@@ -550,6 +593,7 @@ mod tests {
         let callers = graph.neighbors(
             &[seed("src/invoice.py", 12..=20, "parseInvoice")],
             Direction::Incoming,
+            false,
         );
         assert_eq!(callers.len(), 1);
         assert_eq!(callers[0].path, Path::new("src/adapter.py"));
@@ -559,6 +603,7 @@ mod tests {
         let callees = graph.neighbors(
             &[seed("src/adapter.py", 3..=8, "process")],
             Direction::Outgoing,
+            false,
         );
         assert_eq!(callees.len(), 1);
         assert_eq!(callees[0].path, Path::new("src/invoice.py"));
@@ -566,10 +611,61 @@ mod tests {
         assert!(!callees[0].is_callsite);
         assert_eq!(
             graph
-                .neighbors(&[seed("src/adapter.py", 3..=8, "process")], Direction::Both)
+                .neighbors(&[seed("src/adapter.py", 3..=8, "process")], Direction::Both, false)
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn caller_preference_breaks_ties_before_the_neighbor_limit() {
+        let fixture = Fixture::new();
+        let mut nodes = vec![node("save", "save()", "src/save.rs", 1)];
+        let mut links = Vec::new();
+        for index in 0..MAX_PER_NODE + 1 {
+            for (group, prefix) in [("tests", "tests"), ("production", "src")] {
+                let id = format!("{group}{index}");
+                let path = format!("{prefix}/case{index}.rs");
+                let line = if group == "tests" { "L2" } else { "L200" };
+                nodes.push(node(&id, "process()", &path, 1));
+                links.push(calls(&id, "save", &path, line, "INFERRED"));
+            }
+        }
+        nodes.push(node("example", "sample()", "fixtures/demo.rs", 1));
+        links.push(calls("example", "save", "fixtures/demo.rs", "L7", "EXTRACTED"));
+        fixture.write(&json!({"built_at_commit": COMMIT, "nodes": nodes, "links": links}));
+        let graph = Graph::load(&fixture.0).unwrap();
+        for prefer_tests in [false, true] {
+            let hits = graph.neighbors(
+                &[seed("src/save.rs", 1..=4, "save")],
+                Direction::Incoming,
+                prefer_tests,
+            );
+            assert_eq!(hits.len(), MAX_PER_NODE.min(MAX_LOCATIONS));
+            assert_eq!(hits[0].path, Path::new("fixtures/demo.rs"));
+            let directory = if prefer_tests { "tests" } else { "src" };
+            assert!(hits[1..].iter().all(|hit| hit.path.starts_with(directory)));
+            assert!(hits.iter().all(|hit| hit.is_callsite));
+        }
+    }
+
+    #[test]
+    fn recognises_test_paths_by_component_or_filename_convention() {
+        for path in [
+            "src/memory/tests/review.rs",
+            "src/memory/tests.rs",
+            "src/library.test.tsx",
+            "src/policy.spec.ts",
+            "scripts/test-summary.py",
+            "src/payments_test.go",
+            "app/__tests__/summary.ts",
+            "Fixtures/example.ts",
+        ] {
+            assert!(is_test_path(Path::new(path)), "{path}");
+        }
+        for path in ["src/contest.rs", "src/testingPolicy.ts", "src/fixtureStore.ts"] {
+            assert!(!is_test_path(Path::new(path)), "{path}");
+        }
     }
 
     #[test]

@@ -951,7 +951,10 @@ impl Index {
         })?;
         let graph_query = graph_direction(query);
         let leading = graph_query.map_or(1, |(_, leading)| leading);
-        let precise = if scoped.is_none() && kind == Some(Kind::Git) && graph_query.is_none() {
+        let caller = terms.caller_expression();
+        let precise = if scoped.is_none() && caller.is_some() && kinds.len() == 1 && kinds[0] == Kind::Git.as_str() {
+            caller.as_deref()
+        } else if scoped.is_none() && kind == Some(Kind::Git) && graph_query.is_none() {
             terms.precise_expression.as_deref()
         } else {
             None
@@ -1130,7 +1133,7 @@ impl Index {
                     heading: candidate.hit.heading.as_deref(),
                 })
                 .collect();
-            let neighbors = graph.neighbors(&seeds, direction);
+            let neighbors = graph.neighbors(&seeds, direction, terms.prefers_tests());
             if neighbors.is_empty()
                 || !cached.checkout.as_ref().is_some_and(|stamp| stamp.unchanged(&source.path))
                 || !files::checkout_matches(&source.path, graph.commit())

@@ -1291,7 +1291,7 @@ impl SearchTerms {
             .trim_matches(['?', '¿', '!', '¡', '`', '\'', '"'])
             .trim()
             .to_lowercase();
-        let caller_symbols = if matches!(super::graph_direction(query), Some((super::graphify::Direction::Incoming, _))) {
+        let caller_symbols = if matches!(super::graph_direction(query), Some((super::graphify::Direction::Incoming, 1))) {
             query.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
                 .filter(|s| (3..=80).contains(&s.len()))
                 .filter(|s| s.contains('_') || s.chars().skip(1).any(char::is_uppercase))
@@ -1309,6 +1309,16 @@ impl SearchTerms {
             caller_symbols,
             exact,
             full,
+        })
+    }
+
+    pub fn prefers_tests(&self) -> bool {
+        matches!(self.code_intent, Some(CodeIntent::Tests))
+    }
+
+    pub fn caller_expression(&self) -> Option<String> {
+        (!self.caller_symbols.is_empty()).then(|| {
+            self.caller_symbols.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(" OR ")
         })
     }
 
@@ -1342,15 +1352,7 @@ impl SearchTerms {
         if hit.kind != Kind::Git || matches == 0 {
             return matches;
         }
-        let path = hit.relative_path.to_string_lossy().to_ascii_lowercase();
-        let test_path = path.split('/').any(|component| {
-            matches!(
-                component,
-                "test" | "tests" | "__tests__" | "fixtures" | "spec"
-            )
-        }) || [".test.", ".spec.", "_test."]
-            .iter()
-            .any(|pattern| path.contains(pattern));
+        let test_path = super::graphify::is_test_path(&hit.relative_path);
         let matches_intent = match self.code_intent {
             Some(CodeIntent::Production) => !test_path,
             Some(CodeIntent::Tests) => test_path,
@@ -1373,6 +1375,18 @@ impl SearchTerms {
             .to_lowercase();
         let heading = candidate.heading.as_deref().unwrap_or("").to_lowercase();
         let title = candidate.title.to_lowercase();
+        if candidate.kind == Kind::Git && !self.caller_symbols.is_empty() {
+            // In "who calls foo_bar", a helper literally named "calls" is
+            // not the declaration to follow. Preserve explicit file scope.
+            if self.caller_symbols.iter().any(|name| name.to_lowercase() == heading) {
+                return if self.exact.contains(&relative) { 11 } else { 10 };
+            }
+            if self.caller_symbols.iter().any(|name| {
+                super::graphify_evidence::mentions_call(&candidate.relative_path, &candidate.text, name)
+            }) {
+                return if self.prefers_tests() == super::graphify::is_test_path(&candidate.relative_path) { 9 } else { 8 };
+            }
+        }
         if !self.full.is_empty() && (self.full == heading || self.full == title) {
             return 8;
         }
@@ -1388,13 +1402,6 @@ impl SearchTerms {
                 && (term == &heading || term.rsplit("::").next() == Some(heading.as_str()))
         }) {
             return 6;
-        }
-        // Keep the declaration as a graph seed. Even without a current graph,
-        // rank invocations ahead of incidental mentions in prose and comments.
-        if candidate.kind == Kind::Git && self.caller_symbols.iter().any(|name| {
-            super::graphify_evidence::mentions_call(&candidate.relative_path, &candidate.text, name)
-        }) {
-            return 5;
         }
         if self
             .exact
