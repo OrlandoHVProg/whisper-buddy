@@ -69,6 +69,7 @@ docs/superpowers
 # Local tool output and notes
 .planning/
 .playwright-mcp/
+.codex-attachments/
 
 # Logs
 *.log

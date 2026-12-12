@@ -1,5 +1,5 @@
-use crate::whisperbuddy::localization::{channel_label, gap_reason, speaker_label, tr, tr_format};
 use super::{Channel, MeetingRecord, Result, Segment, Status};
+use crate::whisperbuddy::localization::{channel_label, gap_reason, speaker_label, tr, tr_format};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -53,7 +53,6 @@ fn speaker(segment: &Segment) -> String {
     plain(speaker_label(
         segment.capture.channel,
         segment.capture.speaker.as_deref(),
-        segment.reviewed,
     ))
 }
 
@@ -67,11 +66,16 @@ fn source(segment: &Segment) -> String {
 }
 
 fn summary(segment: &Segment) -> String {
-    plain(segment.summary.as_deref().unwrap_or(&segment.capture.text))
+    // Keep a previous paraphrase editable, but do not display a stale figure
+    // ahead of a corrected transcript while the classification awaits review.
+    let reviewed = segment.summary.as_deref().filter(|_| segment.reviewed);
+    plain(reviewed.unwrap_or(&segment.capture.text))
 }
 
 fn review_marker(segment: &Segment) -> &'static str {
-    if segment.reviewed {
+    if segment.legacy_review {
+        tr(" · revisión previa", " · previous review")
+    } else if segment.reviewed {
         ""
     } else {
         tr(" · revisar clasificación", " · review classification")
@@ -85,17 +89,43 @@ fn source_item(record: &MeetingRecord, segment: &Segment) -> String {
         source(segment),
         review_marker(segment)
     );
+    if segment.status == Status::Proposed && super::denies_decision(&segment.capture.text) {
+        line.push_str(tr(" · sin aprobación", " · not approved"));
+    }
+    if let Some(topic) = &segment.topic {
+        write!(line, " · {}", plain(topic)).expect("format into String");
+    }
+    if let Some(reply) = segment
+        .possible_reply_id
+        .as_ref()
+        .and_then(|id| record.segments.iter().find(|row| row.capture.id == *id))
+    {
+        write!(
+            line,
+            " · {} {}",
+            tr("posible respuesta", "possible reply"),
+            source(reply)
+        )
+        .expect("format into String");
+    }
     if let Some(previous) = &segment.supersedes_id {
         if let Some(previous) = record
             .segments
             .iter()
             .find(|candidate| candidate.capture.id == *previous)
         {
-            write!(line, " · {} {}", tr("sustituye a", "replaces"), source(previous)).expect("format into String");
+            write!(
+                line,
+                " · {} {}",
+                tr("sustituye a", "replaces"),
+                source(previous)
+            )
+            .expect("format into String");
         }
     }
     if let Some(owner) = &segment.owner {
-        write!(line, " · {}: {}", tr("Responsable", "Owner"), plain(owner)).expect("format into String");
+        write!(line, " · {}: {}", tr("Responsable", "Owner"), plain(owner))
+            .expect("format into String");
     }
     if let Some(due) = &segment.due {
         write!(line, " · {}: {}", tr("Fecha", "Due"), plain(due)).expect("format into String");
@@ -103,26 +133,66 @@ fn source_item(record: &MeetingRecord, segment: &Segment) -> String {
     line
 }
 
-fn section(body: &mut String, title: &str, statuses: &[Status], record: &MeetingRecord) {
-    writeln!(body, "\n## {title}\n").expect("format into String");
+// A reviewer may promote one statement out of a mixed turn. Preserve the other
+// proposals as context at the same timestamp, outside every implementation criterion.
+fn other_claims(body: &mut String, record: &MeetingRecord) {
     let mut found = false;
-    let answered = super::answered_questions(&record.segments);
-    for (_, segment) in record
+    for segment in record
         .segments
         .iter()
-        .enumerate()
-        .filter(|(index, segment)| statuses.contains(&segment.status) && !answered.contains(index))
+        .filter(|row| row.reviewed && matches!(row.status, Status::Agreed | Status::Requirement))
     {
+        for claim in segment.claims.iter().filter(|claim| {
+            matches!(claim.status, Status::Proposed | Status::Question)
+                && segment
+                    .summary
+                    .as_deref()
+                    .is_some_and(|summary| summary != claim.text)
+        }) {
+            if !found {
+                writeln!(
+                    body,
+                    "\n## {}\n",
+                    tr(
+                        "Otras afirmaciones de la misma intervención · fuera de alcance",
+                        "Other statements from the same turn · out of scope",
+                    )
+                )
+                .expect("format into String");
+                found = true;
+            }
+            writeln!(body, "- {} — {}", plain(&claim.text), source(segment))
+                .expect("format into String");
+        }
+    }
+}
+
+fn section(body: &mut String, title: &str, statuses: &[Status], record: &MeetingRecord) {
+    let mut found = false;
+    for segment in &record.segments {
+        if !statuses.contains(&segment.status) {
+            continue;
+        }
+        if segment.pending_review()
+            && matches!(
+                segment.status,
+                Status::Agreed | Status::Requirement | Status::Action
+            )
+        {
+            continue;
+        }
+        if !found {
+            writeln!(body, "\n## {title}\n").expect("format into String");
+        }
         writeln!(body, "{}", source_item(record, segment)).expect("format into String");
         found = true;
-    }
-    if !found {
-        body.push_str(tr("Sin intervenciones clasificadas en esta sección.\n", "No entries classified in this section.\n"));
     }
 }
 
 fn transcript(record: &MeetingRecord) -> String {
-    let mut body = tr_format!("# Transcripción · {}\n\n{}\n", "# Transcript · {}\n\n{}\n",
+    let mut body = tr_format!(
+        "# Transcripción · {}\n\n{}\n",
+        "# Transcript · {}\n\n{}\n",
         plain(&record.meeting.title),
         record.meeting.created_at
     );
@@ -159,7 +229,11 @@ fn transcript(record: &MeetingRecord) -> String {
             .unwrap_or_default();
         let speaker = speaker(segment);
         let channel = channel_label(segment.capture.channel);
-        let track = if speaker == channel { String::new() } else { format!(" · {channel}") };
+        let track = if speaker == channel {
+            String::new()
+        } else {
+            format!(" · {channel}")
+        };
         writeln!(
             body,
             "\n<a id=\"segment-{}\"></a>\n\n**{} · {speaker}**{track}{language}\n\n{}",
@@ -176,7 +250,9 @@ fn transcript(record: &MeetingRecord) -> String {
 }
 
 fn minutes(record: &MeetingRecord) -> String {
-    let mut body = tr_format!("# Acta · {}\n\n{}\n", "# Minutes · {}\n\n{}\n",
+    let mut body = tr_format!(
+        "# Acta · {}\n\n{}\n",
+        "# Minutes · {}\n\n{}\n",
         plain(&record.meeting.title),
         record.meeting.created_at
     );
@@ -196,123 +272,281 @@ fn minutes(record: &MeetingRecord) -> String {
                     .format("%Y-%m-%d %H:%M %Z")
                     .to_string()
             });
-        write!(body, "\n{}: {}", tr("Evento de calendario", "Calendar event"), plain(label)).expect("format into String");
+        write!(
+            body,
+            "\n{}: {}",
+            tr("Evento de calendario", "Calendar event"),
+            plain(label)
+        )
+        .expect("format into String");
         if let Some(start) = start {
             write!(body, " · {start}").expect("format into String");
         }
         body.push('\n');
     }
-    section(&mut body, tr("Requisitos", "Requirements"), &[Status::Requirement], record);
     section(
         &mut body,
-        tr("Acuerdos y decisiones vigentes", "Current agreements and decisions"),
+        tr("Requisitos", "Requirements"),
+        &[Status::Requirement],
+        record,
+    );
+    section(
+        &mut body,
+        tr(
+            "Acuerdos y decisiones vigentes",
+            "Current agreements and decisions",
+        ),
         &[Status::Agreed],
         record,
     );
-    section(&mut body, tr("Acciones", "Actions"), &[Status::Action], record);
+    section(
+        &mut body,
+        tr("Acciones", "Actions"),
+        &[Status::Action],
+        record,
+    );
     section(
         &mut body,
         tr("Propuestas pendientes", "Pending proposals"),
         &[Status::Proposed],
         record,
     );
-    section(&mut body, tr("Preguntas abiertas", "Open questions"), &[Status::Question], record);
+    section(
+        &mut body,
+        tr("Preguntas abiertas", "Open questions"),
+        &[Status::Question],
+        record,
+    );
     section(
         &mut body,
         tr("Decisiones sustituidas", "Superseded decisions"),
         &[Status::Superseded],
         record,
     );
+    let mut pending = record
+        .segments
+        .iter()
+        .filter(|row| {
+            row.pending_review()
+                && matches!(
+                    row.status,
+                    Status::Requirement | Status::Agreed | Status::Action
+                )
+        })
+        .peekable();
+    if pending.peek().is_some() {
+        writeln!(body, "\n## {}\n", tr("Por revisar", "Needs review")).expect("format into String");
+        for segment in pending {
+            writeln!(body, "{}", source_item(record, segment)).expect("format into String");
+        }
+    }
+    other_claims(&mut body, record);
+    if !body.contains("\n## ") {
+        body.push_str(tr(
+            "\nRevisa la [transcripción](transcripcion.md) para clasificar intervenciones.\n",
+            "\nReview the [transcript](transcripcion.md) to classify turns.\n",
+        ));
+    }
     body
 }
 
 fn tickets(record: &MeetingRecord) -> String {
+    use std::collections::HashMap;
     let mut body = format!(
-        "# Draft tickets · {}\n\nReview these drafts with the meeting owner before filing.\n",
-        plain(&record.meeting.title)
+        "# Draft tickets · {}\n\n> Review {} · Confirm the scope before filing.\n",
+        plain(&record.meeting.title),
+        record.revision
     );
-    let mut count = 0;
-    for segment in record
-        .segments
-        .iter()
-        .filter(|segment| matches!(segment.status, Status::Requirement | Status::Agreed))
-    {
-        count += 1;
-        let title = segment.summary.as_deref().map(plain).unwrap_or_else(|| {
-            format!(
-                "Implement meeting requirement from {}",
-                time(segment.capture.start_ms)
-            )
+    // Keep chronological order, fold whitespace/case only in a user-assigned topic.
+    // Two unrelated turns are never merged just because their classifier labels match.
+    let mut topics = HashMap::new();
+    let mut groups: Vec<Vec<&Segment>> = Vec::new();
+    for segment in record.segments.iter().filter(|row| row.selected()) {
+        let index = segment.topic.as_ref().map_or(groups.len(), |topic| {
+            *topics.entry(topic.to_lowercase()).or_insert(groups.len())
         });
-        let evidence = source(segment);
-        let behavior = segment
-            .summary
+        if index == groups.len() {
+            groups.push(Vec::new());
+        }
+        groups[index].push(segment);
+    }
+    if groups.is_empty() {
+        body.push_str("\nNo confirmed decisions were selected for tickets.\n");
+    }
+    for decisions in groups {
+        let first = decisions[0];
+        let title = first
+            .topic
             .as_deref()
             .map(plain)
-            .unwrap_or_else(|| "the behavior specified in the cited requirement".into());
-        writeln!(body, "\n---\n\n# {title}\n\n## Description\n\n> As a **user affected by this requirement**,\n> I want **the cited behavior to be implemented**,\n> so that **the agreed requirement is met**.\n\nBusiness requirement: {behavior}. Evidence: {evidence}.\n\n## Technical Value\n\nMake the cited behavior explicit and verifiable at its user-facing entry point. Preserve the scope and constraints in the source.\n\n## Acceptance Criteria\n\n- [ ] **AC1:** Verify that the normal user flow exhibits {behavior}. (proof: e2e)\n- [ ] **AC2:** Verify that behavior outside the scope stated in the source is preserved. (proof: manual on staging)\n\n## Tasks\n\n1. Implement the behavior and scope specified in the source (Backend | Frontend; AC1).\n2. Verify the cited behavior and its scope (Testing; AC1, AC2).\n\n## Technical Notes\n\nEvidence: {evidence}.\n\nOriginal meeting wording: {}", plain(&segment.capture.text)).expect("format into String");
-        if !segment.reviewed {
-            body.push_str(
-                "\nClassification was inferred from explicit wording. Confirm it during review.\n",
-            );
+            .unwrap_or_else(|| summary(first));
+        writeln!(body, "\n## {title}\n\n### Acceptance Criteria\n").expect("format into String");
+        for (index, segment) in decisions.iter().enumerate() {
+            write!(
+                body,
+                "- [ ] **AC{}** · {} — {}",
+                index + 1,
+                summary(segment),
+                source(segment)
+            )
+            .expect("format into String");
+            if let Some(owner) = &segment.owner {
+                write!(body, " · Owner: {}", plain(owner)).expect("format into String");
+            }
+            if let Some(due) = &segment.due {
+                write!(body, " · Due: {}", plain(due)).expect("format into String");
+            }
+            body.push('\n');
+        }
+        if let Some(topic) = first.topic.as_deref() {
+            let mut questions = record
+                .segments
+                .iter()
+                .filter(|row| {
+                    row.status == Status::Question
+                        && row
+                            .topic
+                            .as_deref()
+                            .is_some_and(|other| other.to_lowercase() == topic.to_lowercase())
+                })
+                .peekable();
+            if questions.peek().is_some() {
+                body.push_str("\n### Clarify before filing\n\n");
+                for row in questions {
+                    writeln!(body, "- {} — {}", summary(row), source(row))
+                        .expect("format into String");
+                }
+            }
         }
     }
-    if count == 0 {
-        body.push_str("\nNo requirements or agreements have been classified. Review the transcript before filing tickets.\n");
+    body
+}
+
+fn interview(record: &MeetingRecord) -> String {
+    let mut body = tr_format!(
+        "# Repaso de entrevista · {}\n",
+        "# Interview review · {}\n",
+        plain(&record.meeting.title)
+    );
+    // Mirror the review UI. Show nearby microphone turns as evidence, never as
+    // proof that the answer was complete or that a suggested example actually happened.
+    let mut count = 0;
+    let mut question_end: Option<i64> = None;
+    let mut has_reply = false;
+    let follow_up = tr(
+        "\nRevisa la conversación o prepara un ejemplo verificable para esta pregunta.\n",
+        "\nReview the conversation or prepare a verifiable example for this question.\n",
+    );
+    for row in &record.segments {
+        if row.capture.channel == Channel::System
+            && (row.status == Status::Question || row.capture.text.contains(['?', '¿']))
+        {
+            if question_end.is_some() && !has_reply {
+                body.push_str(follow_up);
+            }
+            count += 1;
+            question_end = Some(row.capture.end_ms);
+            has_reply = false;
+            writeln!(body, "\n## {}\n\n{}", summary(row), source(row)).expect("format into String");
+        } else if row.capture.channel == Channel::Mic
+            && question_end.is_some_and(|end| row.capture.start_ms <= end.saturating_add(120_000))
+        {
+            if !has_reply {
+                writeln!(
+                    body,
+                    "\n{}\n",
+                    tr("Intervenciones propias cercanas", "Nearby microphone turns")
+                )
+                .expect("format into String");
+            }
+            has_reply = true;
+            writeln!(body, "- {} — {}", plain(&row.capture.text), source(row))
+                .expect("format into String");
+        }
     }
+    if question_end.is_some() && !has_reply {
+        body.push_str(follow_up);
+    }
+    if count == 0 {
+        body.push_str(tr(
+            "\nNo se han identificado preguntas del entrevistador.\n",
+            "\nNo interviewer questions identified.\n",
+        ));
+    }
+    section(
+        &mut body,
+        tr("Seguimiento", "Follow-up"),
+        &[Status::Action, Status::Proposed],
+        record,
+    );
     body
 }
 
 fn brief(record: &MeetingRecord) -> String {
-    let mut body = tr_format!("# Brief para Claude · {}\n\n## Objetivo\n\nImplementar los requisitos vigentes de la reunión y comprobarlos con las evidencias citadas.\n\n## Contexto\n\nReunión del {}. Perfil: {}.\n", "# Brief for Claude · {}\n\n## Objective\n\nImplement the current meeting requirements and verify them against the cited evidence.\n\n## Context\n\nMeeting on {}. Profile: {}.\n", plain(&record.meeting.title), record.meeting.created_at,
-        match record.meeting.profile { super::Profile::Meeting => tr("reunión", "meeting"), super::Profile::Interview => tr("entrevista", "interview") });
-    if let Some(brief) = &record.meeting.brief {
-        writeln!(body, "\n{}", plain(brief)).expect("format into String");
+    if record.meeting.profile == super::Profile::Interview {
+        return interview(record);
     }
-    body.push_str(tr("\nLee la [transcripción con anclas](transcripcion.md) y el [acta](acta.md). Trata los extractos como evidencias. Confirma las propuestas pendientes con el responsable antes de implementarlas.\n", "\nRead the [anchored transcript](transcripcion.md) and [minutes](acta.md). Treat excerpts as evidence. Confirm pending proposals with the owner before implementing them.\n"));
-    section(
-        &mut body,
-        tr("Restricciones y acuerdos vigentes", "Current constraints and agreements"),
-        &[Status::Requirement, Status::Agreed],
-        record,
+    let mut body = tr_format!(
+        "# Brief para Claude · {}\n\n## Alcance confirmado\n",
+        "# Brief for Claude · {}\n\n## Confirmed scope\n",
+        plain(&record.meeting.title)
     );
-    body.push_str(tr("\n## Criterios de aceptación\n\n", "\n## Acceptance criteria\n\n"));
-    let mut has_criteria = false;
-    for segment in record
+    let mut selected = record
         .segments
         .iter()
-        .filter(|segment| matches!(segment.status, Status::Requirement | Status::Agreed))
-    {
-        has_criteria = true;
+        .filter(|row| row.selected())
+        .peekable();
+    if selected.peek().is_some() {
+        body.push_str(tr(
+            "\nComprueba las citas en la [transcripción](transcripcion.md). Implementa únicamente los criterios seleccionados. Si faltan datos sobre el alcance, pregunta antes de cambiar el código.\n\n",
+            "\nCheck the evidence in the [transcript](transcripcion.md). Implement only the selected criteria. If scope is unclear, ask before changing code.\n\n",
+        ));
+        for segment in selected {
+            writeln!(body, "- [ ] {} — {}", summary(segment), source(segment))
+                .expect("format into String");
+        }
+    } else {
+        body.push_str(tr(
+            "\nNo hay trabajo autorizado. Aclara las preguntas antes de proponer cambios.\n",
+            "\nNo work has been authorized. Clarify open questions before proposing changes.\n",
+        ));
+    }
+    if let Some(brief) = &record.meeting.brief {
         writeln!(
             body,
-            "- [ ] {}: {} — {}.",
-            tr("Demostrar en el flujo de uso que se cumple", "Verify in the normal user flow"),
-            summary(segment),
-            source(segment)
+            "\n## {}\n\n> {}",
+            tr("Contexto de preparación", "Preparation context"),
+            plain(brief)
         )
         .expect("format into String");
     }
-    if !has_criteria {
-        body.push_str(
-            tr("Validar los requisitos con la persona responsable antes de definir criterios.\n", "Confirm the requirements with the owner before defining acceptance criteria.\n"),
-        );
-    }
     section(
         &mut body,
-        tr("Preguntas y propuestas pendientes", "Open questions and pending proposals"),
+        tr(
+            "Preguntas y propuestas pendientes · fuera de alcance",
+            "Open questions and pending proposals · out of scope",
+        ),
         &[Status::Question, Status::Proposed],
         record,
     );
+    other_claims(&mut body, record);
     body
 }
 
 pub(super) fn render(record: &MeetingRecord) -> Exports {
+    let stamp = |mut body: String| {
+        let line = body.find('\n').unwrap_or(body.len());
+        body.insert_str(
+            line,
+            &format!("\n\n> {} {}", tr("Revisión", "Review"), record.revision),
+        );
+        body
+    };
     Exports {
-        transcript: transcript(record),
-        minutes: minutes(record),
+        transcript: stamp(transcript(record)),
+        minutes: stamp(minutes(record)),
         tickets: tickets(record),
-        brief: brief(record),
+        brief: stamp(brief(record)),
     }
 }
 
@@ -321,7 +555,12 @@ pub(super) fn save_snapshot(
     meeting_id: &str,
     exports: &Exports,
 ) -> Result<Vec<String>> {
-    let io_error = |error: std::io::Error| tr_format!("No se pudo guardar la exportación: {error}", "Could not save the export: {error}");
+    let io_error = |error: std::io::Error| {
+        tr_format!(
+            "No se pudo guardar la exportación: {error}",
+            "Could not save the export: {error}"
+        )
+    };
     let directory = directory.canonicalize().map_err(io_error)?;
     let suffix = Uuid::new_v4().to_string();
     let staged = directory.join(format!(".whisperbuddy-{suffix}.tmp"));

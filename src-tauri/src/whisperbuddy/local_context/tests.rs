@@ -1482,3 +1482,37 @@ fn deleting_a_meeting_with_a_large_index_keeps_shared_grants_and_citations() {
     ).unwrap();
     assert_eq!(secure_delete, 1);
 }
+
+#[test]
+fn profile_exclusions_follow_every_read_path_and_are_deleted_with_the_session() {
+    let fixture = Fixture::new();
+    let path = fixture.write("Project/Redwood.md", "# Redwood\nRetención en Jacaranda durante treinta días.");
+    let index = fixture.index();
+    let source = add(&index, Kind::Obsidian, path.clone(), Scope::Profile("meeting".into()), true);
+    // Simulate reopening an existing version 2 cache with all its grants and fragments.
+    index.open().unwrap().execute_batch("DROP TABLE local_exclusions; PRAGMA user_version=2;").unwrap();
+    let enabled = meeting("included");
+    let disabled = meeting("excluded");
+    let hit = index.search(enabled,"Jacaranda",true,4).unwrap().remove(0);
+    let ids = std::slice::from_ref(&source.id);
+    assert!(index.exclude_profile_sources(SearchScope{profile:"interview", ..disabled}, ids).is_err());
+    index.exclude_profile_sources(disabled,ids).unwrap();
+    for cloud in [false,true] {
+        assert!(index.search(disabled,"Jacaranda",cloud,4).unwrap().is_empty());
+        assert!(!index.authorized(disabled,ids,cloud).unwrap());
+        assert!(index.authorized(enabled,ids,cloud).unwrap());
+        assert_eq!(index.search(enabled,"Jacaranda",cloud,4).unwrap().len(),1);
+    }
+    assert!(index.sources(disabled).unwrap().is_empty());
+    assert!(index.resolve(disabled,&hit.id).is_err());
+    assert!(index.resolve(enabled,&hit.id).is_ok());
+    // Linking the same path directly is independent and can stay local.
+    let specific = add(&index,Kind::Obsidian,path,Scope::Meeting("excluded".into()),false);
+    assert_eq!(index.resolve(disabled,&hit.id).unwrap().hit.source_id,specific.id);
+    assert!(index.search(disabled,"Jacaranda",true,4).unwrap().is_empty());
+    index.revoke_meeting("excluded").unwrap();
+    let remaining: i64 = index.open().unwrap().query_row(
+        "SELECT count(*) FROM local_exclusions",[],|row| row.get(0),
+    ).unwrap();
+    assert_eq!(remaining,0);
+}

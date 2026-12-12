@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isQuestion } from "./autoAnswer";
 import corpus from "./eval/autoAnswer.corpus.json";
-// Written after the rules were adjusted to the corpus and never tuned against, so
-// its figures show how the rules behave on phrases they have not seen.
+// Historical comparison set. Some misses were reviewed after the initial
+// evaluation, so these numbers should not be treated as a fresh blind test.
 import heldOut from "./eval/autoAnswer.held-out.json";
 
 interface Sample { text: string; expected: boolean | null; lang?: string; kind?: string }
@@ -43,7 +43,7 @@ describe("Auto-Answer question detection corpus", () => {
     expect(result.recall).toBeGreaterThanOrEqual(0.95);
   });
 
-  it("reports the phrases it was never adjusted to", () => {
+  it("reports the historical comparison set", () => {
     const result = score(heldOut as Sample[]);
     report("control", result);
     expect(result.precision).toBeGreaterThanOrEqual(0.8);

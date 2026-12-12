@@ -39,13 +39,13 @@ pub(super) fn channel_label(channel: Channel) -> &'static str {
     }
 }
 
-pub(super) fn speaker_label(channel: Channel, speaker: Option<&str>, reviewed: bool) -> &str {
-    match (channel, speaker, reviewed) {
-        (Channel::Mic, None, _) | (Channel::Mic, Some("Tú"), false) => tr("Tú", "You"),
-        (Channel::System, None, _) | (Channel::System, Some("Audio remoto"), false) => {
-            channel_label(channel)
-        }
-        (_, Some(name), _) => name,
+// The recorder stores the original Spanish track labels. Confirming a
+// classification does not turn a track label into a person's name.
+pub(super) fn speaker_label(channel: Channel, speaker: Option<&str>) -> &str {
+    match (channel, speaker) {
+        (Channel::Mic, None | Some("Tú")) => tr("Tú", "You"),
+        (Channel::System, None | Some("Audio remoto")) => channel_label(channel),
+        (_, Some(name)) => name,
     }
 }
 

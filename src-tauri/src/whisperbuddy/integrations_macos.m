@@ -47,7 +47,16 @@ static NSString *wb_recognize_image(CGImageRef image, NSError **error) {
     request.recognitionLanguages = @[@"en-US", @"es-ES"];
     request.usesLanguageCorrection = YES;
     VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image options:@{}];
-    if (![handler performRequests:@[request] error:error]) return nil;
+    if (![handler performRequests:@[request] error:error]) {
+        // Vision can fail without an NSError after the page was rendered successfully.
+        if (error != NULL && *error == nil) {
+            *error = [NSError errorWithDomain:@"WhisperBuddy.TextRecognition" code:1
+                userInfo:@{NSLocalizedDescriptionKey:wb_ui(
+                    @"macOS no pudo reconocer el texto de la imagen. Vuelve a intentarlo o usa un PDF con texto seleccionable.",
+                    @"macOS could not recognize text in the image. Retry or use a PDF with selectable text.")}];
+        }
+        return nil;
+    }
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     for (VNRecognizedTextObservation *observation in request.results) {
         VNRecognizedText *match = [observation topCandidates:1].firstObject;

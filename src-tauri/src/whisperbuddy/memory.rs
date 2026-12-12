@@ -15,15 +15,20 @@ use uuid::Uuid;
 use super::local_context::{self, ContextHit, Kind, SearchScope};
 use super::providers::{response_model, Provider, Requests};
 
+pub(crate) mod agenda;
+pub(crate) mod library;
 mod answers;
+pub(crate) mod attachments;
 mod exports;
 mod lifecycle;
+mod review_state;
 pub(crate) mod screenshots;
 pub use answers::SavedAnswer;
 pub(super) use answers::{save_answer, unanswered_retry_origin};
 pub use exports::Exports;
 pub use lifecycle::resume_pending_deletions;
-pub(super) use screenshots::{capture_context, screenshot_allowed};
+pub(super) use review_state::conflicting_figures;
+pub(super) use screenshots::capture_context;
 pub(super) use lifecycle::{authorized_previous_meeting, with_meeting_write};
 use exports::{render, save_snapshot};
 
@@ -118,7 +123,7 @@ CREATE TRIGGER pages_delete AFTER DELETE ON pages BEGIN
 END;
 ";
 
-const SCHEMA_VERSION: i64 = 12;
+const SCHEMA_VERSION: i64 = 13;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -335,21 +340,45 @@ pub struct Segment {
     pub due: Option<String>,
     pub supersedes_id: Option<String>,
     pub reviewed: bool,
+    #[serde(default)]
+    pub legacy_review: bool,
+    #[serde(default)]
+    pub include_in_tickets: bool,
+    pub topic: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub possible_reply_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<review_state::Claim>,
 }
 
 impl Segment {
+    fn pending_review(&self) -> bool {
+        self.status != Status::Unreviewed && (!self.reviewed || self.legacy_review)
+    }
+
+    fn selected(&self) -> bool {
+        self.include_in_tickets && self.reviewed && !self.legacy_review &&
+            matches!(self.status, Status::Agreed | Status::Requirement)
+    }
+
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         let text: String = row.get(6)?;
         let reviewed: bool = row.get(14)?;
+        let edited: bool = row.get(18)?;
         let saved_status = Status::from_db(&row.get::<_, String>(9)?);
         // Earlier versions inferred agreement from unqualified mentions of a decision.
         // Re-evaluate those automatic labels without changing a human review or the stored row.
-        let status = if !reviewed && saved_status == Status::Agreed {
+        let status = if !edited && !reviewed && saved_status == Status::Agreed {
             initial_status(&text)
         } else {
             saved_status
         };
         Ok(Self {
+            legacy_review: row.get(15)?,
+            include_in_tickets: row.get(16)?,
+            topic: row.get(17)?,
+            possible_reply_id: None,
+            claims: vec![],
             capture: SegmentInput {
                 id: row.get(0)?,
                 start_ms: row.get(1)?,
@@ -378,7 +407,8 @@ impl Segment {
             start_ms: Some(self.capture.start_ms),
             speaker: self.capture.speaker,
             status: Some(self.status),
-            summary: self.summary.filter(|_| self.reviewed),
+            verified: self.reviewed && !self.legacy_review,
+            summary: self.summary.filter(|_| self.reviewed && !self.legacy_review),
             document_id: None,
             document_name: None,
             page: None,
@@ -400,6 +430,13 @@ pub struct Review {
     pub owner: Option<String>,
     pub due: Option<String>,
     pub supersedes_id: Option<String>,
+    pub topic: Option<String>,
+    #[serde(default)]
+    pub confirm: bool,
+    #[serde(default)]
+    pub include_in_tickets: bool,
+    #[serde(default)]
+    pub undo_supersession: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -419,6 +456,8 @@ pub struct Document {
     pub name: String,
     pub page_count: i64,
     pub ocr_pages: i64,
+    #[serde(default)]
+    pub allow_gemini: bool,
     pub meeting_id: Option<String>,
     pub profile: Option<Profile>,
 }
@@ -466,6 +505,9 @@ pub struct Source {
     pub start_ms: Option<i64>,
     pub speaker: Option<String>,
     pub status: Option<Status>,
+    // Internal only. Reconstructed from the authorized segment on every read.
+    #[serde(skip)]
+    pub(super) verified: bool,
     pub summary: Option<String>,
     pub document_id: Option<String>,
     pub document_name: Option<String>,
@@ -480,6 +522,24 @@ pub struct Source {
     pub local: Option<LocalCitation>,
 }
 
+impl Source {
+    pub(super) fn is_decision(&self) -> bool {
+        matches!(self.status, Some(Status::Agreed | Status::Requirement))
+    }
+
+    pub(super) fn evidence_status(&self) -> Option<Status> {
+        if !self.verified && (self.is_decision() || self.status == Some(Status::Action)) {
+            Some(Status::Unreviewed)
+        } else {
+            self.status
+        }
+    }
+
+    fn decision_priority(&self) -> u8 {
+        if self.is_decision() { 1 + u8::from(self.verified) } else { 0 }
+    }
+}
+
 impl From<ContextHit> for Source {
     fn from(hit: ContextHit) -> Self {
         Self {
@@ -492,6 +552,7 @@ impl From<ContextHit> for Source {
             start_ms: None,
             speaker: None,
             status: None,
+            verified: false,
             summary: None,
             document_id: None,
             document_name: None,
@@ -519,6 +580,8 @@ impl From<ContextHit> for Source {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeetingRecord {
+    #[serde(default)]
+    pub revision: String,
     pub meeting: Meeting,
     pub segments: Vec<Segment>,
     pub gaps: Vec<Gap>,
@@ -531,7 +594,8 @@ const MEETING_COLUMNS: &str =
      auto_answer, retain_audio, audio_consent, series_id, capture_model, response_provider, response_model,
      series_title, calendar_series, calendar_occurrence";
 const SEGMENT_COLUMNS: &str = "s.id, s.start_ms, s.end_ms, s.channel, s.speaker, s.language, s.text,
-    s.original_text, s.original_speaker, s.status, s.summary, s.owner, s.due, s.supersedes_id, s.reviewed";
+    s.original_text, s.original_speaker, s.status, s.summary, s.owner, s.due, s.supersedes_id, s.reviewed,
+    s.legacy_review, s.include_in_tickets, s.review_topic, s.review_edited";
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -619,6 +683,13 @@ fn init(connection: &mut Connection) -> Result<()> {
     if version < 12 {
         tx.execute_batch("ALTER TABLE meeting_summary_drafts ADD COLUMN previous_markdown TEXT;")
             .map_err(db_error)?;
+    }
+    if version < 13 {
+        attachments::migrate(&tx)?;
+        screenshots::migrate_multiple(&tx)?;
+        review_state::migrate(&tx)?;
+        agenda::migrate(&tx)?;
+        library::migrate(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(db_error)?;
@@ -764,21 +835,28 @@ fn list_meetings(connection: &Connection) -> Result<Vec<Meeting>> {
 }
 
 fn documents(connection: &Connection, meeting: &Meeting) -> Result<Vec<Document>> {
+    list_documents(connection, Some(&meeting.id), meeting.profile)
+}
+
+fn list_documents(connection: &Connection, meeting_id: Option<&str>, profile: Profile) -> Result<Vec<Document>> {
     let mut stmt = connection
         .prepare(
-            "SELECT d.id, d.name, count(p.page), coalesce(sum(p.ocr), 0), d.meeting_id, d.profile
-         FROM documents d JOIN pages p ON p.document_id=d.id
-         WHERE d.meeting_id=?1 OR d.profile=?2
-         GROUP BY d.id ORDER BY d.name, d.id",
+            "SELECT d.id, d.name, count(p.page), coalesce(sum(p.ocr), 0), d.meeting_id, d.profile,
+                coalesce(g.allow_gemini,0)
+             FROM documents d JOIN pages p ON p.document_id=d.id
+             LEFT JOIN meeting_document_permissions g ON g.meeting_id=?1 AND g.document_id=d.id
+             WHERE (d.meeting_id=?1 OR d.profile=?2) AND coalesce(g.excluded,0)=0
+             GROUP BY d.id ORDER BY d.name, d.id",
         )
         .map_err(db_error)?;
     let rows = stmt
-        .query_map(params![meeting.id, meeting.profile.as_str()], |row| {
+        .query_map(params![meeting_id, profile.as_str()], |row| {
             Ok(Document {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 page_count: row.get(2)?,
                 ocr_pages: row.get(3)?,
+                allow_gemini: row.get(6)?,
                 meeting_id: row.get(4)?,
                 profile: row
                     .get::<_, Option<String>>(5)?
@@ -795,21 +873,63 @@ pub(super) fn vocabulary_document_names(app: &AppHandle, meeting: &Meeting) -> R
     connection.busy_timeout(Duration::from_millis(50)).map_err(db_error)?;
     let mut statement = connection
         .prepare(
-            "SELECT name FROM documents WHERE meeting_id=?1 OR profile=?2
+            // The vocabulary may influence text sent to a provider. Require
+            // the same explicit permission as for note and repository aliases.
+            "SELECT name FROM accessible_documents WHERE target_id=?1 AND allow_gemini=1
              ORDER BY meeting_id=?1 DESC,name,id LIMIT 4",
         )
         .map_err(db_error)?;
     let rows = statement
-        .query_map(params![meeting.id, meeting.profile.as_str()], |row| row.get(0))
+        .query_map([&meeting.id], |row| row.get(0))
         .map_err(db_error)?;
     rows.collect::<rusqlite::Result<_>>().map_err(db_error)
+}
+
+fn meeting_gaps(connection: &Connection, meeting_id: &str) -> Result<Vec<Gap>> {
+    let mut stmt = connection.prepare(
+        "SELECT id, start_ms, end_ms, channel, reason FROM gaps WHERE meeting_id=?1 ORDER BY start_ms, id"
+    ).map_err(db_error)?;
+    let rows = stmt
+        .query_map([meeting_id], |row| {
+            Ok(Gap {
+                id: row.get(0)?,
+                start_ms: row.get(1)?,
+                end_ms: row.get(2)?,
+                channel: Channel::from_db(&row.get::<_, String>(3)?),
+                reason: row.get(4)?,
+            })
+        })
+        .map_err(db_error)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)
+}
+
+/// Playback needs only one saved turn and the gaps for older WAV files.
+/// Do not reload and reclassify a whole meeting for every click on Play.
+pub(super) fn recording_turn(
+    app: &AppHandle,
+    meeting_id: &str,
+    segment_id: &str,
+) -> Result<Option<(SegmentInput, Vec<Gap>)>> {
+    let mut connection = connect(app)?;
+    let tx = connection.transaction().map_err(db_error)?;
+    let turn = tx.query_row(
+        &format!("SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"),
+        params![meeting_id, segment_id],
+        Segment::from_row,
+    ).optional().map_err(db_error)?;
+    let Some(turn) = turn else { return Ok(None) };
+    let gaps = meeting_gaps(&tx, meeting_id)?;
+    tx.commit().map_err(db_error)?;
+    Ok(Some((turn.capture, gaps)))
 }
 
 fn load_meeting(connection: &mut Connection, meeting_id: &str) -> Result<MeetingRecord> {
     let tx = connection.transaction().map_err(db_error)?;
     let meeting = meeting_by_id(&tx, meeting_id)?;
     let documents = documents(&tx, &meeting)?;
-    let segments = {
+    let revision = review_state::revision(&tx, meeting_id)?;
+    let mut segments = {
         let mut stmt = tx.prepare(&format!(
             "SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1 ORDER BY s.start_ms, s.rowid"
         )).map_err(db_error)?;
@@ -819,26 +939,16 @@ fn load_meeting(connection: &mut Connection, meeting_id: &str) -> Result<Meeting
         rows.collect::<rusqlite::Result<Vec<_>>>()
             .map_err(db_error)?
     };
-    let gaps = {
-        let mut stmt = tx.prepare(
-            "SELECT id, start_ms, end_ms, channel, reason FROM gaps WHERE meeting_id=?1 ORDER BY start_ms, id"
-        ).map_err(db_error)?;
-        let rows = stmt
-            .query_map([meeting_id], |row| {
-                Ok(Gap {
-                    id: row.get(0)?,
-                    start_ms: row.get(1)?,
-                    end_ms: row.get(2)?,
-                    channel: Channel::from_db(&row.get::<_, String>(3)?),
-                    reason: row.get(4)?,
-                })
-            })
-            .map_err(db_error)?;
-        rows.collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(db_error)?
-    };
+    let gaps = meeting_gaps(&tx, meeting_id)?;
     tx.commit().map_err(db_error)?;
+    review_state::suggest_replies(&mut segments);
+    for segment in &mut segments {
+        if matches!(segment.status, Status::Agreed | Status::Proposed | Status::Requirement | Status::Action) {
+            segment.claims = review_state::mixed_claims(&segment.capture.text);
+        }
+    }
     Ok(MeetingRecord {
+        revision,
         meeting,
         segments,
         gaps,
@@ -907,6 +1017,68 @@ fn statements(folded: &str) -> (Vec<String>, bool) {
     (kept, asks)
 }
 
+fn reported_problem(text: &str) -> bool {
+    [
+        " never works for us", " never worked for us", " doesn't work for us",
+        " does not work for us", " not working for us", " no nos funciona",
+    ].iter().any(|cue| text.contains(cue))
+}
+
+fn denial(text: &str) -> bool {
+    if (text.contains(" keep ") || text.contains(" leave "))
+        && text.split(" pending").skip(1).any(|rest| {
+            rest.trim_start().chars().next().is_none_or(|ch| matches!(ch, '.' | ',' | ';' | '!'))
+        })
+    {
+        return true;
+    }
+    [
+        " we never said we agreed", " we never said we approved",
+        " no me parece bien", " no nos parece bien", " no queda aprobado", " no queda aprobada",
+        " no queda decidido", " no queda acordado", " no vamos con ", " no nos quedamos con ",
+        " no lo dejamos en ", " no hemos decidido ", " no decidimos ", " no se decide ",
+        " no se acuerda ", " no aprobamos", " no aprobado", " no aprobada",
+        " no hemos aprobado", " no lo hemos aprobado", " no se aprobo", " no se aprobaron",
+        " no fue aprobado", " no fue aprobada", " no es un requisito",
+        " no estamos de acuerdo", " no estoy de acuerdo",
+        " no esta acordado", " no esta aprobada", " no esta decidida", " nunca acordamos ",
+        " nunca decidimos ", " never decided", " never approved", " not going with ",
+        " aren't going with ", " have not agreed", " have not approved", " have not decided",
+        " don't approve", " do not approve", " not yet approved", " not yet decided",
+        " didn't approve", " did not approve",
+        " not been approved", " wasn't approved", " isn't approved", " is not a requirement",
+        " approval is pending", " approval is still pending",
+        " not yet agreed", " pending approval", " hasn't been approved", " hasn't been agreed",
+        " no se ha acordado", " no se ha aprobado", " no se ha decidido",
+        "sin aprobar",
+        "pendiente de aprobar", "pendiente de aprobacion", "pendiente de decidir",
+        "not agreed",
+        "not approved",
+        "never agreed",
+        "haven't approved",
+        "haven't agreed",
+        "don't agree",
+        "do not agree",
+        "didn't agree",
+        "did not agree",
+        "don't think we agreed",
+        "no acordamos",
+        "no se acordo",
+        "no hemos acordado",
+        "no lo hemos acordado",
+        "no esta aprobado",
+        "no esta decidido",
+        "sin acuerdo",
+        "not decided",
+        "haven't decided",
+    ].iter().any(|cue| text.contains(cue))
+}
+
+pub(super) fn denies_decision(statement: &str) -> bool {
+    let text = format!(" {} ", fold(statement));
+    reported_problem(&text) || denial(&text)
+}
+
 // Decision cues give local providers useful evidence before review. A cue only counts
 // in a statement. Ambiguous language remains unreviewed until a person or the summary
 // model classifies it from the original utterance.
@@ -942,31 +1114,32 @@ pub(super) fn initial_status(text: &str) -> Status {
     ]) {
         return Status::Unreviewed;
     }
-    // An explicit denial or a pending approval outranks every agreement cue.
-    if has(&[
-        "sin aprobar",
-        "pendiente de",
-        "not agreed",
-        "not approved",
-        "never agreed",
-        "haven't approved",
-        "haven't agreed",
-        "don't agree",
-        "do not agree",
-        "didn't agree",
-        "did not agree",
-        "don't think we agreed",
-        "no acordamos",
-        "no se acordo",
-        "no hemos acordado",
-        "no lo hemos acordado",
-        "no esta aprobado",
-        "no esta decidido",
-        "sin acuerdo",
-        "not decided",
-        "haven't decided",
-    ]) {
+    // A negative *decision* ("we agreed not to…") is an agreement. A denial of
+    // the agreement itself ("we never agreed…") or of its suitability is not.
+    if reported_problem(&text) {
+        return Status::Unreviewed;
+    }
+    if denial(&text) {
         return Status::Proposed;
+    }
+    // A standalone assent needs an actual object. Acknowledging a question or
+    // introducing a condition does not confirm the rest of the turn.
+    if !asks && !has(&[" si ", " if ", " pero ", " but ", " falta ", " quizas ", " podriamos ", " pending "]) {
+        let explicit = statements.iter().any(|statement| {
+            ["de acuerdo,", "decidido,", "acordado,", "aprobado,"].iter().any(|cue| {
+                statement.trim_start().strip_prefix(cue).is_some_and(|rest| {
+                    rest.split_whitespace().count() >= 2 && !rest.trim_start().starts_with("gracias")
+                })
+            })
+        });
+        if explicit {
+            return Status::Agreed;
+        }
+        if has(&[" debe poder ", " deben poder ", " must be able to "])
+            && !has(&[" no debe", " no deben", " creo que ", " tal vez ", " wonder ", " maybe "])
+        {
+            return Status::Requirement;
+        }
     }
     let asserts_agreement = |cue: &str| {
         text.match_indices(cue).any(|(offset, _)| {
@@ -1100,12 +1273,12 @@ fn write_segments<'a>(
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,coalesce(?10,?8),?6,?9)
              ON CONFLICT(meeting_id,id) DO UPDATE SET
                end_ms=max(segments.end_ms, excluded.end_ms),
-               original_text=CASE WHEN segments.reviewed THEN segments.original_text ELSE excluded.original_text END,
-               original_speaker=CASE WHEN segments.reviewed THEN segments.original_speaker ELSE excluded.original_speaker END,
+               original_text=CASE WHEN segments.reviewed OR segments.review_edited THEN segments.original_text ELSE excluded.original_text END,
+               original_speaker=CASE WHEN segments.reviewed OR segments.review_edited THEN segments.original_speaker ELSE excluded.original_speaker END,
                language=coalesce(excluded.language,segments.language),
-               text=CASE WHEN segments.reviewed THEN segments.text ELSE excluded.text END,
-               speaker=CASE WHEN segments.reviewed THEN segments.speaker ELSE coalesce(excluded.speaker,segments.speaker) END,
-               status=CASE WHEN segments.reviewed THEN segments.status ELSE excluded.status END
+               text=CASE WHEN segments.reviewed OR segments.review_edited THEN segments.text ELSE excluded.text END,
+               speaker=CASE WHEN segments.reviewed OR segments.review_edited THEN segments.speaker ELSE coalesce(excluded.speaker,segments.speaker) END,
+               status=CASE WHEN segments.reviewed OR segments.review_edited THEN segments.status ELSE excluded.status END
              WHERE segments.channel=excluded.channel AND excluded.end_ms>=segments.end_ms"
         ).map_err(db_error)?;
         for (segment, original_text) in segments {
@@ -1166,67 +1339,118 @@ fn review_segment(
     let tx = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    let (previous, currently_replaced): (Option<String>, bool) = tx
+    let (current, replaced): (Segment, bool) = tx
         .query_row(
-            "SELECT supersedes_id, EXISTS(SELECT 1 FROM segments replacement
-                WHERE replacement.meeting_id=?1 AND replacement.supersedes_id=?2)
-             FROM segments WHERE meeting_id=?1 AND id=?2",
+            &format!(
+                "SELECT {SEGMENT_COLUMNS}, EXISTS(SELECT 1 FROM segments replacement
+                WHERE replacement.meeting_id=?1 AND replacement.supersedes_id=?2) AS replaced
+             FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"
+            ),
             params![meeting_id, segment_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((Segment::from_row(row)?, row.get("replaced")?)),
         )
         .optional()
         .map_err(db_error)?
-        .ok_or(tr("No se encuentra la intervención", "Transcript entry not found"))?;
-    // A classification-only edit can leave the previously confirmed replacement in place.
+        .ok_or(tr(
+            "No se encuentra la intervención",
+            "Transcript entry not found",
+        ))?;
+
+    let text = require_text(review.text, "el texto revisado")?;
+    let summary = review.summary.and_then(clean);
+    let owner = review.owner.and_then(clean);
+    let due = review.due.and_then(clean);
+    let topic = review
+        .topic
+        .and_then(clean)
+        .map(|name| name.split_whitespace().collect::<Vec<_>>().join(" "));
+    let previous = current.supersedes_id.as_deref();
     let requested = review.supersedes_id.and_then(clean);
-    if previous.is_some() && requested.is_some() && requested != previous {
-        return Err(tr("Esta intervención ya sustituye a otra decisión", "This entry already replaces another decision").into());
+    let supersedes = if review.undo_supersession {
+        None
+    } else {
+        requested.as_deref().or(previous)
+    };
+    if supersedes != previous && !review.confirm {
+        return Err(tr(
+            "Confirma el cambio de decisión",
+            "Confirm the change of decision",
+        )
+        .into());
     }
-    if currently_replaced && review.status != Status::Superseded {
-        return Err(
-            tr("Esta decisión está marcada como sustituida por una intervención posterior", "This decision was replaced by a later entry").into(),
-        );
+    if replaced && review.status != Status::Superseded {
+        return Err(tr(
+            "Deshaz la sustitución en la decisión posterior",
+            "Undo the replacement in the later decision",
+        )
+        .into());
     }
-    let supersedes = requested.or(previous);
-    if let Some(target) = &supersedes {
-        if target == segment_id
-            || !matches!(
-                review.status,
-                Status::Agreed | Status::Requirement | Status::Superseded
-            )
-        {
-            return Err(
-                tr("La sustitución requiere otro turno y una decisión o requisito vigente", "Replacing a decision requires another entry and a current decision or requirement").into(),
-            );
+    let actionable = matches!(review.status, Status::Agreed | Status::Requirement);
+    if supersedes.is_some() && !actionable && review.status != Status::Superseded {
+        return Err(tr(
+            "Solo un acuerdo o requisito vigente puede sustituir una decisión",
+            "Only a current agreement or requirement can replace a decision",
+        )
+        .into());
+    }
+    if supersedes != previous {
+        if let Some(old) = previous {
+            review_state::restore(&tx, meeting_id, old)?;
         }
-        let updated = tx
-            .execute(
-                "UPDATE segments SET status='superseded', reviewed=1
-             WHERE meeting_id=?1 AND id=?2 AND status IN ('agreed','requirement','superseded')
-             AND start_ms < (SELECT start_ms FROM segments WHERE meeting_id=?1 AND id=?3)
-             AND NOT EXISTS (SELECT 1 FROM segments replacement WHERE replacement.meeting_id=?1
-                 AND replacement.supersedes_id=?2 AND replacement.id<>?3)",
-                params![meeting_id, target, segment_id],
-            )
-            .map_err(db_error)?;
-        if updated != 1 {
-            return Err(tr("La decisión sustituida no está disponible en esta reunión", "The replaced decision is not available in this meeting").into());
+        if let Some(target) = supersedes {
+            review_state::displace(&tx, meeting_id, target, segment_id)?;
         }
     }
+
+    // A name change retains (but never grants) a review. Any substantive edit
+    // invalidates prior consent to implement, including a change to the ticket topic.
+    let changed = text != current.capture.text
+        || summary != current.summary
+        || owner != current.owner
+        || due != current.due
+        || topic != current.topic
+        || review.status != current.status;
+    let reviewed = review.confirm || (!changed && current.reviewed);
+    let legacy = !review.confirm && !changed && current.legacy_review;
+    let include = actionable
+        && reviewed
+        && !legacy
+        && if review.confirm {
+            review.include_in_tickets
+        } else {
+            current.include_in_tickets
+        };
+    if review.confirm && actionable {
+        review_state::validate_decision(&text, summary.as_deref())?;
+    }
+
     tx.execute(
         "UPDATE segments SET text=?3, speaker=?4, status=?5, summary=?6, owner=?7, due=?8,
-         supersedes_id=?9, reviewed=1 WHERE meeting_id=?1 AND id=?2",
+         supersedes_id=?9, reviewed=?10, legacy_review=?11, include_in_tickets=?12,
+         review_topic=?13, review_edited=1,
+         supersession_backup=CASE WHEN ?14 THEN NULL ELSE supersession_backup END
+         WHERE meeting_id=?1 AND id=?2",
         params![
             meeting_id,
             segment_id,
-            require_text(review.text, "el texto revisado")?,
+            text,
             review.speaker.and_then(clean),
             review.status.as_str(),
-            review.summary.and_then(clean),
-            review.owner.and_then(clean),
-            review.due.and_then(clean),
-            supersedes
+            summary,
+            owner,
+            due,
+            supersedes,
+            reviewed,
+            legacy,
+            include,
+            topic,
+            changed,
         ],
+    )
+    .map_err(db_error)?;
+    tx.execute(
+        "UPDATE meetings SET review_revision=review_revision+1 WHERE id=?1",
+        [meeting_id],
     )
     .map_err(db_error)?;
     tx.commit().map_err(db_error)
@@ -1253,6 +1477,7 @@ fn add_document(
         name: require_text(name, "el nombre del PDF")?,
         page_count: pages.len() as i64,
         ocr_pages: pages.iter().filter(|page| page.ocr).count() as i64,
+        allow_gemini: false,
         meeting_id,
         profile,
     };
@@ -1282,11 +1507,11 @@ fn add_document(
 }
 
 fn remove_document(connection: &Connection, meeting_id: &str, document_id: &str) -> Result<()> {
-    let meeting = meeting_by_id(connection, meeting_id)?;
     let changed = connection
         .execute(
-            "DELETE FROM documents WHERE id=?1 AND (meeting_id=?2 OR profile=?3)",
-            params![document_id, meeting_id, meeting.profile.as_str()],
+            "DELETE FROM documents WHERE id=?1 AND EXISTS(
+                 SELECT 1 FROM accessible_documents WHERE id=?1 AND target_id=?2)",
+            params![document_id, meeting_id],
         )
         .map_err(db_error)?;
     if changed == 0 {
@@ -1333,6 +1558,15 @@ const EQUIVALENTS: &[&[&str]] = &[
     &["precio", "price", "cost", "cuest", "tarifa", "fee"],
     &["descuento", "discount"],
     &["usuario", "user"],
+    &["cuenta", "account"],
+    &["sincroniz", "sync"],
+    &["calendario", "calendar"],
+    &["invitacion", "invitation", "invite"],
+    &["reservar", "reserva", "booking", "book", "appointment"],
+    &["suscrip", "subscription"],
+    &["cancelacion", "cancellation", "cancelar"],
+    &["restaurar", "restore"],
+    &["disponibil", "availabil"],
     &["cliente", "customer", "client"],
     &["pago", "pagar", "pay", "payment", "paid", "cobr", "charge"],
     &["entreg", "deliver"],
@@ -1611,13 +1845,13 @@ impl ContextFocus {
         validate_id(segment_id)?;
         tx.query_row(
             &format!(
-                "SELECT {SEGMENT_COLUMNS}, s.rowid FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"
+                "SELECT {SEGMENT_COLUMNS}, s.rowid AS focus_row FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"
             ),
             params![meeting_id, segment_id],
             |row| {
                 Ok(Self {
                     segment: Segment::from_row(row)?,
-                    rowid: row.get(15)?,
+                    rowid: row.get("focus_row")?,
                 })
             },
         )
@@ -1633,12 +1867,54 @@ const BEFORE_FOCUS: &str = "(:focus_start IS NULL OR (
     (s.start_ms, s.rowid) < (:focus_start, :focus_row) AND s.end_ms <= :focus_end
 ))";
 
+// A couple of recent actions or proposals must not crowd the last approved rule
+// out of a generic question. Use the existing per-meeting status index, and honor the
+// exact same time boundary as a focused lookup. Already matched passages stay first.
+fn decision_fallback(
+    db: &Connection,
+    meeting_id: &str,
+    focus: Option<&ContextFocus>,
+    matched: &[Source],
+) -> Result<Vec<Segment>> {
+    let mut result = Vec::new();
+    let has_decision = matched.iter().any(Source::is_decision);
+    let has_verified = matched.iter().any(|source| source.is_decision() && source.verified);
+    let has_proposal = matched.iter().any(|source| source.status == Some(Status::Proposed));
+    for (present, clause, only_if_empty) in [
+        (has_verified, "s.status IN ('agreed','requirement') AND s.reviewed=1 AND s.legacy_review=0", false),
+        // Keep the wording when no decision was reviewed, but never upgrade its status.
+        (has_decision, "s.status IN ('agreed','requirement')", true),
+        (has_proposal, "s.status='proposed'", false),
+    ] {
+        if present || (only_if_empty && !result.is_empty()) { continue; }
+        let row = db.prepare_cached(&format!(
+            "SELECT {SEGMENT_COLUMNS} FROM segments s
+             WHERE s.meeting_id=:meeting AND {clause} AND {BEFORE_FOCUS}
+             ORDER BY s.start_ms DESC, s.rowid DESC LIMIT 1"
+        )).map_err(db_error)?.query_row(
+            named_params!{
+                ":meeting": meeting_id,
+                ":focus_start": focus.map(|f| f.segment.capture.start_ms),
+                ":focus_row": focus.map(|f| f.rowid),
+                ":focus_end": focus.map(|f| f.segment.capture.end_ms),
+            }, Segment::from_row,
+        ).optional().map_err(db_error)?;
+        if let Some(row) = row {
+            if !matched.iter().any(|source| source.id == row.capture.id) {
+                result.push(row);
+            }
+        }
+    }
+    Ok(result)
+}
+
 fn matched(
     tx: &Transaction<'_>,
     meeting: &Meeting,
     query: &str,
     include_context: bool,
     focus: Option<&ContextFocus>,
+    cloud: bool,
 ) -> Result<Vec<Source>> {
     let order = if include_context {
         "CASE WHEN s.status='question' THEN 1 ELSE 0 END, bm25(segment_fts, 1.0, 2.0, 0.2), s.start_ms"
@@ -1661,8 +1937,8 @@ fn matched(
     let mut pages = tx
         .prepare(&format!(
             "SELECT d.id,d.name,p.page,{page_text} FROM page_fts
-         JOIN pages p ON p.rowid=page_fts.rowid JOIN documents d ON d.id=p.document_id
-         WHERE page_fts MATCH ?1 AND (d.meeting_id=?2 OR d.profile=?3)
+         JOIN pages p ON p.rowid=page_fts.rowid JOIN accessible_documents d ON d.id=p.document_id
+         WHERE page_fts MATCH ?1 AND d.target_id=?2 AND (NOT ?3 OR d.allow_gemini=1)
          ORDER BY bm25(page_fts),d.id,p.page LIMIT ?4",
         ))
         .map_err(db_error)?;
@@ -1684,7 +1960,7 @@ fn matched(
         .map_err(db_error)?;
     let page_sources = pages
         .query_map(
-            params![query, meeting.id, meeting.profile.as_str(), page_limit],
+            params![query, meeting.id, cloud, page_limit],
             |row| {
                 let document_id: String = row.get(0)?;
                 let page: i64 = row.get(2)?;
@@ -1695,6 +1971,7 @@ fn matched(
                     start_ms: None,
                     speaker: None,
                     status: None,
+                    verified: false,
                     summary: None,
                     document_id: Some(document_id),
                     document_name: Some(row.get(1)?),
@@ -1719,7 +1996,7 @@ fn retrieve(
     query: &str,
     include_context: bool,
 ) -> Result<Vec<Source>> {
-    retrieve_with_focus(connection, meeting_id, query, include_context, None, false)
+    retrieve_with_focus(connection, meeting_id, query, include_context, None, false, false)
         .map(|(sources, _)| sources)
 }
 
@@ -1730,6 +2007,7 @@ fn retrieve_with_focus(
     include_context: bool,
     focus_segment_id: Option<&str>,
     include_following: bool,
+    cloud: bool,
 ) -> Result<(Vec<Source>, Option<String>)> {
     let tx = connection.transaction().map_err(db_error)?;
     let meeting = meeting_by_id(&tx, meeting_id)?;
@@ -1774,7 +2052,7 @@ fn retrieve_with_focus(
         phrase_query(query)
     };
     let mut sources = match fts {
-        Some(fts) => matched(&tx, &meeting, &fts, include_context, focus.as_ref())?,
+        Some(fts) => matched(&tx, &meeting, &fts, include_context, focus.as_ref(), cloud)?,
         None => Vec::new(),
     };
     if include_context {
@@ -1793,10 +2071,7 @@ fn retrieve_with_focus(
             })
             .map(|source| {
                 let (topics, cues) = expanded.scores(&source);
-                let priority = i64::from(matches!(
-                    source.status,
-                    Some(Status::Agreed | Status::Requirement)
-                ));
+                let priority = source.decision_priority();
                 (topics, priority, cues, source)
             })
             .collect();
@@ -1877,6 +2152,11 @@ fn retrieve_with_focus(
         if strong_match && focus.is_none() {
             tx.commit().map_err(db_error)?;
             return Ok((sources, None));
+        }
+        for row in decision_fallback(&tx, meeting_id, focus.as_ref(), &sources)? {
+            if normalize(&fold(&row.capture.text)) != question_key {
+                sources.push(row.source());
+            }
         }
         for (clause, limit) in [
             (
@@ -1968,8 +2248,9 @@ fn retrieve_with_focus(
     Ok((sources, focus_query))
 }
 
-pub fn context_for(app: &AppHandle, meeting_id: &str, query: &str) -> Result<Vec<Source>> {
-    retrieve(&mut connect(app)?, meeting_id, query, true)
+pub fn context_for(app: &AppHandle, meeting_id: &str, query: &str, cloud: bool) -> Result<Vec<Source>> {
+    retrieve_with_focus(&mut connect(app)?, meeting_id, query, true, None, false, cloud)
+        .map(|(sources, _)| sources)
 }
 
 pub(super) fn current_turn_source(app: &AppHandle, meeting_id: &str, segment_id: &str) -> Result<Option<Source>> {
@@ -1983,8 +2264,8 @@ pub(super) fn current_turn_source(app: &AppHandle, meeting_id: &str, segment_id:
     .map_err(db_error)
 }
 
-pub(super) fn context_for_turn(app: &AppHandle, meeting_id: &str, segment_id: &str, include_following: bool) -> Result<(Vec<Source>, String)> {
-    let (sources, query) = retrieve_with_focus(&mut connect(app)?, meeting_id, "", true, Some(segment_id), include_following)?;
+pub(super) fn context_for_turn(app: &AppHandle, meeting_id: &str, segment_id: &str, include_following: bool, cloud: bool) -> Result<(Vec<Source>, String)> {
+    let (sources, query) = retrieve_with_focus(&mut connect(app)?, meeting_id, "", true, Some(segment_id), include_following, cloud)?;
     Ok((sources, query.unwrap_or_default()))
 }
 
@@ -2289,6 +2570,10 @@ pub fn wb_create_meeting(
     language: Option<TranscriptionLanguage>,
     source_meeting_id: Option<String>,
     reuse_document_ids: Option<Vec<String>>,
+    gemini_document_ids: Option<Vec<String>>,
+    excluded_document_ids: Option<Vec<String>>,
+    excluded_source_ids: Option<Vec<String>>,
+    reminders: Option<Vec<agenda::Reference>>,
     use_previous_context: Option<bool>,
     allow_previous_context_in_gemini: Option<bool>,
     options: Option<MeetingOptions>,
@@ -2298,7 +2583,7 @@ pub fn wb_create_meeting(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
     let mut meeting = create_meeting(&tx, title, profile, calendar_event, brief, language.unwrap_or_default())?;
-    lifecycle::reuse_preparation(
+    let copies = lifecycle::reuse_preparation(
         &tx,
         &mut meeting,
         source_meeting_id.as_deref(),
@@ -2306,43 +2591,32 @@ pub fn wb_create_meeting(
         use_previous_context.unwrap_or(false),
         allow_previous_context_in_gemini.unwrap_or(false),
     )?;
+    attachments::apply_setup(
+        &tx,
+        &meeting,
+        &copies,
+        gemini_document_ids.as_deref().unwrap_or_default(),
+        excluded_document_ids.as_deref().unwrap_or_default(),
+    )?;
     lifecycle::link_calendar_occurrence(&tx, &mut meeting)?;
+    agenda::attach(&tx, &meeting.id, reminders.as_deref().unwrap_or_default())?;
     if let Some(options) = options {
         meeting.options = set_meeting_options(&tx, &meeting.id, options)?;
     }
-    tx.commit().map_err(db_error)?;
+    if let Some(excluded) = excluded_source_ids.filter(|ids| !ids.is_empty()) {
+        // Publish the meeting only after the private index accepts its exclusions.
+        // On failed commit the generated UUID is never reused.
+        let index = app.try_state::<local_context::Index>()
+            .ok_or(tr("Índice de fuentes no disponible", "Source index unavailable"))?;
+        index.exclude_profile_sources(local_scope(&meeting), &excluded)?;
+        if let Err(error) = tx.commit() {
+            let _ = index.revoke_meeting(&meeting.id);
+            return Err(db_error(error));
+        }
+    } else {
+        tx.commit().map_err(db_error)?;
+    }
     Ok(meeting)
-}
-
-/// Positions of the questions that someone else answered within the next turns. They
-/// are part of the conversation and not something left open.
-pub(super) fn answered_questions(segments: &[Segment]) -> HashSet<usize> {
-    const REPLY_WINDOW_MS: i64 = 45_000;
-    let brief_reply = |text: &str| {
-        let folded = fold(text);
-        let reply = folded.trim_matches(|ch: char| !ch.is_alphanumeric());
-        matches!(reply, "si" | "no" | "yes" | "correcto" | "exacto" | "claro" | "correct" | "exactly")
-    };
-    segments
-        .iter()
-        .enumerate()
-        .filter(|(_, question)| question.status == Status::Question && !question.reviewed)
-        .filter(|(index, question)| {
-            segments[index + 1..]
-                .iter()
-                .take(3)
-                .take_while(|reply| reply.capture.start_ms <= question.capture.end_ms + REPLY_WINDOW_MS)
-                .any(|reply| {
-                    let other = reply.capture.channel != question.capture.channel
-                        || reply.capture.speaker != question.capture.speaker;
-                    let words = reply.capture.text.split_whitespace().count();
-                    other
-                        && reply.status != Status::Question
-                        && (words >= 2 || brief_reply(&reply.capture.text))
-                })
-        })
-        .map(|(index, _)| index)
-        .collect()
 }
 
 fn set_meeting_options(
@@ -2387,7 +2661,7 @@ pub async fn wb_set_meeting_options(
     meeting_id: String,
     options: MeetingOptions,
 ) -> Result<MeetingOptions> {
-    state.update_meeting_options(&meeting_id, || {
+    state.update_meeting_options(&meeting_id, &app.state::<super::capture::Capture>(), || {
         let connection = connect(&app)?;
         let previous = meeting_by_id(&connection, &meeting_id)?.options;
         let saved = set_meeting_options(&connection, &meeting_id, options)?;
@@ -2421,6 +2695,16 @@ pub async fn wb_answers(app: AppHandle, meeting_id: String) -> Result<Vec<SavedA
 }
 
 #[tauri::command]
+pub fn wb_pin_answer(
+    app: AppHandle,
+    meeting_id: String,
+    answer_id: String,
+    pinned: bool,
+) -> Result<()> {
+    answers::pin(&connect(&app)?, &meeting_id, &answer_id, pinned)
+}
+
+#[tauri::command]
 pub fn wb_save_segments(
     app: AppHandle,
     meeting_id: String,
@@ -2436,7 +2720,9 @@ pub fn wb_record_gap(app: AppHandle, meeting_id: String, gap: Gap) -> Result<()>
 
 #[tauri::command]
 pub fn wb_end_meeting(app: AppHandle, meeting_id: String) -> Result<()> {
-    end_meeting(&mut connect(&app)?, &meeting_id, Utc::now())
+    app.state::<super::capture::Capture>().with_inactive_meeting(&meeting_id, || {
+        end_meeting(&mut connect(&app)?, &meeting_id, Utc::now())
+    })
 }
 
 fn end_meeting(
@@ -2505,7 +2791,7 @@ pub async fn wb_search(app: AppHandle, meeting_id: String, query: String) -> Res
 #[tauri::command]
 pub async fn wb_context(app: AppHandle, meeting_id: String, query: String) -> Result<Vec<Source>> {
     let record = meeting_for(&app, &meeting_id)?;
-    let sources = context_for(&app, &meeting_id, &query)?;
+    let sources = context_for(&app, &meeting_id, &query, false)?;
     let locals = local_search(&app, &record, &query, false, 5).await.sources;
     let previous = previous_context_for(&app, &meeting_id, &query, false)?;
     let mut sources = blend_context(sources, locals, previous, false);
@@ -2537,12 +2823,11 @@ pub fn wb_document_page(
     page: i64,
 ) -> Result<Page> {
     let connection = connect(&app)?;
-    let meeting = meeting_by_id(&connection, &meeting_id)?;
     connection
         .query_row(
-            "SELECT p.page,p.text,p.ocr FROM pages p JOIN documents d ON d.id=p.document_id
-         WHERE p.document_id=?1 AND p.page=?2 AND (d.meeting_id=?3 OR d.profile=?4)",
-            params![document_id, page, meeting.id, meeting.profile.as_str()],
+            "SELECT p.page,p.text,p.ocr FROM pages p JOIN accessible_documents d ON d.id=p.document_id
+         WHERE p.document_id=?1 AND p.page=?2 AND d.target_id=?3",
+            params![document_id, page, meeting_id],
             |row| {
                 Ok(Page {
                     page: row.get(0)?,
@@ -2560,13 +2845,33 @@ pub fn wb_document_page(
 #[serde(rename_all = "camelCase")]
 pub struct ExportSnapshot {
     meeting_id: String,
+    revision: String,
+    pending_reviews: usize,
     cutoff_ms: i64,
     documents: Exports,
 }
 
-pub(super) fn snapshot_documents(meeting_id: &str, snapshot: ExportSnapshot) -> Result<Exports> {
-    if snapshot.meeting_id != meeting_id {
-        return Err(tr("Vuelve a preparar los entregables de esta reunión", "Prepare this meeting's deliverables again").into());
+pub(super) fn snapshot_documents(
+    app: &AppHandle,
+    meeting_id: &str,
+    snapshot: ExportSnapshot,
+) -> Result<Exports> {
+    validate_snapshot(&connect(app)?, meeting_id, snapshot)
+}
+
+fn validate_snapshot(
+    connection: &Connection,
+    meeting_id: &str,
+    snapshot: ExportSnapshot,
+) -> Result<Exports> {
+    if snapshot.meeting_id != meeting_id
+        || snapshot.revision != review_state::revision(connection, meeting_id)?
+    {
+        return Err(tr(
+            "Vuelve a preparar los entregables de esta reunión",
+            "Prepare this meeting's deliverables again",
+        )
+        .into());
     }
     Ok(snapshot.documents)
 }
@@ -2574,14 +2879,33 @@ pub(super) fn snapshot_documents(meeting_id: &str, snapshot: ExportSnapshot) -> 
 #[tauri::command]
 pub fn wb_preview_exports(app: AppHandle, meeting_id: String) -> Result<ExportSnapshot> {
     let record = load_meeting(&mut connect(&app)?, &meeting_id)?;
-    let cutoff_ms = record.segments.iter().map(|segment| segment.capture.end_ms).max().unwrap_or(0);
-    Ok(ExportSnapshot { meeting_id, cutoff_ms, documents: render(&record) })
+    Ok(preview_snapshot(&record))
+}
+
+fn preview_snapshot(record: &MeetingRecord) -> ExportSnapshot {
+    let cutoff_ms = record
+        .segments
+        .iter()
+        .map(|segment| segment.capture.end_ms)
+        .max()
+        .unwrap_or(0);
+    ExportSnapshot {
+        meeting_id: record.meeting.id.clone(),
+        revision: record.revision.clone(),
+        pending_reviews: record
+            .segments
+            .iter()
+            .filter(|row| row.pending_review())
+            .count(),
+        cutoff_ms,
+        documents: render(record),
+    }
 }
 
 #[tauri::command]
 pub async fn wb_export(app: AppHandle, meeting_id: String, directory: PathBuf, snapshot: ExportSnapshot) -> Result<Vec<String>> {
     let meeting = meeting_for(&app, &meeting_id)?;
-    let documents = snapshot_documents(&meeting.id, snapshot)?;
+    let documents = snapshot_documents(&app, &meeting.id, snapshot)?;
     tokio::task::spawn_blocking(move || save_snapshot(&directory, &meeting.id, &documents))
         .await.map_err(|_| tr("No se pudo guardar la exportación", "Could not save the export").to_owned())?
 }
@@ -2604,7 +2928,10 @@ pub async fn wb_reveal_export(path: PathBuf) -> Result<()> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SummaryDraft {
+    revision: String,
+    needs_review: bool,
     markdown: Option<String>,
     previous: Option<String>,
 }
@@ -2612,32 +2939,70 @@ pub struct SummaryDraft {
 fn load_summary_draft(connection: &Connection, meeting_id: &str) -> Result<SummaryDraft> {
     connection
         .query_row(
-            "SELECT d.markdown, d.previous_markdown FROM meetings m LEFT JOIN meeting_summary_drafts d ON d.meeting_id=m.id
+            "SELECT d.markdown, d.previous_markdown, 'r' || m.review_revision,
+                (d.markdown IS NOT NULL AND d.markdown <> '' AND d.review_revision IS NOT ('r' || m.review_revision))
+             FROM meetings m LEFT JOIN meeting_summary_drafts d ON d.meeting_id=m.id
              WHERE m.id=?1 AND m.ended_at IS NOT NULL",
             [meeting_id],
-            |row| Ok(SummaryDraft { markdown: row.get(0)?, previous: row.get(1)? }),
+            |row| Ok(SummaryDraft {
+                markdown: row.get(0)?, previous: row.get(1)?,
+                revision: row.get(2)?, needs_review: row.get(3)?,
+            }),
         )
         .optional()
         .map_err(db_error)?
         .ok_or_else(|| tr("Termina la reunión para revisar su resumen", "End the meeting to review its summary").into())
 }
 
-fn save_summary_draft(connection: &Connection, meeting_id: &str, markdown: &str, preserve_previous: bool) -> Result<()> {
+#[cfg(test)]
+fn save_summary_draft(
+    connection: &Connection,
+    meeting_id: &str,
+    markdown: &str,
+    preserve_previous: bool,
+) -> Result<()> {
+    write_summary_draft(connection, meeting_id, markdown, preserve_previous, None)
+}
+
+fn write_summary_draft(
+    connection: &Connection,
+    meeting_id: &str,
+    markdown: &str,
+    preserve_previous: bool,
+    review_revision: Option<&str>,
+) -> Result<()> {
     if markdown.len() > 512 * 1024 {
-        return Err(tr("El borrador supera el tamaño máximo de 512 KB", "The draft exceeds the 512 KB limit").into());
+        return Err(tr(
+            "El borrador supera el tamaño máximo de 512 KB",
+            "The draft exceeds the 512 KB limit",
+        )
+        .into());
     }
     let saved = connection
         .execute(
-            "INSERT INTO meeting_summary_drafts(meeting_id, markdown)
-             SELECT id, ?2 FROM meetings WHERE id=?1 AND ended_at IS NOT NULL
+            "INSERT INTO meeting_summary_drafts(meeting_id, markdown, review_revision)
+             SELECT id, ?2, ?4 FROM meetings WHERE id=?1 AND ended_at IS NOT NULL
+               AND (?4 IS NULL OR ?4 = 'r' || review_revision)
              ON CONFLICT(meeting_id) DO UPDATE SET
                 previous_markdown=CASE WHEN ?3 AND markdown<>excluded.markdown THEN markdown ELSE previous_markdown END,
+                review_revision=CASE WHEN ?4 IS NOT NULL OR markdown<>excluded.markdown THEN ?4 ELSE review_revision END,
                 markdown=excluded.markdown",
-            params![meeting_id, markdown, preserve_previous],
+            params![meeting_id, markdown, preserve_previous, review_revision],
         )
         .map_err(db_error)?;
+    if saved == 0 && review_revision.is_some() {
+        return Err(tr(
+            "La revisión ha cambiado. Comprueba las decisiones antes de validar el resumen.",
+            "The review has changed. Check the decisions before confirming the summary.",
+        )
+        .into());
+    }
     if saved == 0 {
-        return Err(tr("Termina la reunión para guardar su resumen", "End the meeting to save its summary").into());
+        return Err(tr(
+            "Termina la reunión para guardar su resumen",
+            "End the meeting to save its summary",
+        )
+        .into());
     }
     Ok(())
 }
@@ -2648,8 +3013,20 @@ pub fn wb_summary_draft(app: AppHandle, meeting_id: String) -> Result<SummaryDra
 }
 
 #[tauri::command]
-pub fn wb_save_summary_draft(app: AppHandle, meeting_id: String, markdown: String, preserve_previous: Option<bool>) -> Result<()> {
-    save_summary_draft(&connect(&app)?, &meeting_id, &markdown, preserve_previous.unwrap_or_default())
+pub fn wb_save_summary_draft(
+    app: AppHandle,
+    meeting_id: String,
+    markdown: String,
+    preserve_previous: Option<bool>,
+    review_revision: Option<String>,
+) -> Result<()> {
+    write_summary_draft(
+        &connect(&app)?,
+        &meeting_id,
+        &markdown,
+        preserve_previous.unwrap_or_default(),
+        review_revision.as_deref(),
+    )
 }
 
 #[cfg(test)]

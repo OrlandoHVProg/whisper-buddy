@@ -169,7 +169,7 @@ fn batches(segments: &[Segment]) -> Vec<Batch> {
                 "id": id,
                 "time": time(segment.capture.start_ms),
                 "speaker": &label[..boundary(label, 128)],
-                "reviewed": segment.reviewed.then_some(segment.status),
+                "reviewed": (segment.reviewed && !segment.legacy_review).then_some(segment.status),
                 "text": part,
             });
             // Measure serialized bytes so escaped quotes, controls and multilingual input
@@ -409,6 +409,15 @@ fn parse_points(
                 && anchor.split_whitespace().count() >= 2
                 && phrase_in(&anchor, &fold(&primary.capture.text))
         });
+        // The literal quote can be a substring of a denial. Checking only that
+        // substring would let "we agreed" pass inside "we never said we agreed".
+        if matches!(point.status, Status::Agreed | Status::Requirement)
+            && (memory::denies_decision(&primary.capture.text)
+                || primary.status == Status::Proposed
+                || memory::conflicting_figures(&primary.capture.text, &point.text))
+        {
+            continue;
+        }
         if asserted(point.status)
             && quote.is_none_or(|quote| {
                 let anchor = fold(quote);
@@ -544,7 +553,7 @@ fn permanent(error: &str) -> bool {
 }
 
 fn displayed_speaker(segment: &Segment) -> &str {
-    speaker_label(segment.capture.channel, segment.capture.speaker.as_deref(), segment.reviewed)
+    speaker_label(segment.capture.channel, segment.capture.speaker.as_deref())
 }
 
 fn citation(segment: &Segment) -> String {
@@ -579,7 +588,11 @@ fn write_status(
         .segments
         .iter()
         .enumerate()
-        .filter(|(_, row)| row.reviewed && row.status == status);
+        .filter(|(_, row)| row.reviewed && if row.legacy_review {
+            status == Status::Unreviewed
+        } else {
+            row.status == status
+        });
     let suggested = points.iter().filter(|point| point.status == status);
     let mut reviewed = reviewed.peekable();
     let mut suggested = suggested.peekable();
@@ -595,6 +608,9 @@ fn write_status(
             citation(segment)
         );
         sources.insert(index + 1);
+        if segment.legacy_review {
+            doc.push_str(tr(" · revisión previa", " · previous review"));
+        }
         write_ownership(doc, segment.owner.as_deref(), segment.due.as_deref());
         if let Some(old) = &segment.supersedes_id {
             if let Some((previous_index, previous)) = record
@@ -873,12 +889,15 @@ fn preserve_explicit_statements(
     let mut statements = Vec::new();
     let mut settled = HashMap::new();
     for (index, row) in segments.iter().enumerate().rev() {
-        if was_replaced(row) {
+        if was_replaced(row) || !row.claims.is_empty() {
             continue;
         }
         let Some((status, subject)) = explicit_summary_statement(&row.capture.text) else {
             continue;
         };
+        if asserted(status) && !row.reviewed && memory::denies_decision(&row.capture.text) {
+            continue;
+        }
         let effective = if row.reviewed { row.status } else { status };
         if matches!(effective, Status::Agreed | Status::Requirement) {
             settled.entry(subject.clone()).or_insert(index + 1);
@@ -913,6 +932,31 @@ fn preserve_explicit_statements(
             due: None,
         }));
     }
+    // A provider can collapse several statements into one. Keep verbatim
+    // clauses with a shared anchor, including pending alternatives after a
+    // reviewer selects the one agreement that is allowed into the ticket.
+    for (index, row) in segments.iter().enumerate() {
+        if row.claims.is_empty() || was_replaced(row) || row.legacy_review {
+            continue;
+        }
+        points.retain(|point| point.turns[0] != index + 1);
+        for claim in &row.claims {
+            if row.reviewed && !(matches!(row.status, Status::Agreed | Status::Requirement)
+                && matches!(claim.status, Status::Proposed | Status::Question))
+            {
+                continue;
+            }
+            kept.push(Point {
+                status: claim.status,
+                text: excerpt(&claim.text, 340),
+                turns: vec![index + 1],
+                quote: None,
+                owner: None,
+                due: None,
+            });
+        }
+    }
+    kept.sort_by_key(|point| point.turns[0]);
     evidence.reconcile(&mut kept, segments);
     kept.truncate(FINAL_POINTS);
     while points.len() + kept.len() > FINAL_POINTS {
@@ -1198,6 +1242,11 @@ mod tests {
             owner: None,
             due: None,
             supersedes_id: None,
+            legacy_review: false,
+            include_in_tickets: false,
+            topic: None,
+            possible_reply_id: None,
+            claims: Vec::new(),
             reviewed,
         }
     }
@@ -1311,6 +1360,7 @@ mod tests {
             ),
         ]);
         let record = MeetingRecord {
+            revision: "r1".into(),
             meeting: Meeting {
                 id: "fictitious".into(),
                 title: "Revisión <pendiente>".into(),
@@ -1373,6 +1423,7 @@ mod tests {
 
     fn fixture(segments: Vec<Segment>) -> MeetingRecord {
         MeetingRecord {
+            revision: "r1".into(),
             meeting: Meeting {
                 id: "fixture".into(),
                 title: "Revisión semanal".into(),
@@ -1599,6 +1650,47 @@ mod tests {
         assert_eq!(points[2].owner, None);
         assert_eq!(points[2].due, None);
         assert!(parse_points("{}", &valid, &segments, FINAL_POINTS).is_err());
+    }
+
+    #[test]
+    fn summary_does_not_move_a_proposed_number_into_the_agreement() {
+        let segments = vec![
+            segment(1, 180_000, "Acordamos conservar los datos 30 días.".into(), Status::Agreed, false),
+            segment(2, 1_365_000, "We propose extending retention to 90 days.".into(), Status::Proposed, false),
+            segment(3, 1_380_000, "We did not approve that extension.".into(), Status::Proposed, false),
+        ];
+        let response = json!({"points": [
+            point("agreed", "Retain data for 90 days.", &[1, 2], Some("conservar los datos 30 días")),
+            point("requirement", "Use 90 days.", &[2], Some("extending retention to 90 days")),
+            point("agreed", "Increase retention.", &[3], Some("approve that extension")),
+            point("proposed", "Pending change to 90 days.", &[2], None),
+        ]});
+        let points = parse_points(&response.to_string(), &HashSet::from([1, 2, 3]),
+            &segments, FINAL_POINTS).unwrap();
+        assert_eq!(points.len(), 1);
+        assert_eq!(points[0].status, Status::Proposed);
+        let summary = draft(&fixture(segments), points, 1, 0, None);
+        let (decisions, proposals) = summary.markdown.split_once("## Propuestas pendientes").unwrap();
+        assert!(decisions.contains("30 días") && !decisions.contains("90 days"));
+        assert!(proposals.contains("90 days"));
+    }
+
+    #[test]
+    fn model_cannot_approve_by_clipping_a_negation_from_the_quote() {
+        let segments = vec![
+            segment(1, 1000, "No me parece bien guardar los datos 90 días.".into(), Status::Proposed, false),
+            segment(2, 2000, "We never said we agreed to release this.".into(), Status::Proposed, false),
+            segment(3, 3000, "Acordamos no enviar la factura por correo.".into(), Status::Agreed, false),
+        ];
+        let response = json!({"points": [
+            point("agreed", "Guardar 90 días.", &[1], Some("me parece bien guardar los datos 90 días")),
+            point("agreed", "Release this.", &[2], Some("we agreed to release this")),
+            point("agreed", "No enviar la factura.", &[3], Some("Acordamos no enviar la factura por correo")),
+        ]});
+        let retained = parse_points(&response.to_string(), &HashSet::from([1, 2, 3]),
+            &segments, FINAL_POINTS).unwrap();
+        assert_eq!(retained.len(), 1);
+        assert_eq!(retained[0].turns, vec![3]);
     }
 
     #[test]

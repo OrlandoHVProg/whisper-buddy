@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Segment } from "./api";
 import { useI18n } from "./i18n";
+import { AudioClip } from "./RecordingControls";
 
 export interface Feedback { text: string; error: boolean }
 
@@ -37,7 +38,7 @@ export function Modal({ title, children, close, className = "", header = true, c
   </dialog>;
 }
 
-export function TranscriptCitation({ segment, returnLabel, returnTo, close }: { segment: Segment; returnLabel: string; returnTo: string; close: () => void }) {
+export function TranscriptCitation({ segment, meetingId, returnLabel, returnTo, close, onReview }: { segment: Segment; meetingId?: string; returnLabel: string; returnTo: string; close: () => void; onReview?: () => void }) {
   const { t } = useI18n();
   const minutes = Math.floor(segment.startMs / 60_000).toString().padStart(2, "0");
   const seconds = (Math.floor(segment.startMs / 1000) % 60).toString().padStart(2, "0");
@@ -51,6 +52,10 @@ export function TranscriptCitation({ segment, returnLabel, returnTo, close }: { 
   return <Modal title={t(`Intervención · ${minutes}:${seconds}`, `Transcript excerpt · ${minutes}:${seconds}`)} className="transcript-citation-modal" close={returnToDocument}>
     <p className="muted-text">{speaker}</p>
     <blockquote className="transcript-citation-text" tabIndex={0}>{segment.text}</blockquote>
-    <footer className="modal-actions"><button type="button" data-dialog-focus onClick={returnToDocument}>{returnLabel}</button></footer>
+    {meetingId && <AudioClip meetingId={meetingId} segmentId={segment.id} />}
+    <footer className="modal-actions">
+      {onReview && <button type="button" onClick={onReview}>{t("Corregir la decisión", "Correct decision")}</button>}
+      <button type="button" data-dialog-focus onClick={returnToDocument}>{returnLabel}</button>
+    </footer>
   </Modal>;
 }

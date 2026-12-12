@@ -54,13 +54,16 @@ static void write_pdf(NSURL *destination, CGImageRef scan) {
     CGContextRelease(pdf);
 }
 
-static void verify_pdf(NSURL *path, NSString *phrase, BOOL ocr) {
+static BOOL verify_pdf(NSURL *path, NSString *phrase, BOOL ocr) {
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
     char *json = wb_native_pdf_pages(path.path.UTF8String);
     NSData *data = [NSData dataWithBytes:json length:strlen(json)];
     wb_native_free(json);
     NSDictionary *result = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-    require(result[@"error"] == nil, [NSString stringWithFormat:@"Extraction error: %@", result]);
+    if (result[@"error"] != nil) {
+        fprintf(stderr, "PDF extraction FAIL %s\n", [result[@"error"] UTF8String]);
+        return NO;
+    }
     NSArray<NSDictionary *> *pages = result[@"value"];
     require(pages.count == 1, @"Expected one page.");
     require([pages[0][@"page"] intValue] == 1, @"Expected page citation 1.");
@@ -68,6 +71,7 @@ static void verify_pdf(NSURL *path, NSString *phrase, BOOL ocr) {
     require([pages[0][@"text"] containsString:phrase],
             [NSString stringWithFormat:@"Expected '%@' in '%@'.", phrase, pages[0][@"text"]]);
     print_time(ocr ? "PDFKit + Vision scanned PDF" : "PDFKit text PDF", start);
+    return YES;
 }
 
 int main(int argc, char **argv) {
@@ -91,8 +95,8 @@ int main(int argc, char **argv) {
         CGImageRef scan = make_scan();
         write_pdf(text, NULL);
         write_pdf(scanned, scan);
-        verify_pdf(text, @"retention is 30 days", NO);
-        verify_pdf(scanned, @"Retención acordada: 30 días", YES);
+        BOOL textOK = verify_pdf(text, @"retention is 30 days", NO);
+        BOOL scanOK = verify_pdf(scanned, @"Retención acordada: 30 días", YES);
 
         CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
         NSString *preview = wb_png_preview(scan);
@@ -105,8 +109,9 @@ int main(int argc, char **argv) {
         NSData *ocrData = [NSData dataWithBytes:ocrJson length:strlen(ocrJson)];
         wb_native_free(ocrJson);
         NSDictionary *ocr = [NSJSONSerialization JSONObjectWithData:ocrData options:0 error:NULL];
-        require([ocr[@"value"] containsString:@"Retención acordada: 30 días"], @"The attached PNG must expose its text to local OCR.");
-        print_time("Vision screenshot OCR (synthetic image)", start);
+        BOOL screenshotOK = [ocr[@"value"] containsString:@"Retención acordada: 30 días"];
+        if (screenshotOK) print_time("Vision screenshot OCR (synthetic image)", start);
+        else fprintf(stderr, "Vision screenshot OCR FAIL. The attached PNG must expose its text to local OCR.\n");
         CGImageRelease(scan);
 
         start = CFAbsoluteTimeGetCurrent();
@@ -167,6 +172,7 @@ int main(int argc, char **argv) {
                 [envelope[@"value"][@"events"] count] == 0 && envelope[@"error"] == nil,
                 @"A denied permission should be a structured result with no events.");
         print_time("Calendar permission policy (synthetic statuses)", start);
+        require(textOK && scanOK && screenshotOK, @"One or more extraction checks failed.");
     }
     return 0;
 }

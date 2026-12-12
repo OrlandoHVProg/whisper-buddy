@@ -43,11 +43,15 @@ MOCK_SUMMARY = r"""
     obsidian: "/fixtures/Notas/Reuniones/Resumen de Aster.md",
   };
   const commands = {
-    wb_summary_draft: ({meetingId}) => drafts[meetingId] ?? {markdown: null, previous: null},
-    wb_save_summary_draft: ({meetingId, markdown, preservePrevious}) => {
+    wb_summary_draft: ({meetingId}) => {
+      const current = drafts[meetingId] ?? {markdown: null, previous: null};
+      const revision = "r" + (state.revisions?.[meetingId] ?? 1);
+      return {...current, revision, needsReview: !!current.markdown && current.approvedRevision !== revision};
+    },
+    wb_save_summary_draft: ({meetingId, markdown, preservePrevious, reviewRevision}) => {
       const current = drafts[meetingId];
       const previous = preservePrevious && markdown !== current?.markdown ? current?.markdown : current?.previous;
-      drafts[meetingId] = {markdown, previous: previous ?? null};
+      drafts[meetingId] = {markdown, previous: previous ?? null, approvedRevision: reviewRevision};
       localStorage.setItem("wb-summary-fixture", JSON.stringify(drafts));
     },
     wb_generate_summary: ({meetingId, provider, allowRemote}) => {
@@ -106,11 +110,12 @@ def exercise(page, url, results, check, artifacts):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(8000)
     page.goto(url, wait_until="networkidle")
-    dialog = page.get_by_role("dialog", name="Resumen de la reunión")
-    summary = page.get_by_role("button", name="Resumen", exact=True)
+    dialog = page.get_by_role("dialog", name="Revisar y entregar")
+    summary = page.get_by_role("button", name="Revisar y entregar", exact=True)
+    draft_tab = dialog.get_by_role("button", name="Resumen", exact=True)
     generate = dialog.get_by_role("button", name="Generar borrador", exact=True)
     provider = dialog.get_by_role("combobox", name="Procesar con", exact=True)
-    consent = dialog.get_by_role("checkbox", name="Enviar toda la transcripción al proveedor", exact=True)
+    consent = dialog.get_by_role("checkbox", name="Enviar toda la transcripción a Gemini para este resumen", exact=True)
     editor = dialog.get_by_role("textbox", name="Resumen en Markdown")
     close = dialog.get_by_role("button", name="Cerrar", exact=True)
 
@@ -145,7 +150,13 @@ def exercise(page, url, results, check, artifacts):
     assert not calls("wb_generate_summary")
     summary.press("Enter")
     expect(dialog).to_be_visible()
-    expect(provider).to_have_value("local")
+    expect(dialog.get_by_role("button", name="Preparar entrega")).to_be_enabled()
+    expect(dialog.get_by_role("button", name="Asuntos", pressed=True)).to_be_visible()
+    if artifacts:
+        page.screenshot(path=artifacts / "topics-minimum.png")
+    draft_tab.click()
+    expect(provider).to_have_value("ollama")
+    provider.select_option("local")
     expect(consent).not_to_be_visible()
     assert not calls("wb_generate_summary")
     check_width()
@@ -176,8 +187,21 @@ def exercise(page, url, results, check, artifacts):
     dialog.get_by_role("button", name="03:00", exact=True).click()
     return_to_summary = page.get_by_role("button", name="Volver al resumen", exact=True)
     expect(return_to_summary).to_be_visible()
+    if artifacts:
+        page.screenshot(path=artifacts / "summary-citation.png")
     return_to_summary.click()
     expect(dialog.get_by_role("button", name="03:00", exact=True)).to_be_focused()
+    reviewed = dialog.get_by_role("button", name="Marcar como revisado")
+    reviewed.click()
+    expect(reviewed).not_to_be_visible()
+    dialog.get_by_role("button", name="03:00", exact=True).click()
+    page.get_by_role("button", name="Corregir la decisión").click()
+    correction = page.get_by_role("dialog", name="Revisar intervención · 03:00")
+    correction.get_by_role("textbox", name="Texto", exact=True).fill("Acordamos conservar los recibos 15 días.")
+    correction.get_by_role("button", name="Guardar corrección").click()
+    expect(correction).not_to_be_visible()
+    assert not calls("wb_review_segment")[-1]["review"]["confirm"]
+    expect(reviewed).to_be_visible()
     expect(edit_view()).to_have_value(REVIEWED + unsafe_markdown)
     edit_view().fill(REVIEWED)
     check(results, "Una cita verificable abre la intervención y guarda la edición. La vista previa neutraliza enlaces e imágenes externas", start)
@@ -220,13 +244,16 @@ def exercise(page, url, results, check, artifacts):
     page.reload(wait_until="networkidle")
     meeting(CURRENT)
     summary.click()
+    draft_tab.click()
     expect(edit_view()).to_have_value(REVIEWED + "\nSeguimiento de Lucía.\n")
     assert not calls("wb_generate_summary")
     close.click()
     page.get_by_role("button", name="Reuniones", exact=True).click()
     meeting(ARCHIVED)
     summary.click()
-    expect(provider).to_have_value("local")
+    draft_tab.click()
+    expect(provider).to_have_value("ollama")
+    provider.select_option("local")
     generate.click()
     expect(edit_view()).to_have_value(ARCHIVED_DRAFT)
     assert calls("wb_generate_summary")[-1]["meetingId"] == ARCHIVED_ID
@@ -244,10 +271,15 @@ def exercise(page, url, results, check, artifacts):
     consent.check()
     generate.click()
     expect(dialog.get_by_role("alert")).to_contain_text(PROVIDER_ERROR)
+    expect(dialog.get_by_role("alert")).to_be_in_viewport(ratio=1)
+    if artifacts:
+        page.screenshot(path=artifacts / "summary-provider-error.png")
+    expect(consent).not_to_be_checked()
     assert calls("wb_generate_summary")[-1]["allowRemote"] is True
     close.click()
     expect(dialog).not_to_be_visible()
     summary.click()
+    draft_tab.click()
     expect(edit_view()).to_have_value(ARCHIVED_DRAFT)
     dialog.get_by_role("button", name="Regenerar", exact=True).click()
     provider.select_option("gemini_flash")
@@ -268,6 +300,11 @@ def exercise(page, url, results, check, artifacts):
     provider.select_option("ollama")
     page.evaluate("summaryFixture.fallback = true")
     generate.click()
+    compare = page.get_by_role("dialog", name="Comparar borradores")
+    expect(compare).to_contain_text("Seguimiento revisado.")
+    if artifacts:
+        page.screenshot(path=artifacts / "compare-drafts.png")
+    compare.get_by_role("button", name="Usar nuevo borrador").click()
     expect(dialog.get_by_role("status")).to_have_text("Borrador listo. 1 punto por revisar.")
     expect(dialog.get_by_role("alert")).to_have_count(0)
     fallback = dialog.get_by_text("2 de 4 bloques", exact=False)
@@ -280,6 +317,7 @@ def exercise(page, url, results, check, artifacts):
     page.reload(wait_until="networkidle")
     meeting(ARCHIVED)
     summary.click()
+    draft_tab.click()
     expect(edit_view()).to_have_value(FALLBACK_DRAFT)
     restore = dialog.get_by_role("button", name="Restaurar anterior", exact=True)
     restore.click()
@@ -287,6 +325,7 @@ def exercise(page, url, results, check, artifacts):
     expect(edit_view()).to_have_value(ARCHIVED_DRAFT + "\nSeguimiento revisado.\n")
     close.click()
     summary.click()
+    draft_tab.click()
     expect(edit_view()).to_have_value(ARCHIVED_DRAFT + "\nSeguimiento revisado.\n")
     check(results, "Una regeneración parcial separa el respaldo del estado y conserva la revisión anterior tras reabrir", start)
     assert not errors, errors

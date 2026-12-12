@@ -8,6 +8,11 @@ export default defineConfig({
   test: {
     include: ["src/whisperbuddy/**/*.test.ts", "scripts/**/*.test.ts"],
   },
+  build: {
+    rollupOptions: {
+      output: { manualChunks: { markdown: ["react-markdown"] } },
+    },
+  },
   clearScreen: false,
   server: {
     port: 5173,

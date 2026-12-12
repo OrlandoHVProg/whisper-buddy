@@ -64,7 +64,13 @@ const DELETE_TRIGGER: &str = "CREATE TRIGGER IF NOT EXISTS local_fragment_delete
 END;";
 /// From this many passages on, rebuilding the text index beats deleting one by one.
 const BULK_SWEEP: i64 = 5_000;
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
+const EXCLUSIONS: &str = "
+    CREATE TABLE IF NOT EXISTS local_exclusions (
+        meeting_id TEXT NOT NULL,
+        source_id TEXT NOT NULL REFERENCES local_sources(id) ON DELETE CASCADE,
+        PRIMARY KEY(meeting_id, source_id)
+    );";
 /// Distinct note folders and repositories that can be indexed.
 const MAX_SOURCES: i64 = 24;
 /// Meetings and profiles that can be authorised to read them.
@@ -87,9 +93,11 @@ const CANDIDATE_COLUMNS: &str = "s.id,s.kind,s.label,s.path,s.scope_kind,s.scope
 const GRANT: &str = "(SELECT pick.id FROM local_sources pick WHERE pick.root_id=f.source_id
     AND ((pick.scope_kind='meeting' AND pick.scope_id=?1) OR (pick.scope_kind='profile' AND pick.scope_id=?2)
         OR (pick.scope_kind='project' AND pick.scope_id=?3))
+    AND NOT EXISTS(SELECT 1 FROM local_exclusions e WHERE e.meeting_id=?1 AND e.source_id=pick.id)
     AND (?4=0 OR pick.allow_cloud=1) ORDER BY pick.allow_cloud DESC,pick.id LIMIT 1)";
 const SCOPE_FILTER: &str = "((s.scope_kind='meeting' AND s.scope_id=?1)
-    OR (s.scope_kind='profile' AND s.scope_id=?2) OR (s.scope_kind='project' AND s.scope_id=?3))";
+    OR (s.scope_kind='profile' AND s.scope_id=?2) OR (s.scope_kind='project' AND s.scope_id=?3))
+    AND NOT EXISTS(SELECT 1 FROM local_exclusions e WHERE e.meeting_id=?1 AND e.source_id=s.id)";
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -476,6 +484,7 @@ impl Index {
                 .map_err(index_error)?;
             if initialized == 0 {
                 tx.execute_batch(SCHEMA).map_err(index_error)?;
+                tx.execute_batch(EXCLUSIONS).map_err(index_error)?;
                 tx.execute(
                     "INSERT INTO local_fts(local_fts,rank) VALUES ('secure-delete',1)",
                     [],
@@ -490,6 +499,21 @@ impl Index {
         }
         if initialized == 1 {
             initialized = self.share_roots(&mut connection, timeout)?;
+        }
+        if initialized == 2 {
+            let _writer = self.lock_writer();
+            connection.busy_timeout(INDEX_WRITE_TIMEOUT).map_err(index_error)?;
+            let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(index_error)?;
+            initialized = tx.pragma_query_value(None, "user_version", |row| row.get(0))
+                .map_err(index_error)?;
+            if initialized == 2 {
+                tx.execute_batch(EXCLUSIONS).map_err(index_error)?;
+                tx.pragma_update(None, "user_version", SCHEMA_VERSION).map_err(index_error)?;
+                initialized = SCHEMA_VERSION;
+            }
+            tx.commit().map_err(index_error)?;
+            connection.busy_timeout(timeout).map_err(index_error)?;
         }
         if initialized != SCHEMA_VERSION {
             return Err(tr("El índice local requiere una versión más reciente de WhisperBuddy", "The local index requires a newer version of WhisperBuddy").into());
@@ -539,7 +563,7 @@ impl Index {
                         error=(SELECT root.error FROM local_sources root WHERE root.id=local_sources.root_id);",
                 )
                 .map_err(index_error)?;
-                tx.pragma_update(None, "user_version", SCHEMA_VERSION)
+                tx.pragma_update(None, "user_version", 2)
                     .map_err(index_error)?;
             }
             tx.commit().map_err(index_error)
@@ -788,13 +812,37 @@ impl Index {
         Ok(unshared)
     }
 
-    fn revoke_matching(&self, filter: &str, value: &str) -> Result<()> {
+    /// Exclusions belong to one meeting and remove the selected profile
+    /// grants before ranking. A separately added meeting grant remains valid.
+    pub(super) fn exclude_profile_sources(&self, scope: SearchScope<'_>, ids: &[String]) -> Result<()> {
+        let mut connection = self.open_write()?;
+        let _writer = self.lock_writer();
+        let _change = self.vocabulary_permission_change();
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(index_error)?;
+        for id in ids.iter().collect::<HashSet<_>>() {
+            let changed = tx.execute(
+                "INSERT INTO local_exclusions(meeting_id,source_id)
+                 SELECT ?1,id FROM local_sources WHERE scope_kind='profile' AND scope_id=?2 AND id=?3",
+                params![scope.meeting_id, scope.profile, id],
+            ).map_err(index_error)?;
+            if changed == 0 {
+                return Err(tr("Las fuentes del perfil cambiaron. Revisa la preparación.", "Profile sources changed. Check the setup.").into());
+            }
+        }
+        tx.commit().map_err(index_error)
+    }
+
+    fn revoke_matching(&self, filter: &str, value: &str, meeting: bool) -> Result<()> {
         let mut connection = self.open_write()?;
         let writer = self.lock_writer();
         let change = self.vocabulary_permission_change();
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(index_error)?;
+        if meeting {
+            tx.execute("DELETE FROM local_exclusions WHERE meeting_id=?1", [value]).map_err(index_error)?;
+        }
         let unshared = Self::withdraw(&tx, filter, value)?;
         tx.commit().map_err(index_error)?;
         {
@@ -817,14 +865,14 @@ impl Index {
     }
 
     pub fn revoke(&self, source_id: &str) -> Result<()> {
-        self.revoke_matching("id=?1", source_id)
+        self.revoke_matching("id=?1", source_id, false)
     }
 
     pub(super) fn revoke_meeting(&self, meeting_id: &str) -> Result<()> {
         if !self.path.exists() {
             return Ok(());
         }
-        self.revoke_matching("scope_kind='meeting' AND scope_id=?1", meeting_id)
+        self.revoke_matching("scope_kind='meeting' AND scope_id=?1", meeting_id, true)
     }
 
     pub fn authorized(
@@ -1659,8 +1707,9 @@ fn still_allowed(
 ) -> Result<Option<bool>> {
     let source = connection
         .query_row(
-            &format!("SELECT {SOURCE_COLUMNS} FROM local_sources s WHERE s.id=?1"),
-            [id],
+            &format!("SELECT {SOURCE_COLUMNS} FROM local_sources s WHERE s.id=?1
+                AND NOT EXISTS(SELECT 1 FROM local_exclusions e WHERE e.meeting_id=?2 AND e.source_id=s.id)"),
+            params![id,scope.meeting_id],
             read_source,
         )
         .optional()

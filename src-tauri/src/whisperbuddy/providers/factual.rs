@@ -5,6 +5,7 @@ use super::{memory, ProviderPrompt, Source, SourceCounts, SourceKind, Status};
 
 pub(super) struct Lookup {
     allowed: Vec<usize>,
+    topic: Option<memory::FocusTopic>,
     requested_proposal: Option<usize>,
     english: bool,
 }
@@ -18,6 +19,7 @@ struct Selection {
 const INSTRUCTIONS: &str = concat!(
     "Select the numbered source passages that directly answer the current factual question. ",
     "Return JSON with an array named sources. Never select a question, a vague confirmation, or an unrelated passage. ",
+    "An unreviewed passage may supply evidence but cannot confirm approval. Keep the earlier session distinct. ",
     "Pick passages containing the actual identifiers, names, dates, counts, restrictions or decisions requested. ",
     "If multiple facts are requested, pick one full passage for each fact, including the original passage with a proposed value when asked about a proposal. ",
     "An anaphoric passage like 'keep that pending' provides the status but omits what was proposed. ",
@@ -60,12 +62,10 @@ fn decision_question(question: &str) -> bool {
 
 // Auto-Answer joins consecutive questions, including explicit self-corrections.
 // Only an explicit clarification after an earlier question replaces its intent.
-fn clarified_question(question: &str) -> &str {
+fn clarification(question: &str) -> Option<(&str, &str)> {
     let question = question.trim_end();
     let body = question.trim_end_matches('?');
-    let Some((_, final_part)) = body.rsplit_once('?') else {
-        return question;
-    };
+    let (_, final_part) = body.rsplit_once('?')?;
     let final_part = final_part.trim_start_matches(|ch: char| !ch.is_alphanumeric());
     // Take the final clause from the original question so punctuation and
     // capitalization are still visible to the evidence selector.
@@ -92,17 +92,33 @@ fn clarified_question(question: &str) -> &str {
         }
         let corrected = after.trim_start_matches(|ch: char| !ch.is_alphanumeric());
         if !corrected.is_empty() {
-            return corrected;
+            return Some((final_part, corrected));
         }
     }
-    question
+    None
+}
+
+// The transcript index excludes exact repetitions before ranking. Searching
+// the merged text lets the last question match itself and displace its answer.
+pub(super) fn retrieval_question(question: &str) -> &str {
+    clarification(question).map_or(question, |(turn, _)| turn)
+}
+
+fn clarified_question(question: &str) -> &str {
+    clarification(question).map_or(question.trim_end(), |(_, intent)| intent)
 }
 
 pub(super) fn asks_for_confirmed_decision(question: &str) -> bool {
     let question = clarified_question(question).trim_start_matches(|ch: char| !ch.is_alphanumeric());
     let (question, follow_up) = question.split_once('?').unwrap_or((question, ""));
-    if follow_up.contains('?') {
+    // Keep an approval check with the original decision. A request for advice
+    // or a third question needs the free-form route instead.
+    let follow_up = follow_up.trim().trim_start_matches('¿');
+    if follow_up.contains('?') && !approval_check(follow_up.trim_end_matches('?')) {
         return false;
+    }
+    if approval_check(question) {
+        return true;
     }
     let question = memory::fold(question);
     if [
@@ -132,6 +148,22 @@ pub(super) fn asks_for_confirmed_decision(question: &str) -> bool {
         ]
         .iter()
         .any(|cue| question.contains(cue) || question.ends_with(cue.trim_end()))
+}
+
+fn approval_check(question: &str) -> bool {
+    let normalized = memory::fold(question);
+    let words = normalized.split_whitespace().collect::<Vec<_>>();
+    let proposal = words.iter().any(|word| {
+        matches!(*word, "proposal" | "suggestion" | "change" | "propuesta" | "sugerencia" | "cambio")
+    });
+    proposal && matches!(
+        words.as_slice(),
+        ["is" | "was", .., "approved"]
+            | ["did", "we", "approve", ..]
+            | ["se", "aprobo", ..]
+            | ["esta" | "quedo" | "fue", "aprobada" | "aprobado", ..]
+            | ["la" | "el", .., "aprobada" | "aprobado"]
+    ) && !question.contains('?')
 }
 
 pub(super) fn asks_about_transcript(question: &str, sources: &[Source]) -> bool {
@@ -222,20 +254,31 @@ pub(super) fn asks_about_transcript(question: &str, sources: &[Source]) -> bool 
     if direct || referenced_spec || decision_question(&question) {
         return true;
     }
-    let permission = [
+    permission_question(&question) && has_permission_evidence(&question, sources)
+}
+
+pub(super) fn permission_question(question: &str) -> bool {
+    let question = memory::fold(clarified_question(question).trim_start_matches(|c: char| !c.is_alphanumeric()));
+    [
         "can we ",
         "are we allowed to ",
+        "may we ",
+        "is it allowed to ",
         "podemos ",
         "se puede ",
         "esta permitido ",
     ]
     .iter()
-    .any(|cue| question.starts_with(cue));
-    permission
-        && memory::FocusTopic::from_turn(&question).is_some_and(|topic| {
+    .any(|cue| question.starts_with(cue))
+}
+
+pub(super) fn has_permission_evidence(question: &str, sources: &[Source]) -> bool {
+    memory::FocusTopic::from_turn(question).is_some_and(|topic| {
             sources.iter().any(|source| {
-                let text = source.text.to_lowercase().replace('’', "'");
-                topic.matches(source)
+                let text = memory::fold(&source.text);
+                !matches!(source.status, Some(Status::Question | Status::Superseded | Status::Proposed))
+                    && normalized_key(question) != normalized_key(&source.text)
+                    && topic.matches(source)
                     && [
                         "has to ",
                         "requires ",
@@ -243,6 +286,9 @@ pub(super) fn asks_about_transcript(question: &str, sources: &[Source]) -> bool 
                         "mustn't ",
                         "cannot ",
                         "can't ",
+                        "not allowed ",
+                        "forbidden ",
+                        "prohibited ",
                         "needs approval",
                         "no se puede ",
                         "no se debe ",
@@ -250,7 +296,7 @@ pub(super) fn asks_about_transcript(question: &str, sources: &[Source]) -> bool 
                         "se necesita ",
                         "hace falta ",
                         "esta prohibido ",
-                        "está prohibido ",
+                        "no esta permitido ",
                         "no puede ",
                         "no debe ",
                         "solo se puede ",
@@ -292,13 +338,25 @@ fn requested_proposal(question: &str, sources: &[Source]) -> Option<usize> {
     }
     let topic = memory::FocusTopic::from_turn(&question)?;
     let mut strongest = None;
-    let mut threshold = 0;
+    let mut threshold = (0, false);
     for (index, source) in sources
         .iter()
         .enumerate()
         .filter(|(_, source)| source.status == Some(Status::Proposed))
     {
-        let score = topic.relevance(source);
+        let relevance = topic.relevance(source);
+        if relevance == 0 {
+            continue;
+        }
+        // A status update can tie the original proposal on a generic verb
+        // ("keep that change pending"). It remains citable as a separate turn.
+        let text = memory::fold(&source.text);
+        let refers_back = !text.chars().any(|c| c.is_ascii_digit())
+            && [
+                "that change", "that proposal", "that suggestion", "this proposal",
+                "ese cambio", "esa propuesta", "esa sugerencia", "esta propuesta",
+            ].iter().any(|reference| text.contains(reference));
+        let score = (relevance, !refers_back);
         match score.cmp(&threshold) {
             std::cmp::Ordering::Greater => {
                 threshold = score;
@@ -311,29 +369,74 @@ fn requested_proposal(question: &str, sources: &[Source]) -> Option<usize> {
     strongest
 }
 
+fn single_field_question(question: &str) -> bool {
+    if question.trim_end_matches('?').contains('?') {
+        return false;
+    }
+    let folded = memory::fold(question);
+    let mut field = false;
+    for word in folded.split(|c: char| !c.is_alphanumeric()) {
+        match word {
+            "and" | "y" | "or" | "o" => return false,
+            "format" | "formato" | "date" | "fecha" | "deadline" | "plazo"
+            | "identifier" | "identificador" | "version" => field = true,
+            _ => {}
+        }
+    }
+    field
+}
+
 pub(in crate::whisperbuddy) fn prompt(question: &str, sources: &[Source]) -> ProviderPrompt {
     let question_key = normalized_key(question);
     let selected_question = clarified_question(question);
-    let candidates: Vec<_> = sources.iter().enumerate()
+    let topic = memory::FocusTopic::from_turn(selected_question);
+    let permission = permission_question(selected_question) && has_permission_evidence(selected_question, sources);
+    let topical_decision = asks_for_confirmed_decision(selected_question)
+        && topic.as_ref().is_some_and(|topic| sources.iter().any(|s| s.is_decision() && topic.matches(s)));
+    let mut candidates: Vec<_> = sources.iter().enumerate()
         .filter(|(_, source)| source.status != Some(Status::Question)
             && (source.kind != SourceKind::Transcript || normalized_key(&source.text) != question_key))
+        .filter(|(_, source)| {
+            if permission {
+                return has_permission_evidence(selected_question, std::slice::from_ref(*source));
+            }
+            // Exclude unrelated decisions from the fallback. Preserve short
+            // confirmations and objections that accompany the selected topic.
+            !topical_decision || !source.is_decision() || topic.as_ref().is_some_and(|topic| topic.matches(source))
+        }).collect();
+    // Recent turns and the latest decision are useful for ambiguous follow-ups,
+    // but can drown out a specific field. Keep ties and independent documents.
+    if let Some(topic) = topic.as_ref().filter(|_| {
+        !permission && !topical_decision && single_field_question(selected_question)
+    }) {
+        let current = |s: &Source| s.kind == SourceKind::Transcript && s.meeting_id.is_none();
+        let best = candidates.iter()
+            .filter(|(_, s)| current(s))
+            .map(|(_, s)| topic.relevance(s))
+            .max().unwrap_or_default();
+        candidates.retain(|(_, s)| {
+            !current(s) || (topic.relevance(s) == best && (best > 0 || !s.is_decision()))
+        });
+    }
+    let (allowed, passages): (Vec<_>, Vec<_>) = candidates.into_iter()
         .map(|(index, source)| {
             let number = index + 1;
             (number, json!({
                 "number":number,
                 "text":source.text.chars().take(1600).collect::<String>(),
                 "summary":source.summary.as_deref().map(|text| text.chars().take(500).collect::<String>()),
-                    "status":source.status,
+                    "status":source.evidence_status(),
+                    "previous_meeting":source.meeting_title,
                     "file":source.local.as_ref().map(|local| &local.path),
                     "document":source.document_name,
             }))
-        }).collect();
-    let (allowed, passages): (Vec<_>, Vec<_>) = candidates.into_iter().unzip();
+        }).unzip();
     ProviderPrompt {
         instructions: INSTRUCTIONS.into(),
         evidence: json!({"question":selected_question,"source_passages":passages}),
         lookup: Some(Lookup {
             allowed,
+            topic,
             requested_proposal: requested_proposal(selected_question, sources),
             english: question_is_english(selected_question),
         }),
@@ -374,6 +477,18 @@ impl Lookup {
         {
             return None;
         }
+        // Retrieval includes earlier decisions as fallback context. If there are
+        // passages about the requested topic, an unrelated inferred decision
+        // alone cannot answer it. Keep short supporting replies when the model
+        // also cited an on-topic passage, and allow questions without a topic.
+        if let Some(topic) = &self.topic {
+            let source = |number: &usize| sources.get(number - 1);
+            if selected.sources.iter().all(|n| source(n).is_some_and(|s| {
+                s.is_decision() && !s.verified && !topic.matches(s)
+            })) && self.allowed.iter().filter_map(source).any(|s| topic.matches(s)) {
+                return None;
+            }
+        }
         if let Some(number) = self
             .requested_proposal
             .filter(|number| self.allowed.contains(number) && !selected.sources.contains(number))
@@ -410,6 +525,8 @@ impl Lookup {
                 continue;
             }
             let label = match (self.english, source.status) {
+                (true, Some(Status::Agreed | Status::Requirement)) if !source.verified => "**Needs review** · ",
+                (false, Some(Status::Agreed | Status::Requirement)) if !source.verified => "**Por revisar** · ",
                 (true, Some(Status::Agreed | Status::Requirement)) => "**Confirmed** · ",
                 (false, Some(Status::Agreed | Status::Requirement)) => "**Confirmado** · ",
                 (true, Some(Status::Proposed)) => "**Proposal** · ",
@@ -423,7 +540,11 @@ impl Lookup {
                 (true, false) => "Resumen revisado · ",
                 (false, _) => "",
             };
-            paragraphs.push(format!("{label}{provenance}“{quote}” [{number}]"));
+            let previous = source.meeting_title.as_deref().map(|title| {
+                let origin = if self.english { "Previous meeting" } else { "Reunión anterior" };
+                format!("{origin} · {} · ", escape_excerpt(title))
+            }).unwrap_or_default();
+            paragraphs.push(format!("{previous}{label}{provenance}“{quote}” [{number}]"));
         }
         (!paragraphs.is_empty()).then(|| paragraphs.join("\n\n"))
     }

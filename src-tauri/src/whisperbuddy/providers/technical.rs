@@ -146,6 +146,7 @@ mod tests {
             text: text.into(),
             start_ms: Some(3000),
             status: Some(status),
+            verified: false,
             speaker: None,
             summary: None,
             document_id: None,

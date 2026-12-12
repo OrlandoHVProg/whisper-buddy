@@ -174,7 +174,7 @@ LIFECYCLE_MOCK = r"""
 """
 
 
-def run(page, url, results, check):
+def run(page, url, results, check, capture):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(8000)
@@ -272,6 +272,7 @@ def run(page, url, results, check):
     confirmation = page.get_by_role("dialog")
     expect(confirmation).to_contain_text(ORIGINAL)
     expect(confirmation.get_by_role("button", name="Cancelar", exact=True)).to_be_focused()
+    capture("delete-confirmation")
     confirmation.get_by_role("button", name="Cancelar", exact=True).click()
     expect(row(ORIGINAL)).to_be_visible()
     assert page.evaluate("fixture.calls.every(({name}) => name !== 'wb_delete_meeting')")
@@ -279,11 +280,24 @@ def run(page, url, results, check):
 
     start = perf_counter()
     reuse = setup_from_original()
+    profile_pdf = reuse.get_by_label("Incluir Guía del perfil.pdf en esta sesión", exact=True)
+    grant = reuse.get_by_label("Permitir extractos de Guía del perfil.pdf para Gemini en esta sesión", exact=True)
+    expect(profile_pdf).to_be_checked()
+    expect(grant).not_to_be_checked()
+    capture("new-session")
+    grant.check()
+    profile_pdf.uncheck()
+    expect(grant).to_have_count(0)
+    profile_pdf.check()
+    expect(grant).not_to_be_checked()
+    profile_pdf.uncheck()
     reuse.get_by_role("button", name="Retirar Borrador de Aster.pdf", exact=True).click()
     reuse.get_by_label("Contexto o preparación").fill(BRIEF + " Actualizar responsables.")
     created = create(reuse, SECOND)
     assert created["sourceMeetingId"] == "aster-source", created
     assert created["reuseDocumentIds"] == ["original-pdf"], created
+    assert created["excludedDocumentIds"] == ["profile-pdf"], created
+    assert not created.get("geminiDocumentIds"), created
     assert created["brief"] == BRIEF + " Actualizar responsables.", created
     assert not created.get("usePreviousContext"), created
     assert not created.get("allowPreviousContextInGemini"), created
@@ -364,6 +378,7 @@ def run(page, url, results, check):
     page.locator(".citations").get_by_role("button", name=re.compile(re.escape(ORIGINAL))).click()
     citation = page.get_by_role("dialog", name=re.compile(re.escape(ORIGINAL) + r" · 03:18 · Lucía"))
     expect(citation).to_contain_text(TURN)
+    capture("previous-session-citation")
     citation.get_by_role("button", name="Cerrar", exact=True).click()
     check(results, "Activar el seguimiento local abre una cita anterior y mantiene Gemini desactivado", start)
 
@@ -377,6 +392,7 @@ def run(page, url, results, check):
     expect(sessions.locator(".library-entry")).to_have_count(3)
     expect(meeting_count).to_have_text("2 reuniones")
     expect(row(CONTROL)).to_be_visible()
+    capture("meeting-series")
 
     aster.press("Space")
     expect(aster).to_be_focused()
@@ -393,6 +409,7 @@ def run(page, url, results, check):
     expect(sessions).to_be_visible()
     expect(row(FOLLOW_UP)).to_be_visible()
     expect(row(CONTROL)).to_have_count(0)
+    capture("filtered-meetings")
     search.fill(SECOND)
     expect(meeting_count).to_have_text("1 reunión")
     expect(aster).to_contain_text("1 de 3 sesiones")
@@ -491,11 +508,13 @@ def run(page, url, results, check):
     def privacy_settings(scope):
         scope.get_by_role("button", name="Ajustes", exact=True).click()
         dialog = page.get_by_role("dialog", name="Ajustes")
-        toggle = dialog.get_by_role("switch", name="Modo privacidad", exact=True)
+        dialog.get_by_role("tab", name="Ventana e idioma").click()
+        toggle = dialog.get_by_role("switch", name="Ocultar al compartir pantalla", exact=True)
         expect(toggle).to_be_enabled()
         return dialog, toggle
 
     start = perf_counter()
+    button("Vista").click()
     settings, privacy = privacy_settings(page.locator(".live-toolbar"))
     expect(privacy).to_be_checked()
     privacy.click()
@@ -560,7 +579,7 @@ def run(page, url, results, check):
     assert not errors, errors
 
 
-def run_preparation(page, url, results, check):
+def run_preparation(page, url, results, check, capture):
     page.set_default_timeout(8000)
     page.goto(url, wait_until="networkidle")
     library = page.get_by_role("navigation", name="Sesiones guardadas")
@@ -585,14 +604,30 @@ def run_preparation(page, url, results, check):
     brief_field.fill("Acordar criterios y validar la implementación")
     setup.get_by_role("button", name="Añadir PDF").click()
     expect(setup.get_by_text("requirements.pdf", exact=True)).to_be_visible()
+    pdf_permission = setup.get_by_label("Permitir extractos de requirements.pdf para Gemini en esta sesión", exact=True)
+    pdf_permission.check()
+    setup.get_by_role("radio", name="Entrevista").check()
+    expect(pdf_permission).not_to_be_checked()
+    setup.get_by_role("radio", name="Reunión").check()
     setup.get_by_role("button", name="Cancelar", exact=True).click()
     expect(keep).to_be_focused()
+    capture("leave-setup")
     keep.click()
     expect(brief_field).to_have_value("Acordar criterios y validar la implementación")
     expect(setup.get_by_text("requirements.pdf", exact=True)).to_be_visible()
     setup.get_by_role("button", name="Continuar").press("Enter")
     expect(setup.get_by_role("heading", name="Configurar la sesión")).to_be_focused()
     assert setup.locator("[data-step-motion]").count() == 0
+    provider = setup.get_by_label("Proveedor de respuestas", exact=True)
+    provider.select_option("gemini_flash")
+    setup.get_by_text("Editar modelo", exact=True).click()
+    custom_model = setup.get_by_label("Modelo de respuestas", exact=True)
+    custom_model.fill("invalid/name")
+    expect(setup.get_by_role("button", name="Crear reunión", exact=True)).to_be_disabled()
+    custom_model.fill("custom-flash")
+    provider.select_option("ollama")
+    provider.select_option("gemini_flash")
+    expect(custom_model).to_have_value("custom-flash")
     language = setup.get_by_label("Idioma de transcripción")
     language.select_option("es")
     language.press("Escape")
@@ -723,24 +758,29 @@ def main():
     testing = runpy.run_path(str(Path(__file__).with_name("test-whisperbuddy-ui.py")))
     params = {"original": ORIGINAL, "control": CONTROL, "brief": BRIEF,
               "question": QUESTION, "turn": TURN}
+    if args.artifacts:
+        args.artifacts.mkdir(parents=True, exist_ok=True)
     results = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
             for verify in (run, run_preparation):
                 page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
+                def capture(name):
+                    if args.artifacts:
+                        page.screenshot(path=args.artifacts / f"{name}.png")
+
                 page.add_init_script(
                     f"({testing['MOCK']})({{turns:[], controls:[]}});"
                     f"({LIFECYCLE_MOCK})({json.dumps(params, ensure_ascii=False)});"
                 )
                 try:
-                    verify(page, args.url, results, testing["check"])
+                    verify(page, args.url, results, testing["check"], capture)
                 finally:
                     page.close()
         finally:
             browser.close()
     if args.artifacts:
-        args.artifacts.mkdir(parents=True, exist_ok=True)
         evidence = {"environment": "Chromium real / puente Tauri y modelos simulados",
                     "results": results}
         (args.artifacts / "meeting-lifecycle-ui.json").write_text(

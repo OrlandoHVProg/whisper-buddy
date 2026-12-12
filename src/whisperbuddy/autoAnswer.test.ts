@@ -12,6 +12,10 @@ describe("Automatic answer question detection", () => {
     "¿Quién se encarga de la lista de exportación?",
     "What is the approved staging budget?",
     "¿Podemos activar la integración de Slack?",
+    "¿Puedes activar las alertas?",
+    "¿El SLA es 99.95% o 99.99%?",
+    "¿Podemos lanzar v1.2 hoy?",
+    "¿Migramos al servicio v1.2.3 esta semana?",
     "How should we export the billing record?",
     "Actually, I mean the test export endpoint. Which format should it return?",
     "Can we send the invoice by email?",
@@ -56,6 +60,10 @@ describe("Automatic answer question detection", () => {
     "How are you doing?",
     "¿Qué tal todo?",
     "¿Me escuchas?",
+    "¿Puedes activar el micrófono?",
+    "¿Puedes activar tu cámara?",
+    "¿Se corta mi audio?",
+    "¿Quién valida?",
     "Can everyone hear me?",
     "How you handled it was great.",
     "Qué bueno verte.",
@@ -288,5 +296,60 @@ describe("Automatic answer turn handling", () => {
     vi.advanceTimersByTime(1_000);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a second independent question for manual review when a live answer is slow", () => {
+    const ask = vi.fn(), cancel = vi.fn(), missed = vi.fn();
+    const auto = new AutoAnswer(ask, cancel, 1_000, missed);
+    auto.feed(caption("first", "What did we agree about invoices?"), true);
+    vi.advanceTimersByTime(1_100);
+    const second = caption("second", "Who owns the billing endpoint?", 1_600);
+    auto.feed(second, false);
+    auto.feed(second, true);
+    vi.advanceTimersByTime(1_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(missed).toHaveBeenCalledExactlyOnceWith(second.text, second.id);
+    auto.settled();
+    vi.advanceTimersByTime(5_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a displaced question during the quiet period and never auto-sends short prompts", () => {
+    const ask = vi.fn(), missed = vi.fn();
+    const auto = new AutoAnswer(ask, vi.fn(), 1_000, missed);
+    const first = caption("first", "How do we export invoices?");
+    auto.feed(first, true);
+    auto.feed(caption("second", "Who owns the billing endpoint?", 1_600), true);
+    vi.advanceTimersByTime(1_000);
+    expect(missed).toHaveBeenCalledWith(first.text, first.id);
+    auto.settled();
+    auto.feed(caption("short", "¿Quién valida?", 2_900), true);
+    expect(missed).toHaveBeenCalledWith("¿Quién valida?", "short");
+    vi.advanceTimersByTime(5_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a manual check for an unpunctuated restatement of a restriction", () => {
+    const ask = vi.fn(), missed = vi.fn();
+    const auto = new AutoAnswer(ask, vi.fn(), 1_000, missed);
+    auto.feed({ ...caption("policy", "No se puede activar el servicio de pagos sin permiso."), channel: "mic" }, true);
+    const ambiguous = caption("possible", "Podemos activar el servicio de pagos.", 2_500);
+    auto.feed(ambiguous, true);
+    auto.feed(caption("other", "Podemos revisar las alertas.", 4_500), true);
+    vi.advanceTimersByTime(5_000);
+    expect(missed).toHaveBeenCalledExactlyOnceWith(ambiguous.text, ambiguous.id);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("cannot dispatch an older question to a different provider or repeat an explicit reply", () => {
+    const { ask, auto } = detector();
+    auto.feed(caption("private", "What is the revenue target?"), true);
+    vi.advanceTimersByTime(800);
+    auto.reset();
+    auto.feed(caption("new", "When will the reports be ready?", 2_000), true);
+    auto.claim("new");
+    vi.advanceTimersByTime(1_500);
+    expect(ask).not.toHaveBeenCalled();
   });
 });

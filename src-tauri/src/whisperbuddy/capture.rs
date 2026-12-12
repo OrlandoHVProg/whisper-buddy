@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{mpsc, oneshot, watch, Mutex};
 use uuid::Uuid;
+use zeroize::Zeroize;
 
 use super::echo::RemoteSpeech;
 use super::memory::{self, Channel, Gap, SegmentInput, TranscriptionLanguage};
@@ -21,6 +22,9 @@ use crate::stt::local_engines::{
 };
 use crate::stt::provider::{DualPassConfig, STTProvider, TranscriptResult};
 use crate::stt::whisper_cpp::{ContextPrompt, WhisperCppSTT};
+
+pub mod probe;
+pub mod recordings;
 
 const WATCH_INTERVAL: Duration = Duration::from_millis(500);
 const MISSING_AFTER: Duration = Duration::from_secs(3);
@@ -49,24 +53,54 @@ type Echo = Arc<std::sync::Mutex<RemoteSpeech>>;
 pub struct Capture {
     run: Mutex<Option<Run>>,
     audio: std::sync::Mutex<Option<RecentAudio>>,
+    stop_probe: tokio::sync::Notify,
 }
 
 impl Capture {
+    /// Set only while starting/stopping a run, under the provider send lock.
+    /// An inactive run has no buffer. An unauthorized run keeps no samples.
+    pub(super) fn set_live_run(&self, id: &str, allowed: Option<bool>) {
+        if let Ok(mut audio) = self.audio.lock() {
+            if let Some(allowed) = allowed {
+                *audio = Some(RecentAudio::new(id, allowed, epoch_ms()));
+            } else if audio.as_ref().is_some_and(|buffer| buffer.meeting_id == id) {
+                *audio = None;
+            }
+        }
+    }
+
+    pub(super) fn reset_live_consent(&self, id: &str, allowed: bool) {
+        if let Ok(mut audio) = self.audio.lock() {
+            if audio.as_ref().is_some_and(|buffer| buffer.meeting_id == id) {
+                *audio = Some(RecentAudio::new(id, allowed, epoch_ms()));
+            }
+        }
+    }
+
+    pub(super) fn recent_pcm(&self, id: &str) -> Vec<i16> {
+        // Never block a provider send on a capture transition. Start, stop and
+        // source switches take the run lock before the provider send lock.
+        let Ok(run) = self.run.try_lock() else { return Vec::new() };
+        if run.as_ref().is_none_or(|run| run.meeting_id != id || run.task.is_finished()) {
+            return Vec::new();
+        }
+        self.audio.lock().ok()
+            .and_then(|audio| audio.as_ref().filter(|buffer| buffer.meeting_id == id)
+                .map(|buffer| buffer.mix(epoch_ms() as u64)))
+            .unwrap_or_default()
+    }
+
     pub(super) fn with_inactive_meeting<T>(
         &self,
         meeting_id: &str,
         operation: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        let run = self.run.try_lock().map_err(|_| "Espera a que termine el cambio de captura")?;
+        let run = self.run.try_lock().map_err(|_| tr("Espera a que termine el cambio de captura", "Wait for the capture change to finish"))?;
         if run.as_ref().is_some_and(|run| run.meeting_id == meeting_id) {
-            return Err(tr("Termina la captura antes de borrar esta reunión", "Stop capturing before deleting this meeting").into());
+            return Err(tr("Pausa o termina la captura primero", "Pause or stop capture first").into());
         }
         let result = operation()?;
-        if let Ok(mut audio) = self.audio.lock() {
-            if audio.as_ref().is_some_and(|buffer| buffer.meeting_id == meeting_id) {
-                *audio = None;
-            }
-        }
+        self.set_live_run(meeting_id, None);
         Ok(result)
     }
 }
@@ -282,10 +316,10 @@ struct Track {
 }
 
 impl Track {
-    fn accept_pcm(&mut self, audio: Option<&mut RecentAudio>, index: usize, chunk: &AudioChunk) -> bool {
+    fn accept_pcm(&mut self, audio: Option<&mut RecentAudio>, index: usize, chunk: &AudioChunk, end_ms: i64) -> bool {
         self.peak_level = self.peak_level.max(audio::vad::calculate_rms(&chunk.pcm_data));
         if let Some(recorder) = &self.recorder {
-            recorder.write_samples(&chunk.pcm_data);
+            recorder.write_samples(&chunk.pcm_data, end_ms, chunk.reopened);
         }
         if let Some(audio) = audio {
             audio.remember(index, chunk);
@@ -346,54 +380,69 @@ fn restart_transcription(app: &AppHandle, track: &mut Track, transcriber: &Trans
 
 struct RecentAudio {
     meeting_id: String,
+    allowed_since_ms: Option<i64>,
     chunks: [std::collections::VecDeque<AudioChunk>; 2],
 }
 
-impl RecentAudio {
-    fn remember(&mut self, index: usize, chunk: &AudioChunk) {
-        let queue = &mut self.chunks[index];
-        while queue.front().is_some_and(|sample| sample.timestamp_ms < chunk.timestamp_ms.saturating_sub(12_000)) {
-            queue.pop_front();
+impl Drop for RecentAudio {
+    fn drop(&mut self) {
+        for chunk in self.chunks.iter_mut().flatten() {
+            chunk.pcm_data.zeroize();
         }
-        if queue.len() >= 4096 { queue.pop_front(); }
-        queue.push_back(chunk.clone());
     }
 }
 
-pub fn recent_pcm(app: &AppHandle, meeting_id: &str) -> Vec<i16> {
-    let state = app.state::<Capture>();
-    let Ok(audio) = state.audio.lock() else {
-        return Vec::new();
-    };
-    let Some(audio) = audio
-        .as_ref()
-        .filter(|buffer| buffer.meeting_id == meeting_id)
-    else {
-        return Vec::new();
-    };
-    let Some(end) = audio
-        .chunks
-        .iter()
-        .flat_map(|track| track.back())
-        .map(|chunk| chunk.timestamp_ms)
-        .max()
-    else {
-        return Vec::new();
-    };
-    let start = end.saturating_sub(12_000);
-    let mut mixed = vec![0i32; ((end - start) * 16) as usize];
-    for chunk in audio.chunks.iter().flatten() {
-        let first = (chunk.timestamp_ms as i64 - start as i64) * 16 - chunk.pcm_data.len() as i64;
-        for (i, &sample) in chunk.pcm_data.iter().enumerate() {
-            if let Some(output) = mixed.get_mut((first + i as i64) as usize) {
-                *output += i32::from(sample);
+impl RecentAudio {
+    fn new(id: &str, allowed: bool, now: i64) -> Self {
+        Self {
+            meeting_id: id.to_owned(),
+            allowed_since_ms: allowed.then_some(now),
+            chunks: Default::default(),
+        }
+    }
+
+    fn remember(&mut self, index: usize, chunk: &AudioChunk) {
+        // Device queues can still contain chunks captured before authorization.
+        // Drop the whole boundary chunk, including any fractional millisecond.
+        let first = chunk.timestamp_ms as i64 - (chunk.pcm_data.len().div_ceil(16) as i64);
+        if self.allowed_since_ms.is_none_or(|since| first < since) {
+            return;
+        }
+        self.expire(chunk.timestamp_ms);
+        self.chunks[index].push_back(chunk.clone());
+    }
+
+    fn expire(&mut self, now: u64) {
+        for queue in &mut self.chunks {
+            while queue.len() >= 4096 || queue.front().is_some_and(|sample| sample.timestamp_ms <= now.saturating_sub(12_000)) {
+                if let Some(mut stale) = queue.pop_front() {
+                    stale.pcm_data.zeroize();
+                }
             }
         }
     }
-    mixed
-        .into_iter()
-        .map(|sample| sample.clamp(i16::MIN as i32, i16::MAX as i32) as i16)
-        .collect()
+
+    fn mix(&self, now: u64) -> Vec<i16> {
+        let Some(since) = self.allowed_since_ms else { return Vec::new() };
+        let Some(end) = self.chunks.iter().flat_map(|track| track.back())
+            .map(|chunk| chunk.timestamp_ms).max()
+        else { return Vec::new() };
+        // Measure from now as well as the callback clock, so a dropped input
+        // cannot keep its last utterance available indefinitely.
+        let start = now.max(end).saturating_sub(12_000).max(since as u64);
+        let mut mixed = zeroize::Zeroizing::new(vec![0i32; (end.saturating_sub(start) * 16) as usize]);
+        for chunk in self.chunks.iter().flatten() {
+            let first = (chunk.timestamp_ms as i64 - start as i64) * 16 - chunk.pcm_data.len() as i64;
+            for (i, &sample) in chunk.pcm_data.iter().enumerate() {
+                if let Some(output) = mixed.get_mut((first + i as i64) as usize) {
+                    *output += i32::from(sample);
+                }
+            }
+        }
+        mixed.iter()
+            .map(|&sample| sample.clamp(i16::MIN as i32, i16::MAX as i32) as i16)
+            .collect()
+    }
 }
 
 fn epoch_ms() -> i64 {
@@ -814,7 +863,7 @@ async fn capture_loop(
                     let state = app.state::<Capture>();
                     let mut recent = state.audio.lock().ok();
                     let audio = recent.as_deref_mut().and_then(Option::as_mut).filter(|audio| audio.meeting_id == id);
-                    track.accept_pcm(audio, index, &chunk)
+                    track.accept_pcm(audio, index, &chunk, end)
                 };
                 if now.duration_since(track.level_at) >= Duration::from_millis(150) {
                     let level = std::mem::take(&mut track.peak_level);
@@ -887,6 +936,11 @@ async fn capture_loop(
                 }
             }
             _ = watch.tick() => {
+                if let Ok(mut recent) = app.state::<Capture>().audio.lock() {
+                    if let Some(buffer) = recent.as_mut().filter(|buffer| buffer.meeting_id == id) {
+                        buffer.expire(epoch_ms() as u64);
+                    }
+                }
                 for (track, audio) in tracks.iter_mut().zip(&receivers) {
                     let (last, time) = track.last.unwrap_or((started, start_ms));
                     if last.elapsed() >= MISSING_AFTER {
@@ -1244,13 +1298,8 @@ pub async fn wb_start_capture(
     }
     log::info!("Local transcription: {:?}, language {}", transcriber.model, record.meeting.language.as_str());
     let dir = record.meeting.options.retain_audio
-        .then(|| {
-            app.path()
-                .app_data_dir()
-                .map(|path| path.join("recordings").join(&meeting_id))
-        })
-        .transpose()
-        .map_err(|err| err.to_string())?;
+        .then(|| recordings::directory(&app, &meeting_id))
+        .transpose()?;
     if let Some(dir) = &dir {
         std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
     }
@@ -1377,12 +1426,7 @@ pub async fn wb_start_capture(
             );
         }
     }
-    if let Ok(mut audio) = state.audio.lock() {
-        *audio = Some(RecentAudio {
-            meeting_id: meeting_id.clone(),
-            chunks: Default::default(),
-        });
-    }
+    app.state::<super::providers::Requests>().begin_live_run(&app, &state, &meeting_id).await;
     let (changes, pending) = mpsc::channel(1);
     let task = tokio::spawn(capture_loop(
         app.clone(),
@@ -1434,6 +1478,7 @@ pub async fn wb_start_capture(
 
 #[tauri::command]
 pub async fn wb_change_capture_sources(
+    app: AppHandle,
     state: State<'_, Capture>,
     meeting_id: String,
     options: CaptureOptions,
@@ -1483,6 +1528,10 @@ pub async fn wb_change_capture_sources(
         .reserve()
         .await
         .map_err(|_| tr("La captura se cerró durante el cambio de fuentes", "Capture stopped while changing audio sources"))?;
+    // Both replacement inputs are ready. Keep the local tracks running but
+    // don't append audio from the old application to a new Live request.
+    let requests = app.state::<super::providers::Requests>();
+    requests.stop_live_run(&state, &meeting_id).await;
     let (applied, confirmed) = oneshot::channel();
     let mut change = SourceChange {
         receivers: [None, None],
@@ -1499,7 +1548,9 @@ pub async fn wb_change_capture_sources(
     slot.send(CaptureChange::Sources(change));
     confirmed
         .await
-        .map_err(|_| tr("La captura se cerró durante el cambio de fuentes", "Capture stopped while changing audio sources").into())
+        .map_err(|_| tr("La captura se cerró durante el cambio de fuentes", "Capture stopped while changing audio sources"))?;
+    requests.begin_live_run(&app, &state, &meeting_id).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -1542,6 +1593,8 @@ async fn stop_run(app: &AppHandle, state: &Capture, id: &str, pause: bool) -> Re
     if active.as_ref().is_some_and(|run| run.meeting_id != id) {
         return Err(tr("Otra reunión está capturando audio", "Another meeting is capturing audio").into());
     }
+    // Close the send gate before draining the devices and transcription queues.
+    app.state::<super::providers::Requests>().stop_live_run(state, id).await;
     if let Some(run) = active.take() {
         #[cfg(target_os = "macos")]
         super::answer_shortcut::unregister(app);
@@ -1643,10 +1696,7 @@ mod tests {
         drop(guard);
         assert!(capture.with_inactive_meeting::<()>("active", || panic!("capture is active")).is_err());
 
-        *capture.audio.lock().unwrap() = Some(RecentAudio {
-            meeting_id: "active".into(),
-            chunks: Default::default(),
-        });
+        *capture.audio.lock().unwrap() = Some(RecentAudio::new("active", true, 0));
         capture.with_inactive_meeting("unrelated", || Ok(())).unwrap();
         assert!(capture.audio.lock().unwrap().is_some());
         let run = capture.run.lock().await.take().unwrap();
@@ -1663,6 +1713,82 @@ mod tests {
             is_speech: true,
             reopened: false,
         }
+    }
+
+    #[test]
+    fn live_audio_excludes_queued_preconsent_samples_and_expires_when_devices_are_silent() {
+        let mut audio = RecentAudio::new("meeting", false, 0);
+        audio.remember(0, &audio_chunk(AudioSource::Mic, 50, 20));
+        assert!(audio.chunks[0].is_empty());
+        let mut audio = RecentAudio::new("meeting", true, 100);
+        for end in [90, 110] {
+            audio.remember(0, &audio_chunk(AudioSource::Mic, end, 20));
+        }
+        assert!(audio.mix(130).is_empty());
+        let mut remote = audio_chunk(AudioSource::System, 120, 20);
+        remote.pcm_data.fill(9);
+        audio.remember(1, &remote);
+        assert_eq!(audio.mix(130), vec![9; 320]);
+        assert_eq!(audio.mix(12_110), vec![9; 160]);
+        assert!(audio.mix(12_120).is_empty());
+        audio.expire(12_120);
+        assert!(audio.chunks.iter().all(|track| track.is_empty()));
+    }
+
+    #[tokio::test]
+    async fn live_audio_requires_a_running_capture_and_never_crosses_consent_or_session_boundaries() {
+        let state = Capture::default();
+        let requests = super::super::providers::Requests::default();
+        let meeting = "meeting";
+        let record = |sample: i16| {
+            let mut recent = state.audio.lock().unwrap();
+            let Some(recent) = recent.as_mut() else { return };
+            let end = recent.allowed_since_ms.unwrap_or_default() as u64 + 20;
+            let mut chunk = audio_chunk(AudioSource::System, end, 20);
+            chunk.pcm_data.fill(sample);
+            recent.remember(1, &chunk);
+        };
+        state.set_live_run(meeting, Some(true));
+        record(1);
+        assert!(state.recent_pcm(meeting).is_empty());
+        let (changes, _) = mpsc::channel(1);
+        *state.run.lock().await = Some(Run {
+            meeting_id: meeting.into(), origin: 0,
+            sources: [DeviceSource::Input("test".into()), DeviceSource::Output { device: None, process: None }],
+            devices: [None, None], changes,
+            task: tokio::spawn(std::future::pending()),
+        });
+        assert_eq!(state.recent_pcm(meeting), vec![1; 320]);
+        assert!(state.recent_pcm("other").is_empty());
+        state.reset_live_consent("other", false);
+        assert_eq!(state.recent_pcm(meeting), vec![1; 320]);
+        use super::super::{memory::MeetingOptions, providers::Provider};
+        let live = MeetingOptions {
+            provider: Some(Provider::GeminiLive), audio_consent: true, ..Default::default()
+        };
+        let flash = MeetingOptions { provider: Some(Provider::GeminiFlash), ..Default::default() };
+        requests.update_meeting_options(meeting, &state, || Ok((live.clone(), flash.clone()))).await.unwrap();
+        record(2);
+        requests.update_meeting_options(meeting, &state, || Ok((flash, live.clone()))).await.unwrap();
+        assert!(state.recent_pcm(meeting).is_empty());
+        record(3);
+        assert_eq!(state.recent_pcm(meeting), vec![3; 320]);
+        let changed = MeetingOptions { response_model: Some("new-live".into()), ..live.clone() };
+        requests.update_meeting_options(meeting, &state, || Ok((live, changed))).await.unwrap();
+        assert!(state.recent_pcm(meeting).is_empty());
+        record(3);
+        requests.stop_live_run(&state, meeting).await;
+        // The local transcription and recording queues can still be draining.
+        record(4);
+        state.reset_live_consent(meeting, true);
+        assert!(state.audio.lock().unwrap().is_none());
+        assert!(state.recent_pcm(meeting).is_empty());
+        state.set_live_run(meeting, Some(true));
+        assert!(state.recent_pcm(meeting).is_empty());
+        record(5);
+        assert_eq!(state.recent_pcm(meeting), vec![5; 320]);
+        state.run.lock().await.take().unwrap().task.abort();
+        assert!(state.recent_pcm(meeting).is_empty());
     }
 
     #[tokio::test]
@@ -1694,7 +1820,7 @@ mod tests {
         };
         let mut mic = make_track(Channel::Mic, "mic.wav");
         let mut remote = make_track(Channel::System, "remote.wav");
-        let mut audio = RecentAudio { meeting_id: "continuity".into(), chunks: Default::default() };
+        let mut audio = RecentAudio::new("continuity", true, 0);
         for (index, time) in [20, 40, 60].into_iter().enumerate() {
             if index == 1 {
                 remote.decoder_error = Some("Transcriber closed".into());
@@ -1710,8 +1836,8 @@ mod tests {
             let mic_pcm = audio_chunk(AudioSource::Mic, time, 20);
             let mut remote_pcm = audio_chunk(AudioSource::System, time, 20);
             remote_pcm.pcm_data.fill((index + 2) as i16);
-            assert!(mic.accept_pcm(Some(&mut audio), 0, &mic_pcm));
-            assert_eq!(remote.accept_pcm(Some(&mut audio), 1, &remote_pcm), index != 1);
+            assert!(mic.accept_pcm(Some(&mut audio), 0, &mic_pcm, time as i64));
+            assert_eq!(remote.accept_pcm(Some(&mut audio), 1, &remote_pcm, time as i64), index != 1);
             assert!(mic.peak_level > 0.0 && remote.peak_level > 0.0);
         }
         let wav = |track: Track| {

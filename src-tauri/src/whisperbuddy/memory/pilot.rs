@@ -608,8 +608,45 @@ fn synthetic_dual_track_real_parakeet_fifty_minutes() {
     )
     .unwrap();
     let evidence_time = evidence_start.elapsed();
+    // Recognition alone must not create work. Exercise the same explicit
+    // selection as the review form, using the recognized speech verbatim.
+    let preliminary = render(&record);
+    assert!(!preliminary.tickets.contains("**AC"));
+    assert!(!preliminary.brief.contains("- [ ]"));
+    let decision = captions
+        .iter()
+        .find(|caption| caption.tag == "confirmed-retention")
+        .expect("speech at minute 3");
+    let row = record
+        .segments
+        .iter()
+        .find(|row| row.capture.id == decision.segment.id)
+        .unwrap();
+    assert_eq!(row.status, Status::Agreed);
+    let reviewed = Review {
+        text: row.capture.text.clone(),
+        speaker: row.capture.speaker.clone(),
+        status: row.status,
+        summary: row.claims.iter().find(|claim| claim.status == row.status)
+            .map(|claim| claim.text.clone()),
+        topic: Some("Customer data retention".into()),
+        owner: None,
+        due: None,
+        supersedes_id: None,
+        undo_supersession: false,
+        confirm: true,
+        include_in_tickets: true,
+    };
+    review_segment(&mut connection, &meeting.id, &row.capture.id, reviewed).unwrap();
+    drop(connection);
+    let mut connection = open(&outputs.join("meetings.sqlite3")).unwrap();
+    let record = load_meeting(&mut connection, &meeting.id).unwrap();
+    assert_eq!(record.segments.iter().filter(|row| row.selected()).count(), 1);
     let export_start = Instant::now();
     let exports = render(&record);
+    let ticket = fold(&exports.tickets);
+    assert!(ticket.contains("thirty") || ticket.contains("30 days"));
+    assert!(!ticket.contains("noventa") && !ticket.contains("90 dias"));
     let exported = save_snapshot(&outputs, &meeting.id, &exports).unwrap();
     let export_time = export_start.elapsed();
     let expected_turns = captions

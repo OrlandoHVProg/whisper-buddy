@@ -1,12 +1,12 @@
 use crate::whisperbuddy::localization::tr;
 use super::{
     connect, context_query, db_error, meeting_by_id, phrase_query, Meeting, Result, Segment,
-    Source, Status, SEGMENT_COLUMNS,
+    Source, SEGMENT_COLUMNS,
 };
 use crate::whisperbuddy::{capture::Capture, local_context::Index, providers::Requests};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::Path;
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
@@ -119,16 +119,19 @@ pub(super) fn reuse_preparation(
     documents: &[String],
     use_previous_context: bool,
     cloud: bool,
-) -> Result<()> {
+) -> Result<HashMap<String, String>> {
+    let mut copies = HashMap::new();
     let Some(source_id) = source_meeting_id else {
         if use_previous_context || cloud || !documents.is_empty() {
             return Err(tr("Elige la reunión cuya preparación quieres reutilizar", "Choose the meeting whose setup you want to reuse").into());
         }
-        return Ok(());
+        return Ok(copies);
     };
     let source = meeting_by_id(connection, source_id)?;
-    let mut seen = HashSet::new();
-    for document in documents.iter().filter(|id| seen.insert(id.as_str())) {
+    for document in documents {
+        if copies.contains_key(document) {
+            continue;
+        }
         let id = Uuid::new_v4().to_string();
         let copied = connection
             .execute(
@@ -147,6 +150,7 @@ pub(super) fn reuse_preparation(
                 params![id, document],
             )
             .map_err(db_error)?;
+        copies.insert(document.clone(), id);
     }
     // A series survives deletion of its original session. Previous context
     // retains its separate foreign key and authorization.
@@ -169,7 +173,7 @@ pub(super) fn reuse_preparation(
             ],
         )
         .map_err(db_error)?;
-    Ok(())
+    Ok(copies)
 }
 
 pub(super) fn previous_meeting_id(current: &Meeting, cloud: bool) -> Option<&str> {
@@ -229,12 +233,15 @@ pub(super) fn previous_sources(
     if include_context {
         sources.sort_by_key(|source| {
             let (topics, cues) = expanded.scores(source);
-            let priority = matches!(source.status, Some(Status::Agreed | Status::Requirement));
+            let priority = source.decision_priority();
             std::cmp::Reverse((topics, priority, cues))
         });
         sources.truncate(limit);
         // A generic follow-up should still find the latest explicitly reviewed decisions.
         if sources.len() < 2 {
+            for segment in super::decision_fallback(connection, &origin.id, None, &sources)? {
+                sources.push(prior_source(segment, &origin));
+            }
             let mut recent = connection
                 .prepare(&format!(
                     "SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1

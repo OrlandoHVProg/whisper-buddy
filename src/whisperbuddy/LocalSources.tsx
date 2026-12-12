@@ -4,6 +4,7 @@ import { FileText, FolderOpen, GitBranch, RotateCw, X } from "lucide-react";
 import { commands, type LocalSource, type LocalSourceKind, type Profile, type Provider } from "./api";
 import { Modal } from "./Dialog";
 import { useI18n, type Translate } from "./i18n";
+import { withSelection } from "./setupPolicy";
 
 export interface DraftLocalSource {
   kind: LocalSourceKind;
@@ -68,7 +69,8 @@ function SourcePicker({ disabled, onPick }: { disabled: boolean; onPick: (kind: 
     try {
       const path = await open({ title: t(choice.title[0], choice.title[1]), directory: choice.directory,
         filters: choice.directory ? undefined : [{ name: "Markdown", extensions: ["md"] }] });
-      if (typeof path === "string") await onPick(choice.kind, path);
+      // The setup may have been closed or switched to a different profile.
+      if (typeof path === "string" && button.isConnected) await onPick(choice.kind, path);
     } catch (error) {
       setError(errorText(error));
     } finally {
@@ -171,9 +173,11 @@ export function useProfileLocalSources(profile: Profile) {
   } };
 }
 
-export function SetupLocalSources({ sources, inherited, profileError, retryProfile, availability, expanded, onExpand, summaryRef, onChange }: {
+export function SetupLocalSources({ sources, inherited, profileError, retryProfile, availability, expanded, onExpand, summaryRef, onChange, excluded, onExclude }: {
   sources: DraftLocalSource[];
   inherited?: LocalSource[];
+  excluded?: string[];
+  onExclude: (ids: string[]) => void;
   profileError?: string;
   retryProfile: () => void;
   availability: string;
@@ -192,7 +196,7 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
   };
   const change = (target: DraftLocalSource, update: Partial<DraftLocalSource>) => onChange(sources.map((source) => source === target ? { ...source, ...update } : source));
 
-  const count = countLocalSources([...sources, ...(inherited ?? [])]);
+  const count = countLocalSources([...sources, ...(inherited ?? []).filter(source => !excluded?.includes(source.id))]);
   const previousPermissions = sources.filter(({ previouslyAllowedGemini, scope }) => previouslyAllowedGemini && scope === "meeting");
   return <details className="local-sources-setup" open={expanded} onToggle={(event) => onExpand(event.currentTarget.open)}>
     <summary ref={summaryRef}>{t("Fuentes locales", "Local sources")} {count > 0 && <span>{count}</span>}</summary>
@@ -203,7 +207,15 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
         <button type="button" onClick={retryProfile}>{t("Reintentar", "Retry")}</button>
       </div>}
       {!!inherited?.length && <ul className="local-source-list" aria-label={t("Fuentes del perfil", "Profile sources")}>
-        {inherited.map((source) => <li className="local-source" key={source.id}><LinkedSource source={source} showPermission /></li>)}
+        {inherited.map((source) => <li className="local-source local-source-inherited" key={source.id}>
+          <LinkedSource source={source} showPermission={!excluded?.includes(source.id)} />
+          <label className="local-source-consent">
+            <input type="checkbox" checked={!excluded?.includes(source.id)}
+              aria-label={t(`Incluir ${source.label} en esta sesión`, `Include ${source.label} in this session`)}
+              onChange={event => onExclude(withSelection(excluded, source.id, !event.target.checked))} />
+            {t("Incluir en esta sesión", "Include in this session")}
+          </label>
+        </li>)}
       </ul>}
       {previousPermissions.length > 0 && <div className="local-source-actions">
         <button type="button" disabled={previousPermissions.every((source) => source.allowGemini)} onClick={() => onChange(sources.map((source) => previousPermissions.includes(source)
@@ -227,6 +239,9 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
             <CloudToggle name={name} allowed={source.allowGemini} change={(allowGemini) => change(source, { allowGemini })} />
             <button className="icon-button" type="button" aria-label={t(`Retirar ${name}`, `Remove ${name}`)} onClick={() => onChange(sources.filter((item) => item !== source))}><X size={16} aria-hidden="true" /></button>
           </div>
+          {source.scope === "profile" && <small className="muted-text">{source.allowGemini
+            ? t("Gemini podrá usar extractos en todas las sesiones de este perfil.", "Gemini may use excerpts in every session with this profile.")
+            : t("La fuente estará disponible en todas las sesiones de este perfil.", "This source will be available in every session with this profile.")}</small>}
         </li>;
       })}</ul>}
     </div>

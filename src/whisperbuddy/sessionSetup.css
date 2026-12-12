@@ -1,0 +1,204 @@
+/* The route, capture settings and destination stay visible as the form scrolls. */
+.modal.setup-modal { width: min(848px, calc(100vw - 24px)); }
+.setup-modal .session-setup {
+  height: min(696px, calc(100dvh - 30px));
+  --setup-inset: clamp(16px, 6vw - 30px, 32px);
+}
+@media (min-width: 800px) {
+  .setup-modal .session-setup { grid-template-columns: 212px minmax(0, 1fr); }
+}
+.session-setup .session-setup-steps {
+  min-width: 0;
+  overflow-y: auto;
+  gap: 4px;
+  background: var(--bg);
+  border-color: transparent;
+}
+.session-setup .session-setup-step { min-height: 40px; padding-block: 5px; }
+.session-setup-step:not([aria-current]) .session-step-icon { color: inherit; }
+.session-setup .session-setup-step[aria-current="step"],
+.session-setup .session-setup-step[aria-current="step"]:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+.setup-preflight {
+  display: grid;
+  min-width: 0;
+  gap: 24px;
+  margin: 16px 8px 0;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.setup-preflight > div {
+  display: grid;
+  gap: 3px;
+  padding-left: 24px;
+}
+.setup-preflight strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 2px -24px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.setup-preflight strong svg { color: var(--muted); }
+.setup-preflight span[title] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.session-setup :is(.session-setup-heading, .session-setup-body, .session-setup-footer, .session-setup-error) {
+  padding-inline: var(--setup-inset);
+}
+.session-setup .session-setup-heading { padding-block: 24px 16px; }
+.session-setup .session-setup-heading h2 { font-size: 26px; letter-spacing: -.025em; }
+.session-setup .session-setup-body { gap: 18px; }
+.session-setup :is(input, textarea) { caret-color: var(--accent); }
+.session-setup .session-setup-scroll, .session-setup .session-setup-steps {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.session-setup .icon-button:not(:hover), .session-setup-footer button:first-child:not(:hover) {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+/* A single segmented control. Native radios retain arrow-key navigation. */
+.session-setup .session-profile-options { display: block; }
+.setup-profiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--round);
+  background: var(--bg);
+}
+.session-setup .session-profile-option {
+  position: relative;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.session-setup .session-profile-option svg { color: inherit; }
+.session-setup .session-profile-option:hover { background: var(--raised); color: var(--text); }
+.session-setup .session-profile-option[data-selected="true"] { background: var(--control); color: var(--accent); }
+.session-profile-option input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.session-profile-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setup-meeting-name { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.setup-meeting-name label { flex: 1 1 220px; min-width: 0; }
+.setup-meeting-name .session-calendar[data-linked="true"] { flex-basis: 100%; }
+.setup-meeting-name .session-calendar[data-linked="false"] button { min-height: 40px; }
+.session-setup .session-documents { min-width: 0; }
+.setup-document-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.session-documents .setup-document-header h3 { margin: 0; }
+.setup-document-header .session-add-pdf { color: var(--accent); background: transparent; border-color: transparent; }
+.session-documents .session-document-list { margin: 6px 0 0; }
+.session-document-list li.setup-document {
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+.setup-document-name,
+.setup-document-permissions,
+.setup-language-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+}
+.setup-document-name { min-width: 0; }
+.setup-document-name span { color: var(--text); }
+.setup-document-name small { font-size: 12px; }
+.setup-document-permissions,
+.setup-language-warning { flex-wrap: wrap; }
+.setup-language-warning { justify-content: space-between; }
+.setup-language-warning span { flex: 1 1 155px; color: var(--warning); }
+.setup-document-permissions label.local-source-consent { min-height: 26px; }
+.local-source-inherited { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.session-setup .session-settings { gap: 16px; }
+.session-setup .session-settings-group { min-width: 0; }
+.session-setup .session-settings-group > h3 {
+  margin-bottom: 4px;
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 620;
+}
+.session-setup .session-setting-row,
+.session-setup .session-settings-group .response-model { padding-block: 6px; border-bottom: 0; }
+.session-setup .session-setup-body:has(.session-settings) { padding-bottom: 8px; }
+.setup-notice {
+  margin-block: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.setup-notice p + p { margin-top: 4px; }
+.setup-pdf-review summary {
+  padding: 6px 0;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.setup-default-provider { padding: 2px 0; font-size: 12px; color: var(--muted); }
+.setup-default-provider button,
+.setup-language-warning button {
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.session-setup .session-setup-footer { flex-wrap: wrap; }
+.session-setup .session-setup-footer button:first-child { margin-inline-end: auto; }
+.session-setup .session-control button { white-space: normal; }
+.calendar-modal .calendar-event[data-highlight] {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
+}
+.calendar-modal .calendar-event[data-highlight]:hover:not(:disabled) { border-color: var(--accent); }
+.calendar-modal .calendar-event .calendar-priority { color: var(--accent); font-weight: 650; }
+@media (max-width: 800px) {
+  .setup-preflight { gap: 16px; margin-inline: 5px; padding-top: 16px; }
+  .session-setup .session-setup-footer button { padding-inline: 8px; font-size: 13px; }
+}
+@media (max-height: 680px) {
+  .session-setup .session-setup-heading { padding-block: 14px 8px; }
+  .session-setup .session-setup-heading h2 { font-size: 23px; }
+  .session-setup .session-setup-body { gap: 8px; padding-bottom: 8px; }
+  .session-setup .local-sources-setup { padding-block: 0; }
+}
+@media (max-width: 620px) {
+  .setup-preflight {
+    grid-column: 1/-1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    max-height: 20dvh;
+    overflow-y: auto;
+    margin-block-start: 0;
+    padding-top: 4px;
+  }
+  .setup-preflight > div { align-content: start; padding: 4px 0; }
+  .setup-preflight strong { margin-inline-start: 0; }
+  .local-source-inherited { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

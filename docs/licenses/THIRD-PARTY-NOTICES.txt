@@ -315,9 +315,9 @@ const-oid 0.10.2 (Cargo)
   Source: https://static.crates.io/crates/const-oid/const-oid-0.10.2.crate
   Notice text: e8541ea93f027a6c, ea753cf1e3ec3e02
 
-cookie 0.18.2 (Cargo)
+cookie 0.18.4 (Cargo)
   License metadata: MIT OR Apache-2.0
-  Source: https://static.crates.io/crates/cookie/cookie-0.18.2.crate
+  Source: https://static.crates.io/crates/cookie/cookie-0.18.4.crate
   Notice text: 47c8d25246e6cb7b, c859d211879e327d
 
 core-foundation 0.10.1 (Cargo)
@@ -635,9 +635,9 @@ foreign-types-shared 0.3.1 (Cargo)
   Source: https://static.crates.io/crates/foreign-types-shared/foreign-types-shared-0.3.1.crate
   Notice text: 6dc0e068dcf3a5bc, c9067b1cc20b89f5
 
-form_urlencoded 1.2.2 (Cargo)
+form_urlencoded 1.2.3 (Cargo)
   License metadata: MIT OR Apache-2.0
-  Source: https://static.crates.io/crates/form_urlencoded/form_urlencoded-1.2.2.crate
+  Source: https://static.crates.io/crates/form_urlencoded/form_urlencoded-1.2.3.crate
   Notice text: 33ed9a8ecf556f16, 954f335b8baf5e1a
 
 futures 0.3.34 (Cargo)
@@ -1350,9 +1350,9 @@ phf_shared 0.13.1 (Cargo)
   Source: https://static.crates.io/crates/phf_shared/phf_shared-0.13.1.crate
   Notice text: ec5d7c32366268f1
 
-pin-project-lite 0.2.17 (Cargo)
+pin-project-lite 0.2.19 (Cargo)
   License metadata: Apache-2.0 OR MIT
-  Source: https://static.crates.io/crates/pin-project-lite/pin-project-lite-0.2.17.crate
+  Source: https://static.crates.io/crates/pin-project-lite/pin-project-lite-0.2.19.crate
   Notice text: 30fefc3a7d6a0041, 4bf96504d6e83ce5
 
 plist 1.10.3 (Cargo)
@@ -1495,9 +1495,9 @@ rustfft 6.4.1 (Cargo)
   Source: https://static.crates.io/crates/rustfft/rustfft-6.4.1.crate
   Notice text: 6dc0e068dcf3a5bc, c79d4b24c56800bd
 
-rustix 1.1.5 (Cargo)
+rustix 1.1.6 (Cargo)
   License metadata: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
-  Source: https://static.crates.io/crates/rustix/rustix-1.1.5.crate
+  Source: https://static.crates.io/crates/rustix/rustix-1.1.6.crate
   Notice text: 2f213ec6b1355dc8, 30fefc3a7d6a0041, 954f335b8baf5e1a, fde2a68c47d27938
 
 rustls-pki-types 1.15.1 (Cargo)
@@ -1555,9 +1555,9 @@ semver 1.0.28 (Cargo)
   Source: https://static.crates.io/crates/semver/semver-1.0.28.crate
   Notice text: 30fefc3a7d6a0041, 85ad950cce8752f7
 
-serde 1.0.229 (Cargo)
+serde 1.0.230 (Cargo)
   License metadata: MIT OR Apache-2.0
-  Source: https://static.crates.io/crates/serde/serde-1.0.229.crate
+  Source: https://static.crates.io/crates/serde/serde-1.0.230.crate
   Notice text: 30fefc3a7d6a0041, 85ad950cce8752f7
 
 serde-untagged 0.1.9 (Cargo)
@@ -1565,14 +1565,14 @@ serde-untagged 0.1.9 (Cargo)
   Source: https://static.crates.io/crates/serde-untagged/serde-untagged-0.1.9.crate
   Notice text: 30fefc3a7d6a0041, 85ad950cce8752f7
 
-serde_core 1.0.229 (Cargo)
+serde_core 1.0.230 (Cargo)
   License metadata: MIT OR Apache-2.0
-  Source: https://static.crates.io/crates/serde_core/serde_core-1.0.229.crate
+  Source: https://static.crates.io/crates/serde_core/serde_core-1.0.230.crate
   Notice text: 30fefc3a7d6a0041, 85ad950cce8752f7
 
-serde_derive 1.0.229 (Cargo)
+serde_derive 1.0.230 (Cargo)
   License metadata: MIT OR Apache-2.0
-  Source: https://static.crates.io/crates/serde_derive/serde_derive-1.0.229.crate
+  Source: https://static.crates.io/crates/serde_derive/serde_derive-1.0.230.crate
   Notice text: 30fefc3a7d6a0041, 85ad950cce8752f7
 
 serde_derive_internals 0.29.1 (Cargo)
@@ -1580,9 +1580,9 @@ serde_derive_internals 0.29.1 (Cargo)
   Source: https://static.crates.io/crates/serde_derive_internals/serde_derive_internals-0.29.1.crate
   Notice text: 30fefc3a7d6a0041, 85ad950cce8752f7
 
-serde_json 1.0.154 (Cargo)
+serde_json 1.0.157 (Cargo)
   License metadata: MIT OR Apache-2.0
-  Source: https://static.crates.io/crates/serde_json/serde_json-1.0.154.crate
+  Source: https://static.crates.io/crates/serde_json/serde_json-1.0.157.crate
   Notice text: 30fefc3a7d6a0041, 85ad950cce8752f7
 
 serde_repr 0.1.21 (Cargo)
@@ -2025,9 +2025,9 @@ universal-hash 0.6.1 (Cargo)
   Source: https://static.crates.io/crates/universal-hash/universal-hash-0.6.1.crate
   Notice text: 5f934370168b8ded, e8541ea93f027a6c
 
-url 2.5.8 (Cargo)
+url 2.5.9 (Cargo)
   License metadata: MIT OR Apache-2.0
-  Source: https://static.crates.io/crates/url/url-2.5.8.crate
+  Source: https://static.crates.io/crates/url/url-2.5.9.crate
   Notice text: 7a8093fb4a93f23e, 954f335b8baf5e1a
 
 urlpattern 0.6.0 (Cargo)

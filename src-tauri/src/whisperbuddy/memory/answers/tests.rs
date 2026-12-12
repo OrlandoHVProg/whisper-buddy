@@ -66,6 +66,8 @@ fn entry(id: &str, time: &str, focus: Option<&str>, sources: Vec<Source>) -> Sav
         question: "¿Qué alternativa debemos tomar?".into(),
         created_at: time.into(),
         automatic: false,
+        source_changed: false,
+        review_pinned: false,
         focus_segment_id: focus.map(str::to_owned),
         answer: serde_json::from_value(json!({
             "text": "Propuesta ficticia para validar el historial.",
@@ -158,6 +160,7 @@ fn all_grouped_citations_survive_reopening() {
     let mut reopened = memory::open(&path).unwrap();
     let history = load_authorized(&mut reopened, None, &session.id).unwrap();
     assert_eq!(history.len(), 1);
+    assert!(!history[0].source_changed);
     let restored = history[0].answer.sources.iter().map(|source| source.id.as_str()).collect::<Vec<_>>();
     assert_eq!(restored, ["turn-1", "turn-4", "turn-5", "turn-7"]);
     reopened.execute("DELETE FROM segments WHERE meeting_id=?1 AND id=?2", params![session.id,"turn-4"]).unwrap();
@@ -333,6 +336,7 @@ fn answer_history_refreshes_prior_turns_and_hides_withdrawn_citations() {
         )
         .unwrap();
     let history = load_authorized(&mut connection, Some(&index), &current.id).unwrap();
+    assert!(history[0].source_changed && history[1].source_changed);
     let sources = &history[0].answer.sources;
     assert_eq!(sources.len(), 3);
     assert_eq!(sources[0].text, "Texto revisado después de la respuesta.");
@@ -402,4 +406,118 @@ fn answer_history_on_a_copy_of_an_existing_meeting() {
     assert_eq!(restored.answer.sources[0].id, source_id);
     assert!(!restored.answer.sources[0].text.is_empty());
     assert_eq!(restored.question, simulated.question);
+}
+
+#[test]
+fn stale_answer_survives_reopen_with_warning_and_a_live_link() {
+    use crate::whisperbuddy::memory::{review_segment, Status};
+    let fixture = Scratch::new();
+    let path = fixture.0.join("history.sqlite3");
+    let mut db = memory::open(&path).unwrap();
+    let session = meeting(&db, "Retención");
+    memory::save_segments(
+        &mut db,
+        &session.id,
+        vec![SegmentInput {
+            id: "rule".into(),
+            start_ms: 2000,
+            end_ms: 4000,
+            channel: Channel::Mic,
+            text: "Acordamos conservar los datos 30 días.".into(),
+            speaker: None,
+            language: None,
+        }],
+    )
+    .unwrap();
+    let mut source = memory::load_meeting(&mut db, &session.id)
+        .unwrap()
+        .segments
+        .remove(0)
+        .source();
+    source.citation_number = Some(1);
+    let response = SavedAnswer {
+        id:"audit".into(), question:"¿Cuánto tiempo?".into(), created_at:"2026-12-01T10:00:00Z".into(),
+        automatic:false, focus_segment_id:None, source_changed:false, review_pinned:false,
+        answer:serde_json::from_value(json!({
+            "text":"30 días [1].","sources":[source],"proposal":false,"provider":"gemini_flash",
+            "model":"offline-fixture","elapsedMs":1,"retrievalMs":1,"inputBytes":40,"outputBytes":12,
+            "truncated":false,"uncited":false,"localSearchTimedOut":false
+        })).unwrap(),
+    };
+    // A turn can be corrected while the model is still answering.
+    review_segment(
+        &mut db,
+        &session.id,
+        "rule",
+        memory::Review {
+            text: "Acordamos conservar los datos 15 días.".into(),
+            status: Status::Agreed,
+            speaker: None,
+            topic: None,
+            owner: None,
+            due: None,
+            summary: None,
+            supersedes_id: None,
+            include_in_tickets: false,
+            confirm: false,
+            undo_supersession: false,
+        },
+    )
+    .unwrap();
+    save(&db, &session.id, &response).unwrap();
+    drop(db);
+    let mut db = memory::open(&path).unwrap();
+    let answers = load_authorized(&mut db, None, &session.id).unwrap();
+    let answer = serde_json::to_value(&answers[0]).unwrap();
+    assert_eq!(answer["sourceChanged"], true);
+    assert_eq!(answer["answer"]["text"], "30 días [1].");
+    assert_eq!(
+        answer["answer"]["sources"][0]["text"],
+        "Acordamos conservar los datos 15 días."
+    );
+}
+
+#[test]
+fn newly_verified_evidence_invalidates_an_answer_based_on_an_inference() {
+    let mut db = Connection::open_in_memory().unwrap();
+    memory::init(&mut db).unwrap();
+    let session = meeting(&db, "Retención");
+    let input = "We agreed to keep records for 30 days.";
+    memory::save_segments(&mut db, &session.id, vec![SegmentInput {
+        id: "s".into(), start_ms: 1000, end_ms: 3000, channel: Channel::System,
+        text: input.into(), speaker: None, language: Some("en".into()),
+    }]).unwrap();
+    let source = memory::load_meeting(&mut db, &session.id).unwrap().segments.remove(0).source();
+    let saved = entry("a", "2026-12-01T10:00:00Z", None, vec![source]);
+    save(&db, &session.id, &saved).unwrap();
+    assert!(!load_authorized(&mut db, None, &session.id).unwrap()[0].source_changed);
+    memory::review_segment(&mut db, &session.id, "s", memory::Review {
+        text: input.into(), speaker: None, status: memory::Status::Agreed,
+        summary: None, owner: None, due: None, supersedes_id: None, topic: None,
+        confirm: true, include_in_tickets: false, undo_supersession: false,
+    }).unwrap();
+    assert!(load_authorized(&mut db, None, &session.id).unwrap()[0].source_changed);
+}
+
+#[test]
+fn pins_stay_with_the_local_answer_and_never_create_meeting_turns() {
+    let fixture = Scratch::new();
+    let path = fixture.0.join("pins.sqlite3");
+    let mut db = memory::open(&path).unwrap();
+    let session = meeting(&db, "Retención");
+    let other = meeting(&db, "Otra reunión");
+    let saved = entry("ask-1", "2026-12-01T10:00:00Z", None, vec![]);
+    save(&db, &session.id, &saved).unwrap();
+    assert!(!load_authorized(&mut db, None, &session.id).unwrap()[0].review_pinned);
+    assert!(pin(&db, &other.id, &saved.id, true).is_err());
+    pin(&db, &session.id, &saved.id, true).unwrap();
+    drop(db);
+
+    let mut db = memory::open(&path).unwrap();
+    let history = load_authorized(&mut db, None, &session.id).unwrap();
+    assert!(history[0].review_pinned);
+    assert_eq!(json!(history[0].answer)["text"], json!(saved.answer)["text"]);
+    assert!(memory::load_meeting(&mut db, &session.id).unwrap().segments.is_empty());
+    pin(&db, &session.id, &saved.id, false).unwrap();
+    assert!(!load_authorized(&mut db, None, &session.id).unwrap()[0].review_pinned);
 }

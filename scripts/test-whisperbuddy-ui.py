@@ -78,8 +78,12 @@ MOCK = r"""
     const confirmed = isFinal && segment.text.trim() ? state.segments[meetingId].find(({id}) => id === segment.id) : undefined;
     emit("wb-caption", {meetingId, segment, isFinal, confirmed});
   };
-  const docs = (id) => state.documents.filter((doc) => doc.meetingId === id ||
-    doc.profile === state.meetings.find((meeting) => meeting.id === id)?.profile);
+  const docs = (id) => {
+    const meeting = state.meetings.find((item) => item.id === id);
+    return state.documents.filter((doc) => doc.meetingId === id ||
+      (doc.profile === meeting.profile && !meeting.excludedDocumentIds?.includes(doc.id)))
+      .map(doc => ({...doc, allowGemini: !!meeting.geminiDocumentIds?.includes(doc.id)}));
+  };
   const source = (segment) => ({id:segment.id, kind:"transcript", text:segment.text,
     startMs:segment.startMs, speaker:segment.speaker});
   const pages = (doc) => doc.pages.map((page) => ({kind:"pdf", id:`${doc.id}-${page.page}`,
@@ -87,7 +91,7 @@ MOCK = r"""
   const reply = ({meetingId, question, provider, focusSegmentId, automatic, previousReplyId}) => {
     const segments = state.segments[meetingId];
     if (question.includes("código de la captura")) {
-      const capture = state.screenshots[meetingId];
+      const capture = state.screenshots[meetingId]?.[0];
       const usable = capture?.text && (provider === "ollama" || capture.allowGemini);
       return {text:usable ? capture.text : "No hay texto autorizado de la captura.",
         sources:usable ? [{id:capture.id, kind:"screenshot", startMs:capture.startMs, text:capture.text}] : [],
@@ -144,15 +148,17 @@ MOCK = r"""
   const markdown = (id) => {
     const anchor = (segment) => `transcripcion.md#segment-${segment.id}`;
     const transcript = state.segments[id].map((segment) =>
-      `<a id="segment-${segment.id}"></a>\n${segment.text}\n`).join("\n");
+      `<a id="segment-${segment.id}"></a>\n\n**${segment.startMs} · ${segment.speaker ?? "audio"}**\n\n${segment.text}\n`).join("\n");
     const agreed = state.segments[id].filter((segment) => segment.status === "agreed");
+    const selected = state.segments[id].filter((segment) => ["agreed","requirement"].includes(segment.status)
+      && segment.reviewed && segment.includeInTickets && !segment.legacyReview);
     const pending = state.segments[id].filter((segment) => segment.status === "proposed");
     const links = (segments) => segments.map((segment) => `- ${segment.summary} [Fuente](${anchor(segment)})`).join("\n");
     return {
       transcript,
       minutes:`## Acuerdos\n${links(agreed)}\n## Propuestas pendientes\n${links(pending)}`,
-      tickets:`## Technical Story\n${links(agreed)}\n### Acceptance Criteria\nRetain data for 30 days.`,
-      brief:`## Restricciones confirmadas\n${links(agreed)}\n## Preguntas pendientes\n${links(pending)}`,
+      tickets:selected.length ? `# Draft tickets · Test\n\n## Technical Story\n\n### Acceptance criteria\n\n${links(selected)}` : "# Draft tickets · Test",
+      brief:`## Restricciones confirmadas\n${links(selected)}\n## Preguntas pendientes\n${links(pending)}`,
     };
   };
   const calendarReply = (mode) => ({
@@ -173,6 +179,22 @@ MOCK = r"""
     wb_get_window_privacy: () => state.windowPrivacy ?? true,
     wb_set_window_privacy: ({enabled}) => { state.windowPrivacy = enabled; save(); },
     wb_list_meetings: () => state.meetings,
+    wb_library_counts: () => [],
+    wb_library_search: () => [],
+    wb_marked_turns: ({meetingId}) => state.marked?.[meetingId] ?? [],
+    wb_mark_turn: ({meetingId, segmentId, marked}) => {
+      state.marked ??= {};
+      const ids = new Set(state.marked[meetingId] ?? []);
+      if (marked) ids.add(segmentId);
+      else ids.delete(segmentId);
+      state.marked[meetingId] = [...ids];
+      save();
+    },
+    wb_series_agenda: () => [],
+    wb_close_reminder: () => {},
+    wb_recording_info: () => ({files:0, bytes:0}),
+    wb_segment_audio: () => null,
+    wb_delete_recordings: () => {},
     wb_calendar_events: () => {
       if (calendarMode === "prompt") return new Promise((resolve) => { pendingCalendar = resolve; });
       if (calendarMode === "error") throw new Error("Calendar query failed (simulated)");
@@ -202,6 +224,12 @@ MOCK = r"""
       segments:state.segments[meetingId], gaps:state.gaps[meetingId], documents:docs(meetingId),
     }),
     wb_answers: ({meetingId}) => state.answers[meetingId] ?? [],
+    wb_pin_answer: ({meetingId, answerId, pinned}) => {
+      const entry = state.answers[meetingId]?.find(item => item.id === answerId);
+      if (!entry) throw new Error("Respuesta de prueba ausente");
+      entry.reviewPinned = pinned;
+      save();
+    },
     wb_start_capture: ({meetingId, options}) => {
       currentMeeting = meetingId;
       currentCapture = options;
@@ -251,31 +279,41 @@ MOCK = r"""
       emit("model_download_progress", {engine, model_id:modelId, percent:100, status:"complete"});
     },
     wb_output_processes: () => [],
-    wb_local_context_list: () => [],
-    wb_screenshot: ({meetingId, screenshotId}) => {
-      const attached = state.screenshots[meetingId];
-      return attached && (!screenshotId || screenshotId === attached.id) ? attached : null;
+    wb_profile_documents: ({profile}) => state.documents.filter(doc => doc.profile === profile)
+      .map(doc => ({...doc, allowGemini:false})),
+    wb_set_document_consent: ({meetingId, documentId, allow}) => {
+      const meeting = state.meetings.find(item => item.id === meetingId);
+      const ids = new Set(meeting.geminiDocumentIds ?? []);
+      if (allow) ids.add(documentId);
+      else ids.delete(documentId);
+      meeting.geminiDocumentIds = [...ids];
+      save();
     },
+    wb_local_context_list: () => [],
+    wb_screenshots: ({meetingId}) => (state.screenshots[meetingId] ?? []).map(({preview, text, ...rest}) => rest),
+    wb_screenshot: ({meetingId, screenshotId}) => (state.screenshots[meetingId] ?? [])
+      .find(item => !screenshotId || screenshotId === item.id) ?? null,
     wb_screenshot_preview: () => {
       if (screenshotMode === "hold") return new Promise((resolve) => { pendingScreenshot = resolve; });
       return screenshotMode === "cancel" ? null : png;
     },
     wb_attach_screenshot: ({meetingId, preview, replaceId}) => {
-      if (state.screenshots[meetingId]?.id !== replaceId) throw new Error("La captura adjunta cambió");
+      const entries = state.screenshots[meetingId] ?? [];
+      if (replaceId && !entries.some(item => item.id === replaceId)) throw new Error("La captura adjunta cambió");
       const started = state.meetings.find(({id}) => id === meetingId)?.captureStartedMs ?? Date.now();
       const attached = {id:crypto.randomUUID(), startMs:Math.max(0, Date.now() - started), preview,
         text:screenshotText, allowGemini:false, legacy:false};
-      state.screenshots[meetingId] = attached;
+      state.screenshots[meetingId] = [attached, ...entries.filter(item => item.id !== replaceId)];
       save();
       return attached;
     },
     wb_remove_screenshot: ({meetingId, screenshotId}) => {
-      if (state.screenshots[meetingId]?.id !== screenshotId) throw new Error("La captura adjunta cambió");
-      delete state.screenshots[meetingId];
+      if (!state.screenshots[meetingId]?.some(item => item.id === screenshotId)) throw new Error("La captura adjunta cambió");
+      state.screenshots[meetingId] = state.screenshots[meetingId].filter(item => item.id !== screenshotId);
       save();
     },
     wb_set_screenshot_consent: ({meetingId, screenshotId, allow}) => {
-      const attached = state.screenshots[meetingId];
+      const attached = state.screenshots[meetingId]?.find(item => item.id === screenshotId);
       if (attached?.id !== screenshotId || !attached.text) throw new Error("Esta captura no tiene texto disponible");
       attached.allowGemini = allow;
       save();
@@ -297,9 +335,15 @@ MOCK = r"""
       .filter((ref) => ref.text.toLowerCase().includes(query.toLowerCase()))}),
     wb_review_segment: ({meetingId, segmentId, review}) => {
       const segment = state.segments[meetingId].find((item) => item.id === segmentId);
-      Object.assign(segment, review, {reviewed:true}); save();
+      const changed = ["text", "status", "topic", "summary", "owner", "due"].some(key => (segment[key] ?? "") !== (review[key] ?? ""));
+      const reviewed = !!review.confirm || (!!segment.reviewed && !changed);
+      Object.assign(segment, review, {reviewed, includeInTickets:review.confirm ? !!review.includeInTickets : reviewed && segment.includeInTickets});
+      state.revisions ??= {};
+      state.revisions[meetingId] = (state.revisions[meetingId] ?? 1) + 1;
+      save();
     },
-    wb_preview_exports: ({meetingId}) => ({meetingId,
+    wb_summary_draft: ({meetingId}) => ({markdown: null, previous: null, revision: "r" + (state.revisions?.[meetingId] ?? 1), needsReview: false}),
+    wb_preview_exports: ({meetingId}) => ({meetingId, revision: "r" + (state.revisions?.[meetingId] ?? 1),
       cutoffMs: Math.max(0, ...state.segments[meetingId].map(({endMs}) => endMs)), documents: markdown(meetingId)}),
     wb_reveal_export: () => undefined,
     wb_publish: () => "http://127.0.0.1:8790/meetings/synthetic",
@@ -492,6 +536,7 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
             "fixture.calls.some(({name,args}) => name === 'wb_set_ui_locale' && args.locale === 'en')"
         )
         button("Settings").click()
+        page.get_by_role("tab", name="Window & language", exact=True).click()
         language_picker = page.locator("#ui-language")
         expect(language_picker).to_have_value("system")
         page.get_by_role("combobox", name="Interface language", exact=True).select_option("es")
@@ -503,6 +548,7 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
         page.reload(wait_until="networkidle")
         expect(button("Nueva reunión")).to_be_visible()
         button("Ajustes").click()
+        page.get_by_role("tab", name="Ventana e idioma", exact=True).click()
         expect(language_picker).to_have_value("es")
         language_picker.select_option("en")
         expect(document).to_have_attribute("lang", "en")
@@ -510,6 +556,7 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
         page.reload(wait_until="networkidle")
         expect(button("New meeting")).to_be_visible()
         button("Settings").click()
+        page.get_by_role("tab", name="Window & language", exact=True).click()
         expect(language_picker).to_have_value("en")
         language_picker.select_option("system")
         expect(language_picker).to_have_value("system")
@@ -533,6 +580,7 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
         expect(page.get_by_role("heading", name="Transcript", exact=True)).to_be_visible()
         expect(page.get_by_role("heading", name="Assistant", exact=True)).to_be_visible()
         page.locator(".live-toolbar").get_by_role("button", name="Settings", exact=True).click()
+        page.get_by_role("tab", name="Window & language", exact=True).click()
         language_picker.select_option("es")
         expect(document).to_have_attribute("lang", "es")
         language_picker.select_option("en")
@@ -600,6 +648,50 @@ def check_live_capture_context(browser, manifest, url, results):
         expect(mic).to_be_visible()
         expect(remote).to_be_visible()
         check(results, "Decoder failure preserves both signals and retries only the affected track", start)
+
+        start = perf_counter()
+        answer = page.locator(".live-shell .live-answer")
+        asks = "fixture.calls.filter(({name}) => name === 'wb_ask')"
+        page.evaluate("fixture.speech({id:'partial',text:'¿Se ha aprobado',isFinal:false,at:1})")
+        expect(page.locator("#meeting-target time")).to_have_text("00:01")
+        answer.click()
+        expect(page.locator("#meeting-target")).to_contain_text("Esperando fin de frase")
+        assert page.evaluate(f"{asks}.length") == 0
+        page.evaluate("fixture.speech({id:'partial',text:'¿Se ha aprobado el plazo?',isFinal:true,at:1})")
+        page.wait_for_function(f"{asks}.length === 1")
+        assert page.evaluate(f"{asks}[0].args.ask.focusSegmentId") == "partial"
+        button("button", name="Aclarar", exact=True).click()
+        page.wait_for_function(f"{asks}.length === 2")
+        clarification = page.evaluate(f"{asks}.at(-1).args.ask")
+        assert clarification["focusSegmentId"] == "partial" and clarification["focusedQuestion"]
+        assert "pregunta breve" in clarification["question"]
+        button("button", name="Guardar para el cierre", exact=True).click()
+        bookmark = button("button", name="Guardada para el cierre", exact=True)
+        expect(bookmark).to_be_visible()
+        assert page.evaluate("fixture.state.answers['live-context'][0].reviewPinned")
+        bookmark.click()
+        expect(button("button", name="Guardar para el cierre", exact=True)).to_be_visible()
+        check(results, "Reply pins the visible partial and Clarify uses the confirmed remote ID", start)
+
+        start = perf_counter()
+        auto = page.locator(".live-auto")
+        auto.click()
+        expect(auto).to_have_attribute("aria-pressed", "true")
+        provider = button("region", name="Asistencia").get_by_role("combobox")
+        page.evaluate("fixture.speech({id:'local-only',text:'¿Quién aprueba el contrato?',at:3,isFinal:true})")
+        provider.select_option("gemini_flash")
+        expect(page.locator(".live-route")).to_contain_text("Gemini Flash")
+        page.wait_for_timeout(1100)
+        assert page.evaluate(f"{asks}.length") == 2, "A waiting turn must not cross providers"
+        provider.select_option("gemini_live")
+        expect(auto).to_have_attribute("aria-pressed", "false")
+        expect(auto).to_have_accessible_name(re.compile("Falta permiso de audio"))
+        auto.click()
+        expect(page.get_by_label("Enviar hasta 12 s de audio reciente")).not_to_be_checked()
+        provider.select_option("ollama")
+        page.get_by_label("Auto-Answer", exact=True).uncheck()
+        page.locator(".assistant-options > summary").click()
+        check(results, "Switching provider drops pending Auto questions and Live identifies missing consent", start)
 
         start = perf_counter()
         page.locator(".documents > summary").click()
@@ -681,9 +773,10 @@ def check_live_capture_context(browser, manifest, url, results):
         check(results, "Local screenshot OCR is cited and remote text requires explicit consent", start)
 
         start = perf_counter()
-        old_id = page.evaluate("fixture.state.screenshots['live-context'].id")
+        old_id = page.evaluate("fixture.state.screenshots['live-context'][0].id")
         page.evaluate("fixture.setScreenshotText('Factura CAP-92 · Retención 12 días')")
         capture.click()
+        page.get_by_label("Destino de la captura").select_option(old_id)
         button("button", name="Reemplazar captura").click()
         expect(button("dialog", name="Vista previa de la captura")).not_to_be_visible()
         attached.click()
@@ -691,11 +784,17 @@ def check_live_capture_context(browser, manifest, url, results):
         dialog.get_by_text("Texto reconocido", exact=True).click()
         expect(dialog.get_by_text("Factura CAP-92 · Retención 12 días", exact=True)).to_be_visible()
         dialog.get_by_role("button", name="Cerrar").click()
-        assert page.evaluate("fixture.state.screenshots['live-context'].id") != old_id
+        assert page.evaluate("fixture.state.screenshots['live-context'][0].id") != old_id
+        button("button", name=re.compile("Anteriores ·")).click()
         old_cite.click()
         expect(button("alert").filter(has_text="La captura citada se retiró o fue reemplazada.")).to_be_visible()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_screenshot').at(-1).args.screenshotId") == old_id
+        capture.click()
+        button("button", name="Adjuntar a esta reunión").click()
+        expect(attached).to_have_count(2)
+        button("button", name="Retirar captura").first.click()
+        expect(attached).to_have_count(1)
         button("button", name="Retirar captura").click()
         expect(attached).not_to_be_visible()
         check(results, "Replacing a screenshot resets consent and old citations never resolve to the new image", start)
@@ -733,8 +832,10 @@ def check_audio_preferences(browser, manifest, url, results):
             expect(mic).to_have_value(new_mic)
             expect(source).to_have_value(new_source)
             expect(system).to_have_value(new_system)
-            expect(settings.get_by_label("Guardar pistas WAV")).to_have_count(0)
+            expect(settings.get_by_label("Conservar audio en este Mac (WAV)")).to_have_count(0)
+            settings.get_by_role("tab", name="Transcripción", exact=True).click()
             expect(settings.get_by_label("Modelo de transcripción")).to_have_value("parakeet-ultra")
+            settings.get_by_role("tab", name="Audio", exact=True).click()
             saved_capture = page.evaluate("JSON.parse(localStorage.getItem('whisperbuddy.preferences.v2')).capture")
             assert saved_capture.get("processId") is None
 
@@ -781,6 +882,7 @@ def check_retired_model_preferences(browser, manifest, url, results):
             library.get_by_role("button", name=re.compile(meeting["title"])).click()
             page.get_by_role("button", name="Ajustes", exact=True).click()
             settings = page.get_by_role("dialog", name="Ajustes")
+            settings.get_by_role("tab", name="Transcripción", exact=True).click()
             expect(settings.get_by_label("Modelo de transcripción")).to_have_value(expected)
             settings.get_by_role("button", name="Cerrar").click()
             page.get_by_role("button", name="Iniciar captura").click()
@@ -803,6 +905,7 @@ def check_response_length_preferences(browser, manifest, url, results):
         length = settings.get_by_label("Longitud de las respuestas")
         preferences = "JSON.parse(localStorage.getItem('whisperbuddy.preferences.v2'))"
         open_settings.click()
+        settings.get_by_role("tab", name="Asistencia", exact=True).click()
         expect(length.get_by_role("option")).to_have_text(["Breve", "Estándar", "Detallada"])
         expect(length).to_have_value("standard")
         assert settings.evaluate("dialog => dialog.scrollWidth <= dialog.clientWidth + 1")
@@ -810,10 +913,12 @@ def check_response_length_preferences(browser, manifest, url, results):
         page.wait_for_function(f"{preferences}.responseLength === 'brief'")
         page.reload(wait_until="networkidle")
         open_settings.click()
+        settings.get_by_role("tab", name="Asistencia", exact=True).click()
         expect(length).to_have_value("brief")
         page.evaluate(f"localStorage.setItem('whisperbuddy.preferences.v2', JSON.stringify({{...{preferences}, responseLength: 'legacy'}}))")
         page.reload(wait_until="networkidle")
         open_settings.click()
+        settings.get_by_role("tab", name="Asistencia", exact=True).click()
         expect(length).to_have_value("standard")
     finally:
         page.close()
@@ -836,7 +941,8 @@ def check_gemini_permission(browser, manifest, url, results):
         assert page.evaluate(authorizations) == 0
         page.get_by_role("button", name="Ajustes", exact=True).click()
         settings = page.get_by_role("dialog", name="Ajustes")
-        settings.get_by_label(re.compile(r"^Proveedor")).select_option("gemini_flash")
+        settings.get_by_role("tab", name="Asistencia", exact=True).click()
+        settings.get_by_role("combobox", name="Configurar proveedor", exact=True).select_option("gemini_flash")
         authorize = settings.get_by_role("button", name="Autorizar acceso")
         expect(authorize).to_be_visible()
         expect(settings.get_by_label("Clave de Gemini")).to_have_value("")
@@ -848,7 +954,8 @@ def check_gemini_permission(browser, manifest, url, results):
         assert page.evaluate(authorizations) == 1
         settings.get_by_role("button", name="Cerrar").click()
         page.get_by_role("button", name="Ajustes", exact=True).click()
-        settings.get_by_label(re.compile(r"^Proveedor")).select_option("gemini_flash")
+        settings.get_by_role("tab", name="Asistencia", exact=True).click()
+        settings.get_by_role("combobox", name="Configurar proveedor", exact=True).select_option("gemini_flash")
         expect(settings.get_by_label("Clave de Gemini")).to_have_attribute("placeholder", "••••••••••••")
         expect(settings.get_by_label("Clave de Gemini")).to_have_value("")
         expect(authorize).not_to_be_visible()
@@ -873,6 +980,56 @@ def check_gemini_permission(browser, manifest, url, results):
     finally:
         page.close()
     check(results, "Explicit Gemini access in Settings is reused across two meetings", start)
+
+
+def check_default_and_library(browser, url, results):
+    """Cover the handoff from an empty library to a second, separately authorized session."""
+    start = perf_counter()
+    page = browser.new_page(locale="es-ES", viewport={"width": 900, "height": 650})
+    page.set_default_timeout(5000)
+    try:
+        page.add_init_script(f"({MOCK})({{turns:[],controls:[]}})")
+        page.goto(url, wait_until="networkidle")
+        button = lambda name: page.get_by_role("button", name=name, exact=True)
+        button("03:13").click()
+        expect(page.locator(".first-meeting blockquote")).to_contain_text("30 días")
+        button("23:00").click()
+        expect(page.locator(".first-meeting blockquote")).to_contain_text("90 días")
+        assert not page.evaluate("fixture.calls.some(c => ['wb_ask', 'wb_create_meeting'].includes(c.name))")
+        page.evaluate("fixture.setGeminiAccess('ready')")
+        button("Nueva reunión").click()
+        page.get_by_label("Nombre", exact=True).fill("Preferencia explícita")
+        button("Continuar").click()
+        page.locator("#session-provider").select_option("gemini_flash")
+        page.get_by_text("Editar modelo", exact=True).click()
+        page.get_by_label("Modelo de respuestas").fill("fixture-flash")
+        button("Usar proveedor y modelo en nuevas reuniones").click()
+        button("Crear reunión").click()
+        current = page.locator(".provider-select select")
+        expect(current).to_have_value("gemini_flash")
+        current.select_option("ollama")
+        expect(current).to_have_value("ollama")
+        current.select_option("gemini_flash")
+        expect(current).to_have_value("gemini_flash")
+        saved = page.evaluate("fixture.calls.findLast(c => c.name === 'wb_set_meeting_options').args.options")
+        assert saved["responseModel"] == "fixture-flash"
+        assert not saved["audioConsent"]
+        button("Reuniones").click()
+        page.reload(wait_until="networkidle")
+        button("Nueva reunión").click()
+        page.get_by_label("Nombre", exact=True).fill("Segunda sesión")
+        button("Continuar").click()
+        expect(page.locator("#session-provider")).to_have_value("gemini_flash")
+        expect(page.locator(".response-model-editor input")).to_have_value("fixture-flash")
+        button("Crear e iniciar captura").click()
+        page.wait_for_function("fixture.calls.some(c => c.name === 'wb_start_capture')")
+        created = page.evaluate("fixture.calls.find(c => c.name === 'wb_create_meeting').args")
+        assert not created.get("allowPreviousContextInGemini") and not created.get("geminiDocumentIds")
+        assert not created["options"]["audioConsent"] and not created["options"]["retainAudio"]
+        assert not page.evaluate("fixture.calls.some(c => c.name === 'wb_ask')")
+    finally:
+        page.close()
+    check(results, "Offline citations, persistent Flash selection, isolated permissions and quick start", start)
 
 
 def check_meeting_provider_policy(browser, manifest, url, results):
@@ -943,7 +1100,7 @@ def check_meeting_provider_policy(browser, manifest, url, results):
         expect(audio).not_to_be_checked()
         composer.fill("¿Ahora enviaría el audio?")
         composer.press("Enter")
-        expect(page.get_by_text("Autoriza el audio para continuar.", exact=True)).to_be_visible()
+        expect(page.get_by_text("Para usar Gemini Live, autoriza el audio o cambia de proveedor.", exact=True)).to_be_visible()
         assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_ask').length") == 1
         assert page.evaluate("fixture.state.meetings.find(({title}) => title === 'Prueba en local').options.audioConsent") is False
         page.evaluate("fixture.failAudioConsent = false")
@@ -974,7 +1131,8 @@ def check_local_gemini_storage(browser, manifest, url, results):
         page.evaluate("fixture.setGeminiAccess('ready')")
         page.get_by_role("button", name="Ajustes", exact=True).click()
         settings = page.get_by_role("dialog", name="Ajustes")
-        settings.get_by_label(re.compile(r"^Proveedor")).select_option("gemini_flash")
+        settings.get_by_role("tab", name="Asistencia", exact=True).click()
+        settings.get_by_role("combobox", name="Configurar proveedor", exact=True).select_option("gemini_flash")
         field = settings.get_by_label("Clave de Gemini", exact=True)
         actions = settings.get_by_role("region", name="Asistencia")
         expect(field).to_have_attribute("placeholder", "••••••••••••")
@@ -1033,7 +1191,8 @@ def check_local_gemini_storage(browser, manifest, url, results):
         # Start a separate simulated install without a legacy key to import.
         page.reload(wait_until="networkidle")
         page.get_by_role("button", name="Ajustes", exact=True).click()
-        settings.get_by_label(re.compile(r"^Proveedor")).select_option("gemini_flash")
+        settings.get_by_role("tab", name="Asistencia", exact=True).click()
+        settings.get_by_role("combobox", name="Configurar proveedor", exact=True).select_option("gemini_flash")
         setup.click()
         expect(field).to_be_focused()
         expect(settings.get_by_label("Copiar clave del Llavero")).not_to_be_attached()
@@ -1261,14 +1420,16 @@ def check_delivery_geometry(browser, url, results):
             session.click()
             expect(back).to_be_visible()
             expect(settings).to_be_visible()
-            opener = page.get_by_role("button", name="Entregables", exact=True)
+            opener = page.get_by_role("button", name="Revisar y entregar", exact=True)
             opener.click()
+            page.get_by_role("button", name="Preparar entrega", exact=True).click()
             dialog = page.get_by_role("dialog", name="Entregables de la reunión")
             toolbar = dialog.locator(".delivery-toolbar")
             footer = dialog.locator("footer")
             preview = dialog.locator(".export-rendered, .export-preview")
             markdown = dialog.get_by_role("button", name="Ver Markdown", exact=True)
 
+            dialog.get_by_role("tab", name="Transcripción", exact=True).click()
             expect(preview).to_be_visible()
             page.evaluate("document.fonts.ready.then(() => null)")
             geometry = [region.bounding_box() for region in (dialog, toolbar, footer, preview)]
@@ -1340,17 +1501,22 @@ def run(page, manifest, url, artifact_dir, results):
             page.screenshot(path=artifact_dir / name, full_page=True)
 
     def overlay_viewport():
-        size = page.evaluate("fixture.size()")
-        page.set_viewport_size(size)
-        # A native resize changes the webview width immediately. Mirror the
-        # observer's follow-up resize when the toolbar wraps at the new width.
-        page.wait_for_function("""() => {
-            const root = document.documentElement;
-            const size = fixture.size();
-            return root.scrollWidth <= size.width + 1 && root.scrollHeight <= size.height + 1;
-        }""", timeout=5000)
-        size = page.evaluate("fixture.size()")
-        page.set_viewport_size(size)
+        # Mirror every native resize, including the shrink after closing View.
+        # Otherwise scrollHeight can never be smaller than the stale viewport.
+        deadline = perf_counter() + 5
+        while True:
+            size = page.evaluate("fixture.size()")
+            page.set_viewport_size(size)
+            remaining = deadline - perf_counter()
+            assert remaining > 0, f"Floating window did not settle at {size}"
+            page.wait_for_function("""() => {
+                const root = document.documentElement;
+                const size = fixture.size();
+                return innerWidth !== size.width || innerHeight !== size.height ||
+                    (root.scrollWidth <= size.width + 1 && root.scrollHeight <= size.height + 1);
+            }""", timeout=remaining * 1000)
+            if page.evaluate("fixture.size()") == size:
+                break
         dimensions = page.evaluate("""() => ({width: document.documentElement.scrollWidth,
             height: document.documentElement.scrollHeight})""")
         assert dimensions["width"] <= size["width"] + 1 and dimensions["height"] <= size["height"] + 1, (size, dimensions)
@@ -1384,6 +1550,9 @@ def run(page, manifest, url, artifact_dir, results):
     button("button", name="Añadir PDF").click()
     expect(page.get_by_text("requirements.pdf", exact=True)).to_be_visible()
     capture("whisperbuddy-ui-setup-info-simulated.png")
+    page.set_viewport_size({"width": 760, "height": 580})
+    assert page.locator(".session-setup-steps").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    capture("whisperbuddy-setup-minimum.png")
     page.set_viewport_size({"width": 600, "height": 600})
     expect(button("button", name="Continuar")).to_be_visible()
     assert page.locator(".setup-modal").evaluate("(el) => el.scrollWidth <= el.clientWidth + 1"), "Setup overflows at 600px"
@@ -1473,7 +1642,9 @@ def run(page, manifest, url, artifact_dir, results):
     saved_system = "JSON.parse(localStorage.getItem('whisperbuddy.preferences.v2')).capture.systemDevice"
     live.get_by_role("button", name="Ajustes", exact=True).click()
     settings = button("dialog", name="Ajustes")
+    settings.get_by_role("tab", name="Transcripción", exact=True).click()
     expect_model_recommendation(settings.get_by_label("Modelo de transcripción"), "Parakeet Ultra")
+    settings.get_by_role("tab", name="Audio", exact=True).click()
     apply_sources = settings.get_by_role("button", name="Aplicar cambios de audio")
     expect(apply_sources).not_to_be_attached()
     settings.get_by_label("Micrófono").select_option("Virtual Desktop Mic")
@@ -1547,6 +1718,7 @@ def run(page, manifest, url, artifact_dir, results):
 
     length_start = perf_counter()
     live.get_by_role("button", name="Ajustes", exact=True).click()
+    settings.get_by_role("tab", name="Asistencia", exact=True).click()
     length = settings.get_by_label("Longitud de las respuestas")
     expect(length).to_have_value("standard")
     length.select_option("detailed")
@@ -1706,8 +1878,11 @@ def run(page, manifest, url, artifact_dir, results):
     lower_resize.click(position={"x": 12, "y": 20})
     assert page.evaluate(f"{resize_calls}.at(-1)") == {"upper": False}
 
+    view = live.get_by_role("button", name="Vista", exact=True)
     caption_toggle = live.get_by_role("button", name="Franja de transcripción")
+    view.click()
     caption_toggle.click()
+    view.click()
     expect(page.locator(".live-excerpt")).not_to_be_visible()
     expect(live.get_by_role("button", name="Auto-Answer activo")).to_be_visible()
     page.wait_for_function(f"fixture.size().height < {with_caption['height']}")
@@ -1723,12 +1898,14 @@ def run(page, manifest, url, artifact_dir, results):
     original_position = page.evaluate("fixture.position()")
     drag.press("ArrowRight")
     page.wait_for_function("(x) => fixture.position().x === x + 24", arg=original_position["x"])
+    view.click()
     pin = live.get_by_role("button", name="Mantener encima")
     pin.click()
     expect(live.get_by_role("button", name="Mantener encima", pressed=False)).to_be_visible()
     page.wait_for_function("fixture.calls.filter(({name}) => name === 'plugin:window|set_always_on_top').at(-1)?.args.value === false")
     pin.click()
     expect(live.get_by_role("button", name="Mantener encima", pressed=True)).to_be_visible()
+    view.click()
     page.wait_for_function("fixture.calls.filter(({name}) => name === 'plugin:window|set_always_on_top').at(-1)?.args.value === true")
     page.keyboard.press("Meta+Shift+J")
     expect(panels).to_have_attribute("data-panel", "assistant")
@@ -1747,7 +1924,9 @@ def run(page, manifest, url, artifact_dir, results):
     expect(live.get_by_role("button", name="Transcripción", exact=True)).to_be_focused()
     page.wait_for_function("fixture.size().height < 100")
     overlay_viewport()
+    view.click()
     caption_toggle.click()
+    view.click()
     expect(page.locator(".live-excerpt")).to_be_visible()
     page.wait_for_function(f"fixture.size().height > {bar_size['height']}")
     overlay_viewport()
@@ -1764,6 +1943,12 @@ def run(page, manifest, url, artifact_dir, results):
         })""")
 
     regular_controls = toolbar_geometry()
+    for width in (510, 650, 690):
+        page.set_viewport_size({"width": width, "height": 365})
+        assert live.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1"), f"Toolbar overflow at {width} px"
+        assert len({round(y) for _, y, _, _ in toolbar_geometry()}) == 1, f"Controls wrap at {width} px"
+        expect(live.locator(".live-route")).to_be_visible()
+        overlay_capture(f"whisperbuddy-floating-{width}.png")
     minimum_overlay_size = {"width": 510, "height": 330}
     page.set_viewport_size(minimum_overlay_size)
     expect(answer_keycap).to_be_visible()
@@ -1822,6 +2007,8 @@ def run(page, manifest, url, artifact_dir, results):
     start = perf_counter()
     page.get_by_label("Pregunta para el asistente").fill("Pregunta conservada")
     compact.click()
+    expect(panels).to_have_attribute("data-panel", "assistant")
+    live.get_by_role("button", name="Transcripción", exact=True).click()
     expect(panels).to_have_attribute("data-panel", "split")
     page.get_by_role("button", name="Escribir en vista completa").click()
     composer = page.get_by_label("Pregunta para el asistente")
@@ -1851,7 +2038,7 @@ def run(page, manifest, url, artifact_dir, results):
     composer.fill("¿Qué acordamos para facturación?")
     before = page.evaluate(asks_count)
     composer.press("Enter")
-    expect(page.get_by_role("alert").filter(has_text="Autoriza el audio para continuar.")).to_be_visible()
+    expect(page.get_by_role("alert").filter(has_text="Para usar Gemini Live, autoriza el audio o cambia de proveedor.")).to_be_visible()
     expect(composer).to_have_value("¿Qué acordamos para facturación?")
     assert page.evaluate(asks_count) == before
     composer.fill("")
@@ -1859,7 +2046,7 @@ def run(page, manifest, url, artifact_dir, results):
     expect(page.get_by_label("Enviar hasta 12 s de audio reciente")).not_to_be_visible()
     if options.evaluate("node => node.open"):
         options_button.click()
-    expect(page.get_by_role("alert").filter(has_text="Autoriza el audio para continuar.")).not_to_be_visible()
+    expect(page.get_by_role("alert").filter(has_text="Para usar Gemini Live, autoriza el audio o cambia de proveedor.")).not_to_be_visible()
     check(results, "Provider options omit repeated Flash copy and enforce Live audio consent", start)
 
     start = perf_counter()
@@ -1868,8 +2055,10 @@ def run(page, manifest, url, artifact_dir, results):
     compact.click()
     expect(live.get_by_role("button", name="Modo compacto", pressed=True)).to_be_visible()
     expect(panels).to_have_attribute("data-panel", "split")
+    view.click()
     live.get_by_role("button", name="Ajustes", exact=True).click()
     settings = button("dialog", name="Ajustes")
+    settings.get_by_role("tab", name="Ventana e idioma", exact=True).click()
     opacity = settings.get_by_role("slider", name="Opacidad del fondo flotante")
     expect(opacity).to_have_value("82")
     opacity.press("Home")
@@ -1948,7 +2137,8 @@ def run(page, manifest, url, artifact_dir, results):
         page.get_by_label("Resumen para el acta").fill(summary)
         if status == "agreed":
             page.get_by_label("Hablante").fill("Daniel (revisado)")
-        button("button", name="Guardar revisión").click()
+            page.get_by_role("checkbox", name="Incluir en tickets y en el brief al confirmar").check()
+        button("button", name="Confirmar clasificación").click()
         expect(button("heading", name=re.compile("Revisar intervención"))).not_to_be_visible()
         expect(edit_action).to_be_focused()
     check(results, "Review confirmed agreement separately from proposal", start)
@@ -2140,7 +2330,7 @@ def run(page, manifest, url, artifact_dir, results):
     proposal_question = "Dame un ejemplo de deduplicación de webhooks con SQL."
     ask(proposal_question)
     proposal = page.locator(".suggestion").filter(has=button("heading", name=proposal_question, exact=True))
-    expect(proposal.get_by_text("Propuesta", exact=True)).to_be_visible()
+    expect(proposal.get_by_text("Idea para responder", exact=True)).to_be_visible()
     expect(proposal.locator("pre code")).to_have_text("CREATE UNIQUE INDEX once_per_event ON events(event_id);")
     expect(proposal.get_by_text("Así la base rechaza el duplicado aunque entren dos eventos a la vez.", exact=True)).to_be_visible()
     expect(proposal.locator(".citations")).to_have_count(0)
@@ -2169,7 +2359,7 @@ def run(page, manifest, url, artifact_dir, results):
     auto_proposal_question = "¿Cómo implementarías reintentos de un webhook sin duplicar efectos?"
     page.evaluate("(text) => fixture.speech({id:'auto-proposal',text,isFinal:true})", auto_proposal_question)
     auto_proposal = page.locator(".suggestion").filter(has=button("heading", name=auto_proposal_question, exact=True))
-    expect(auto_proposal.get_by_text("Propuesta", exact=True)).to_be_visible()
+    expect(auto_proposal.get_by_text("Idea para responder", exact=True)).to_be_visible()
     expect(auto_proposal.get_by_text("Reintenta con el mismo identificador y deduplica en una transacción.")).to_be_visible()
     expect(auto_proposal.locator(".citations")).to_have_count(0)
     auto_request = page.evaluate(last_ask)
@@ -2192,6 +2382,7 @@ def run(page, manifest, url, artifact_dir, results):
     page.reload(wait_until="networkidle")
     button("button", name="Ajustes", exact=True).click()
     settings = button("dialog", name="Ajustes")
+    settings.get_by_role("tab", name="Ventana e idioma", exact=True).click()
     expect(settings.get_by_role("slider", name="Opacidad del fondo flotante")).to_have_value("32")
     settings.get_by_role("button", name="Cerrar").click()
     page.get_by_role("navigation").get_by_role("button", name=re.compile("Project Aster")).click()
@@ -2242,13 +2433,14 @@ def run(page, manifest, url, artifact_dir, results):
     check(results, "Reopening preserves the addressed automatic attempt and retry link", start)
 
     start = perf_counter()
-    button("button", name="Entregables").click()
+    button("button", name="Revisar y entregar", exact=True).click()
+    button("button", name="Preparar entrega", exact=True).click()
     expect(page.locator(".export-rendered")).to_be_visible()
     button("button", name="Ver Markdown", exact=True).click()
     for label, sample in (
         ("Transcripción", '<a id="segment-turn-04">'),
         ("Acta", "Retención de 90 días pendiente [Fuente](transcripcion.md#segment-turn-19)"),
-        ("Tickets", "### Acceptance Criteria"),
+        ("Tickets", "### Acceptance criteria"),
         ("Brief", "Retención de 30 días aprobada [Fuente](transcripcion.md#segment-turn-04)"),
     ):
         page.get_by_role("dialog", name="Entregables de la reunión").get_by_role("tab", name=label, exact=True).click()
@@ -2295,10 +2487,11 @@ def run(page, manifest, url, artifact_dir, results):
         expect(language_choice).to_have_value("auto")
         expect(capture_model).to_have_value("parakeet-ultra")
         language_choice.select_option(language)
-        expect(capture_model).to_have_value("parakeet-ultra")
+        expect(capture_model).to_have_value("whisper-turbo")
         expect(capture_model).to_be_enabled()
         expect_model_recommendation(capture_model, "Whisper Turbo")
-        expect(page.get_by_text("Parakeet detecta el idioma del audio", exact=False)).not_to_be_attached()
+        capture_model.select_option("parakeet-ultra")
+        expect(page.get_by_text("Parakeet Ultra detectará el idioma automáticamente.", exact=True)).to_be_visible()
         expect(page.get_by_text("Disponible sin conexión", exact=True)).not_to_be_attached()
         expect(button("button", name="Descargar modelo", exact=True)).not_to_be_visible()
         capture(f"whisperbuddy-ui-setup-language-{language}-simulated.png")
@@ -2309,9 +2502,10 @@ def run(page, manifest, url, artifact_dir, results):
 
         page.reload(wait_until="networkidle")
         page.get_by_role("navigation", name="Sesiones guardadas").get_by_role("button", name=re.compile(title)).click()
-        expect(page.get_by_text(f"Parakeet Ultra · {label}", exact=True)).to_be_visible()
+        expect(page.get_by_text("Parakeet Ultra · Español e inglés", exact=True)).to_be_visible()
         button("button", name="Ajustes", exact=True).click()
         settings = button("dialog", name="Ajustes")
+        settings.get_by_role("tab", name="Transcripción", exact=True).click()
         expect_model_recommendation(settings.get_by_label("Modelo de transcripción"), "Whisper Turbo")
         expect(settings.get_by_label("Modelo de transcripción")).to_have_value("parakeet-ultra")
         settings.get_by_role("button", name="Cerrar").click()
@@ -2332,8 +2526,16 @@ def run(page, manifest, url, artifact_dir, results):
             question_field.fill("Pregunta de teclado sin atajo global")
             before = page.evaluate(asks_count)
             question_field.press("Meta+Enter")
+            expect(page.get_by_role("status").filter(has_text="Aún no hay intervenciones remotas.")).to_be_visible()
+            assert page.evaluate(asks_count) == before
+            page.locator("#segment-turn-01 .turn-action").first.click()
             page.wait_for_function(f"{asks_count} === {before + 1}")
             assert page.evaluate(f"{last_ask}.focusSegmentId") == "turn-01"
+            page.evaluate("fixture.play({from:21,to:21})")
+            expect(page.locator("#segment-turn-02")).to_contain_text("Buenos días")
+            question_field.press("Meta+Enter")
+            page.wait_for_function(f"{asks_count} === {before + 2}")
+            assert page.evaluate(f"{last_ask}.focusSegmentId") == "turn-02"
             expect(question_field).to_have_value("Pregunta de teclado sin atajo global")
             begin = perf_counter()
             picker_before = page.evaluate(picker_count)
@@ -2365,14 +2567,15 @@ def run(page, manifest, url, artifact_dir, results):
         language_choice.select_option("es")
         capture_model.select_option(choice)
         expect(button("button", name="Descargar modelo", exact=True)).to_be_visible()
-        expect(page.get_by_text("Parakeet detecta el idioma del audio", exact=False)).not_to_be_attached()
+        expect(page.locator(".setup-language-warning")).to_have_count(1 if choice == "parakeet-ultra" else 0)
         button("button", name="Descargar modelo", exact=True).click()
         expect(page.get_by_text("Disponible sin conexión", exact=True)).not_to_be_attached()
         expect(button("button", name="Descargar modelo", exact=True)).not_to_be_visible()
         model_request = page.evaluate("fixture.calls.find(({name}) => name === 'download_local_stt_model').args")
         assert model_request == {"engine": engine, "modelId": model_id}
         button("button", name="Crear reunión").click()
-        expect(page.get_by_text(f"{label} · Solo español", exact=True)).to_be_visible()
+        effective = "Solo español" if choice == "whisper-turbo" else "Español e inglés"
+        expect(page.get_by_text(f"{label} · {effective}", exact=True)).to_be_visible()
         page.reload(wait_until="networkidle")
         page.get_by_role("navigation", name="Sesiones guardadas").get_by_role("button", name=re.compile(title)).click()
         button("button", name="Iniciar captura").click()
@@ -2405,6 +2608,7 @@ if __name__ == "__main__":
             check_retired_model_preferences(browser, manifest, args.url, results)
             check_response_length_preferences(browser, manifest, args.url, results)
             check_gemini_permission(browser, manifest, args.url, results)
+            check_default_and_library(browser, args.url, results)
             check_meeting_provider_policy(browser, manifest, args.url, results)
             check_local_gemini_storage(browser, manifest, args.url, results)
             check_calendar_permissions(browser, manifest, args.url, results)

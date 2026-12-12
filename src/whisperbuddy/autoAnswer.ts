@@ -20,7 +20,7 @@ const withdrawn = /^(?:(?:actually|sorry|wait|no|perd[oó]n|mejor)[, ]+)?(?:neve
 const indirectQuestion = /^(?:i was wondering|i(?:['’]d| would) (?:like|love) to (?:know|understand|hear)|i(?:['’]m| am) curious|we(?:['’]d| would) like to (?:know|understand)|(?:we|i) need to (?:know|understand)|it would be (?:great|good|helpful|useful) to (?:hear|know|understand)|let me ask(?: you)?|any idea|help (?:me|us) understand|talk (?:me|us) through|me gustar[ií]a (?:saber|entender|conocer)|quisiera (?:saber|entender|preguntar)|(?:te |les |le )?quer[ií]a (?:saber|preguntar|consultar)(?:te|les|le)?|necesit(?:o|amos) (?:saber|entender)|ay[uú]da(?:me|nos) a entender|me interesa (?:saber|entender|conocer)|no me queda claro|(?:por favor[, ]+)?expl[ií]ca(?:me|nos)?)\s+\p{L}/iu;
 // Talk about the call itself, small talk, rhetorical remarks and questions the speaker
 // asks themselves. An answer from the assistant would not help with any of them.
-const aboutTheCall = /\b(?:can (?:you|everyone|you all|you guys) (?:hear|see)|(?:is|are) (?:everyone|everybody|we all) here|are we good on time|shall we (?:get )?start(?:ed)?|how (?:are|have) you|how was your|how['’]s it going|(?:can|could) you (?:repeat|scroll|mute|unmute|zoom|speak up|say that again|share your screen)|who would have thought|who knew|where did i|what was i|what am i|did i\b|(?:me|nos|se me|se) (?:escuch|oy|ve)\p{L}*(?: bien)?$|se ve (?:mi|la) pantalla|estamos todos|vamos bien de tiempo|^(?:empezamos|comenzamos|arrancamos)$|qu[eé] tal (?:el|la|tu|tus|las|los)\b|(?:puedes|podr[ií]as|pueden|podr[ií]an) (?:repetir|bajar|subir|silenciar|activar|compartir pantalla|hablar m[aá]s)|me lo repites|qui[eé]n (?:iba a pensar|lo dir[ií]a)|d[oó]nde (?:dej[eé]|puse)|qu[eé] (?:iba a decir|estaba diciendo))/iu;
+const aboutTheCall = /\b(?:can (?:you|everyone|you all|you guys) (?:hear|see)|(?:is|are) (?:everyone|everybody|we all) here|are we good on time|shall we (?:get )?start(?:ed)?|how (?:are|have) you|how was your|how['’]s it going|(?:can|could) you (?:repeat|scroll|mute|unmute|zoom|speak up|say that again|share your screen)|who would have thought|who knew|where did i|what was i|what am i|did i\b|(?:me|nos|se me|se) (?:escuch|oy|ve)\p{L}*(?: bien)?$|se (?:ve|corta|congela) (?:mi|tu|la|el) (?:pantalla|audio|v[ií]deo|voz)\b|estamos todos|vamos bien de tiempo|^(?:empezamos|comenzamos|arrancamos)$|qu[eé] tal (?:el|la|tu|tus|las|los)\b|(?:puedes|podr[ií]as|pueden|podr[ií]an) (?:repetir|bajar|subir|silenciar|(?:des)?activar (?:(?:el|la|tu|su|mi) )?(?:micr[oó](?:fono)?|c[aá]mara|audio|v[ií]deo)\b|compartir pantalla|hablar m[aá]s)|me lo repites|qui[eé]n (?:iba a pensar|lo dir[ií]a)|d[oó]nde (?:dej[eé]|puse)|qu[eé] (?:iba a decir|estaba diciendo))/iu;
 // «And», «pero» or «entonces» introduce the question without being part of it.
 const lead = /^(?:and|but|also|y|pero|entonces|adem[aá]s|ahora)[,\s]+(?:¿\s*)?/iu;
 const bareFollowup = /^(?:why|how|when|where|which one|what about it|por qué|cómo|cuándo|dónde|cuál)(?:\s*[?？])?$/iu;
@@ -44,7 +44,8 @@ function spokenWords(text: string) {
 }
 
 function sentences(text: string): string[] {
-  return text.trim().match(/[^.!?？…\n]+(?:[.!?？…]+|$)/gu) ?? [];
+  // Keep decimals and dotted versions intact until the actual sentence boundary.
+  return text.trim().match(/(?:[^.!?？…\n]|(?<=\d)\.(?=\d))+(?:[.!?？…]+|(?=\n)|$)/gu) ?? [];
 }
 
 function sentenceBody(sentence: string) {
@@ -148,6 +149,17 @@ function givesContext(text: string) {
   return spokenWords(text).length >= 5 && !trailingFragment.test(text) && !withdrawn.test(text);
 }
 
+// A declarative ASR result can repeat a restriction as a question without
+// preserving its intonation. Let the user decide whether to ask about it.
+function repeatsRestrictedAction(context: string, text: string) {
+  const action = sentenceBody(text).match(/^podemos\s+([\p{L}]+(?:ar|er|ir))\s+(.+)/iu);
+  if (!action || trailingFragment.test(text)) return false;
+  const denied = context.match(/\bno (?:se puede|se debe|podemos|debemos)\s+(\p{L}+)\s+(.+)/iu);
+  if (!denied || denied[1].toLowerCase() !== action[1].toLowerCase()) return false;
+  const previous = new Set(spokenWords(denied[2]));
+  return spokenWords(action[2]).some(word => word.length >= 4 && previous.has(word));
+}
+
 interface Question {
   segment: Caption;
   text: string;
@@ -161,9 +173,14 @@ export class AutoAnswer {
   private previousQuestion: Question | undefined;
   private lastSent: Question | undefined;
   private seen = new Set<string>();
-  private active = false;
+  private active?: Question;
 
-  constructor(private ask: (text: string, segmentId: string) => void, private cancel: () => void, private delay = 1000) {}
+  constructor(
+    private ask: (text: string, segmentId: string) => void,
+    private cancel: () => void,
+    private delay = 1000,
+    private missed?: (text: string, segmentId: string) => void,
+  ) {}
 
   feed(segment: Caption, final: boolean) {
     if (this.seen.has(segment.id)) return;
@@ -184,9 +201,9 @@ export class AutoAnswer {
       && gapAfter(question.segment, segment) < (correction ? contextMs : continuationMs);
 
     if (!final) {
-      if (related && (correction || withdrawn.test(text) || isQuestion(text) || isFollowup(text) || canContinue(text))) {
+      if (related && (correction || withdrawn.test(text) || isFollowup(text))) {
         this.clearTimer();
-        this.cancelActive();
+        this.cancelActive(question);
       } else if (this.pending) {
         this.clearTimer();
         this.schedule(this.pending);
@@ -204,7 +221,7 @@ export class AutoAnswer {
     if (withdrawn.test(text)) {
       this.clearTimer();
       this.pending = undefined;
-      if (related) this.cancelActive();
+      if (related) this.cancelActive(question);
       this.previousQuestion = undefined;
       this.previousContext = undefined;
       return;
@@ -227,6 +244,12 @@ export class AutoAnswer {
       complete = `${related && recentContext.channel === "system" ? question.text : recentContext.text} ${text}`;
     }
     if (!complete) {
+      // Ambiguous prompts with nearby context get a manual action only.
+      const shortQuestion = /^(?:¿?qui[eé]n|who)\s+\p{L}+[?？]$/iu.test(text)
+        && !conversational.test(spokenWords(text).join(" ")) && !aboutTheCall.test(spokenWords(text).join(" "));
+      if (recentContext && (shortQuestion || repeatsRestrictedAction(recentContext.text, text))) {
+        this.missed?.(text, segment.id);
+      }
       if (this.pending && !this.timer) this.schedule(this.pending);
       return;
     }
@@ -236,7 +259,10 @@ export class AutoAnswer {
       && spokenWords(lastSent.text).join(" ") === spokenWords(complete).join(" ")) return;
 
     this.clearTimer();
-    if (related && (correction || followup || joined)) this.cancelActive();
+    if (related && (correction || followup || joined)) this.cancelActive(question);
+    else if (this.pending && spokenWords(this.pending.text).join(" ") !== spokenWords(complete).join(" ")) {
+      this.missed?.(this.pending.text, this.pending.segment.id);
+    }
     const next = { segment, text: complete };
     this.previousQuestion = next;
     this.schedule(next);
@@ -247,8 +273,12 @@ export class AutoAnswer {
     this.timer = setTimeout(() => {
       this.timer = undefined;
       this.pending = undefined;
+      if (this.active) {
+        this.missed?.(next.text, next.segment.id);
+        return;
+      }
       this.lastSent = next;
-      this.active = true;
+      this.active = next;
       this.ask(next.text, next.segment.id);
     }, this.delay);
   }
@@ -258,12 +288,22 @@ export class AutoAnswer {
     this.timer = undefined;
   }
 
-  private cancelActive() {
-    if (this.active) this.cancel();
-    this.active = false;
+  private cancelActive(question = this.active) {
+    if (!this.active || question !== this.active) return;
+    this.cancel();
+    this.active = undefined;
   }
 
-  settled() { this.active = false; }
+  /** Manual reply already covers this exact turn, including a partial awaiting confirmation. */
+  claim(segmentId: string) {
+    this.seen.add(segmentId);
+    if (this.pending?.segment.id === segmentId) {
+      this.clearTimer();
+      this.pending = undefined;
+    }
+  }
+
+  settled() { this.active = undefined; }
 
   reset() {
     this.clearTimer();

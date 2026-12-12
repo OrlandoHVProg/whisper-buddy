@@ -62,6 +62,10 @@ fn patch(text: &str, status: Status) -> Review {
         owner: None,
         due: None,
         supersedes_id: None,
+        confirm: true,
+        include_in_tickets: true,
+        topic: None,
+        undo_supersession: false,
     }
 }
 
@@ -476,7 +480,9 @@ fn simulated_fifty_minute_call_restores_evidence_and_exports_after_provider_outa
         assert!(body.contains(citation));
     }
     assert!(!exports.tickets.contains("90 days"));
-    assert!(exports.tickets.contains("(proof: e2e)"));
+    assert!(exports.tickets.contains("Retain customer data for 30 days"));
+    assert!(exports.tickets.contains("### Acceptance Criteria"));
+    assert!(!exports.tickets.contains("(proof: e2e)"));
     assert!(exports.brief.contains("90 days"));
     fs::write(&paths[1], "Edición manual").unwrap();
     let regenerated = save_snapshot(&scratch.0, &meeting.id, &render(&saved)).unwrap();
@@ -858,7 +864,7 @@ fn focused_response_anchors_the_selected_turn_and_excludes_later_speech() {
     .unwrap();
 
     let focused = |connection: &mut Connection, id| {
-        retrieve_with_focus(connection, &primary.id, "follow-up", true, Some(id), false)
+        retrieve_with_focus(connection, &primary.id, "follow-up", true, Some(id), false, false)
     };
     let (sources, query) = focused(&mut connection, "focus").unwrap();
     assert_eq!(sources[0].id, "focus");
@@ -898,7 +904,7 @@ fn focused_fragment_uses_preceding_turns_for_topic_and_evidence() {
         vec![Page { page: 1, text: "PostgreSQL aplica la restricción del identificador de webhooks de facturación.".into(), ocr: false }],
     ).unwrap();
 
-    let (sources, query) = retrieve_with_focus(&mut connection, &record.id, "", true, Some("focus"), false).unwrap();
+    let (sources, query) = retrieve_with_focus(&mut connection, &record.id, "", true, Some("focus"), false, false).unwrap();
     let query = query.unwrap();
     assert!(query.starts_with("¿Y cómo lo haríamos?"));
     assert!(query.contains("PostgreSQL") && query.contains("webhooks"));
@@ -925,7 +931,7 @@ fn focused_automatic_question_uses_earlier_context_and_retry_can_use_nearby_clar
     ).unwrap();
 
     let retrieve = |connection: &mut Connection, include_following| {
-        retrieve_with_focus(connection, &record.id, "¿Por qué están pidiendo eso?", true, Some("question"), include_following)
+        retrieve_with_focus(connection, &record.id, "¿Por qué están pidiendo eso?", true, Some("question"), include_following, false)
             .unwrap().0.into_iter().map(|source| source.id).collect::<Vec<_>>()
     };
     assert_eq!(retrieve(&mut connection, false), ["question", "continuation", "prelude"]);
@@ -983,6 +989,7 @@ fn preparation_choices_survive_reopening_and_a_migrated_history() {
     let chosen = MeetingOptions { auto_answer: true, retain_audio: true, ..Default::default() };
     set_meeting_options(&connection, &prepared.id, chosen.clone()).unwrap();
     assert_eq!(load_meeting(&mut connection, &prepared.id).unwrap().meeting.options, chosen);
+    assert_eq!(options_before_upgrade(&connection)[&prepared.id], chosen);
     assert!(set_meeting_options(&connection, "missing", chosen).is_err());
 
     remove_migrations_after_series(&connection);
@@ -995,9 +1002,11 @@ fn preparation_choices_survive_reopening_and_a_migrated_history() {
              PRAGMA user_version=5;",
         )
         .unwrap();
+    let before = options_before_upgrade(&connection);
     init(&mut connection).unwrap();
     let migrated = load_meeting(&mut connection, &prepared.id).unwrap().meeting;
     assert_eq!(migrated.options, MeetingOptions::default());
+    assert_eq!(migrated.options, before[&prepared.id]);
     assert_eq!(migrated.title, prepared.title);
 }
 
@@ -1012,8 +1021,10 @@ fn legacy_options_require_explicit_provider_and_new_choices_are_per_meeting() {
         "UPDATE meetings SET auto_answer=1, retain_audio=1, audio_consent=1 WHERE id=?1",
         [&spanish.id],
     ).unwrap();
+    let before = options_before_upgrade(&connection);
     init(&mut connection).unwrap();
     let legacy = meeting_by_id(&connection, &spanish.id).unwrap().options;
+    assert_eq!(legacy, before[&spanish.id]);
     assert!(legacy.auto_answer && legacy.retain_audio);
     assert!(!legacy.audio_consent && legacy.provider.is_none());
 
@@ -1031,6 +1042,9 @@ fn legacy_options_require_explicit_provider_and_new_choices_are_per_meeting() {
     assert!(!english_options.audio_consent);
     assert_eq!(meeting_by_id(&connection, &spanish.id).unwrap().options, spanish_options);
     assert_eq!(meeting_by_id(&connection, &english.id).unwrap().options, english_options);
+    let before = options_before_upgrade(&connection);
+    assert_eq!(before[&spanish.id], spanish_options);
+    assert_eq!(before[&english.id], english_options);
 }
 
 #[test]
@@ -1079,20 +1093,51 @@ fn a_question_brings_the_reply_that_does_not_repeat_its_words() {
     assert_eq!(ids("¿Qué se dijo de QA?")[0], "qa");
 }
 
+// Read the old schema independently of Meeting::from_row. An absent preference
+// receives its initial value. Before v9, consent was not tied to a provider and
+// the migration deliberately revokes it to avoid authorizing Live by accident.
+fn options_before_upgrade(db: &Connection) -> std::collections::HashMap<String, MeetingOptions> {
+    fn read<T: rusqlite::types::FromSql + Default>(row: &Row<'_>, name: &str) -> rusqlite::Result<T> {
+        match row.as_ref().column_index(name) {
+            Ok(index) => row.get(index),
+            Err(rusqlite::Error::InvalidColumnName(_)) => Ok(T::default()),
+            Err(error) => Err(error),
+        }
+    }
+
+    let mut statement = db.prepare("SELECT * FROM meetings").unwrap();
+    let has_provider = statement.column_index("response_provider").is_ok();
+    let rows = statement.query_map([], |row| {
+        let provider: Option<String> = read(row, "response_provider")?;
+        Ok((row.get("id")?, MeetingOptions {
+            auto_answer: read(row, "auto_answer")?,
+            retain_audio: read(row, "retain_audio")?,
+            audio_consent: has_provider && read(row, "audio_consent")?,
+            capture_model: read(row, "capture_model")?,
+            provider: provider.as_deref().map(|value| Provider::from_db(value).expect("unknown stored provider")),
+            response_model: read(row, "response_model")?,
+        }))
+    }).unwrap();
+    rows.collect::<rusqlite::Result<_>>().unwrap()
+}
+
 /// Upgrade a copy of a real history and report, without its content, what the current
 /// rules change. Point `WB_MEETINGS_COPY` at a copy of `meetings.sqlite3`.
 #[test]
 #[ignore = "needs a copy of a real history"]
 fn a_copy_of_a_real_history_upgrades_and_keeps_every_turn() {
     let path = PathBuf::from(std::env::var("WB_MEETINGS_COPY").expect("WB_MEETINGS_COPY"));
-    let before: i64 = Connection::open(&path).unwrap()
-        .query_row("SELECT count(*) FROM segments", [], |row| row.get(0)).unwrap();
+    let old = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let before: i64 = old.query_row("SELECT count(*) FROM segments", [], |row| row.get(0)).unwrap();
+    let mut expected = options_before_upgrade(&old);
+    drop(old);
     let mut connection = open(&path).unwrap();
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
     assert_eq!(version, SCHEMA_VERSION);
     let mut after = 0;
     for meeting in list_meetings(&connection).unwrap() {
-        assert_eq!(meeting.options, MeetingOptions::default());
+        assert!(expected.remove(&meeting.id).as_ref() == Some(&meeting.options),
+            "Meeting preferences changed during migration");
         let record = load_meeting(&mut connection, &meeting.id).unwrap();
         after += record.segments.len() as i64;
         let count = |status: Status| record.segments.iter().filter(|row| row.status == status).count();
@@ -1100,15 +1145,18 @@ fn a_copy_of_a_real_history_upgrades_and_keeps_every_turn() {
             let fresh = initial_status(&row.capture.text);
             (if row.reviewed { row.status } else { fresh }) == status
         }).count();
-        let answered = answered_questions(&record.segments).len();
+        let answered = record.segments.iter().filter(|row| row.possible_reply_id.is_some()).count();
         println!(
-            "[eval] reunión real de {} turnos: preguntas {} -> {} ({} ya contestadas), acuerdos {} -> {}, acciones {} -> {}, propuestas {} -> {}",
+            "[eval] reunión real de {} turnos: preguntas {} -> {} ({} con posible respuesta), acuerdos {} -> {}, acciones {} -> {}, propuestas {} -> {}",
             record.segments.len(), count(Status::Question), now(Status::Question), answered,
             count(Status::Agreed), now(Status::Agreed), count(Status::Action), now(Status::Action),
             count(Status::Proposed), now(Status::Proposed),
         );
     }
+    assert!(expected.is_empty(), "Missing meeting after migration");
     assert_eq!(before, after);
     let healthy: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
-    assert_eq!(healthy, "ok");
+    assert!(healthy == "ok", "Database integrity check failed");
 }
+
+mod review;

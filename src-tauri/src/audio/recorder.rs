@@ -1,6 +1,7 @@
 //! Writes PCM audio to a meeting-scoped WAV on a background thread.
 
 use hound::{SampleFormat, WavSpec, WavWriter};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::BufWriter;
 use std::path::PathBuf;
@@ -26,7 +27,11 @@ pub struct RecorderHandle {
 
 enum RecorderMessage {
     /// Write these PCM samples to the WAV file
-    Samples(Vec<i16>),
+    Samples {
+        samples: Vec<i16>,
+        end_ms: i64,
+        reopened: bool,
+    },
     /// Stop recording and finalize the file
     Stop,
 }
@@ -34,12 +39,19 @@ enum RecorderMessage {
 impl RecorderHandle {
     /// Write PCM samples to the recording.
     /// Samples should be 16kHz mono 16-bit PCM.
-    pub fn write_samples(&self, samples: &[i16]) {
+    pub fn write_samples(&self, samples: &[i16], end_ms: i64, reopened: bool) {
         if samples.is_empty() {
             return;
         }
         if let Some(ref tx) = self.sample_tx {
-            if tx.send(RecorderMessage::Samples(samples.to_vec())).is_err() {
+            if tx
+                .send(RecorderMessage::Samples {
+                    samples: samples.to_vec(),
+                    end_ms,
+                    reopened,
+                })
+                .is_err()
+            {
                 log::warn!("Recorder channel closed, samples dropped");
             }
         }
@@ -69,6 +81,29 @@ impl RecorderHandle {
     }
 }
 
+/// One contiguous region in a single WAV. Device disconnects do not insert
+/// silent samples into the original recording, so a byte offset alone is
+/// insufficient to locate a transcript timestamp.
+#[derive(Debug, Deserialize, Serialize)]
+pub(crate) struct Span {
+    pub start_ms: i64,
+    pub first_sample: u32,
+}
+
+fn append_position(spans: &mut Vec<Span>, first_sample: u32, start_ms: i64, reopened: bool) {
+    if let Some(span) = spans.last() {
+        let expected = span.start_ms + i64::from(first_sample - span.first_sample) / 16;
+        // Ignore small variations in the callback clock.
+        if !reopened && expected.abs_diff(start_ms) <= 100 {
+            return;
+        }
+    }
+    spans.push(Span {
+        start_ms,
+        first_sample,
+    });
+}
+
 impl Drop for RecorderHandle {
     fn drop(&mut self) {
         // If not explicitly stopped, signal the writer to stop
@@ -95,9 +130,7 @@ pub fn start_recording_at(output_path: PathBuf) -> Result<RecorderHandle, String
 
     let writer_thread = std::thread::Builder::new()
         .name("audio-recorder".into())
-        .spawn(move || {
-            recorder_thread_fn(path_for_thread, spec, rx)
-        })
+        .spawn(move || recorder_thread_fn(path_for_thread, spec, rx))
         .map_err(|e| format!("Failed to spawn recorder thread: {}", e))?;
 
     Ok(RecorderHandle {
@@ -113,7 +146,7 @@ fn recorder_thread_fn(
     spec: WavSpec,
     rx: std_mpsc::Receiver<RecorderMessage>,
 ) -> Option<PathBuf> {
-    let file = match fs::File::create(&path) {
+    let file = match fs::File::create_new(&path) {
         Ok(f) => f,
         Err(e) => {
             log::error!("Failed to create WAV file: {}", e);
@@ -130,11 +163,18 @@ fn recorder_thread_fn(
         }
     };
 
-    let mut total_samples: u64 = 0;
+    let mut total_samples: u32 = 0;
+    let mut spans = Vec::new();
 
     loop {
         match rx.recv() {
-            Ok(RecorderMessage::Samples(samples)) => {
+            Ok(RecorderMessage::Samples {
+                samples,
+                end_ms,
+                reopened,
+            }) => {
+                let start_ms = (end_ms - samples.len() as i64 / 16).max(0);
+                append_position(&mut spans, total_samples, start_ms, reopened);
                 for &sample in &samples {
                     if let Err(e) = writer.write_sample(sample) {
                         log::error!("Failed to write sample: {}", e);
@@ -143,7 +183,7 @@ fn recorder_thread_fn(
                         return Some(path);
                     }
                 }
-                total_samples += samples.len() as u64;
+                total_samples += samples.len() as u32;
             }
             Ok(RecorderMessage::Stop) => {
                 break;
@@ -158,6 +198,16 @@ fn recorder_thread_fn(
 
     match writer.finalize() {
         Ok(()) => {
+            if !spans.is_empty() {
+                let timing = path.with_extension("timing.json");
+                if let Err(error) = fs::File::create_new(timing).and_then(|file| {
+                    serde_json::to_writer(file, &spans).map_err(std::io::Error::other)
+                }) {
+                    // The WAV is still valid. Playback can use the same path
+                    // as recordings from versions without a timing index.
+                    log::warn!("Failed to save recording positions: {error}");
+                }
+            }
             let duration_secs = total_samples as f64 / RECORDING_SAMPLE_RATE as f64;
             log::info!(
                 "Recording finalized: {} samples ({:.1}s) at {}",

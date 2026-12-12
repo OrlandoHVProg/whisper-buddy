@@ -27,6 +27,9 @@ MOCK_UX = r"""
   const callbacks = new Map();
   const modelProgress = new Set();
   const controls = window.uxFixture = { copyError: false, exportError: false, publishError: false, copied: "" };
+  controls.deletedAudio = [];
+  controls.probes = [];
+  controls.stops = 0;
   bridge.transformCallback = (callback, once) => {
     const id = transform(callback, once);
     callbacks.set(id, callback);
@@ -37,6 +40,21 @@ MOCK_UX = r"""
     controls.copied = text;
   } } });
   bridge.invoke = async (name, args) => {
+    if (name === "wb_probe_audio") {
+      controls.probes.push(args.options);
+      return new Promise(resolve => { controls.finishProbe = resolve; });
+    }
+    if (name === "wb_stop_audio_probe") {
+      controls.stops++;
+      controls.finishProbe(null);
+      return;
+    }
+    if (name === "wb_recording_info") return controls.deletedAudio.includes(args.meetingId)
+      ? {files:0, bytes:0} : {files:2, bytes:19000000};
+    if (name === "wb_delete_recordings") {
+      controls.deletedAudio.push(args.meetingId);
+      return;
+    }
     if (name === "plugin:event|listen" && args.event === "model_download_progress") {
       modelProgress.add(args.handler);
     }
@@ -75,7 +93,7 @@ def fixture_data():
         "id": "ux-turn", "startMs": 30000, "endMs": 32000, "channel": "mic",
         "speaker": "InterlocutorDeNombreMuyLargoSinEspacios", "language": "es",
         "text": "Conservar datos durante 30 días.", "originalText": "Texto original.",
-        "status": "agreed", "summary": "Retención de 30 días.", "reviewed": True,
+        "status": "agreed", "summary": "Retención de 30 días.", "reviewed": True, "includeInTickets": True,
     }
     return {
         "meetings": [finished, paused], "segments": {"ux-history": [turn], "ux-paused": []},
@@ -119,9 +137,11 @@ def check_library(browser, mock, url, artifacts, results, check):
         start = perf_counter()
         expect(page.get_by_role("status").filter(has_text=re.compile(r"Cargando", re.I))).to_be_visible()
         expect(page.get_by_text("Aún no hay reuniones", exact=True)).not_to_be_visible()
+        screenshot(page, artifacts, "library-loading")
         page.wait_for_function("typeof uxFixture.releaseLibrary === 'function'")
         page.evaluate("uxFixture.releaseLibrary()")
         expect(page.get_by_role("alert").filter(has_text=LIBRARY_ERROR).first).to_be_visible()
+        screenshot(page, artifacts, "library-error")
         page.get_by_role("button", name="Volver a intentar", exact=True).click()
         paused = page.get_by_role("button", name=re.compile(PAUSED_TITLE))
         expect(paused).to_contain_text(re.compile(r"Pausad[ao]"))
@@ -134,6 +154,7 @@ def check_library(browser, mock, url, artifacts, results, check):
         expect(paused).not_to_be_visible()
         search.fill("consulta sin coincidencia")
         expect(page.get_by_text("Sin reuniones que coincidan", exact=True)).to_be_visible()
+        screenshot(page, artifacts, "library-no-results")
         page.get_by_role("button", name=re.compile(r"^(Limpiar|Borrar) búsqueda$")).first.click()
         expect(search).to_have_value("")
         expect(search).to_be_focused()
@@ -154,7 +175,7 @@ def check_record(browser, mock, url, artifacts, results, check):
         start = perf_counter()
         page.get_by_role("button", name=re.compile("Planificación de requisitos")).click()
         expect(page.get_by_role("heading", name=LONG_TITLE)).to_be_visible()
-        exports = page.get_by_role("button", name="Entregables", exact=True)
+        exports = page.get_by_role("button", name="Revisar y entregar", exact=True)
         expect(exports).to_be_enabled()
         fits_window(page)
         screenshot(page, artifacts, "history-minimum")
@@ -164,8 +185,8 @@ def check_record(browser, mock, url, artifacts, results, check):
         dialog = page.get_by_role("dialog", name=re.compile("Revisar intervención"))
         expect(dialog).to_be_visible()
         expect(dialog.get_by_role("textbox", name="Texto", exact=True)).to_be_focused()
-        expect(dialog.get_by_role("button", name="Guardar revisión")).to_be_in_viewport(ratio=1)
-        expect(dialog.get_by_label("Clasificación")).not_to_be_visible()
+        expect(dialog.get_by_role("button", name="Guardar corrección")).to_be_in_viewport(ratio=1)
+        expect(dialog.get_by_label("Clasificación")).to_be_visible()
         fits_window(page)
         screenshot(page, artifacts, "review-minimum")
         page.keyboard.press("Escape")
@@ -176,6 +197,7 @@ def check_record(browser, mock, url, artifacts, results, check):
         start = perf_counter()
         exports.focus()
         exports.press("Enter")
+        page.get_by_role("button", name="Preparar entrega", exact=True).click()
         dialog = page.get_by_role("dialog", name="Entregables de la reunión")
         dialog.get_by_role("tab", name="Acta", exact=True).click()
         selected = dialog.get_by_role("heading", name="Acuerdos", exact=True)
@@ -189,6 +211,11 @@ def check_record(browser, mock, url, artifacts, results, check):
         expect(dialog.get_by_role("status").filter(has_text=re.compile(r"copiad[oa]", re.I))).to_be_visible()
         assert "## Acuerdos" in page.evaluate("uxFixture.copied")
         screenshot(page, artifacts, "exports-minimum")
+        dialog.get_by_role("tab", name="Tickets", exact=True).click()
+        dialog.get_by_role("button", name="Copiar ticket con citas").click()
+        copied = page.evaluate("uxFixture.copied")
+        assert "Conservar datos durante 30 días." in copied and "transcripcion.md" not in copied
+        dialog.get_by_role("tab", name="Acta", exact=True).click()
         page.evaluate("uxFixture.exportError = true")
         dialog.get_by_role("button", name="Guardar los cuatro").click()
         expect(dialog.get_by_role("alert").filter(has_text=EXPORT_ERROR)).to_be_visible()
@@ -216,6 +243,77 @@ def check_record(browser, mock, url, artifacts, results, check):
         page.close()
 
 
+def check_audio_probe(browser, mock, url, artifacts, results, check):
+    page = open_app(browser, mock, url)
+    try:
+        start = perf_counter()
+        page.get_by_role("button", name="Ajustes", exact=True).click()
+        settings = page.get_by_role("dialog", name="Ajustes")
+        probe = settings.get_by_role("button", name="Probar audio durante 10 s", exact=True)
+        stop = settings.get_by_role("button", name="Detener prueba", exact=True)
+        mic = settings.get_by_role("combobox", name="Micrófono", exact=True)
+        probe.click()
+        expect(stop).to_be_enabled()
+        expect(mic).to_be_disabled()
+        page.wait_for_function("uxFixture.probes.length === 1")
+        screenshot(page, artifacts, "audio-probe")
+        stop.click()
+        expect(probe).to_be_enabled()
+        expect(mic).to_be_enabled()
+        assert page.evaluate("uxFixture.stops") == 1
+        probe.click()
+        page.wait_for_function("uxFixture.probes.length === 2")
+        page.evaluate("uxFixture.finishProbe(['audible','quiet'])")
+        expect(settings.get_by_role("status").filter(has_text="Micrófono · con sonido. Audio remoto · nivel bajo o silencio.")).to_be_visible()
+        expect(probe).to_be_enabled()
+        screenshot(page, artifacts, "audio-probe-results")
+        assert page.evaluate("uxFixture.probes.every(options => !options.retainAudio)")
+        assert not page.evaluate("fixture.calls.some(({name}) => ['wb_create_meeting','wb_start_capture','wb_ask'].includes(name))")
+        check(results, "Detener y repetir la prueba local sin crear una reunión ni llamar al asistente", start)
+    finally:
+        page.close()
+
+
+def check_recording_removal(browser, mock, url, artifacts, results, check):
+    page = open_app(browser, mock, url)
+    try:
+        start = perf_counter()
+        button = lambda name: page.get_by_role("button", name=name, exact=True)
+        settings = page.get_by_role("dialog", name="Ajustes")
+        delete = button("Borrar solo el audio")
+        confirm = button("Confirmar borrado de audio")
+        page.get_by_role("button", name=re.compile("Planificación de requisitos")).click()
+        button("Ajustes").click()
+        delete.press("Enter")
+        expect(button("Cancelar")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(delete).to_be_focused()
+        delete.click()
+        expect(confirm).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(settings).not_to_be_visible()
+        button("Ajustes").click()
+        expect(delete).to_be_visible()
+        expect(confirm).not_to_be_attached()
+        delete.click()
+        button("Cerrar").click()
+        button("Reuniones").click()
+        page.get_by_role("button", name=re.compile(PAUSED_TITLE)).click()
+        button("Ajustes").click()
+        expect(delete).to_be_visible()
+        expect(confirm).not_to_be_attached()
+        assert page.evaluate("uxFixture.deletedAudio") == []
+        delete.click()
+        expect(button("Cancelar")).to_be_focused()
+        screenshot(page, artifacts, "recording-removal")
+        confirm.click()
+        expect(settings.get_by_text("Audio eliminado. Conservas la transcripción.")).to_be_visible()
+        assert page.evaluate("uxFixture.deletedAudio") == ["ux-paused"]
+        check(results, "Cerrar Ajustes o cambiar de sesión descarta la confirmación de borrado de audio", start)
+    finally:
+        page.close()
+
+
 def check_settings(browser, mock, url, artifacts, results, check):
     page = open_app(browser, mock, url)
     try:
@@ -225,7 +323,15 @@ def check_settings(browser, mock, url, artifacts, results, check):
         trigger.press("Enter")
         settings = page.get_by_role("dialog", name="Ajustes")
         expect(settings.get_by_role("heading", name=re.compile(r"Audio|Captura", re.I)).first).to_be_visible()
-        provider = settings.get_by_role("combobox", name="Proveedor", exact=True)
+        tabs = settings.get_by_role("tablist")
+        expect(tabs.get_by_role("tab")).to_have_count(5)
+        audio = tabs.get_by_role("tab", name="Audio", exact=True)
+        expect(audio).to_be_focused()
+        audio.press("ArrowDown")
+        expect(tabs.get_by_role("tab", name="Transcripción", selected=True)).to_be_focused()
+        page.keyboard.press("ArrowDown")
+        expect(tabs.get_by_role("tab", name="Asistencia", selected=True)).to_be_focused()
+        provider = settings.get_by_role("combobox", name="Configurar proveedor", exact=True)
         model = settings.get_by_label("Modelo de respuestas", exact=True)
         gemini_key = settings.get_by_label("Clave de Gemini", exact=True)
         provider.select_option("ollama")
@@ -237,11 +343,20 @@ def check_settings(browser, mock, url, artifacts, results, check):
             provider.select_option(remote_provider)
             expect(model).to_be_visible()
             expect(gemini_key).to_be_visible()
+            gemini_key.scroll_into_view_if_needed()
+            screenshot(page, artifacts, "settings-" + remote_provider)
         provider.select_option("ollama")
         expect(gemini_key).not_to_be_visible()
         check(results, "Selector de proveedor, etiqueta de modelo común y campo de clave contextual", start)
 
         start = perf_counter()
+        tabs.get_by_role("tab", name="Ventana e idioma").click()
+        expect(settings.get_by_role("slider", name="Opacidad del fondo flotante")).to_be_in_viewport(ratio=1)
+        screenshot(page, artifacts, "settings-window")
+        tabs.get_by_role("tab", name="Publicación").click()
+        expect(settings.get_by_label("Token de publicación")).to_be_in_viewport(ratio=1)
+        screenshot(page, artifacts, "settings-publishing")
+        tabs.get_by_role("tab", name="Transcripción").click()
         settings.get_by_role("combobox", name="Modelo de transcripción").select_option("whisper-turbo")
         settings.get_by_role("button", name="Descargar modelo").click()
         progress = settings.get_by_role("progressbar")
@@ -269,7 +384,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
-            for run in (check_library, check_record, check_settings):
+            for run in (check_library, check_record, check_settings, check_audio_probe, check_recording_removal):
                 run(browser, harness["MOCK"], args.url, args.artifacts, results, harness["check"])
         finally:
             browser.close()

@@ -1,32 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Cpu, FileText, History, Languages, Plus, SlidersHorizontal, Users, UserRound, X } from "lucide-react";
-import type { CalendarEvent, Document, Download, Profile, Provider, TranscriptionLanguage } from "./api";
+import { ArrowLeft, ArrowRight, AudioLines, CalendarDays, Check, Cpu, History, Languages, MessageCircle, Play, SlidersHorizontal, Users, UserRound, X } from "lucide-react";
+import { commands, type CalendarEvent, type CaptureOptions, type Download, type GeminiAccess, type Provider, type TranscriptionLanguage } from "./api";
 import { useI18n, type Translate } from "./i18n";
-import { localSourceAvailability, SetupLocalSources, useProfileLocalSources, type DraftLocalSource } from "./LocalSources";
+import { countLocalSources, localSourceAvailability, SetupLocalSources, useProfileLocalSources } from "./LocalSources";
+import { SetupDocuments, useProfileDocuments } from "./SetupDocuments";
+import { draftDocuments, effectiveTranscriptionLanguage, selectDraftProfile, selectDraftProvider, validResponseModel, validateCaptureSource, type SessionDraft } from "./setupPolicy";
+import "./sessionSetup.css";
 
-export interface SessionDraft {
-  title: string;
-  profile: Profile;
-  language: TranscriptionLanguage;
-  brief: string;
-  captureModel: string;
-  provider: Provider;
-  model: string;
-  auto: boolean;
-  retainAudio: boolean;
-  audioConsent: boolean;
-  pdfPaths: string[];
-  localSources: DraftLocalSource[];
-  reuse?: {
-    meetingId: string;
-    title: string;
-    createdAt: string;
-    documents: Document[];
-    hasConversation: boolean;
-    usePreviousContext: boolean;
-    allowPreviousContextInGemini: boolean;
-  };
-}
+export { effectiveTranscriptionLanguage, validateCaptureSource, type SessionDraft } from "./setupPolicy";
 
 interface SessionSetupProps {
   draft: SessionDraft;
@@ -38,6 +19,14 @@ interface SessionSetupProps {
   onClearCalendar: () => void;
   onChoosePdf: () => void;
   onSubmit: () => void;
+  onStart?: () => void;
+  capture?: CaptureOptions;
+  defaultMic?: string;
+  processName?: string;
+  defaultProvider?: Provider;
+  defaultModel?: string;
+  onSaveDefault?: (provider: Provider, model: string) => void;
+  agenda?: ReactNode;
   onClose: () => void;
   busy: boolean;
   error?: string;
@@ -52,9 +41,10 @@ const profiles = [
   { id: "interview", label: ["Entrevista", "Interview"], icon: UserRound },
 ] as const;
 
+// Rounded catalog download sizes, checked against the native registry in setupPolicy.test.ts.
 export const captureModels = {
-  "parakeet-ultra": { engine: "parakeet_tdt", id: "parakeet-ultra-int8", label: "Parakeet Ultra" },
-  "whisper-turbo": { engine: "whisper_cpp", id: "large-v3-turbo-q5_0", label: "Whisper Turbo" },
+  "parakeet-ultra": { engine: "parakeet_tdt", id: "parakeet-ultra-int8", label: "Parakeet Ultra", sizeMB: 487 },
+  "whisper-turbo": { engine: "whisper_cpp", id: "large-v3-turbo-q5_0", label: "Whisper Turbo", sizeMB: 574 },
 };
 export type CaptureModel = keyof typeof captureModels;
 
@@ -68,6 +58,10 @@ export function captureModelFor(preferred: string, language: TranscriptionLangua
   return Object.prototype.hasOwnProperty.call(captureModels, preferred)
     ? preferred as CaptureModel
     : recommendedCaptureModels[language];
+}
+
+export function draftLanguage(draft: SessionDraft, language: TranscriptionLanguage): SessionDraft {
+  return { ...draft, language, captureModel: draft.captureModelManual ? draft.captureModel : recommendedCaptureModels[language] };
 }
 
 export function CaptureModelOptions({ language }: { language: TranscriptionLanguage }) {
@@ -142,6 +136,7 @@ export function CaptureModelDownload({ model, available, download, onDownload, o
   const modelLabel = shown && Object.values(captureModels).find((entry) => entry.engine === shown.engine && entry.id === shown.model_id)?.label;
   if (available && (!shown || matching)) return null;
   return <div className={className ? `model-download ${className}` : "model-download"}>
+    {!available && !active && <small className="muted-text">{t(`Descarga aproximada de ${current.sizeMB} MB`, `Approx. ${current.sizeMB} MB download`)}</small>}
     {!available && !(active && matching) && <button type="button" disabled={active} onClick={() => onDownload(model)}>
       {matching && download?.status === "error" ? t("Reintentar descarga", "Retry download") : buttonLabel ?? t("Descargar modelo", "Download model")}
     </button>}
@@ -168,6 +163,7 @@ export function ResponseModelSetting({ provider, value, onChange }: {
   const { t } = useI18n();
   const listId = useId();
   const defaultModel = modelDefaults[provider];
+  const valid = validResponseModel(value);
   return <div className="response-model">
     <div className="response-model-current">
       <strong>{t("Modelo en uso", "Current model")}</strong>
@@ -178,8 +174,11 @@ export function ResponseModelSetting({ provider, value, onChange }: {
       <div className="response-model-editor">
         <label>{t("Modelo de respuestas", "Response model")}
           <input list={provider === "gemini_flash" ? listId : undefined} value={value}
+            aria-invalid={!valid || undefined} aria-describedby={valid ? undefined : listId + "-error"}
             placeholder={defaultModel} onChange={(event) => onChange(event.target.value)} />
         </label>
+        {!valid && <p role="alert" className="warning" id={listId + "-error"}>{t("Máximo 100 caracteres. Usa letras sin acentos, números, punto, dos puntos, guion o guion bajo.",
+          "Use up to 100 characters. Only ASCII letters, numbers, periods, colons, hyphens and underscores are allowed.")}</p>}
         {provider === "gemini_flash" && <datalist id={listId}>
           <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
           <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
@@ -204,28 +203,80 @@ function SwitchSetting({ id, label, detail, checked, onChange }: { id: string; l
   </SettingsRow>;
 }
 
-export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onCalendar, onClearCalendar, onChoosePdf, onSubmit, onClose, busy, error, readyModels, download, onDownload, onCancelDownload }: SessionSetupProps) {
+export function SessionSetup({
+  draft, onChange, step, onStep, selectedEvent, onCalendar, onClearCalendar, onChoosePdf, onSubmit, onClose,
+  busy, error, readyModels, download, onDownload, onCancelDownload, onStart, capture, defaultMic,
+  processName, defaultProvider, defaultModel, onSaveDefault, agenda,
+}: SessionSetupProps) {
   const { t, locale } = useI18n();
   const eventDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }), [locale]);
   const allDayDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium" }), [locale]);
   const update = (change: Partial<SessionDraft>) => onChange({ ...draft, ...change });
   const selectedModel = captureModelFor(draft.captureModel, draft.language);
-  const languageDetail = draft.language === "auto" ? t("Detección automática", "Automatic detection") : undefined;
+  const effective = effectiveTranscriptionLanguage(selectedModel, draft.language);
+  const mismatch = effective !== draft.language;
+  const languageDetail = effective === "auto" ? t("Detección automática", "Automatic detection") : undefined;
+  const modelReady = readyModels.includes(selectedModel);
+  const modelDownloading = modelDownloadActive(download) && download?.engine === captureModels[selectedModel].engine
+    && download.model_id === captureModels[selectedModel].id;
+  const captureError = capture && (validateCaptureSource(capture, t, defaultMic) ||
+    (!capture.systemIsInput && capture.processId != null && !processName
+      ? t("Vuelve a elegir la aplicación de audio en Ajustes.", "Select the audio app again in Settings.")
+      : undefined));
+  const cloud = draft.provider === "gemini_flash" || draft.provider === "gemini_live";
+  const liveBlocked = draft.provider === "gemini_live" && !draft.audioConsent;
+  const validModel = draft.provider === "demo" || validResponseModel(draft.model);
+  const [profileChanged, setProfileChanged] = useState(false);
+  const [keyAccess, setKeyAccess] = useState<GeminiAccess | "unknown">();
+  useEffect(() => {
+    if (!cloud) return;
+    let active = true;
+    setKeyAccess(undefined);
+    // Inspect the local credential state without prompting or contacting a provider.
+    commands.geminiAccess().then(access => { if (active) setKeyAccess(access || "unknown"); })
+      .catch(() => { if (active) setKeyAccess("unknown"); });
+    return () => { active = false; };
+  }, [cloud]);
+  const missingKey = cloud && (keyAccess === "locked" || keyAccess === "missing");
   const reuse = draft.reuse;
   const { inherited, profileError, retryProfile } = useProfileLocalSources(draft.profile);
-  const availability = localSourceAvailability(inherited && [...inherited, ...draft.localSources], draft.provider, {
-    preparing: true, error: Boolean(profileError),
-  }, t);
-  const [sourcesExpanded, setSourcesExpanded] = useState(Boolean(reuse && draft.localSources.length));
+  const profilePdfs = useProfileDocuments(draft.profile);
+  const documents = draftDocuments(draft, profilePdfs.files ?? []);
+  const local = [...(inherited ?? []).filter(source => !draft.excludedSourceIds?.includes(source.id)), ...draft.localSources];
+  const availability = !local.length && inherited && !profileError ? t("Sin notas ni repositorios", "No notes or repositories")
+    : localSourceAvailability(inherited && local, draft.provider, { preparing: true, error: Boolean(profileError) }, t);
+  const enabledPdfs = documents.filter(doc => doc.included);
+  const profileUnavailable = !!(profileError || profilePdfs.error);
+  const loadingSources = (!inherited && !profileError) || (!profilePdfs.files && !profilePdfs.error);
+  const sourceCount = countLocalSources(local) + enabledPdfs.length;
+  const permittedPdfs = enabledPdfs.filter(doc => doc.allowed).length;
+  const permitted = countLocalSources(local.filter(source => source.allowGemini)) + permittedPdfs;
+  const startReady = !busy && !!draft.title.trim() && validModel && modelReady && !captureError && !profileUnavailable && !loadingSources;
+  const selectedDefault = draft.provider === defaultProvider && draft.provider !== "demo"
+    && (draft.model.trim() || modelDefaults[draft.provider]) === (defaultModel?.trim() || modelDefaults[draft.provider]);
+  const pdfEditor = <SetupDocuments draft={draft} documents={documents} onChange={onChange} onChoosePdf={onChoosePdf}
+    busy={busy} loading={!profilePdfs.files && !profilePdfs.error} error={profilePdfs.error} retry={profilePdfs.retry} />;
+  const sourceStatus = profileUnavailable ? t("No se pudo verificar el perfil", "Could not verify profile")
+    : loadingSources ? t("Comprobando fuentes…", "Checking sources…")
+    : !sourceCount ? t("Sin adjuntos", "No attachments")
+    : sourceCount === 1 && cloud ? (permitted ? t("1 adjunto autorizado", "1 authorized attachment") : t("1 adjunto solo local", "1 local-only attachment"))
+    : cloud ? t(`${permitted} de ${sourceCount} adjuntos autorizados`, `${permitted} of ${sourceCount} attachments authorized`)
+    : sourceCount === 1 ? t("1 adjunto local", "1 local attachment") : t(`${sourceCount} adjuntos locales`, `${sourceCount} local attachments`);
+  const autoPause = liveBlocked ? t("En espera hasta autorizar el audio.", "Waiting for audio permission.")
+    : missingKey ? t("En espera hasta configurar la clave.", "Waiting for a key.") : undefined;
+  const mic = capture?.micDevice === "default" ? defaultMic || t("Predeterminado", "Default") : capture?.micDevice;
+  const remote = capture?.processId ? processName || t("Revisar aplicación", "Check audio app")
+    : capture?.systemIsInput ? capture.systemDevice || t("Falta entrada", "Missing input")
+    : capture?.systemDevice && capture.systemDevice !== "default" ? capture.systemDevice : t("Salida del Mac", "Mac output");
+  const [expandChoice, setSourcesExpanded] = useState<boolean>();
+  const sourcesExpanded = expandChoice ?? Boolean(inherited?.length || profileError || (reuse && draft.localSources.length));
   const sourceSummary = useRef<HTMLElement>(null);
   const focusSources = useRef(false);
   const titleField = useRef<HTMLInputElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const [transitionStep, setTransitionStep] = useState<1 | 2>();
   const pointerSubmit = useRef(false);
-  const addPdf = useRef<HTMLButtonElement>(null);
   const calendarButton = useRef<HTMLButtonElement>(null);
-  const restorePdfFocus = useRef(false);
   useLayoutEffect(() => {
     if (step === 1 && focusSources.current) {
       focusSources.current = false;
@@ -235,13 +286,6 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
     const target = step === 1 ? titleField.current : stepHeading.current;
     target?.focus({ preventScroll: true });
   }, [step]);
-  useEffect(() => {
-    if (!busy && restorePdfFocus.current) {
-      restorePdfFocus.current = false;
-      addPdf.current?.focus({ preventScroll: true });
-    }
-  }, [busy]);
-
   function updateReuse(change: Partial<NonNullable<SessionDraft["reuse"]>>) {
     if (reuse) update({ reuse: { ...reuse, ...change } });
   }
@@ -252,7 +296,7 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
     pointerSubmit.current = false;
     if (busy || !draft.title.trim()) return;
     if (step === 1) changeStep(2, pointer);
-    else onSubmit();
+    else if (validModel && !loadingSources) onSubmit();
   }
 
   function changeStep(next: 1 | 2, pointer: boolean) {
@@ -271,6 +315,30 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
         <span className="session-step-icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
         <span>{t("Configuración", "Settings")}</span>
       </button>
+      <div className="setup-preflight">
+        <div>
+          <strong><Cpu aria-hidden="true" size={16} />{captureModels[selectedModel].label}</strong>
+          <span>{effective === "auto" ? t("Idioma automático", "Auto language") : transcriptionLanguageLabel(effective, t)}</span>
+          <span className={modelReady ? undefined : "warning"}>{modelReady ? t("Listo en este Mac", "Ready on this Mac")
+            : modelDownloading ? t("Descarga en curso", "Download in progress") : t("Descarga pendiente", "Download needed")}</span>
+        </div>
+        {capture && <div>
+          <strong><AudioLines aria-hidden="true" size={16} />{t("Audio", "Audio")}</strong>
+          <span title={mic}>{mic}</span>
+          <span title={remote}>{remote}</span>
+          <span>{draft.retainAudio ? t("Guardar WAV", "Save WAV") : t("Sin guardar WAV", "No WAV files")}</span>
+        </div>}
+        <div>
+          <strong><MessageCircle aria-hidden="true" size={16} />{providerLabel(draft.provider, t)}</strong>
+          {cloud && <span>{t("Pregunta, contexto y extractos", "Question, context and excerpts")}</span>}
+          <span className={profileUnavailable ? "warning" : undefined}>{sourceStatus}</span>
+          {draft.provider === "gemini_live" && <span>{draft.audioConsent ? t("Audio hasta 12 s", "Up to 12 s of audio") : t("Sin permiso de audio", "No audio permission")}</span>}
+          {reuse?.usePreviousContext && <span>{cloud && reuse.allowPreviousContextInGemini
+            ? t("Conversación anterior autorizada", "Previous conversation authorized")
+            : t("Conversación anterior local", "Previous conversation on device")}</span>}
+          {draft.auto && <span>{autoPause ? t("Auto en espera", "Auto pending") : "Auto-Answer"}</span>}
+        </div>
+      </div>
     </nav>
     <section id="session-setup-content" className="session-setup-content" aria-labelledby="session-setup-title">
       <header className="session-setup-heading">
@@ -285,30 +353,44 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
         {step === 1 ? <>
           <fieldset className="session-profile-options">
             <legend>{t("Perfil", "Profile")}</legend>
-            {profiles.map(({ id, label, icon: Icon }) => <label className="session-profile-option" key={id} data-selected={draft.profile === id}>
-              <input type="radio" name="session-profile" value={id} checked={draft.profile === id} onChange={() => update({ profile: id })} />
-              <Icon aria-hidden="true" size={19} /><span>{t(label[0], label[1])}</span>
-            </label>)}
+            <div className="setup-profiles">
+              {profiles.map(({ id, label, icon: Icon }) => <label className="session-profile-option" key={id} data-selected={draft.profile === id}>
+                <input type="radio" name="session-profile" value={id} checked={draft.profile === id} onChange={() => {
+                  setProfileChanged(Boolean(draft.localSources.length || draft.geminiDocumentIds?.length || draft.geminiPdfPaths?.length || draft.audioConsent || reuse?.usePreviousContext));
+                  setSourcesExpanded(undefined);
+                  onChange(selectDraftProfile(draft, id));
+                }} />
+                <Icon aria-hidden="true" size={16} /><span>{t(label[0], label[1])}</span>
+              </label>)}
+            </div>
           </fieldset>
-          <label>{t("Nombre", "Name")}<input ref={titleField} data-dialog-focus name="session-title" required value={draft.title}
-            onChange={(event) => update({ title: event.target.value })} /></label>
-          <div className="session-calendar" data-linked={Boolean(selectedEvent)}>
-            {selectedEvent && <div className="session-calendar-linked">
-              <CalendarDays size={16} aria-hidden="true" />
-              <div><strong>{selectedEvent.title}</strong><small>{selectedEvent.allDay
-                ? `${allDayDate.format(selectedEvent.startMs)} · ${t("Todo el día", "All day")}`
-                : eventDate.format(selectedEvent.startMs)} · {selectedEvent.calendar}</small></div>
-            </div>}
-            <div className="session-calendar-actions">
-              <button ref={calendarButton} type="button" onClick={(event) => onCalendar(event.currentTarget)}>{!selectedEvent && <CalendarDays size={15} aria-hidden="true" />}{selectedEvent ? t("Cambiar evento", "Change event") : t("Elegir del calendario", "Choose from Calendar")}</button>
-              {selectedEvent && <button type="button" className="icon-button" title={t("Quitar evento del calendario", "Remove calendar event")} aria-label={t("Quitar evento del calendario", "Remove calendar event")} onClick={() => {
-                calendarButton.current?.focus({ preventScroll: true });
-                onClearCalendar();
-              }}><X size={15} aria-hidden="true" /></button>}
+          {profileChanged && <p role="status" className="setup-notice">{t(
+            "Revisa las fuentes del nuevo perfil. Se restablecieron los permisos del borrador y los archivos añadidos quedan solo en esta sesión.",
+            "Review the new profile's sources. Draft permissions were reset and added files are now limited to this session.")}</p>}
+          <div className="setup-meeting-name">
+            <label>{t("Nombre", "Name")}<input ref={titleField} data-dialog-focus name="session-title" required value={draft.title}
+              onChange={(event) => update({ title: event.target.value })} /></label>
+            <div className="session-calendar" data-linked={Boolean(selectedEvent)}>
+              {selectedEvent && <div className="session-calendar-linked">
+                <CalendarDays size={16} aria-hidden="true" />
+                <div><strong>{selectedEvent.title}</strong><small>{selectedEvent.allDay
+                  ? `${allDayDate.format(selectedEvent.startMs)} · ${t("Todo el día", "All day")}`
+                  : eventDate.format(selectedEvent.startMs)} · {selectedEvent.calendar}</small></div>
+              </div>}
+              <div className="session-calendar-actions">
+                <button ref={calendarButton} type="button" onClick={(event) => onCalendar(event.currentTarget)}>{!selectedEvent && <CalendarDays size={15} aria-hidden="true" />}{selectedEvent ? t("Cambiar evento", "Change event") : t("Elegir del calendario", "Choose from Calendar")}</button>
+                {selectedEvent && <button type="button" className="icon-button" title={t("Quitar evento del calendario", "Remove calendar event")} aria-label={t("Quitar evento del calendario", "Remove calendar event")} onClick={() => {
+                  calendarButton.current?.focus({ preventScroll: true });
+                  onClearCalendar();
+                }}><X size={15} aria-hidden="true" /></button>}
+              </div>
             </div>
           </div>
+          {agenda}
           <label>{t("Contexto o preparación", "Context or preparation")}<textarea name="session-brief" rows={3} value={draft.brief}
-            onChange={(event) => update({ brief: event.target.value })} placeholder={t("Agenda o notas", "Agenda or notes")} /></label>
+            onChange={(event) => update({ brief: event.target.value })} placeholder={draft.profile === "interview" ? t("Puesto, experiencia y temas para practicar", "Role, experience and topics to practise")
+              : t("¿Qué hay que aclarar hoy? Por ejemplo, confirmar si se mantienen los 30 días de retención.",
+                "What do we need to clarify today? For example, confirm whether the 30-day retention period still applies.")} /></label>
           {reuse && <section className="session-previous" aria-labelledby="session-previous-label">
             <div className="session-previous-heading">
               <History size={16} aria-hidden="true" />
@@ -333,79 +415,103 @@ export function SessionSetup({ draft, onChange, step, onStep, selectedEvent, onC
               </label>}
             </>}
           </section>}
-          <section className="session-documents" aria-labelledby="session-pdf-label">
-            <h3 id="session-pdf-label">{t("Documentos PDF", "PDF documents")}</h3>
-            {(draft.pdfPaths.length > 0 || Boolean(reuse?.documents.length)) && <ul className="session-document-list">
-              {reuse?.documents.map((document) => <li key={document.id}><FileText aria-hidden="true" size={16} /><span>{document.name}</span>
-                <button className="icon-button" type="button" aria-label={t(`Retirar ${document.name}`, `Remove ${document.name}`)}
-                  onClick={() => {
-                    addPdf.current?.focus();
-                    updateReuse({ documents: reuse.documents.filter((item) => item.id !== document.id) });
-                  }}><X size={15} aria-hidden="true" /></button></li>)}
-              {draft.pdfPaths.map((path, index) => {
-                const name = path.split(/[\\/]/).pop() ?? path;
-                return <li key={path}><FileText aria-hidden="true" size={16} /><span title={path}>{name}</span>
-                  <button className="icon-button" type="button" aria-label={t(`Retirar ${name}`, `Remove ${name}`)} onClick={() => {
-                    addPdf.current?.focus();
-                    update({ pdfPaths: draft.pdfPaths.filter((_, i) => i !== index) });
-                  }}><X size={15} aria-hidden="true" /></button></li>;
-              })}
-            </ul>}
-            <button className="session-add-pdf" ref={addPdf} type="button" onClick={() => { restorePdfFocus.current = true; onChoosePdf(); }}><Plus size={16} aria-hidden="true" /> {t("Añadir PDF", "Add PDF")}</button>
-          </section>
-          <SetupLocalSources sources={draft.localSources} inherited={inherited} profileError={profileError} retryProfile={retryProfile}
+          {pdfEditor}
+          <SetupLocalSources key={draft.profile} sources={draft.localSources} inherited={inherited} profileError={profileError} retryProfile={retryProfile}
+            excluded={draft.excludedSourceIds} onExclude={(excludedSourceIds) => update({ excludedSourceIds })}
             availability={availability} expanded={sourcesExpanded} onExpand={setSourcesExpanded} summaryRef={sourceSummary}
             onChange={(localSources) => update({ localSources })} />
         </> : <div className="session-settings">
           <section className="session-settings-group" aria-labelledby="session-transcription-title">
           <h3 id="session-transcription-title">{t("Transcripción", "Transcript")}</h3>
           <SettingsRow id="session-language" title={<><Languages size={15} aria-hidden="true" /> {t("Idioma de transcripción", "Transcription language")}</>} detail={languageDetail}>
-            <select id="session-language" aria-describedby={languageDetail ? "session-language-detail" : undefined} value={draft.language} onChange={(event) => update({ language: event.target.value as TranscriptionLanguage })}>
+            <select id="session-language" aria-describedby={languageDetail ? "session-language-detail" : undefined} value={draft.language} onChange={(event) => onChange(draftLanguage(draft, event.target.value as TranscriptionLanguage))}>
               {Object.entries(transcriptionLanguages).map(([id, label]) => <option key={id} value={id}>{t(...label)}</option>)}
             </select>
           </SettingsRow>
           <SettingsRow id="session-capture-model" title={<><Cpu size={15} aria-hidden="true" /> {t("Transcripción local", "Local transcription")}</>}>
-            <select id="session-capture-model" value={selectedModel} onChange={(event) => update({ captureModel: event.target.value })}>
+            <select id="session-capture-model" value={selectedModel} onChange={(event) => update({ captureModel: event.target.value, captureModelManual: true })}>
               <CaptureModelOptions language={draft.language} />
             </select>
           </SettingsRow>
-          <CaptureModelDownload model={selectedModel} available={readyModels.includes(selectedModel)} download={download}
+          {mismatch && <div className="setup-notice setup-language-warning" role="status">
+            <span>{t("Parakeet Ultra detectará el idioma automáticamente.", "Parakeet Ultra will detect the language automatically.")}</span>
+            <button type="button" onClick={() => update({ captureModel: "whisper-turbo", captureModelManual: false })}>
+              {draft.language === "es" ? t("Fijar español con Turbo", "Use Turbo for Spanish only") : t("Fijar inglés con Turbo", "Use Turbo for English only")}
+            </button>
+          </div>}
+          <CaptureModelDownload model={selectedModel} available={modelReady} download={download}
             onDownload={onDownload} onCancelDownload={onCancelDownload} />
+          {capture?.processId && <p className="setup-notice">{t(
+            "La aplicación seleccionada puede incluir el audio de varias pestañas.",
+            "The selected app may include audio from several tabs.")}</p>}
           </section>
           <section className="session-settings-group" aria-labelledby="session-assistance-title">
           <h3 id="session-assistance-title">{t("Asistencia", "Assistant")}</h3>
           <SettingsRow id="session-provider" title={t("Proveedor de respuestas", "Response provider")}>
-            <select id="session-provider" value={draft.provider} onChange={(event) => update({ provider: event.target.value as Provider, model: "", audioConsent: false })}>
+            <select id="session-provider" value={draft.provider} onChange={(event) => onChange(selectDraftProvider(draft, event.target.value as Provider))}>
               {Object.entries(providers).map(([id, label]) => <option value={id} key={id}>{t(...label)}</option>)}
             </select>
           </SettingsRow>
-          <SettingsRow id="session-review-sources" title={t("Fuentes locales", "Local sources")} detail={availability}>
+          {draft.provider !== "demo" && <ResponseModelSetting provider={draft.provider} value={draft.model} onChange={(model) => update({ model })} />}
+          {onSaveDefault && draft.provider !== "demo" && <div className="setup-default-provider">
+            {selectedDefault ? <span role="status">{t("Predeterminado para nuevas reuniones", "Default for new meetings")}</span>
+              : <button type="button" disabled={!validModel} onClick={() => onSaveDefault(draft.provider, draft.model.trim())}>
+                {t("Usar proveedor y modelo en nuevas reuniones", "Use provider and model for new meetings")}
+              </button>}
+          </div>}
+          {cloud && <div className="setup-notice">
+            <p>{t("Gemini puede recibir la pregunta, el contexto escrito y extractos de la reunión y las fuentes autorizadas.",
+              "Gemini may receive your question, written context and excerpts from this meeting and authorized sources.")}</p>
+            <p className={missingKey ? "warning" : undefined} role="status">
+              {keyAccess === "ready" ? t("Clave disponible. Conexión sin probar.", "Key available. Connection not tested.")
+                : keyAccess === "missing" ? t("Añade la clave en Ajustes. Puedes transcribir mientras tanto.", "Add a key in Settings. You can still transcribe.")
+                : keyAccess === "locked" ? t("Desbloquea la clave en Ajustes. Puedes seguir transcribiendo.", "Unlock the key in Settings. You can still transcribe.")
+                : keyAccess === "unknown" ? t("No se pudo comprobar la clave.", "Could not check the key.")
+                : t("Comprobando la clave…", "Checking key…")}
+            </p>
+          </div>}
+          {(documents.length > 0 || profilePdfs.error) && <details className="setup-pdf-review">
+            <summary>{t("Revisar PDF", "Review PDFs")} · {enabledPdfs.length}
+              {cloud && t(` · ${permittedPdfs} con permiso para Gemini`, ` · ${permittedPdfs} authorized for Gemini`)}
+            </summary>
+            {pdfEditor}
+          </details>}
+          <SettingsRow id="session-review-sources" title={t("Notas y repositorios", "Notes and repositories")} detail={availability}>
             <button id="session-review-sources" type="button" aria-label={t("Revisar fuentes locales", "Review local sources")} aria-describedby="session-review-sources-detail" onClick={() => {
               focusSources.current = true;
               setSourcesExpanded(true);
               onStep(1);
             }}>{t("Revisar fuentes locales", "Review local sources")}</button>
           </SettingsRow>
-          {draft.provider !== "demo" && <ResponseModelSetting provider={draft.provider} value={draft.model} onChange={(model) => update({ model })} />}
           {draft.provider === "gemini_live" && <SwitchSetting id="session-audio-consent" label={t("Autorizar audio para Gemini Live", "Allow audio for Gemini Live")}
-            detail={t("Hasta 12 segundos de audio reciente por consulta.", "Up to 12 seconds of recent audio per request.")} checked={draft.audioConsent} onChange={(audioConsent) => update({ audioConsent })} />}
+            detail={t("Hasta 12 segundos por consulta durante la captura.", "Up to 12 seconds per request while capturing.")} checked={draft.audioConsent} onChange={(audioConsent) => update({ audioConsent })} />}
           <SwitchSetting id="session-auto-answer" label="Auto-Answer"
+            detail={draft.auto && autoPause ? autoPause : t("Responde automáticamente a preguntas de la llamada.", "Automatically answer questions from the call.")}
             checked={draft.auto} onChange={(auto) => update({ auto })} />
           </section>
           <section className="session-settings-group" aria-labelledby="session-recording-title">
             <h3 id="session-recording-title">{t("Grabación", "Recording")}</h3>
             <SwitchSetting id="session-retain-audio" label={t("Guardar pistas WAV", "Save WAV tracks")}
+              detail={t("Conserva una copia en este Mac.", "Keeps a copy on this Mac.")}
               checked={draft.retainAudio} onChange={(retainAudio) => update({ retainAudio })} />
           </section>
         </div>}
       </fieldset>
       </div>
+      {onStart && (reuse || step === 2) && (captureError || !validModel || profileUnavailable) && <p className="warning session-setup-error" role="status">
+        {captureError || (!validModel ? t("Revisa el modelo en Configuración.", "Check the model in Settings.")
+          : t("Reintenta cargar las fuentes antes de iniciar la captura.", "Retry loading sources before starting capture."))}
+      </p>}
       {error && <p id="session-setup-error" className="warning session-setup-error" role="alert">{error}</p>}
       <footer className="session-setup-footer">
         {step === 1 ? <button type="button" onClick={onClose} disabled={busy}>{t("Cancelar", "Cancel")}</button> : <button type="button" onClick={(event) => changeStep(1, event.detail > 0)} disabled={busy}><ArrowLeft size={16} /> {t("Atrás", "Back")}</button>}
-        <button className="primary" type="submit" disabled={busy || !draft.title.trim()} onClick={(event) => { pointerSubmit.current = event.detail > 0; }}>
+        <button className={step === 1 || !onStart || !startReady ? "primary" : undefined} type="submit" disabled={busy || !draft.title.trim() || (step === 2 && (!validModel || loadingSources))} onClick={(event) => { pointerSubmit.current = event.detail > 0; }}>
           {step === 1 ? <>{t("Continuar", "Continue")} <ArrowRight size={16} /></> : busy ? t("Creando…", "Creating…") : t("Crear reunión", "Create meeting")}
         </button>
+        {onStart && (reuse || step === 2) && <button className={step === 2 && startReady ? "primary" : undefined} type="button"
+          disabled={!startReady} onClick={onStart}>
+          <Play size={15} aria-hidden="true" /> {t("Crear e iniciar captura", "Create and start capture")}
+        </button>}
       </footer>
     </section>
   </form>;

@@ -9,6 +9,9 @@ use tokio_tungstenite::{accept_async, WebSocketStream};
 #[path = "mixed_source_tests.rs"]
 mod mixed_source_tests;
 
+#[path = "flash_memory_tests.rs"]
+mod flash_memory_tests;
+
 fn prompt_test_meeting() -> memory::Meeting {
     memory::Meeting {
         id: "meeting".into(),
@@ -65,25 +68,71 @@ fn meeting_policy_blocks_cloud_overrides_and_requires_consent_for_live() {
 #[tokio::test]
 async fn consent_changes_cancel_manual_and_automatic_requests_for_the_affected_meeting() {
     let state = Requests::default();
+    let capture = capture::Capture::default();
     let mut receivers = Vec::new();
     for (id, meeting_id, automatic) in [("manual", "meeting", false), ("auto", "meeting", true), ("other", "other-meeting", false)] {
         let (cancel, receiver) = watch::channel(false);
         receivers.push(receiver);
         state.active.lock().await.insert(id.into(), ActiveRequest {
-            meeting_id: meeting_id.into(), previous_meeting_id: None, automatic, cancel,
+            meeting_id: meeting_id.into(), previous_meeting_id: None, automatic, has_audio: true, cancel,
         });
     }
     let live = MeetingOptions { provider: Some(Provider::GeminiLive), audio_consent: true, auto_answer: true, ..Default::default() };
     let manual_only = MeetingOptions { auto_answer: false, ..live.clone() };
-    state.update_meeting_options("meeting", || Ok((live, manual_only.clone()))).await.unwrap();
+    state.update_meeting_options("meeting", &capture, || Ok((live, manual_only.clone()))).await.unwrap();
     assert!(!*receivers[0].borrow());
     assert!(*receivers[1].borrow());
     assert!(!*receivers[2].borrow());
 
     let no_audio = MeetingOptions { audio_consent: false, ..manual_only.clone() };
-    state.update_meeting_options("meeting", || Ok((manual_only, no_audio))).await.unwrap();
+    state.update_meeting_options("meeting", &capture, || Ok((manual_only, no_audio))).await.unwrap();
     assert!(*receivers[0].borrow());
     assert!(!*receivers[2].borrow());
+}
+
+#[tokio::test]
+async fn switching_back_cannot_save_a_reply_that_finished_while_cancelling() {
+    let requests = Requests::default();
+    let capture = capture::Capture::default();
+    let flash = MeetingOptions { provider: Some(Provider::GeminiFlash), ..Default::default() };
+    let local = MeetingOptions { provider: Some(Provider::Ollama), ..Default::default() };
+    let mut receivers = Vec::new();
+    for (id, meeting_id) in [("cancelled", "m"), ("unchanged", "other")] {
+        let (cancel, receiver) = watch::channel(false);
+        receivers.push(receiver);
+        requests.active.lock().await.insert(id.into(), ActiveRequest {
+            meeting_id: meeting_id.into(), previous_meeting_id: None, automatic: false, has_audio: false, cancel,
+        });
+    }
+    requests.update_meeting_options("m", &capture, || Ok((flash.clone(), local.clone()))).await.unwrap();
+    requests.update_meeting_options("m", &capture, || Ok((local, flash))).await.unwrap();
+    // Both responses are already available, without another wait for the watch channel.
+    assert!(!requests.finish_request("cancelled").await);
+    assert!(requests.finish_request("unchanged").await);
+    assert!(requests.active.lock().await.is_empty());
+}
+
+#[tokio::test]
+async fn pause_cancels_audio_waiting_for_live_setup_but_preserves_text_only_questions() {
+    let requests = Requests::default();
+    let capture = capture::Capture::default();
+    let mut receivers = Vec::new();
+    for (id, meeting_id, has_audio) in [
+        ("automatic", "active", true), ("written", "active", true),
+        ("text", "active", false), ("other", "other", true),
+    ] {
+        let (cancel, receiver) = watch::channel(false);
+        receivers.push(receiver);
+        requests.active.lock().await.insert(id.into(), ActiveRequest {
+            meeting_id: meeting_id.into(), previous_meeting_id: None, automatic: id == "automatic", has_audio, cancel,
+        });
+    }
+    // A provider that is still setting up when pause returns must not get a
+    // permit for its first frame, even if capture has already resumed.
+    requests.stop_live_run(&capture, "active").await;
+    capture.set_live_run("active", Some(true));
+    assert_eq!(receivers.iter().map(|receiver| *receiver.borrow()).collect::<Vec<_>>(),
+        vec![true, true, false, false]);
 }
 
 fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
@@ -94,6 +143,7 @@ fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
         start_ms: Some(start_ms),
         speaker: Some("Invitado".into()),
         status: Some(Status::Unreviewed),
+        verified: false,
         summary: None,
         document_id: None,
         document_name: None,
@@ -102,6 +152,17 @@ fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
         meeting_id: None,
         meeting_title: None,
         citation_number: None,
+    }
+}
+
+#[test]
+fn live_recovers_spoken_bilingual_citations_without_inventing_references() {
+    let text = spoken_citations("30 days, source one. 90 días sin aprobar, fuente número dos.", 2);
+    assert_eq!(text, "30 days, [1]. 90 días sin aprobar, [2].");
+    assert_eq!(citation_indices(&text, 2), [1, 2]);
+    assert_eq!(spoken_citations("Source number 10, fuente dieciséis.", 16), "[10], [16].");
+    for text in ["source 0.", "fuente tres.", "source 1.2", "source one of the files", "source once."] {
+        assert_eq!(spoken_citations(text, 2), text);
     }
 }
 
@@ -125,6 +186,7 @@ fn gemini_flash_agreement_only_renders_verified_passages() {
         14_985,
     );
     agreement.status = Some(Status::Agreed);
+    agreement.verified = true;
     let sources = [transcript("question", question, 70_000), agreement];
     let model = response_model(Provider::GeminiFlash, None).unwrap();
     let prompt = factual_lookup_prompt(Provider::GeminiFlash, &model, question, &sources, false).unwrap();
@@ -164,6 +226,9 @@ fn gemini_flash_factual_route_preserves_advice_and_other_provider_models() {
         "How many days were agreed?",
         "¿Qué se aprobó sobre el registro?",
         "How should this work? Actually, I mean what did we decide to keep?",
+        "What did we agree about data retention? Is the later suggestion approved?",
+        "¿Qué acordamos sobre la retención? ¿Se aprobó la propuesta posterior?",
+        "Was the proposal to retain logs for 90 days approved?",
     ] {
         assert!(factual_lookup_prompt(Provider::GeminiFlash, DEFAULT_GEMINI_FLASH_MODEL, question, &[], false).is_some(), "{question}");
         assert!(factual_lookup_prompt(Provider::GeminiLive, DEFAULT_GEMINI_FLASH_MODEL, question, &[], false).is_none());
@@ -175,8 +240,32 @@ fn gemini_flash_factual_route_preserves_advice_and_other_provider_models() {
         "¿Cuánto tiempo deberíamos guardar los datos?",
         "¿Por qué acordamos conservar los datos?",
         "What did we agree? How should we implement that?",
+        "What did we agree? Should that proposal be approved?",
+        "¿Qué acordamos? ¿Se aprobó el cambio? ¿Cómo lo probarías?",
     ] {
         assert!(factual_lookup_prompt(Provider::GeminiFlash, DEFAULT_GEMINI_FLASH_MODEL, question, &[], false).is_none(), "{question}");
+    }
+}
+
+#[test]
+fn flash_preserves_decision_and_distinct_proposal_for_a_two_part_question() {
+    let mut agreement = transcript("agreement", "We agreed to retain the data for 30 days.", 180_000);
+    agreement.status = Some(Status::Agreed);
+    agreement.verified = true;
+    let mut proposal = transcript("proposal", "Propongo ampliar la retención de datos a 90 días.", 1_365_000);
+    proposal.status = Some(Status::Proposed);
+    let sources = [agreement, proposal];
+    for question in [
+        "What did we agree on about data retention? Is the later suggestion approved?",
+        "¿Qué acordamos sobre la retención de datos? ¿Se aprobó la propuesta posterior?",
+    ] {
+        let prompt = factual_lookup_prompt(
+            Provider::GeminiFlash, DEFAULT_GEMINI_FLASH_MODEL, question, &sources, false,
+        ).unwrap();
+        let answer = render_factual_lookup(&prompt, r#"{"sources":[1]}"#, &sources, false);
+        assert_eq!(citation_indices(&answer, sources.len()), [1, 2], "{question}: {answer}");
+        assert!(answer.contains("30 days") && answer.contains("90 días"));
+        assert!(answer.contains("**Proposal**") || answer.contains("**Propuesta**"));
     }
 }
 
@@ -185,6 +274,7 @@ fn ollama_factual_lookup_preserves_independent_original_sources_and_status() {
     let question = "What did we agree about data retention? Is the later suggestion approved?";
     let mut agreement = transcript("agreement", "We agreed to retain the logs for 30 days [9].", 3_000);
     agreement.status = Some(Status::Agreed);
+    agreement.verified = true;
     let mut proposal = transcript("proposal", "Propongo retener los datos durante 90 días.", 6_000);
     proposal.status = Some(Status::Proposed);
     let mut other_question = transcript("someone-asks", "Did we retain logs for 70 days?", 9_000);
@@ -229,6 +319,7 @@ fn ollama_lookup_does_not_infer_which_of_two_topical_proposals_was_requested() {
     let question = "What did we agree about data retention? Is the later suggestion approved?";
     let mut confirmation = transcript("agreement", "We agreed to retain the data for 30 days.", 3_000);
     confirmation.status = Some(Status::Agreed);
+    confirmation.verified = true;
     let mut one = transcript("one", "Propongo otra retención de 90 días.", 6_000);
     one.status = Some(Status::Proposed);
     let mut two = transcript("two", "Propongo otra retención de 120 días.", 9_000);
@@ -244,12 +335,155 @@ fn ollama_lookup_attributes_the_reviewed_summary_when_it_supplies_the_fact() {
     let question = "¿Qué se acordó sobre la retención?";
     let mut source = transcript("agreement", "Acordado.", 3_000);
     source.status = Some(Status::Agreed);
+    source.verified = true;
     source.summary = Some("Conservar los datos durante 30 días.".into());
     let sources = [source];
     let prompt = ollama_lookup_prompt(question, &sources, false).unwrap();
     let answer = render_factual_lookup(&prompt, r#"{"sources":[1]}"#, &sources, false);
     assert_eq!(answer, "**Confirmado** · Resumen revisado · “Conservar los datos durante 30 días.” [1]");
     assert_eq!(citation_indices(&answer, 1), [1]);
+}
+
+#[test]
+fn focused_auto_and_manual_permissions_prioritize_the_earlier_restriction() {
+    let question = "Can we send the invoice by email?";
+    let mut anchor = transcript("focus", question, 239_730);
+    anchor.status = Some(Status::Question);
+    let unrelated = transcript("other", "Export must return CSV.", 215_200);
+    let rule = transcript("rule", "La factura no se debe reenviar por correo, el identificador es ABC 74.", 117_243);
+    let mut sources = vec![anchor, unrelated];
+    let direct = vec![
+        transcript("later", "The invoice can now be sent by email.", 240_000),
+        transcript("overlap", "We must email the invoice.", 239_700),
+        rule.clone(), rule,
+    ];
+    prioritize_factual_passages(&mut sources, direct, |id, cutoff| {
+        assert_eq!(cutoff, 239_730);
+        Ok(id != "overlap")
+    }).unwrap();
+    assert_eq!(sources.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["focus", "rule", "other"]);
+    for provider in [Provider::Ollama, Provider::GeminiFlash] {
+        for automatic in [false, true] {
+            let ask = if automatic { question } else { "Sugiere qué puedo decir." };
+            let model = response_model(provider, None).unwrap();
+            let prompt = factual_lookup_prompt(provider, &model, ask, &sources, !automatic).unwrap();
+            assert_eq!(prompt.evidence["question"], question);
+            assert_eq!(prompt.evidence["source_passages"].as_array().unwrap().len(), 1);
+            let answer = render_factual_lookup(&prompt, r#"{"sources":[2]}"#, &sources, automatic);
+            assert!(answer.contains("no se debe reenviar"));
+            assert_eq!(citation_indices(&answer, sources.len()), [2]);
+            assert_eq!(render_factual_lookup(&prompt, r#"{"sources":[3]}"#, &sources, true), AUTO_NO_CONTEXT);
+        }
+    }
+}
+
+#[test]
+fn selected_retention_question_keeps_its_anchor_and_drops_unrelated_staging_decisions() {
+    let question = "What did we agree on about data retention? Is the later suggestion approved?";
+    let mut anchor = transcript("focus", question, 320_000);
+    anchor.status = Some(Status::Question);
+    let mut retries = transcript("retry", "We confirmed a retry limit of six attempts for the staging job.", 276_193);
+    retries.status = Some(Status::Agreed);
+    let mut hold = transcript("hold", "Let's keep that change pending. We haven't approved the proposal.", 259_943);
+    hold.status = Some(Status::Proposed);
+    let mut decision = transcript("decision", "We agree to retain the customer data for 30 days.", 99_283);
+    decision.status = Some(Status::Agreed);
+    let mut proposal = transcript("proposal", "Propongo ampliar la retención de los datos a 90 días.", 251_590);
+    proposal.status = Some(Status::Proposed);
+    let mut sources = vec![anchor, retries, hold];
+    prioritize_factual_passages(&mut sources, vec![decision, proposal], |_, _| Ok(true)).unwrap();
+    assert_eq!(sources[0].id, "focus");
+    for automatic in [false, true] {
+        let ask = if automatic { question } else { "Suggest a reply." };
+        let prompt = factual_lookup_prompt(Provider::Ollama, "gemma3:4b", ask, &sources, !automatic).unwrap();
+        assert!(!prompt.evidence.to_string().contains("staging"));
+        let answer = render_factual_lookup(&prompt, r#"{"sources":[2]}"#, &sources, automatic);
+        assert_eq!(citation_indices(&answer, sources.len()), [2, 3]);
+        assert!(answer.contains("30 days") && answer.contains("90 días") && answer.contains("**Proposal**"));
+    }
+}
+
+#[test]
+fn live_lookup_keeps_the_quoted_proposal_alongside_its_pending_status_after_an_asr_error() {
+    let question = "What did we agree on about data retention? Is the later suggestion approved?";
+    let mut anchor = transcript("focus", question, 314_000);
+    anchor.status = Some(Status::Question);
+    let mut decision = transcript("decision", "We agree to retain the customer data for 30 days. This is a confirmed requirement.", 35_110);
+    decision.status = Some(Status::Agreed);
+    // Keep the recognizer's actual wording. The selector may not repair the quote.
+    let mut proposal = transcript("proposal", "Propongo ampliar la retención de los gatos a 90 días. Es una propuesta para evaluar.", 187_390);
+    proposal.status = Some(Status::Proposed);
+    let mut hold = transcript("hold", "Let's keep that change pending. We haven't approved the proposal.", 195_770);
+    hold.status = Some(Status::Proposed);
+    let sources = [anchor, decision, proposal, hold];
+    let prompt = ollama_lookup_prompt(question, &sources, false).unwrap();
+    let answer = render_factual_lookup(&prompt, r#"{"sources":[2,4]}"#, &sources, true);
+    assert_eq!(citation_indices(&answer, sources.len()), [2, 3, 4]);
+    assert!(answer.contains("30 days") && answer.contains("gatos a 90 días"));
+    assert!(answer.contains("haven't approved the proposal"));
+}
+
+#[test]
+fn live_field_lookup_separates_export_format_from_checklist_date_and_staging_budget() {
+    let first = "How should we export the billing record?";
+    let correction = "Actually, I mean the test export endpoint, which format should it return?";
+    let merged = format!("{first} {correction}");
+    assert_eq!(factual::retrieval_question(&merged), correction);
+    let date = "¿Qué fecha vimos para la lista de exportación?";
+    assert_eq!(factual::retrieval_question(date), date);
+    let mut anchor = transcript("focus", correction, 150_990);
+    anchor.status = Some(Status::Question);
+    let mut earlier = transcript("earlier", first, 146_040);
+    earlier.status = Some(Status::Question);
+    let mut budget = transcript("budget", "The old staging budget was 42 euros, that figure is superseded, we approve €58 for staging.", 95_930);
+    budget.status = Some(Status::Agreed);
+    let mut sources = [
+        anchor,
+        transcript("endpoint", "The draft export endpoint is called API 7, it should return CSV.", 26_460),
+        transcript("checklist", "Camilla owns the export checklist. It is due on December 4, 2026.", 74_360),
+        earlier,
+        transcript("slack", "Podemos activar la integración de Slack.", 134_020),
+        budget,
+    ];
+    for (question, number, value) in [(merged.as_str(), 2usize, "CSV"), (date, 3, "December 4, 2026")] {
+        if question == date {
+            sources[0].text = date.to_owned();
+            sources[0].start_ms = Some(293_000);
+        }
+        let prompt = factual_lookup_prompt(Provider::Ollama, "gemma3:4b", question, &sources, false).unwrap();
+        let passages = prompt.evidence["source_passages"].as_array().unwrap();
+        assert_eq!(passages.len(), 1);
+        assert_eq!(passages[0]["number"], number);
+        assert!(!prompt.evidence.to_string().contains("budget"));
+        let raw = format!(r#"{{"sources":[{number}]}}"#);
+        let answer = render_factual_lookup(&prompt, &raw, &sources, true);
+        assert_eq!(citation_indices(&answer, sources.len()), [number]);
+        assert!(answer.contains(value));
+        assert_eq!(render_factual_lookup(&prompt, r#"{"sources":[6]}"#, &sources, true), AUTO_NO_CONTEXT);
+    }
+}
+
+#[test]
+fn unrelated_inferred_decision_alone_cannot_answer_a_factual_question() {
+    let mut budget = transcript("budget", "We approve €58 for staging.", 602_000);
+    budget.status = Some(Status::Agreed);
+    let sources = [
+        transcript("checklist", "Camilla owns the export checklist.", 408_000),
+        budget,
+    ];
+    for question in [
+        "Actually, I mean the test export endpoint, which format should it return?",
+        "¿Qué se aprobó sobre la exportación?",
+    ] {
+        let prompt = ollama_lookup_prompt(question, &sources, false).unwrap();
+        let unrelated = r#"{"sources":[2]}"#;
+        assert_eq!(render_factual_lookup(&prompt, unrelated, &sources, true), AUTO_NO_CONTEXT);
+        assert!(!render_factual_lookup(&prompt, unrelated, &sources, false).contains("58"));
+    }
+    let question = "What is the approved staging budget?";
+    let prompt = ollama_lookup_prompt(question, &sources, false).unwrap();
+    let answer = render_factual_lookup(&prompt, r#"{"sources":[2]}"#, &sources, false);
+    assert!(answer.contains("58") && answer.contains("Needs review"));
 }
 
 #[test]
@@ -422,6 +656,7 @@ fn automatic_focus_preserves_the_detected_question_instead_of_the_entire_turn() 
     assert_eq!(retry.evidence["sources"][2]["transcript_ms"], 35_000);
     assert!(retry.instructions.contains("Answer the question supplied in the question field"));
     assert!(retry.instructions.contains("Identify and cite anything that was clarified afterward"));
+    assert!(retry.instructions.contains("Never attribute that request to the speaker"));
     assert!(!retry.instructions.contains("Automatic response rules"));
 }
 
@@ -766,7 +1001,7 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
         text: "Use an outbox and make the consumer idempotent.".into(),
         dependencies: vec![("private-note".into(), "citation".into())],
         previous_meeting_id: None,
-        screenshot_id: None,
+        attachments: Default::default(),
         sql_turn_id: None,
     };
     assert!(!previous.can_refine(&ask));
@@ -788,11 +1023,11 @@ async fn lifecycle_deletion_cancels_and_forgets_queries_and_replies_using_delete
         let (cancel, receiver) = watch::channel(false);
         receivers.push(receiver);
         state.active.lock().await.insert(id.into(), ActiveRequest {
-            meeting_id: meeting.into(), previous_meeting_id: previous.map(str::to_owned), automatic: false, cancel,
+            meeting_id: meeting.into(), previous_meeting_id: previous.map(str::to_owned), automatic: false, has_audio: false, cancel,
         });
         state.proposals.lock().await.push_back(PreviousReply {
             id: id.into(), meeting_id: meeting.into(), cloud: false, question: "?".into(),
-            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), screenshot_id: None, sql_turn_id: None,
+            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), attachments: Default::default(), sql_turn_id: None,
         });
     }
     state.forget_meeting("origin").await;
@@ -813,6 +1048,7 @@ fn factual_local_lookup_does_not_prompt_for_a_technical_proposal() {
         start_ms: None,
         speaker: None,
         status: None,
+        verified: false,
         summary: None,
         document_id: None,
         document_name: None,
@@ -1290,12 +1526,40 @@ async fn gemini_flash_stream_surfaces_sanitized_nonretryable_errors() {
     }).await.expect("Flash terminal error fixture timed out");
 }
 
-async fn recv_json(socket: &mut WebSocketStream<TcpStream>) -> Value {
+trait LiveTransport: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin {}
+impl LiveTransport for tokio::io::DuplexStream {}
+impl LiveTransport for TcpStream {}
+type LiveSocket = WebSocketStream<Box<dyn LiveTransport>>;
+
+// Use loopback when available. A sandbox that denies listeners can still
+// exercise the complete WebSocket handshake, framing and backpressure.
+async fn live_pair() -> (LiveSocket, LiveSocket) {
+    let (client, server): (Box<dyn LiveTransport>, Box<dyn LiveTransport>) =
+        match TcpListener::bind("127.0.0.1:0").await {
+            Ok(listener) => {
+                let address = listener.local_addr().unwrap();
+                let (client, server) = tokio::join!(TcpStream::connect(address), listener.accept());
+                (Box::new(client.unwrap()), Box::new(server.unwrap().0))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                let (client, server) = tokio::io::duplex(16 * 1024);
+                (Box::new(client), Box::new(server))
+            }
+            Err(error) => panic!("WebSocket listener: {error}"),
+        };
+    let (client, server) = tokio::join!(
+        tokio_tungstenite::client_async("ws://fixture.invalid/live", client),
+        accept_async(server),
+    );
+    (client.unwrap().0, server.unwrap())
+}
+
+async fn recv_json(socket: &mut LiveSocket) -> Value {
     let message = socket.next().await.unwrap().unwrap();
     serde_json::from_str(message.to_text().unwrap()).unwrap()
 }
 
-async fn send_json(socket: &mut WebSocketStream<TcpStream>, value: Value) {
+async fn send_json(socket: &mut LiveSocket, value: Value) {
     socket
         .send(Message::Text(value.to_string().into()))
         .await
@@ -1303,17 +1567,66 @@ async fn send_json(socket: &mut WebSocketStream<TcpStream>, value: Value) {
 }
 
 #[tokio::test]
+async fn gemini_live_history_sends_only_text_when_the_capture_has_stopped() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (client, mut socket) = live_pair().await;
+        let server = tokio::spawn(async move {
+            assert!(recv_json(&mut socket).await.get("setup").is_some());
+            send_json(&mut socket, json!({"setupComplete":{}})).await;
+            let message = recv_json(&mut socket).await;
+            assert!(message.get("realtimeInput").is_none());
+            assert_eq!(message["clientContent"]["turnComplete"], true);
+            assert!(message["clientContent"]["turns"][0]["parts"][0]["text"].as_str().unwrap().contains("30 days."));
+            send_json(&mut socket, json!({"serverContent":{"turnComplete":true}})).await;
+            assert!(!matches!(socket.next().await, Some(Ok(Message::Text(_) | Message::Binary(_)))));
+        });
+        let audio = capture::Capture::default().recent_pcm("meeting");
+        let prompt = meeting_prompt("How long?", &prompt_test_meeting(), &[transcript("test", "30 days.", 1_000)]);
+        stream_live_frames(client, "fixture-live", &prompt, &audio, |_| {}, Instant::now(), || async { Ok(()) })
+            .await.unwrap();
+        server.await.unwrap();
+    }).await.expect("WS fixture timed out");
+}
+
+#[tokio::test]
+async fn gemini_live_pause_during_audio_stops_the_next_chunk_and_evidence() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (client, mut socket) = live_pair().await;
+        let server = tokio::spawn(async move {
+            assert!(recv_json(&mut socket).await.get("setup").is_some());
+            send_json(&mut socket, json!({"setupComplete":{}})).await;
+            assert!(recv_json(&mut socket).await["realtimeInput"].get("activityStart").is_some());
+            assert!(recv_json(&mut socket).await["realtimeInput"].get("audio").is_some());
+            assert!(!matches!(socket.next().await, Some(Ok(Message::Text(_) | Message::Binary(_)))));
+        });
+        let requests = Requests::default();
+        let capture = capture::Capture::default();
+        let (cancel, receiver) = watch::channel(false);
+        requests.active.lock().await.insert("q".into(), ActiveRequest {
+            meeting_id: "m".into(), previous_meeting_id: None, automatic: true, has_audio: true, cancel,
+        });
+        let prompt = meeting_prompt("How long?", &prompt_test_meeting(), &[transcript("test", "30 days.", 1_000)]);
+        let checks = std::sync::atomic::AtomicUsize::new(0);
+        let result = stream_live_frames(client, "fixture-live", &prompt, &[7; 6_400], |_| {}, Instant::now(), || async {
+            if checks.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 3 {
+                requests.stop_live_run(&capture, "m").await;
+            }
+            if *receiver.borrow() { Err("paused".into()) } else { Ok(()) }
+        }).await;
+        assert_eq!(result.err().as_deref(), Some("paused"));
+        server.await.unwrap();
+    }).await.expect("WS fixture timed out");
+}
+
+#[tokio::test]
 async fn gemini_live_rechecks_policy_after_delayed_setup_before_transmitting_context() {
     tokio::time::timeout(Duration::from_secs(5), async {
-        let listener = fixture_listener().await;
-        let endpoint = url::Url::parse(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let (client, mut socket) = live_pair().await;
         let live = std::sync::Arc::new(SyncMutex::new(MeetingOptions {
             provider: Some(Provider::GeminiLive), audio_consent: true, ..Default::default()
         }));
         let server_options = live.clone();
         let server = tokio::spawn(async move {
-            let (connection, _) = listener.accept().await.unwrap();
-            let mut socket = accept_async(connection).await.unwrap();
             let setup = recv_json(&mut socket).await;
             assert!(setup.get("setup").is_some());
             assert!(!setup.to_string().contains("Confidential transcript."));
@@ -1325,7 +1638,7 @@ async fn gemini_live_rechecks_policy_after_delayed_setup_before_transmitting_con
             "What changed?", &prompt_test_meeting(), &[transcript("test", "Confidential transcript.", 1_000)],
         );
         let ask = policy_test_ask(Provider::GeminiLive, false);
-        let result = stream_live_at(&endpoint, "fixture-live", &prompt, &[1, 2, 3], |_| {}, Instant::now(), || async {
+        let result = stream_live_frames(client, "fixture-live", &prompt, &[1, 2, 3], |_| {}, Instant::now(), || async {
             authorized_response_model(&live.lock().unwrap(), &ask).map(|_| ())
         }).await;
         assert_eq!(result.err().as_deref(), Some("Autoriza el audio para esta reunión"));
@@ -1336,17 +1649,15 @@ async fn gemini_live_rechecks_policy_after_delayed_setup_before_transmitting_con
 #[tokio::test]
 async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
     tokio::time::timeout(Duration::from_secs(5), async {
-        let listener = fixture_listener().await;
-        let endpoint = url::Url::parse(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let (first_client, first_socket) = live_pair().await;
+        let (retry_client, retry_socket) = live_pair().await;
         let prompt = meeting_prompt(
             "How long?",
             &prompt_test_meeting(),
             &[transcript("retention", "30 days.", 3_000), transcript("pending", "90 days pending.", 33_000)],
         );
         let server = tokio::spawn(async move {
-            for attempt in 0..2 {
-                let (connection, _) = listener.accept().await.unwrap();
-                let mut socket = accept_async(connection).await.unwrap();
+            for (attempt, mut socket) in [first_socket, retry_socket].into_iter().enumerate() {
                 let setup = recv_json(&mut socket).await;
                 assert_eq!(setup["setup"]["model"], "models/fixture-live");
                 assert_eq!(setup["setup"]["generationConfig"]["responseModalities"], json!(["AUDIO"]));
@@ -1383,12 +1694,12 @@ async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
         });
         let input: Vec<i16> = (0..=3200).collect();
         let start = Instant::now();
-        let first = stream_live_at(&endpoint, "fixture-live", &prompt, &input, |_| {}, start, || async { Ok(()) }).await;
+        let first = stream_live_frames(first_client, "fixture-live", &prompt, &input, |_| {}, start, || async { Ok(()) }).await;
         assert_eq!(first.err().as_deref(), Some("Gemini Live interrumpió la solicitud"));
         println!("Gemini Live WS goAway: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
         let received = SyncMutex::new(Vec::new());
         let start = Instant::now();
-        let answer = stream_live_at(&endpoint, "fixture-live", &prompt, &input, |text| {
+        let answer = stream_live_frames(retry_client, "fixture-live", &prompt, &input, |text| {
             received.lock().unwrap().push(text.to_owned());
         }, start, || async { Ok(()) }).await.unwrap();
         server.await.unwrap();
@@ -1428,4 +1739,40 @@ fn local_requests_keep_the_model_loaded_and_report_how_they_ended() {
     assert_eq!(outcome(false, "Falta una fuente.", 0, 0), "no_sources");
     assert_eq!(outcome(false, "Siete años.", 3, 0), "uncited");
     assert_eq!(outcome(false, "Siete años [1].", 3, 1), "answer");
+}
+
+// Inspect the actual Flash request and Live frame evidence without opening a network connection.
+pub(in crate::whisperbuddy) fn attachment_payloads(
+    meeting: &memory::Meeting,
+    question: &str,
+    sources: &[Source],
+) -> [String; 2] {
+    let model = DEFAULT_GEMINI_FLASH_MODEL;
+    let live = response_prompt(question, meeting, sources, false);
+    let flash = factual_lookup_prompt(Provider::GeminiFlash, model, question, sources, false);
+    let prompt = flash.as_ref().unwrap_or(&live);
+    let request = gemini_text_request(
+        &http().unwrap(), model, "synthetic", prompt, gemini_generation_config(prompt, 256),
+    ).unwrap().build().unwrap();
+    let body = request.body().unwrap().as_bytes().unwrap();
+    [String::from_utf8_lossy(body).into_owned(), live.evidence.to_string()]
+}
+
+#[test]
+fn inferred_decision_is_citable_but_not_confirmed_by_either_prompt_or_fallback() {
+    let question = "What did we agree about data retention?";
+    let mut inferred = transcript("agreement", "We agreed to retain the data for 30 days.", 3_000);
+    inferred.status = Some(Status::Agreed);
+    inferred.meeting_title = Some("Earlier".into());
+    inferred.meeting_id = Some("earlier".into());
+    let sources = [inferred];
+    let factual = ollama_lookup_prompt(question, &sources, false).unwrap();
+    assert_eq!(factual.evidence["source_passages"][0]["status"], "unreviewed");
+    assert_eq!(factual.evidence["source_passages"][0]["previous_meeting"], "Earlier");
+    let answer = render_factual_lookup(&factual, r#"{"sources":[1]}"#, &sources, false);
+    assert!(answer.contains("Previous meeting") && answer.contains("Needs review") && answer.contains("[1]"));
+    assert!(!answer.contains("**Confirmed**"));
+    let freeform = response_prompt_for(question, &prompt_test_meeting(), &sources, PromptTarget::Question);
+    assert_eq!(freeform.evidence["sources"][0]["status"], "unreviewed");
+    assert!(demo(&sources).starts_with("Por revisar"));
 }
