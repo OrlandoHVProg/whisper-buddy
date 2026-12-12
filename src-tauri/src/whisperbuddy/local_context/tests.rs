@@ -257,15 +257,16 @@ fn graph_paths(index: &Index, cloud: bool) -> Vec<PathBuf> {
 }
 
 #[test]
-fn bilingual_implementation_lookup_cites_code_instead_of_generic_docs() {
+fn bilingual_implementation_lookup_retrieves_the_code_alongside_docs() {
     let (fixture, root, _) = graph_repo();
-    fixture.write("repo/src/access.ts", "export function deleteRecording() {
-  return removeAudioFile();
-}
-");
-    fixture.write("repo/guide.md", "# Ayuda
-¿Dónde se elimina un archivo de grabación? Consulta al equipo.
-");
+    fixture.write(
+        "repo/src/access.ts",
+        "export function deleteRecording() { return removeAudioFile(); }\nexport function saveReceipt() { return false; }\n",
+    );
+    fixture.write(
+        "repo/guide.md",
+        "# Ayuda\n¿Dónde se elimina un archivo de grabación? Consulta al equipo.\n",
+    );
     git(&root, &["add", "src/access.ts", "guide.md"]);
     commit_graph_fixture(&root);
     let index = fixture.index();
@@ -274,6 +275,8 @@ fn bilingual_implementation_lookup_cites_code_instead_of_generic_docs() {
     let hits = index.search(meeting("lookup"), query, false, 5).unwrap();
     let code = hits.iter().find(|hit| hit.relative_path == Path::new("src/access.ts")).unwrap();
     assert!(code.text.contains("removeAudioFile"));
+    let named = index.search(meeting("lookup"), "How does saveReceipt handle the file?", false, 5).unwrap();
+    assert!(named[0].text.contains("function saveReceipt"));
     assert!(!index.resolve(meeting("lookup"), &code.id).unwrap().changed);
     assert!(index.search(meeting("lookup"), query, true, 5).unwrap().is_empty());
 }

@@ -1233,7 +1233,14 @@ impl SearchTerms {
         // identifier. Expand common engineering vocabulary for that route,
         // keeping ordinary document and spoken factual searches unchanged.
         let lower = query.to_lowercase();
-        let implementation = [
+        let identifiers: Vec<_> = query.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+            .filter(|s| (3..=80).contains(&s.len()))
+            .filter(|s| s.contains('_') || s.as_bytes().windows(2)
+                .any(|pair| pair[0].is_ascii_lowercase() && pair[1].is_ascii_uppercase()))
+            .take(4)
+            .map(str::to_owned)
+            .collect();
+        let implementation = identifiers.is_empty() && [
             "where ", "how does ", "which part", "what part", "in the code", "which function",
             "dónde ", "donde ", "en qué archivo", "which file", "what file", "cómo se ", "como se ", "qué parte", "que parte",
             "implement", "en el código", "en el codigo", "qué función", "que funcion",
@@ -1265,7 +1272,6 @@ impl SearchTerms {
             &["prepar", "setup"],
             &["fuente", "source"],
             &["cita", "citati", "referenc"],
-            &["atajo", "shortcut", "hotkey", "keybind"],
             &["pregunt", "question", "ask"],
             &["respuesta", "answer", "reply"],
             &["resum", "summar"],
@@ -1274,6 +1280,7 @@ impl SearchTerms {
             &["micrófono", "microfono", "microphone", "mic"],
         ];
         const EQUIVALENTS: &[&[&str]] = &[
+            &["atajo", "shortcut", "hotkey", "keybind"],
             &["retenc", "reten", "retain", "conserv"],
             &["recibo", "receipt"],
             &["acord", "agree", "aprob", "approv", "decid"],
@@ -1297,6 +1304,9 @@ impl SearchTerms {
         let groups: Vec<Vec<String>> = words
             .iter()
             .filter_map(|word| {
+                if identifiers.iter().any(|name| name.to_lowercase() == *word) {
+                    return Some(vec![word.clone()]);
+                }
                 let alternatives = CODE_TERMS
                     .iter()
                     .filter(|_| implementation)
@@ -1339,12 +1349,7 @@ impl SearchTerms {
             .trim()
             .to_lowercase();
         let caller_symbols = if matches!(super::graph_direction(query), Some((super::graphify::Direction::Incoming, 1))) {
-            query.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
-                .filter(|s| (3..=80).contains(&s.len()))
-                .filter(|s| s.contains('_') || s.chars().skip(1).any(char::is_uppercase))
-                .take(4)
-                .map(str::to_owned)
-                .collect()
+            identifiers
         } else {
             Vec::new()
         };

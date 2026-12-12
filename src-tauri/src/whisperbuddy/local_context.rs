@@ -987,6 +987,15 @@ impl Index {
                     terms.relevance(&candidate.hit),
                 ))
             });
+            // Preserve a named declaration and matching lexical calls when
+            // graph neighbours include imports or test-only references.
+            let leading = if caller.is_some() && limit > 2 {
+                candidates.iter().take(3.min(limit - 1))
+                    .take_while(|candidate| terms.exact_score(&candidate.hit) >= 8)
+                    .count().max(leading)
+            } else {
+                leading
+            };
             let related = graph_query
                 .filter(|_| limit > leading)
                 .map_or_else(Vec::new, |(direction, _)| {
