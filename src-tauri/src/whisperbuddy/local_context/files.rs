@@ -14,10 +14,21 @@ const MAX_FILE: u64 = 512 * 1024;
 const MAX_SOURCE_BYTES: usize = 96 * 1024 * 1024;
 pub(super) const MAX_FRAGMENT_CHARS: usize = 1_450;
 const WRAPPED_LINES: &str = "lines2:";
+const SPLIT_IDENTIFIERS: &str = "words2:";
 
-/// Older indexes retained only the first passage of each physical line.
-/// A refresh must revisit affected files even when their content hash matches.
-pub(super) fn missing_line_tails(stamp: Option<&str>, text: &str) -> bool {
+fn is_code(path: &Path) -> bool {
+    !matches!(
+        path.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase().as_str(),
+        "md" | "txt" | "rst" | "json" | "toml" | "yaml" | "yml" | "css" | "scss" | "html" | "xml" | ""
+    )
+}
+
+/// A refresh must revisit old code lacking split identifiers, and long lines
+/// missing their tails, even when the file's content hash still matches.
+pub(super) fn needs_reindex(path: &Path, stamp: Option<&str>, text: &str) -> bool {
+    if is_code(path) {
+        return !stamp.is_some_and(|stamp| stamp.starts_with(SPLIT_IDENTIFIERS));
+    }
     text.len() > MAX_FRAGMENT_CHARS
         && !stamp.is_some_and(|stamp| stamp.starts_with(WRAPPED_LINES))
         && text.lines().any(|line| line.chars().nth(MAX_FRAGMENT_CHARS).is_some())
@@ -96,8 +107,9 @@ impl FileStamp {
     }
 
     /// Text that changes whenever the file is rewritten, replaced or touched.
-    pub fn token(&self) -> String {
-        let version = if self.len() > MAX_FRAGMENT_CHARS { WRAPPED_LINES } else { "" };
+    pub fn token(&self, path: &Path) -> String {
+        let version = if is_code(path) { SPLIT_IDENTIFIERS }
+            else if self.len() > MAX_FRAGMENT_CHARS { WRAPPED_LINES } else { "" };
         let modified = self
             .modified
             .duration_since(UNIX_EPOCH)
@@ -1016,9 +1028,28 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
     boundaries.push((lines.len(), None));
     let mut chunks = Vec::new();
     let mut occurrences = HashMap::<String, usize>::new();
+    let mut enclosing = Vec::<(usize, String)>::new();
     for bounds in boundaries.windows(2) {
         let (start, label) = &bounds[0];
         let end = bounds[1].0;
+        // A local declaration (especially a JS const) starts a citation of
+        // its own. Preserve the enclosing routine as a retrieval hint only.
+        // Never join passages or change the source location of the citation.
+        let mut parent = None;
+        if !markdown && is_code(path) && *start < lines.len() {
+            let line = lines[*start];
+            let indent = line.len() - line.trim_start().len();
+            enclosing.retain(|(depth, _)| *depth < indent);
+            parent = enclosing.last().map(|(_, words)| words.clone());
+            if let Some(name) = label {
+                let routine = line.split_whitespace().take(6).any(|word| {
+                    matches!(word, "fn" | "function" | "func" | "fun" | "def" | "class")
+                }) || line.contains("=> {");
+                if routine && !line.trim_end().ends_with('}') {
+                    enclosing.push((indent, lexical_words(name).join(" ")));
+                }
+            }
+        }
         let label_key = label.as_deref().unwrap_or("").to_lowercase();
         let occurrence = occurrences.entry(label_key.clone()).or_default();
         *occurrence += 1;
@@ -1054,7 +1085,7 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
                 } else {
                     String::new()
                 };
-                let symbols = if markdown {
+                let mut symbols = if markdown {
                     String::new()
                 } else {
                     label
@@ -1062,6 +1093,30 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
                         .map(|symbol| lexical_words(symbol).join(" "))
                         .unwrap_or_default()
                 };
+                // FTS splits on underscores but not on case changes. Index just
+                // the additional words in calls and expressions, never changing
+                // the cited body, its line boundaries or its stable key.
+                if is_code(path) {
+                    if let Some(words) = &parent {
+                        symbols.push(' ');
+                        symbols.push_str(words);
+                    }
+                    let mut seen = HashSet::new();
+                    for word in body.split(|ch: char| !ch.is_alphanumeric()) {
+                        if word.len() > 160 || !word.bytes().any(|b| b.is_ascii_uppercase()) {
+                            continue;
+                        }
+                        for part in case_parts(word).filter(|word| word.len() >= 3) {
+                            if seen.len() < 64 && seen.insert(part) {
+                                symbols.push(' ');
+                                symbols.push_str(part);
+                            }
+                        }
+                        if seen.len() == 64 {
+                            break;
+                        }
+                    }
+                }
                 let mut key = if let Some(block) = &block {
                     format!("block:{block}:{occurrence}:{ordinal}")
                 } else {
@@ -1093,8 +1148,33 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
     chunks
 }
 
-// Keep identifiers intact, and add components for letter-case transitions in
-// code identifiers: retryInvoice -> retry, invoice; CSVBuffer -> csv, buffer.
+// Only emit extra components for compound names, e.g. CSVBuffer → CSV, Buffer.
+fn case_parts(word: &str) -> impl Iterator<Item = &str> {
+    let mut previous = None::<char>;
+    let mut start = 0;
+    let mut chars = word.char_indices().peekable();
+    std::iter::from_fn(move || {
+        while let Some((offset, current)) = chars.next() {
+            let last = previous.replace(current);
+            if current.is_uppercase()
+                && last.is_some_and(|last| {
+                    last.is_lowercase() || last.is_numeric()
+                        || (last.is_uppercase() && chars.peek().is_some_and(|(_, next)| next.is_lowercase()))
+                })
+            {
+                let part = &word[start..offset];
+                start = offset;
+                return Some(part);
+            }
+        }
+        (start > 0 && start < word.len()).then(|| {
+            let part = &word[start..];
+            start = word.len();
+            part
+        })
+    })
+}
+
 fn lexical_words(text: &str) -> Vec<String> {
     let mut words = Vec::new();
     for word in text
@@ -1102,26 +1182,7 @@ fn lexical_words(text: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
     {
         words.push(word.to_lowercase());
-        let characters: Vec<_> = word.char_indices().collect();
-        let mut start = 0;
-        for index in 1..characters.len() {
-            let (offset, current) = characters[index];
-            let previous = characters[index - 1].1;
-            let next_is_lower = characters
-                .get(index + 1)
-                .is_some_and(|entry| entry.1.is_lowercase());
-            if current.is_uppercase()
-                && (previous.is_lowercase()
-                    || previous.is_numeric()
-                    || (previous.is_uppercase() && next_is_lower))
-            {
-                words.push(word[start..offset].to_lowercase());
-                start = offset;
-            }
-        }
-        if start > 0 {
-            words.push(word[start..].to_lowercase());
-        }
+        words.extend(case_parts(word).map(str::to_lowercase));
     }
     words
 }
@@ -1135,15 +1196,24 @@ enum CodeIntent {
 pub(super) struct SearchTerms {
     pub expression: String,
     pub precise_expression: Option<String>,
-    groups: Vec<Vec<String>>,
+    group_count: usize,
+    // Narrow the hot prefix loop to one ASCII initial (or non-letter bucket).
+    prefixes: [Vec<(String, u32)>; 27],
     code_intent: Option<CodeIntent>,
     caller_symbols: Vec<String>,
-    pub(super) implementation: bool,
+    implementation: bool,
+    behavior: bool,
+    pub(super) descriptive: bool,
     exact: Vec<String>,
     full: String,
 }
 
 impl SearchTerms {
+    fn bucket(word: &str) -> usize {
+        word.as_bytes().first().filter(|b| b.is_ascii_lowercase())
+            .map_or(26, |b| usize::from(b - b'a'))
+    }
+
     pub fn new(query: &str) -> Option<Self> {
         let stop_words = [
             "about",
@@ -1197,7 +1267,14 @@ impl SearchTerms {
             "who",
             "will",
             "with",
-            "would",
+            "would", "and", "can", "my", "or", "to", "this", "there", "your", "its", "into",
+            "each", "both", "was", "did", "happens", "happen", "been", "have", "be", "an",
+            "has", "after", "before", "another", "by", "should", "during", "them", "at", "may",
+            "puedo", "puede", "podemos", "si", "sin", "otra", "otro", "cada", "mi", "alguien",
+            "tengo", "antes", "después", "despues", "cuando", "cuándo", "parte", "part", "ser",
+            "son", "sea", "sean", "nos", "dijo", "entre", "está", "cuánto", "cuanto",
+            "app", "without", "while", "still", "already", "must",
+            "desde", "pasa", "ocurre", "aplicación", "aplicacion", "sigue", "hace",
         ];
         let literal_words = lexical_words(query);
         let production = literal_words.iter().any(|word| {
@@ -1229,9 +1306,9 @@ impl SearchTerms {
         if words.is_empty() {
             return None;
         }
-        // A question about where a behaviour is implemented often has no
-        // identifier. Expand common engineering vocabulary for that route,
-        // keeping ordinary document and spoken factual searches unchanged.
+        // Preserve the literal route for named lookups. A descriptive query
+        // can refer to an English identifier using Spanish nouns, or vice versa.
+        // Match a family once, even in a bilingual passage.
         let lower = query.to_lowercase();
         let identifiers: Vec<_> = query.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
             .filter(|s| (3..=80).contains(&s.len()))
@@ -1240,18 +1317,29 @@ impl SearchTerms {
             .take(4)
             .map(str::to_owned)
             .collect();
-        let implementation = identifiers.is_empty() && [
+        let descriptive = words.len() >= 2
+            && !lower.contains('/')
+            && (identifiers.is_empty() || (words.len() >= 4
+                && identifiers.iter().all(|word| word.starts_with(char::is_uppercase))
+                && super::graph_direction(query).is_none()));
+        let implementation = descriptive && [
             "where ", "how does ", "which part", "what part", "in the code", "which function",
-            "dónde ", "donde ", "en qué archivo", "which file", "what file", "cómo se ", "como se ", "qué parte", "que parte",
+            "dónde ", "donde ", "en qué archivo", "which file", "what file", "cómo ", "como ", "qué parte", "que parte",
             "implement", "en el código", "en el codigo", "qué función", "que funcion",
         ].iter().any(|cue| lower.contains(cue));
-        const CODE_TERMS: &[&[&str]] = &[
-            &["guard", "save", "writ", "persist"],
+        let documentation = literal_words.iter().any(|word| matches!(word.as_str(),
+            "history" | "changelog" | "docs" | "documentation" | "documentación" | "documentacion"
+                | "historial" | "manual" | "release" | "translation" | "traducción" | "i18n"));
+        let behavior = descriptive && !documentation && (implementation || query.contains('?')
+            || literal_words.iter().any(|word| matches!(word.as_str(),
+                "when" | "if" | "why" | "does" | "can" | "si" | "cuando" | "cuándo" | "puede" | "puedo")));
+        const DESCRIPTIVE_TERMS: &[&[&str]] = &[
+            &["guard", "save", "saving", "writ", "persist"],
             &["lectur", "leer", "read", "carg", "load"],
             &["borr", "elimin", "delet", "remov"],
             &["archivo", "file", "fichero"],
-            &["busca", "búsque", "busque", "search", "lookup"],
-            &["enví", "envia", "enviad", "send", "submit"],
+            &["busca", "búsque", "busque", "encuentr", "search", "lookup", "find"],
+            &["enví", "envia", "enviad", "send", "submit", "sent", "transmit"],
             &["valid", "verific", "comprueb", "check"],
             &["permis", "permission", "access", "acceso", "consent"],
             &["activ", "enabl", "habilit"],
@@ -1263,16 +1351,106 @@ impl SearchTerms {
             &["captur", "record", "grabac"],
             &["reunio", "reunió", "meeting"],
             &["bibliotec", "librar"],
-            &["recuent", "conteo", "count"],
+            &["recuent", "conteo", "count", "statistic"],
+            &["petici", "solicit", "request", "ask"],
+            &["cambi", "modific", "chang", "switch", "edit", "actualiz", "updat"],
+            &["idioma", "lengua", "language", "locale"],
+            &["títul", "titul", "title"],
+            &["tilde", "acent", "accent", "diacri"],
+            &["manual", "mano"],
+            &["eleg", "elig", "seleccion", "select", "choos", "current"],
+            &["model"],
+            &["ventana", "window"],
+            &["principal", "main"],
+            &["aplicaci", "application"],
+            &["conflict", "contradic", "discrep", "difer", "differ", "distint"],
+            &["compara", "compar", "contrast"],
+            &["confirm", "aproba", "aprobac", "approv"],
+            &["cifra", "númer", "numer", "number", "figure"],
+            &["intervenci", "segment", "turn"],
+            &["correg", "corrij", "correc"],
+            &["entregab", "deliverab"],
+            &["transcrip", "transcrib"],
+            &["pantalla", "screen", "display"],
+            &["restaur", "restor", "revert"],
+            &["privac", "privad", "privat"],
+            &["sesió", "sesion", "session"],
+            &["pista", "track"],
+            &["perfil", "profile"],
+            &["defecto", "predetermin", "default"],
+            &["anterior", "previo", "previous", "prior"],
+            &["límite", "limite", "limit", "maximum", "máxim"],
+            &["día", "dias", "day"],
+            &["horas", "hours"],
+            &["fecha", "date"],
+            &["mensaj", "message"],
+            &["alert", "warning", "avis"],
+            &["teclado", "keyboard"],
+            &["tecla", "key"],
+            &["puls", "presion", "press", "held", "hold"],
+            &["flech", "arrow"],
+            &["pestañ", "pestan", "tab"],
+            &["enfoq", "foco", "focus"],
+            &["botón", "boton", "button"],
+            &["primer", "first"],
+            &["últim", "ultim", "last", "latest"],
+            &["inicio", "inici", "empiez", "empez", "start", "begin"],
+            &["solap", "superpon", "overlap"],
+            &["calendari", "calendar"],
+            &["horario", "schedule"],
+            &["prefer", "favou", "favori"],
+            &["admitid", "soport", "support", "compatib"],
+            &["sistema", "system"],
+            &["permit", "autoriz", "authoriz", "allow"],
+            &["automáti", "automati", "auto"],
+            &["repet", "repit", "repeat", "duplic", "dedup"],
+            &["nube", "cloud"],
+            &["contenid", "content", "payload"],
+            &["mism", "same", "identic", "idéntic"],
+            &["nombre", "name"],
+            &["págin", "pagin", "page"],
+            &["escane", "scan"],
+            &["imagen", "image"],
+            &["reconoc", "recogni", "ocr"],
+            &["texto", "text"],
+            &["encabez", "heading", "header"],
+            &["bloque", "block"],
+            &["comentari", "comment"],
+            &["muestr", "sample"],
+            &["voz", "voice", "speech"],
+            &["sonido", "sound", "audio"],
+            &["altav", "speaker"],
+            &["silencio", "silence", "silent"],
+            &["ruido", "noise"],
+            &["segund", "second"],
+            &["tiempo", "time"],
+            &["recient", "recent"],
+            &["consulta", "query", "queries"],
+            &["frase", "utterance", "sentence", "phrase"],
+            &["reabr", "reopen"],
+            &["enlac", "link"],
+            &["carpet", "folder", "director"],
+            &["nota", "note"],
+            &["contrat", "contract"],
+            &["cancel", "anul"],
+            &["cliente", "customer", "client"],
+            &["responsab", "owner", "contact", "encarg", "quién", "quien"],
+            &["trabajador", "worker"],
+            &["versi", "snapshot", "revision"],
+            &["precio", "price", "coste", "cost"],
+            &["vigent", "current"],
+            &["renov", "renew"],
+            &["caduc", "expir", "vencim"],
+            &["cuenta", "account"],
+            &["fall", "fail", "error", "caída", "disconnect", "desconect"],
             &["revis", "review"],
-            &["seleccion", "select"],
             &["asunt", "tema", "topic"],
             &["plazo", "period", "duraci", "duration"],
             &["ajust", "setting", "configur"],
             &["prepar", "setup"],
             &["fuente", "source"],
             &["cita", "citati", "referenc"],
-            &["pregunt", "question", "ask"],
+            &["pregunt", "question"],
             &["respuesta", "answer", "reply"],
             &["resum", "summar"],
             &["decisi", "acuerd", "agreed"],
@@ -1307,9 +1485,13 @@ impl SearchTerms {
                 if identifiers.iter().any(|name| name.to_lowercase() == *word) {
                     return Some(vec![word.clone()]);
                 }
-                let alternatives = CODE_TERMS
+                // Only expand the complete word, never an unrelated "economy".
+                if descriptive && matches!(word.as_str(), "eco" | "echo") {
+                    return seen_roots.insert("echo").then(|| vec!["eco".into(), "echo".into()]);
+                }
+                let alternatives = DESCRIPTIVE_TERMS
                     .iter()
-                    .filter(|_| implementation)
+                    .filter(|_| descriptive)
                     .chain(EQUIVALENTS)
                     .find(|group| group.iter().any(|term| word.starts_with(term)));
                 match alternatives {
@@ -1317,6 +1499,15 @@ impl SearchTerms {
                         Some(group.iter().map(|term| (*term).to_owned()).collect())
                     }
                     Some(_) => None,
+                    None if descriptive && word.chars().all(char::is_alphabetic) => {
+                        // Only trim productive endings from longer words. The
+                        // prefix is used identically by FTS and local ranking.
+                        let stem = ["iendo", "ando", "ados", "adas", "ing", "ed", "es", "s"]
+                            .iter().find_map(|suffix| word.strip_suffix(suffix)
+                                .filter(|stem| stem.chars().count() >= 5))
+                            .unwrap_or(word);
+                        Some(vec![stem.to_owned()])
+                    }
                     None => Some(vec![word.clone()]),
                 }
             })
@@ -1327,6 +1518,13 @@ impl SearchTerms {
             .map(|term| format!("\"{term}\"*"))
             .collect::<Vec<_>>()
             .join(" OR ");
+        let group_count = groups.len();
+        let mut prefixes = std::array::from_fn(|_| Vec::new());
+        for (index, group) in groups.into_iter().enumerate() {
+            for term in group {
+                prefixes[Self::bucket(&term)].push((term, 1 << index));
+            }
+        }
         let precise = words
             .iter()
             .filter(|word| word.chars().count() >= 4)
@@ -1356,10 +1554,13 @@ impl SearchTerms {
         Some(Self {
             expression,
             precise_expression: (!precise.is_empty()).then(|| precise.join(" OR ")),
-            groups,
+            group_count,
+            prefixes,
             code_intent,
             caller_symbols,
             implementation,
+            behavior,
+            descriptive,
             exact,
             full,
         })
@@ -1384,48 +1585,273 @@ impl SearchTerms {
         (!tokens.is_empty()).then(|| format!("title : \"{}\"", tokens.join(" ")))
     }
 
+    // At most 22 independent query concepts. Count distinct concepts, not
+    // repetitions of the same word or translations of that word.
+    fn coverage(&self, text: &str) -> (u32, i32, i32) {
+        let mut covered = 0u32;
+        let mut nearest = 0;
+        let mut compound = 0;
+        let mut window = [0u32; 16];
+        let words = text.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty());
+        for (index, token) in words.enumerate() {
+            let mut mask = 0;
+            for part in token.split('_').flat_map(|word| std::iter::once(word).chain(case_parts(word))) {
+                if part.len() < 2 { continue; }
+                let folded;
+                let word = if part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
+                    part
+                } else {
+                    folded = part.to_lowercase();
+                    &folded
+                };
+                for (prefix, bit) in &self.prefixes[Self::bucket(word)] {
+                    if word.starts_with(prefix) {
+                        mask |= bit;
+                    }
+                }
+            }
+            covered |= mask;
+            window[index % window.len()] = mask;
+            if mask != 0 {
+                let local = window.iter().fold(0u32, |acc, word| acc | word);
+                nearest = nearest.max(local.count_ones() as i32);
+                compound = compound.max(mask.count_ones() as i32);
+            }
+        }
+        (covered, nearest, compound)
+    }
+
     pub fn body_score(&self, hit: &super::ContextHit) -> i32 {
-        let words = lexical_words(&hit.text);
-        self.groups
-            .iter()
-            .filter(|group| {
-                group
-                    .iter()
-                    .any(|term| words.iter().any(|word| word.starts_with(term)))
-            })
-            .count() as i32
+        self.coverage(&hit.text).0.count_ones() as i32
     }
 
     pub fn qualifies_for_precise_search(&self, hit: &super::ContextHit) -> bool {
-        self.exact_score(hit) >= 5 || self.body_score(hit) >= self.groups.len().min(2) as i32
+        self.exact_score(hit) >= 5 || self.body_score(hit) >= self.group_count.min(2) as i32
     }
 
     pub fn relevance(&self, hit: &super::ContextHit) -> i32 {
-        let matches = self.body_score(hit);
-        if hit.kind != Kind::Git || matches == 0 {
-            return matches;
+        self.evidence(hit).1
+    }
+
+    fn behavior_signal(&self, hit: &super::ContextHit) -> i32 {
+        if !self.behavior || hit.kind != Kind::Git {
+            return 0;
         }
-        let test_path = super::graphify::is_test_path(&hit.relative_path);
+        let title = hit.title.to_ascii_lowercase();
+        if title.starts_with("changelog") || title.starts_with("release-notes")
+            || matches!(title.as_str(), "translations" | "strings")
+            || hit.relative_path.components().any(|part| matches!(
+                part.as_os_str().to_str(), Some("locales" | "translations" | "i18n")
+            ))
+        {
+            return -12;
+        }
+        if !is_code(&hit.relative_path) || super::graphify::is_test_path(&hit.relative_path) {
+            return 0;
+        }
+        // A label repeating the question is weaker than a condition or
+        // operation involving the requested concepts. Keep the original text
+        // eligible (e.g. validation errors, SQL), and score executable names
+        // separately without counting labels as identifiers.
+        let mut executable = String::new();
+        let mut branch = false;
+        for line in hit.text.lines().map(str::trim_start) {
+            if line.starts_with(['/', '#', '*', '<', '"', '\'', '`'])
+                || line.starts_with("import ") || line.starts_with("use ")
+            {
+                continue;
+            }
+            let prefix = line.split(['"', '\'', '`']).next().unwrap_or_default();
+            branch |= prefix.starts_with("if ") || prefix.starts_with("match ")
+                || prefix.contains("return ") || prefix.contains(" ? ")
+                || prefix.contains("throw ") || prefix.contains("await ");
+            executable.push_str(prefix);
+            executable.push(' ');
+        }
+        let (names, nearby, compound) = self.coverage(&executable);
+        if names == 0 { return -5; }
+        let relation = (compound > 1 || nearby > 1) && branch;
+        if relation { 6 } else if nearby > 1 { 2 } else { 0 }
+    }
+
+    fn evidence(&self, hit: &super::ContextHit) -> (u32, i32) {
+        let (body, nearby, compound) = self.coverage(&hit.text);
+        let matches = body.count_ones() as i32;
+        let repository = hit.kind == Kind::Git;
+        let code = repository && is_code(&hit.relative_path);
+        if !code && hit.text.starts_with('#') && !hit.text.contains('\n') {
+            return (0, -1);
+        }
+        if matches == 0 {
+            return (body, matches);
+        }
+        let test_path = repository && super::graphify::is_test_path(&hit.relative_path);
         let matches_intent = match self.code_intent {
             Some(CodeIntent::Production) => !test_path,
             Some(CodeIntent::Tests) => test_path,
             None => false,
         };
-        let mut score = matches + if matches_intent { 3 } else { 0 };
-        if self.implementation && matches >= 2 && !test_path {
-            let code = !matches!(hit.relative_path.extension().and_then(|ext| ext.to_str()),
-                Some("md" | "txt" | "rst" | "json" | "toml" | "yaml" | "yml" | "css" | "scss" | "html"));
-            if code {
-                let mut identifiers = lexical_words(&hit.title);
-                if let Some(heading) = &hit.heading {
-                    identifiers.extend(lexical_words(heading));
-                }
-                let anchors = self.groups.iter().filter(|group| group.iter()
-                    .any(|stem| identifiers.iter().any(|word| word.starts_with(stem)))).count();
-                score += 2 + anchors.min(3) as i32;
+        let intent = if repository && matches_intent { 3 } else { 0 };
+        if !self.descriptive {
+            // Same declaration in a fixture and in the product. Prefer the
+            // real one unless the question explicitly targeted tests.
+            let fixture = i32::from(test_path && !self.prefers_tests());
+            return (body, matches + intent - fixture);
+        }
+        // A short passage can legitimately rely on the enclosing symbol or
+        // note title for its subject. Still require terms in the actual body.
+        let title = self.coverage(&hit.title).0;
+        let heading = hit.heading.as_deref().map_or(0, |h| self.coverage(h).0);
+        let anchors = title | heading;
+        let mut score = 3 * matches + 3 * nearby + 3 * intent
+            + 2 * anchors.count_ones() as i32
+            + 2 * (anchors & !body).count_ones() as i32;
+        if !repository {
+            // A note section describes the specific decision or pending item.
+            // Its parent title applies to every sibling, including old ones.
+            score += 4 * (heading & body).count_ones() as i32;
+        }
+        if code && !test_path && matches >= 2 {
+            score += if self.implementation { 12 } else { 5 };
+            score += 6 * (compound - 1);
+            let imports = hit.text.lines().all(|line| {
+                let line = line.trim();
+                line.is_empty() || line.starts_with("import ") || line.starts_with("use ")
+                    || line.ends_with(',') && line.contains("::") && !line.contains('(')
+            });
+            if imports {
+                score /= 5;
+            } else if hit.text.len() < 520 && hit.text.contains('(') {
+                // Compact calls and guards often carry a relation that the
+                // surrounding UI or an import list only refers to.
+                score += 7;
+            }
+            if hit.text.contains("Err(") || hit.text.contains("throw new ") {
+                score += 3;
+            }
+            if !self.prefers_tests() && (hit.text.contains("assert!(") || hit.text.contains("assert_eq!(")) {
+                score -= 6;
             }
         }
-        score
+        // A question heading or a TODO is weaker than an actual answer.
+        if hit.text.trim_end().ends_with('?') || hit.text.starts_with("TODO") {
+            score -= 4;
+        }
+        (body, score + self.behavior_signal(hit))
+    }
+
+    /// Reward distinctions present in just a few *permitted* passages. Using
+    /// the shortlist avoids a second database scan and cannot count documents
+    /// behind another meeting's grants. Require more than a lone rare word.
+    pub fn rank(
+        &self,
+        candidates: Vec<super::Candidate>,
+        deadline: Option<std::time::Instant>,
+    ) -> Vec<super::Candidate> {
+        let mut frequencies = vec![0usize; self.group_count];
+        let mut ranked = Vec::with_capacity(candidates.len());
+        for candidate in candidates {
+            // Leave time for the mandatory file revision and grant checks.
+            // The input is already ordered by BM25, so a partial shortlist
+            // still contains the highest-ranked lexical candidates.
+            if !ranked.is_empty() && deadline.is_some_and(|end| {
+                end.saturating_duration_since(std::time::Instant::now()) <= super::INDEX_READ_TIMEOUT
+            }) {
+                break;
+            }
+            let (body, score) = self.evidence(&candidate.hit);
+            for (i, count) in frequencies.iter_mut().enumerate() {
+                *count += usize::from(body & (1 << i) != 0);
+            }
+            ranked.push((candidate, body, score));
+        }
+        let total = ranked.len();
+        // Aggregate only the candidates already selected under this query's
+        // grants. Nearby declarations are stronger context than a distant
+        // match in a large file. No neighbour is itself treated as evidence.
+        let mut context = HashMap::<_, u32>::new();
+        if self.behavior {
+            for (candidate, mask, _) in &ranked {
+                let hit = &candidate.hit;
+                if hit.kind == Kind::Git && is_code(&hit.relative_path) {
+                    for offset in [0, 24] {
+                        *context.entry((hit.path.clone(), offset, (hit.start_line + offset) / 48)).or_default() |= mask;
+                    }
+                }
+            }
+        }
+        for (candidate, mask, weight) in &mut ranked {
+            if self.descriptive && mask.count_ones() >= 2 {
+                for (i, count) in frequencies.iter().enumerate() {
+                    if *mask & (1 << i) != 0 {
+                        *weight += 3 * (total / count).ilog2().min(4) as i32;
+                    }
+                }
+            }
+            let hit = &candidate.hit;
+            if self.behavior && *mask != 0 && hit.kind == Kind::Git && is_code(&hit.relative_path) {
+                let near = [0, 24].into_iter().fold(0, |seen, offset| {
+                    let key = (hit.path.clone(), offset, (hit.start_line + offset) / 48);
+                    seen | context.get(&key).copied().unwrap_or(0)
+                });
+                let identifiers = self.coverage(&candidate.metadata).0;
+                *weight += (near & !*mask).count_ones().min(2) as i32;
+                *weight += 2 * (identifiers & !*mask).count_ones().min(2) as i32;
+            }
+        }
+        ranked.sort_by_cached_key(|(candidate, _, weight)| {
+            std::cmp::Reverse((self.exact_score(&candidate.hit), *weight))
+        });
+        if self.descriptive {
+            // Among close alternatives, prefer covering a missing facet over
+            // returning the same group of terms from several similar excerpts.
+            let mut used = 0u32;
+            for i in 0..ranked.len().min(5) {
+                if i > 0 && self.exact_score(&ranked[i].0.hit) == 0 {
+                    let mut best = i;
+                    let mut best_score = i32::MIN;
+                    for (j, (_, mask, score)) in ranked.iter().enumerate().skip(i) {
+                        if *score + 7 < ranked[i].2 { break; }
+                        let boost = if mask.count_ones() >= 2 && mask & !used != 0 { 7 } else { 0 };
+                        let hit = &ranked[j].0.hit;
+                        let linked = hit.kind == Kind::Git && hit.heading.as_deref().is_some_and(|name| {
+                            name.len() >= 5 && ranked[..i].iter().any(|(earlier, _, _)| {
+                                earlier.hit.path == hit.path && super::graphify_evidence::mentions_call(
+                                    &hit.relative_path, &earlier.hit.text, name,
+                                )
+                            })
+                        });
+                        let boost = boost + if linked { 2 } else { 0 };
+                        if score + boost > best_score {
+                            best = j;
+                            best_score = score + boost;
+                        }
+                    }
+                    ranked[i..=best].rotate_right(1);
+                }
+                used |= ranked[i].1;
+            }
+        }
+        ranked.into_iter().map(|(candidate, _, _)| candidate).collect()
+    }
+
+    pub fn implementation_anchor<'a>(&self, candidates: &'a [super::Candidate]) -> Option<(&'a str, &'a str)> {
+        if !self.implementation || self.prefers_tests() { return None; }
+        candidates.iter().take(6).rev().filter_map(|candidate| {
+            let hit = &candidate.hit;
+            let name = hit.heading.as_deref()?;
+            if hit.kind != Kind::Git || !is_code(&hit.relative_path)
+                || super::graphify::is_test_path(&hit.relative_path)
+                || !(5..=80).contains(&name.len())
+                || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                || (!name.contains('_') && case_parts(name).next().is_none())
+            {
+                return None;
+            }
+            let matched = self.coverage(name).0.count_ones();
+            (matched > 0 && self.body_score(hit) >= 2)
+                .then_some((matched, candidate.source.root_id.as_str(), name))
+        }).max_by_key(|(matched, ..)| *matched).map(|(_, root, name)| (root, name))
     }
 
     pub fn exact_score(&self, candidate: &super::ContextHit) -> i32 {
@@ -1463,6 +1889,11 @@ impl SearchTerms {
             .any(|term| !relative.is_empty() && term == &relative)
         {
             return 7;
+        }
+        // In a natural question, a single common noun is not an explicit
+        // reference to an equally named heading or source file.
+        if self.descriptive && !self.exact.contains(&file) {
+            return 0;
         }
         if self.exact.iter().any(|term| {
             !heading.is_empty()

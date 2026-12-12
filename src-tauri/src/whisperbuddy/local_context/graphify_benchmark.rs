@@ -16,6 +16,9 @@ struct Manifest {
 struct Repository {
     label: String,
     root: PathBuf,
+    /// Opt in locally when reviewing alternative evidence. Never dump file contents.
+    #[serde(default)]
+    include_ranges: bool,
     cases: Vec<Case>,
 }
 
@@ -45,6 +48,12 @@ fn positions(hits: &[ContextHit], expected: &[Evidence]) -> Vec<Option<usize>> {
                 })
                 .map(|position| position + 1)
         })
+        .collect()
+}
+
+fn ranges(hits: &[ContextHit]) -> Vec<Value> {
+    hits.iter()
+        .map(|hit| json!({"path":hit.relative_path,"start":hit.start_line,"end":hit.end_line}))
         .collect()
 }
 
@@ -123,7 +132,7 @@ fn repository_report(repo: Repository, repetitions: usize) -> Value {
                 measurements.push(timed_search(index, &case.query).0);
             }
         }
-        reports.push(json!({
+        let mut report = json!({
             "case": case.label,
             "baseline_rank_by_expected_citation": positions(&base, &case.expected),
             "graphify_rank_by_expected_citation": positions(&augmented, &case.expected),
@@ -133,7 +142,12 @@ fn repository_report(repo: Repository, repetitions: usize) -> Value {
             "no_cloud_results_without_permission": cloud_skipped,
             "baseline_ms": stats(baseline_ms),
             "graphify_ms": stats(graph_ms),
-        }));
+        });
+        if repo.include_ranges {
+            report["baseline_ranges"] = json!(ranges(&base));
+            report["graphify_ranges"] = json!(ranges(&augmented));
+        }
+        reports.push(report);
     }
     json!({
         "repository": repo.label,

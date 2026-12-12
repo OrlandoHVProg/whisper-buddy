@@ -79,6 +79,13 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const INDEX_READ_TIMEOUT: Duration = Duration::from_millis(70);
 const INDEX_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_SEARCH_CANDIDATES_PER_KIND: i64 = 32;
+// OR over bilingual alternatives needs room for short implementations that
+// would otherwise be displaced by longer documentation and UI labels.
+const MAX_DESCRIPTIVE_CANDIDATES: i64 = 96;
+
+fn candidate_limit(descriptive: bool) -> i64 {
+    if descriptive { MAX_DESCRIPTIVE_CANDIDATES } else { MAX_SEARCH_CANDIDATES_PER_KIND }
+}
 const MAX_SCOPED_SEARCH_FRAGMENTS: usize = 128;
 const MAX_SCOPED_SEARCH_BYTES: usize = 512 * 1024;
 const MAX_GRAPH_SOURCES_PER_QUERY: usize = 2;
@@ -348,7 +355,8 @@ fn scoped_in_memory_candidates(
         if !keep_searching() {
             break;
         }
-        ranked.extend(search(kind, &terms.expression, MAX_SEARCH_CANDIDATES_PER_KIND, [5.0, 5.0, 4.0, 1.0]).map_err(index_error)?);
+        let limit = candidate_limit(terms.descriptive);
+        ranked.extend(search(kind, &terms.expression, limit, [5.0, 5.0, 4.0, 1.0]).map_err(index_error)?);
     }
     let mut candidates = order_candidates(ranked);
     let link_queries = linked_note_queries(&candidates);
@@ -954,7 +962,7 @@ impl Index {
         let caller = terms.caller_expression();
         let precise = if scoped.is_none() && caller.is_some() && kinds.len() == 1 && kinds[0] == Kind::Git.as_str() {
             caller.as_deref()
-        } else if scoped.is_none() && kind == Some(Kind::Git) && graph_query.is_none() && !terms.implementation {
+        } else if scoped.is_none() && kind == Some(Kind::Git) && graph_query.is_none() && !terms.descriptive {
             terms.precise_expression.as_deref()
         } else {
             None
@@ -965,6 +973,7 @@ impl Index {
         let mut file_counts = HashMap::new();
         let mut hits: Vec<ContextHit> = Vec::new();
         let limit = limit.min(8);
+        let large_index = scoped.is_none();
         let mut scoped = scoped;
         // Check a few exact terms first. Broader prefix and bilingual expansion
         // can still fill missing slots if the exact terms are scarce.
@@ -974,19 +983,39 @@ impl Index {
             }
             let mut candidates = match scoped.take() {
                 Some(candidates) => candidates,
-                None => self.candidates(&connection, scope, expression, cloud, &kinds, || {
+                None => self.candidates(&connection, scope, (expression, candidate_limit(terms.descriptive)), cloud, &kinds, || {
                     keep_searching(&hits)
                 })?,
             };
             if Some(expression) == precise {
                 candidates.retain(|candidate| terms.qualifies_for_precise_search(&candidate.hit));
             }
-            candidates.sort_by_cached_key(|candidate| {
-                std::cmp::Reverse((
-                    terms.exact_score(&candidate.hit),
-                    terms.relevance(&candidate.hit),
-                ))
-            });
+            let mut candidates = terms.rank(candidates, deadline);
+            // A plain-language description may rank a definition highly but
+            // miss its caller. Follow one compound symbol in the same granted
+            // repository. Keep the two leading passages and verify the extra
+            // candidate just like every lexical result below.
+            let spare_time = deadline.is_none_or(|end| end.saturating_duration_since(Instant::now()) > INDEX_READ_TIMEOUT);
+            if large_index && spare_time && graph_query.is_none() && limit > 2 && keep_searching(&hits) {
+                if let Some((root, name)) = terms.implementation_anchor(&candidates) {
+                    let calls = self.candidates(
+                        &connection, scope, (&format!("text : \"{name}\""), MAX_SEARCH_CANDIDATES_PER_KIND),
+                        cloud, &[Kind::Git.as_str().to_owned()], || keep_searching(&hits),
+                    )?;
+                    let best = calls.into_iter().filter(|candidate| {
+                        let hit = &candidate.hit;
+                        candidate.source.root_id == root
+                            && !graphify::is_test_path(&hit.relative_path)
+                            && terms.body_score(hit) >= 2
+                            && graphify_evidence::mentions_call(&hit.relative_path, &hit.text, name)
+                    }).max_by_key(|candidate| terms.relevance(&candidate.hit));
+                    if let Some(call) = best {
+                        if !candidates.iter().take(2).any(|c| c.fragment_id == call.fragment_id) {
+                            candidates.insert(2.min(candidates.len()), call);
+                        }
+                    }
+                }
+            }
             // Preserve a named declaration and matching lexical calls when
             // graph neighbours include imports or test-only references.
             let leading = if caller.is_some() && limit > 2 {
@@ -1177,7 +1206,7 @@ impl Index {
         &self,
         connection: &Connection,
         scope: SearchScope<'_>,
-        expression: &str,
+        (expression, limit): (&str, i64),
         cloud: bool,
         kinds: &[String],
         mut keep_searching: impl FnMut() -> bool,
@@ -1214,7 +1243,7 @@ impl Index {
                         cloud,
                         expression,
                         kind,
-                        MAX_SEARCH_CANDIDATES_PER_KIND,
+                        limit,
                     ],
                     |row| Ok((read_candidate(row)?, row.get::<_, f64>("fts_rank")?)),
                 )
@@ -1458,7 +1487,7 @@ impl Index {
             }
             let absolute = files::absolute_path(&source, path);
             let before = files::FileStamp::read(&absolute);
-            let token = before.as_ref().map(files::FileStamp::token);
+            let token = before.as_ref().map(|stamp| stamp.token(path));
             if let (true, Some(stamp), Some((_, commit, stored))) = (trust_stamps, &before, old.get(path)) {
                 if token.is_some() && &token == stored {
                     if checkout.is_some() && commit.as_deref() != graph_commit {
@@ -1478,7 +1507,7 @@ impl Index {
             let file = scanned.load(&source, path);
             let stable = before
                 .filter(|before| files::FileStamp::read(&absolute).as_ref() == Some(before));
-            let token = stable.as_ref().map(files::FileStamp::token);
+            let token = stable.as_ref().map(|stamp| stamp.token(path));
             if let Some(stamp) = &mut checkout {
                 let unchanged = stable.filter(|_| {
                     file.as_ref().is_none_or(|file| file.commit.as_deref() == graph_commit)
@@ -1498,7 +1527,7 @@ impl Index {
             present.insert(path.clone());
             if let Some((revision, commit, stored)) = old.get(path) {
                 if *revision == file.revision && *commit == file.commit
-                    && !files::missing_line_tails(stored.as_deref(), &file.text)
+                    && !files::needs_reindex(path, stored.as_deref(), &file.text)
                 {
                     if *stored != token {
                         restamp.push((path.clone(), token));

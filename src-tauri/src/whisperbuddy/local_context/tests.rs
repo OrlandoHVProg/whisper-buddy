@@ -282,6 +282,120 @@ fn bilingual_implementation_lookup_retrieves_the_code_alongside_docs() {
 }
 
 #[test]
+fn open_query_finds_words_inside_a_call_even_when_the_heading_is_unrelated() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write(
+        "repo/src/gate.ts",
+        "export function eligible(user) { return !isCustomerContractExpired(user); }\n",
+    );
+    fixture.write(
+        "repo/help.md",
+        "# Preguntas abiertas\n¿Dónde se comprueba la caducidad de un contrato de cliente?\n",
+    );
+    fixture.write("repo/tests/mock.ts", "export const isCustomerContractExpired = () => true;\n");
+    git(&root, &["add", "src/gate.ts", "help.md", "tests/mock.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let source = add(&index, Kind::Git, root.clone(), Scope::Meeting("lookup".into()), true);
+    let query = "¿Dónde se comprueba la caducidad de un contrato de cliente?";
+    let scope = meeting("lookup");
+    let hit = index.search(scope, query, true, 1).unwrap().remove(0);
+    assert_eq!(hit.relative_path, Path::new("src/gate.ts"));
+    assert_eq!(hit.text, fs::read_to_string(&hit.path).unwrap().trim());
+    assert_eq!((hit.start_line, hit.end_line), (1, 1));
+    assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
+    assert!(index.search(meeting("elsewhere"), query, true, 5).unwrap().is_empty());
+    index.configure(&source.id, false).unwrap();
+    assert!(index.search(scope, query, true, 5).unwrap().is_empty());
+    assert!(index.search(scope, query, false, 1).unwrap()[0].text.contains("isCustomerContractExpired"));
+}
+
+#[test]
+fn nested_declarations_keep_their_own_citations_and_enclosing_search_terms() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write(
+        "repo/src/order.ts",
+        "export function archiveShipment(item) {\n  const allowed = account.hasPermission(item);\n  return allowed;\n}\nconst blocked = false;\n",
+    );
+    git(&root, &["add", "src/order.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("shipping");
+    add(&index, Kind::Git, root, Scope::Meeting("shipping".into()), false);
+    let hits = index.search(scope, "shipment", false, 5).unwrap();
+    let inner = hits.iter().find(|hit| hit.heading.as_deref() == Some("allowed")).unwrap();
+    assert_eq!(inner.start_line, 2);
+    assert!(inner.text.starts_with("const allowed"));
+    assert!(!inner.text.contains("archiveShipment"));
+    assert!(!hits.iter().any(|hit| hit.heading.as_deref() == Some("blocked")));
+    assert_eq!(index.resolve(scope, &inner.id).unwrap().hit.text, inner.text);
+}
+
+#[test]
+fn behavioral_questions_prefer_a_guard_over_translation_and_release_text() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/filter.ts",
+        "export function importOrder(order) { if (order.rejected) return false; return true; }\n");
+    fixture.write("repo/locales/en.ts", "export const message = 'When are imported orders rejected?';\n");
+    fixture.write("repo/CHANGELOG.md", "# Changes\nUpdated help on when imported orders are rejected.\n");
+    git(&root, &["add", "src/filter.ts", "locales/en.ts", "CHANGELOG.md"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("orders");
+    add(&index, Kind::Git, root, Scope::Meeting("orders".into()), true);
+    let result = index.search(scope, "When are imported orders rejected?", true, 3).unwrap();
+    assert_eq!(result[0].relative_path, Path::new("src/filter.ts"));
+    assert_eq!(index.search(scope, "CHANGELOG.md", false, 1).unwrap()[0].relative_path, Path::new("CHANGELOG.md"));
+}
+
+#[test]
+fn refresh_upgrades_old_symbol_metadata_once_without_invalidating_citations() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/tasks.ts", "export function run() { return parseXMLBuffer(); }\n");
+    git(&root, &["add", "src/tasks.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("upgrade");
+    let source = add(&index, Kind::Git, root, Scope::Meeting("upgrade".into()), false);
+    let hit = index.search(scope, "XML Buffer", false, 1).unwrap().remove(0);
+    assert_eq!(hit.relative_path, Path::new("src/tasks.ts"));
+    let db = index.open().unwrap();
+    db.execute_batch(
+        "UPDATE local_files SET stamp='legacy' WHERE path='src/tasks.ts';
+         CREATE TABLE rewritten(name TEXT);
+         CREATE TRIGGER observed AFTER INSERT ON local_files
+         BEGIN INSERT INTO rewritten VALUES (new.path); END;"
+    ).unwrap();
+    index.refresh(&source.id).unwrap();
+    index.refresh(&source.id).unwrap();
+    let count: i64 = db.query_row("SELECT COUNT(*) FROM rewritten", [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 1);
+    assert!(!index.resolve(scope, &hit.id).unwrap().changed);
+    assert_eq!(hit.id, index.search(scope, "XML Buffer", false, 1).unwrap()[0].id);
+}
+
+#[test]
+fn descriptive_note_search_prefers_an_answer_over_a_question_or_repeated_generic_words() {
+    let fixture = Fixture::new();
+    fixture.write("notes/Start.md", "# Open questions\nWhen does the customer contract expire?\n");
+    fixture.write("notes/Sales.md", "# Customer contract\nCustomer contract. Contract draft. Customer.\n");
+    fixture.write(
+        "notes/Terms.md",
+        "# Contrato de cliente\nEl contrato caduca en marzo. ^expiry\n",
+    );
+    let index = fixture.index();
+    let scope = meeting("project");
+    add(&index, Kind::Obsidian, fixture.0.join("notes"), Scope::Meeting("project".into()), false);
+    let query = "When does the customer contract expire?";
+    let hits = index.search(scope, query, false, 3).unwrap();
+    assert_eq!(hits[0].block.as_deref(), Some("expiry"));
+    assert!(hits[0].text.contains("marzo"));
+    assert!(index.search(scope, query, true, 5).unwrap().is_empty());
+    fixture.write("notes/Terms.md", "# Contrato de cliente\nEn negociación.");
+    assert!(!index.search(scope, query, false, 3).unwrap().iter().any(|hit| hit.id == hits[0].id));
+}
+
+#[test]
 fn caller_search_ranks_invocations_above_comments_without_a_graph() {
     let (fixture, root, _) = graph_repo();
     fixture.write("repo/src/help.ts", "export function help() {\n // retryInvoice();\n return 'retryInvoice()';\n}\n");
