@@ -22,6 +22,10 @@ The 18 familiar questions include five with identifiers, five implementation des
 
 The project notes exposed a regression for an uppercase constant. Prioritizing named declarations restored eight first-place results and all four exclusion checks passed. Behavior searches can cost more. On the exploratory set under concurrent load, the median of per-case FTS5 medians rose from 62 to 98 ms. The application's search budget remains 400 ms.
 
+After the notes changed, a second run found 10 of the 12 target references on the previous version and 11 on the candidate. Both ranked seven first and passed all four exclusions. The remaining target was the **Reply** shortcut in the English README. Direct keyboard shortcut queries now favor lines that include both the action and the keys. The [interface guide](interface.en.md) with **⌘↩** ranked first. The score remains 11/12 because the reference called for the README. A separate check with six English and Spanish phrasings improved from four to six results with the keys in the top five. These questions were used during tuning.
+
+In two Ollama runs using Gemma 3 4B on the saved transcript of the 50-minute bilingual script, all ten answers in each run met the content and citation checks within five seconds. The medians of 678 and 657 ms were timed from the transcribed question, before the shortcut adjustment.
+
 In the [local pilot](validation.en.md), Ollama with Gemma 3 4B found the 37 days in a synthetic note and the three attempts configured in the working tree, despite two in the last commit. Both citations opened and the cloud search returned zero passages. A cold request took 6.76 s. On one run with 10,000 notes, indexing took 5.68 s and the 95th percentile of 100 searches was 5.24 ms. Another run under load took 19.36 s and 30.77 ms.
 
 ## Gemini in the installed app
@@ -43,7 +47,7 @@ All three voice answers retained the agreement and the rejection. Two mentioned 
 
 Gemini and Ollama measurements used validation build `059de98`, before adding the duration warning, correcting the input byte count and completing work on the index. The earlier 50-minute call is documented in [0.1.48](validacion-mac-0.1.48.en.md). History and permissions were compared against a backup made with the app closed.
 
-On `4573d35`, 138 frontend tests passed with one skipped. Rust passed 267 tests with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 96 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
+The frontend passed 138 tests with one skipped. Rust passed 268 tests on `e109390` with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 96 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
 
 The first refresh of an old index can use significant CPU and delay other index writes. Bulk migrations stage metadata, validate each reference and rebuild FTS5 in a transaction per repository. Updating 2,048 synthetic passages took 533 ms individually and 23 ms in a batch. A partially migrated copy of five repositories refreshed in 77.51 s and the repeat took 239 ms. Each pass included an integrity check. Back up the application data before upgrading.
 
