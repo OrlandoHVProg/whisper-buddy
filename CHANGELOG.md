@@ -2,7 +2,9 @@
 
 ## 0.1.48
 
-Ajustes pasa a cinco secciones con navegación por teclado. La biblioteca muestra el origen de cada cita. La preparación agrupa los perfiles y el flotante reserva más espacio para el texto y las respuestas. Cuando la transcripción sin signos repite una acción que se acaba de prohibir, se ofrece revisarla antes de enviar una consulta.
+Ajustes organiza las preferencias en cinco secciones con navegación por teclado. Al abrir una sesión se añade **Esta reunión**, con los modelos, los dispositivos y los permisos de Gemini. El flotante reparte el espacio por igual entre la transcripción y la respuesta.
+
+La biblioteca muestra el origen de cada cita. La preparación agrupa los perfiles. Cuando la transcripción sin signos repite una acción que se acaba de prohibir, se ofrece revisarla antes de enviar una consulta.
 
 La biblioteca permite buscar decisiones confirmadas, abrir citas y recuperar pendientes por serie. La preparación rápida distingue el modelo de transcripción del proveedor de respuestas. Gemini y Ollama guardan sus modelos por separado.
 

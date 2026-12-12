@@ -4,9 +4,11 @@
 
 Open **Settings → Window & language → Interface language** to follow the macOS language or choose English or Spanish. The app remembers your choice and applies it even during capture. Each meeting keeps its own transcription language.
 
-Settings groups audio, transcription, the assistant, window and language, and publishing in a sidebar. Use the arrow keys to switch sections, Home or End to jump, Tab to enter the controls and Escape to return. The sidebar shows the default provider for new meetings. Selecting another provider to edit its model leaves that default unchanged.
+Settings groups audio, transcription, the assistant, window and language, and publishing in a sidebar. Use the arrow keys to switch sections, Home or End to jump, Tab to enter the controls and Escape to return. From the library, the sidebar shows the default provider for new meetings.
 
-In the floating window, the top bar keeps Reply, capture, pause and end within reach. With the assistant open, its selector shows the provider and the bar shows the channel or an outstanding permission. Closing the assistant brings the provider back to the bar.
+With a session open, **This session** shows its provider, models and Gemini permissions. Counts show how many items you authorized, even before the first request. Audio devices are visible until the session ends. Settings opens **Audio** when changes are pending or a track needs reconnecting. Check **This session** for the devices still selected. **Assistant** distinguishes the session model, pending edits and the model for new meetings.
+
+In the floating window, the transcript and reply start side by side at equal widths. Both use the same text size, weight and line spacing. The top bar keeps Reply, capture, pause and end within reach. With the assistant open, its selector shows the provider and the bar shows the channel or an outstanding permission. Closing the assistant brings the provider back to the bar.
 
 The library shows how many meetings match your search and how many sessions each meeting contains. It groups sessions that share the same setup and gives you access to Calendar. Each row has buttons with tooltips to set up another session or delete that one. **Settings** sits beside **New meeting**. From a saved session, **Meetings** takes you back to the library. Session setup has two steps. In **Details**, choose a profile, name, context, and PDFs. In **Settings**, choose a language, local transcriber, and provider, and decide whether to turn on Auto-Answer or save WAV tracks. The model selector marks Parakeet Ultra as **Recommended** for **Spanish and English**, and Whisper Turbo for **Spanish only** or **English only**. When you change the language, the recommended engine is selected unless you picked a model manually. **Settings → Transcription** shows the recommendation for the current session language. Ultra detects the language on both tracks. Turbo supports a fixed language in single-language sessions.
 
@@ -14,7 +16,7 @@ During a call, **Float** switches to a frameless, translucent window. On macOS, 
 
 **Settings → Window & language → Hide when sharing the screen** requests exclusion from captures, including in **Float**. It is on by default and the app remembers your choice. The presenting app controls what it captures. [Screen-sharing checks](screen-sharing.en.md).
 
-Each audio track has its own icon. A filled dot shows that the track is connected. The bars light up with the incoming audio level. **Connecting** and **No signal** appear beside the track indicator. To change the microphone or remote source within the same meeting, use **Settings → Apply audio changes**. If you close Settings, the pending selection stays available until you apply it, discard it, or end capture. **Use default devices** restores the system selection. If transcription fails on one track, **Retry** restarts it while capture and permitted WAV recording continue.
+Each audio track has its own icon. A filled dot shows that the track is connected. The bars light up with the incoming audio level. **Connecting** and **No signal** appear beside the track indicator. To change the microphone or remote source within the same meeting, use **Settings → Audio → Apply audio changes**. If you close Settings, the pending selection stays available until you apply it, discard it, or end capture. **Use default devices** restores the system selection. If transcription fails on one track, **Retry** restarts it while capture and permitted WAV recording continue.
 
 ## Reply during a call
 

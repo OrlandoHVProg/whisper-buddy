@@ -11,9 +11,11 @@ La biblioteca organiza sesiones, la preparación las configura en dos pasos y la
 
 ## Ajustes y controles en directo
 
-Ajustes reúne audio, transcripción, asistencia, ventana e idioma y publicación en una barra lateral. Usa las flechas para cambiar de sección, Inicio o Fin para saltar a un extremo, Tab para entrar en los controles y Escape para volver. La barra lateral muestra el proveedor predeterminado para nuevas reuniones. Puedes editar el modelo de otro proveedor y conservar ese valor.
+Ajustes reúne audio, transcripción, asistencia, ventana e idioma y publicación en una barra lateral. Usa las flechas para cambiar de sección, Inicio o Fin para saltar a un extremo, Tab para entrar en los controles y Escape para volver. Desde la biblioteca, la barra lateral muestra el proveedor predeterminado para nuevas reuniones.
 
-En el flotante, la barra mantiene a mano Responder, capturar, pausar y terminar. Con Asistencia abierta, el selector indica el proveedor y la barra muestra el canal o un permiso pendiente. Al cerrar Asistencia, el nombre del proveedor vuelve a la barra.
+Con una sesión abierta, **Esta reunión** muestra el proveedor, los modelos y los permisos de Gemini. Las cifras indican cuántos elementos autorizaste, aunque todavía no se haya enviado ninguna consulta. Antes de finalizar la sesión también ves los dispositivos de audio. Si hay un cambio pendiente o una pista necesita reconexión, Ajustes abre **Audio**. Puedes volver a **Esta reunión** para ver la selección que sigue aplicada. **Asistencia** distingue el modelo de la sesión, las ediciones pendientes y el valor para reuniones nuevas.
+
+En el flotante, la transcripción y la respuesta empiezan a partes iguales. El texto de ambas columnas usa el mismo tamaño, peso e interlineado. La barra mantiene a mano Responder, capturar, pausar y terminar. Con Asistencia abierta, el selector indica el proveedor y la barra muestra el canal o un permiso pendiente. Al cerrar Asistencia, el nombre del proveedor vuelve a la barra.
 
 ## Apariencia
 

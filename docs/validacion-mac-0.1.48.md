@@ -26,18 +26,24 @@
 
 ## Resultados de la candidata
 
-El código de aplicación corresponde a `b789408`. Las [pruebas reproducibles](validation.md) separan los casos de Chromium con puente Tauri simulado de la app firmada y los proveedores reales.
+El código de aplicación corresponde a `f235de3`. Las [pruebas reproducibles](validation.md) separan los casos de Chromium con puente Tauri simulado de la app firmada y los proveedores reales.
 
 | Área | Resultado observado |
 | --- | --- |
 | Interfaz | TypeScript y Vite correctos. Vitest aprobó 136 casos y omitió uno que necesita frases privadas etiquetadas. Chromium aprobó 96 casos únicos en cinco guiones (58 de interfaz, 9 de experiencia de uso, 7 de resumen, 16 del ciclo de reuniones y 6 de fuentes). Se revisaron 760 × 580, 1280 × 900 y flotantes de 510, 650 y 690 px. |
 | Rust | 243 pruebas aprobadas en paralelo y en serie. De las 17 opcionales se ejecutaron 15 por separado a lo largo de la validación. Quedaron fuera el manifiesto privado de Graphify y la regeneración de un resumen privado. Cargo check pasó. Clippy terminó con 34 avisos. La comprobación de formato global sigue mostrando diferencias en ficheros nuevos y anteriores a esta versión. |
-| Integraciones | Pasaron los nueve casos de red local antes bloqueados y las pruebas de WebSocket. El paquete local superó los ocho controles nativos y el permiso firmado de Calendario. Vision reconoció el PDF escaneado en 489 ms y la captura sintética en 172 ms. El auxiliar del Llavero superó la actualización con una clave ficticia. Docker y Chromium aprobaron once controles de autenticación, persistencia, copia y restauración. |
+| Integraciones | Pasaron los nueve casos de red local antes bloqueados y las pruebas de WebSocket. El paquete local superó los ocho controles nativos y el permiso firmado de Calendario. Vision reconoció el PDF escaneado en 304,7 ms y la captura sintética en 74,4 ms. El auxiliar del Llavero superó la actualización con una clave ficticia. Docker y Chromium aprobaron once controles de autenticación, persistencia, copia y restauración. |
 | Voz | En un conjunto independiente, Whisper Turbo recuperó 24/24 turnos y 40/40 datos críticos en dos pistas por idioma fijo. Mediana de confirmación de 2,31 s. Ninguna transcripción en los 12 ruidos. En otros clips, Base alteró un saludo y Parakeet v3 confundió «sí» con «See». |
 | Fuentes | El piloto sintético devolvió 8/8 citas en primer lugar y respetó 9/9 exclusiones. Una segunda ejecución sobre el mismo índice rechazó el alta duplicada. Con índice limpio, la consulta real a Ollama con nota y Git citó ambos orígenes en 1,20 s. |
 | Dependencias | Tras actualizar el bloqueo de Cargo y los avisos de licencia, npm y Cargo informaron de cero vulnerabilidades. Cargo informó aparte de seis avisos de mantenimiento y uno de solidez de tipos en glib, ausente del árbol Apple Silicon. El análisis local de secretos no detectó coincidencias. |
 
 La prueba de 10.000 notas y 100 consultas pasó tres veces. El índice tardó 11,66, 13,60 y 18,58 s. Las medianas de búsqueda fueron 4,89, 6,00 y 6,50 ms y los p95 fueron 8,75, 65,27 y 21,16 ms. La referencia anterior era 4,02 s, 3,09 ms y 3,37 ms. Las tres ejecuciones fueron más lentas, con carga variable en el equipo. Falta comparar ambas versiones en condiciones equivalentes para atribuir la diferencia.
+
+### Ajustes y flotante
+
+Las cinco secciones de preferencias caben por separado a 760 × 580 en los casos base. Con una sesión abierta, **Esta reunión** distingue las fuentes de audio aplicadas de una selección pendiente. En la prueba de Live en pausa, el resumen indicó solo texto y conservó el permiso de audio. Mostró 1 de 2 PDF, 0 de 1 capturas y 1 de 2 fuentes autorizadas. Una edición del modelo pendiente de aplicar dejó intacto el nombre del modelo de la reunión. A 510 px, el panel usa desplazamiento vertical.
+
+En Chromium, los paneles de transcripción y respuesta midieron 247, 317 y 337 px cada uno en ventanas de 510, 650 y 690 px. Los dos usan Instrument Sans a 15 px, peso 450 e interlineado de 21,3 px. El estado de revisión tiene una línea propia para dejar espacio al hablante y los controles. En la app nativa de 510 px, «Audio remoto» puede ocupar dos líneas y la franja superior abrevia las preguntas largas. El texto íntegro sigue en la transcripción.
 
 ## Calidad de las respuestas
 
@@ -72,13 +78,15 @@ El criterio de utilidad admite una respuesta que identifica a la persona o la ci
 
 ### Gemini y comprobación de la instalación
 
-La tercera pasada precedió al último ajuste visual. En la aplicación definitiva instalada se hizo una nueva prueba breve con una entrevista ficticia sin fuentes, documentos ni contexto previo. Flash distinguió los dos plazos con tres citas en 530 ms por escrito y 680 ms con ⌘↩ sobre el turno remoto, manteniendo el foco en Finder. Una entrada inicial que la automatización escribió sin espacios produjo una respuesta incompleta y se repitió comprobando el texto exacto.
+Después de la tercera pasada se probó Gemini en la app instalada con una entrevista ficticia sin fuentes, documentos ni contexto previo. La prueba precedió a los últimos cambios visuales de Ajustes y el flotante. Flash distinguió los dos plazos con tres citas en 530 ms por escrito y 680 ms con ⌘↩ sobre el turno remoto, manteniendo el foco en Finder. Una entrada inicial que la automatización escribió sin espacios produjo una respuesta incompleta y se repitió comprobando el texto exacto.
 
 Live con permiso y voz de prueba respondió con una cita correcta sobre la prohibición de reenviar la factura. Primer fragmento a los 4,50 s y final a los 9,99 s. En pausa, la misma pregunta tardó 6,20 s. La entrada contabilizada por el cliente bajó de 388.864 a 5.056 bytes. Gemini devolvió 520 y 222 tokens de modalidad de audio respectivamente. El contador remoto por sí solo no permite verificar la ausencia de audio en pausa. Las pruebas de tramas WebSocket locales y la rama del cliente sin PCM cubren esa condición.
+
+En el último paquete firmado se reprodujeron cuatro intervenciones bilingües por las dos pistas virtuales con Ollama local y Finder en primer plano. El atajo ⌘↩ recuperó la frase de 30 días pendiente de revisión y marcó los 90 como propuesta. Se revisó el flotante nativo en los tres anchos y se comprobó la configuración guardada de Gemini al abrir la biblioteca habitual.
 
 Ambos DMG pasaron la verificación de integridad. Las aplicaciones tienen el mismo UUID de compilación arm64 y superaron la comprobación estricta de firma. La instalada coincide con la copia de firma local y conserva el auxiliar de credenciales anterior. Tras reabrir, se contrastaron el historial, los documentos y los permisos de fuentes con las copias previas, sin pérdidas. La entrada de audio, la salida, el proveedor y los modelos se conservaron. Se retiró la sesión ficticia.
 
 **SHA-256 del DMG para distribución con firma ad hoc, sin notarizar**
-`1bbb4edc23954259c8621531349d7412a4a7383dcbde05fc9cac3cb529d6eb98`
+`15a536a552ab2c1915f08032dd05b6fb70f88e65f9fad83c5361535f690abd46`
 
 **Recomendación.** Candidata para uso local. Antes de una publicación estable conviene medir una llamada completa de 45–60 minutos con otra persona y comparar el índice en reposo. Esta ronda no cubrió una Meet externa, una sesión completa con VoiceOver, un dispositivo Bluetooth físico ni la confirmación de una ventana ajena con el selector de captura de macOS. El objetivo de latencia se alcanzó con Ollama en el guion abreviado. Sigue pendiente con Live.
