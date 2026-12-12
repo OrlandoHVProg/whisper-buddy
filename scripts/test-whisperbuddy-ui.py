@@ -105,7 +105,7 @@ MOCK = r"""
       const selected = segments.find((segment) => segment.id === focusSegmentId);
       if (!selected) throw new Error("Intervención simulada no disponible");
       if (turnAction === "compare") {
-        return {text:"Se propuso un cambio [1].", sources:[source(selected)], provider, comparison:true,
+        return {text:"Se propuso un cambio a 90 días [1].", sources:[source(selected)], provider, comparison:true,
           contextByKind:{transcript:2,pdf:0,obsidian:1,git:1}, model:"simulado", elapsedMs:30};
       }
       const talkingPoints = {
@@ -684,6 +684,7 @@ def check_live_capture_context(browser, manifest, url, artifacts, results):
         assert compare["focusSegmentId"] == "partial" and compare["focusedQuestion"]
         assert compare["turnAction"] == "compare" and "Contrasta esta" in compare["question"]
         expect(page.get_by_text("Fuentes sin citar · notas, repositorio", exact=True)).to_be_visible()
+        expect(page.get_by_text("Comprueba el plazo. No aparece en las citas · 90 días", exact=True)).to_be_visible()
         if artifacts:
             artifacts.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=artifacts / "whisperbuddy-compare-simulated.png")

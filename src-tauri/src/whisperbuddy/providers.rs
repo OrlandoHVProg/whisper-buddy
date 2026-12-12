@@ -2412,7 +2412,7 @@ pub async fn wb_ask(
     let input_bytes = if ask.provider == Provider::Demo || generated.local_method.is_some() {
         0
     } else {
-        prompt_bytes + audio.len() * 2
+        prompt_bytes + generated.live_audio_sent.as_ref().map_or(0, |sent| sent.pcm_bytes)
     };
     let output_bytes = text.len();
     let elapsed_ms = start.elapsed().as_millis() as u64;

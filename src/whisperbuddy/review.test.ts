@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExportSnapshot, MeetingRecord, Segment } from "./api";
-import { asReview, copyableTickets, differingDurations, isCandidate, nearbyAnswers, needsReview, reviewPriority, reviewQueue, reviewValues, summaryProvider, topics } from "./review";
+import { asReview, copyableTickets, differingDurations, isCandidate, nearbyAnswers, needsReview, reviewPriority, reviewQueue, reviewValues, summaryProvider, topics, uncitedDurations } from "./review";
 
 const turn = (id: string, values: Partial<Segment> = {}): Segment => ({
   id, status: "agreed", reviewed: false, text: "30 days.", originalText: "30 days.",
@@ -8,6 +8,19 @@ const turn = (id: string, values: Partial<Segment> = {}): Segment => ({
 });
 
 describe("decision review", () => {
+  it("flags a duration if Live cites the rejection without the proposed value", () => {
+    const cited = [{ text: "Approved for 30 days." }, { text: "The change is pending." }];
+    const text = "Thirty days were approved [1]. Ninety days remain pending [2].";
+    expect(uncitedDurations(text, cited)).toEqual(["Ninety days"]);
+    expect(uncitedDurations(text, [...cited, { text: "Propongo 90 días." }])).toEqual([]);
+  });
+
+  it("preserves units and avoids claims about missing or unloaded evidence", () => {
+    expect(uncitedDurations("72 horas [1]", [{ text: "72 days" }])).toEqual(["72 horas"]);
+    expect(uncitedDurations("72 horas [1]", [])).toEqual([]);
+    expect(uncitedDurations("72 horas [1]", [{ text: "" }])).toEqual([]);
+    expect(uncitedDurations("2 semanas [1]", [{ text: "two weeks" }])).toEqual([]);
+  });
   it("saves a speaker correction without validating content or copying capture metadata", () => {
     const source = turn("s", { speaker: "Alex", includeInTickets: true });
     const review = asReview(source, { ...reviewValues(source), speaker: "Lucía" }, false);

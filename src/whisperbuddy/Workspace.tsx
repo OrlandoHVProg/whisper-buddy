@@ -20,6 +20,7 @@ import { ReviewForm, statusLabels, displaySpeaker } from "./ReviewForm";
 import { EvidenceSearch, FirstMeeting, SeriesAgenda, SessionDetails, useLibraryCounts } from "./Library";
 import { validResponseModel, verifyCaptureSources } from "./setupPolicy";
 import { RecordingControls } from "./RecordingControls";
+import { uncitedDurations } from "./review";
 import { AudioProbe } from "./AudioProbe";
 import { TicketCopy } from "./TicketCopy";
 import { SummaryReview } from "./SummaryReview";
@@ -117,6 +118,8 @@ function readPreferences(): Preferences {
 
 /** What the user should know before relying on an answer. */
 function answerWarnings(answer: Answer, t: Translate, sourceChanged?: boolean) {
+  const durations = answer.proposal || answer.uncited || sourceChanged
+    ? [] : uncitedDurations(answer.text, answer.sources).slice(0, 3);
   const missing: string[] = [];
   if (answer.comparison && answer.contextByKind && !answer.uncited) {
     for (const kind of ["transcript", "obsidian", "git"] as const) {
@@ -127,6 +130,8 @@ function answerWarnings(answer: Answer, t: Translate, sourceChanged?: boolean) {
   }
   return [
     missing.length > 0 && t(`Fuentes sin citar · ${missing.join(", ")}`, `Uncited sources · ${missing.join(", ")}`),
+    durations.length > 0 && t(`Comprueba el plazo. No aparece en las citas · ${durations.join(", ")}`,
+      `Check the duration. Not found in the citations · ${durations.join(", ")}`),
     sourceChanged && t("La fuente cambió. Comprueba la cita antes de usar esta respuesta.", "The source changed. Check the citation before using this answer."),
     answer.uncited && t("Sin cita verificable. Contrasta el dato antes de usarlo.", "No verifiable citation. Check the claim before relying on it."),
     answer.truncated && t("El modelo llegó a su límite y la respuesta quedó cortada.", "The model reached its limit and cut the answer short."),

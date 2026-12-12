@@ -66,19 +66,37 @@ function durationCount(amount: string) {
 
 const duration = /\b(\d+(?:[.,]\d+)?|one\s+hundred|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[-\s]+\p{L}+|(?:treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\s+y\s+\p{L}+|\p{L}+)(?:\s*|[-‑])(horas?|hours?|d[ií]as?|days?|semanas?|weeks?|mes(?:es)?|months?)\b/giu;
 
+function* durationValues(text: string) {
+  for (const match of text.matchAll(duration)) {
+    const count = durationCount(match[1]);
+    if (count === undefined) continue;
+    const label = match[2].toLowerCase();
+    const unit = label.startsWith("h") ? "h" : label.startsWith("d") ? "d" : label.startsWith("m") ? "m" : "w";
+    yield { count, unit, quote: match[0] };
+  }
+}
+
+/** Compare literal amounts and units without inferring approval or adding citations. */
+export function uncitedDurations(text: string, sources: { text: string }[]): string[] {
+  if (!sources.length || sources.some(source => !source.text?.trim())) return [];
+  const missing = new Map<string, string>();
+  for (const { count, unit, quote } of durationValues(text)) missing.set(count + unit, quote);
+  for (const source of sources) {
+    if (!missing.size) break;
+    for (const { count, unit } of durationValues(source.text)) missing.delete(count + unit);
+  }
+  return Array.from(missing.values());
+}
+
 // Surface possible ambiguities without reclassifying the evidence. Only compare
 // durations within one topic the user grouped, never across unrelated decisions.
 export function differingDurations(turns: Segment[]): string[] {
   const found = new Map<string, Map<string, string>>();
   for (const turn of turns) {
     if (turn.status === "superseded") continue;
-    for (const match of turn.text.matchAll(duration)) {
-      const count = durationCount(match[1]);
-      if (count === undefined) continue;
-      const label = match[2].toLowerCase();
-      const unit = label.startsWith("h") ? "h" : label.startsWith("d") ? "d" : label.startsWith("m") ? "m" : "w";
+    for (const { unit, count, quote } of durationValues(turn.text)) {
       const numbers = found.get(unit) ?? new Map<string, string>();
-      numbers.set(count, match[0]);
+      numbers.set(count, quote);
       found.set(unit, numbers);
     }
   }
