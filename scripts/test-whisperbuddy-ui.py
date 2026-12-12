@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 MOCK = r"""
-({turns, controls, savedMeetings = []}) => {
+({turns, controls, savedMeetings = [], localSources = []}) => {
   const callbacks = new Map();
   const listeners = new Map();
   const calls = [];
@@ -289,7 +289,7 @@ MOCK = r"""
       meeting.geminiDocumentIds = [...ids];
       save();
     },
-    wb_local_context_list: () => [],
+    wb_local_context_list: () => localSources,
     wb_screenshots: ({meetingId}) => (state.screenshots[meetingId] ?? []).map(({preview, text, ...rest}) => rest),
     wb_screenshot: ({meetingId, screenshotId}) => (state.screenshots[meetingId] ?? [])
       .find(item => !screenshotId || screenshotId === item.id) ?? null,
@@ -612,7 +612,10 @@ def check_live_capture_context(browser, manifest, url, results):
                "retainAudio": True, "audioConsent": False, "captureModel": "parakeet-ultra", "provider": "ollama"}}
     page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
     try:
-        page.add_init_script(f"({MOCK})({json.dumps({**manifest, 'savedMeetings': [meeting]}, ensure_ascii=False)})")
+        note = {"id": "test-note", "kind": "obsidian", "label": "Contrato", "path": "/tmp/Contrato.md",
+                "files": 1, "allowGemini": False, "scope": {"kind": "meeting", "id": meeting["id"]}}
+        data = {**manifest, "savedMeetings": [meeting], "localSources": [note]}
+        page.add_init_script(f"({MOCK})({json.dumps(data, ensure_ascii=False)})")
         page.goto(url, wait_until="networkidle")
         button = page.get_by_role
         button("navigation", name="Sesiones guardadas").get_by_role("button", name=title).click()
@@ -664,14 +667,19 @@ def check_live_capture_context(browser, manifest, url, results):
         page.wait_for_function(f"{asks}.length === 2")
         clarification = page.evaluate(f"{asks}.at(-1).args.ask")
         assert clarification["focusSegmentId"] == "partial" and clarification["focusedQuestion"]
-        assert "pregunta breve" in clarification["question"]
+        assert clarification["turnAction"] == "clarify" and "pregunta breve" in clarification["question"]
         button("button", name="Guardar para el cierre", exact=True).click()
         bookmark = button("button", name="Guardada para el cierre", exact=True)
         expect(bookmark).to_be_visible()
         assert page.evaluate("fixture.state.answers['live-context'][0].reviewPinned")
         bookmark.click()
         expect(button("button", name="Guardar para el cierre", exact=True)).to_be_visible()
-        check(results, "Reply pins the visible partial and Clarify uses the confirmed remote ID", start)
+        button("button", name="Contrastar", exact=True).click()
+        page.wait_for_function(f"{asks}.length === 3")
+        compare = page.evaluate(f"{asks}.at(-1).args.ask")
+        assert compare["focusSegmentId"] == "partial" and compare["focusedQuestion"]
+        assert compare["turnAction"] == "compare" and "Contrasta esta" in compare["question"]
+        check(results, "Reply, Clarify and Compare preserve the confirmed speaker and action", start)
 
         start = perf_counter()
         auto = page.locator(".live-auto")
@@ -682,7 +690,7 @@ def check_live_capture_context(browser, manifest, url, results):
         provider.select_option("gemini_flash")
         expect(page.locator(".live-route")).to_contain_text("Gemini Flash")
         page.wait_for_timeout(1100)
-        assert page.evaluate(f"{asks}.length") == 2, "A waiting turn must not cross providers"
+        assert page.evaluate(f"{asks}.length") == 3, "A waiting turn must not cross providers"
         provider.select_option("gemini_live")
         expect(auto).to_have_attribute("aria-pressed", "false")
         expect(auto).to_have_accessible_name(re.compile("Falta permiso de audio"))

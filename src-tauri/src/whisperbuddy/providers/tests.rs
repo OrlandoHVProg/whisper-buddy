@@ -37,9 +37,33 @@ fn prompt_test_meeting() -> memory::Meeting {
 fn policy_test_ask(provider: Provider, automatic: bool) -> Ask {
     Ask {
         request_id: "request".into(), meeting_id: "meeting".into(), question: "What changed?".into(), provider,
-        model: None, audio_consent: true, focus_segment_id: None, focused_question: false, previous_reply_id: None,
+        model: None, audio_consent: true, focus_segment_id: None, focused_question: false, turn_action: None, previous_reply_id: None,
         retry_of: None, response_length: ResponseLength::Standard, automatic,
     }
+}
+
+#[test]
+fn turn_actions_search_the_selected_topic_without_overriding_spoken_questions() {
+    let turn = "¿Cuántos intentos admite retryInvoice para las facturas?";
+    let spoken = "What was the retry limit?";
+    let mut ask = policy_test_ask(Provider::Ollama, false);
+    ask.focus_segment_id = Some("selected".into());
+    ask.focused_question = true;
+    for (action, instruction) in [
+        (TurnAction::Compare, "Contrasta esta intervención con las notas y el código autorizados."),
+        (TurnAction::Clarify, "What one short question could I ask the team to clarify this turn?"),
+    ] {
+        ask.turn_action = Some(action);
+        let target = ask.retrieval_target(instruction, turn);
+        assert_eq!(target, turn);
+        let query = memory::FocusTopic::from_turn(target).unwrap().search_query(target);
+        assert!(query.contains("retryInvoice"), "{query}");
+    }
+    // A manually retried automatic question must keep its original wording.
+    ask.turn_action = None;
+    assert_eq!(ask.retrieval_target(spoken, turn), spoken);
+    ask.automatic = true;
+    assert_eq!(ask.retrieval_target(spoken, turn), spoken);
 }
 
 #[test]

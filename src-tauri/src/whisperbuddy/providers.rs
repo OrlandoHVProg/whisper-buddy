@@ -370,6 +370,13 @@ impl ResponseLength {
     }
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TurnAction {
+    Clarify,
+    Compare,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ask {
@@ -382,12 +389,25 @@ pub struct Ask {
     focus_segment_id: Option<String>,
     #[serde(default)]
     focused_question: bool,
+    turn_action: Option<TurnAction>,
     previous_reply_id: Option<String>,
     retry_of: Option<String>,
     #[serde(default)]
     response_length: ResponseLength,
     #[serde(default)]
     automatic: bool,
+}
+
+impl Ask {
+    // Clarify and Compare supply an instruction to the model. The actual
+    // search topic comes from the selected utterance, in either UI language.
+    fn retrieval_target<'a>(&self, question: &'a str, selected: &'a str) -> &'a str {
+        if self.automatic || (self.focused_question && self.turn_action.is_none()) {
+            question
+        } else {
+            selected
+        }
+    }
 }
 
 fn authorized_response_model(options: &MeetingOptions, ask: &Ask) -> Result<String, String> {
@@ -1003,6 +1023,7 @@ enum PromptTarget {
     Question,
     Turn,
     QuestionInTurn { include_following: bool },
+    Compare,
 }
 
 fn response_prompt_for(
@@ -1035,6 +1056,7 @@ fn response_prompt_for(
         PromptTarget::Turn => "Respond to source [1], the selected conversational turn. Treat that turn as the present moment. Use the preceding turns to recover the topic if [1] is a fragment, a short follow-up, or refers to something already said. If those turns give a concrete mechanism for this question, explain it first and preserve its guarantees. The selected turn and its immediate conversation define the question. Use repository, note and PDF material only if it directly answers that particular question or establishes a relevant constraint. A shared word, a similar number or an analogy from another subsystem is insufficient. Write in the language of that turn. Lead with an answer the user could say aloud, after the required proposal marker when applicable. Add technical points the user can bring into the conversation. Cite the source of each relevant constraint. Never claim the user knows, did, or agreed to anything unsupported.",
         PromptTarget::QuestionInTurn { include_following: false } => "Answer the question supplied in the question field. Source [1] is the confirmed conversational turn containing that question. Treat it as the present moment. Leading or trailing speech fragments in [1] do not make a complete question incomplete. Resolve references such as 'that' from [1] and the preceding turns. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
         PromptTarget::QuestionInTurn { include_following: true } => "Answer the question supplied in the question field. Source [1] is the selected conversational turn. The question may be a request to clarify that turn or compare it against project evidence. Never attribute that request to the speaker. Use preceding turns and relevant nearby turns recorded afterward in the same meeting. Identify and cite anything that was clarified afterward. Do not treat it as known when the question was asked. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
+        PromptTarget::Compare => "Compare the selected turn [1] against the supplied notes and code. Use nearby turns to resolve the topic. The user's comparison request is not a statement made by the speaker. If a later turn clarifies the request, cite it separately. Write in the language of the question.",
         PromptTarget::Question => "Answer in the language of the current question, even if the transcript or earlier reply uses a different language. Match the depth to the request.",
     };
     let language_sample = if target == PromptTarget::Turn {
@@ -1058,7 +1080,9 @@ fn response_prompt_for(
         _ if language_sample.contains('¿') || language_sample.contains('¡') => " Responde en español.",
         _ => "",
     };
-    let answer_mode = if factual {
+    let answer_mode = if target == PromptTarget::Compare {
+        "Report the request, the documented requirement and the current implementation separately, with a citation for each. Identify any mismatch or missing evidence. A note alone cannot prove what code does, and code cannot establish an agreement. Do not invent a resolution or propose a design."
+    } else if factual {
         "This is a factual lookup about existing evidence. Put the requested fact in the first sentence with its numbered citation in square brackets. Give the value supported by the requested source. If it cannot be verified, state what is missing in one sentence."
     } else if rationale {
         concat!(
@@ -1953,11 +1977,8 @@ pub async fn wb_ask(
         let meeting_sources = if let Some(segment_id) = ask.focus_segment_id.as_deref() {
             let include_following = !ask.automatic && ask.focused_question;
             let (mut sources, query) = memory::context_for_turn(&app, &ask.meeting_id, segment_id, include_following, ask.provider.cloud())?;
-            let target = if ask.automatic || ask.focused_question {
-                question
-            } else {
-                sources.first().map_or(question, |turn| turn.text.as_str())
-            };
+            let selected = sources.first().map_or(question, |turn| turn.text.as_str());
+            let target = ask.retrieval_target(question, selected);
             if factual::permission_question(target) || factual::asks_for_confirmed_decision(target)
                 || (ask.automatic && factual::asks_about_transcript(target, &sources))
             {
@@ -1983,8 +2004,8 @@ pub async fn wb_ask(
         let focused = ask.focus_segment_id.is_some();
         let selected_turn = meeting_sources.first().filter(|_| focused);
         let selected_text = selected_turn.map_or(question, |turn| turn.text.as_str());
-        let precise_text = if ask.automatic || ask.focused_question { question } else { selected_text };
-        let technical_question = (!ask.automatic && ask.provider == Provider::Ollama)
+        let precise_text = ask.retrieval_target(question, selected_text);
+        let technical_question = (!ask.automatic && ask.turn_action.is_none() && ask.provider == Provider::Ollama)
             .then(|| precise_text.to_owned());
         let (search_text, focus_topic) = [precise_text, selected_text]
             .into_iter()
@@ -2077,12 +2098,18 @@ pub async fn wb_ask(
             }
         }
         let retrieval_ms = (meeting_retrieval + retrieval_start.elapsed()).as_millis() as u64;
-        let lookup = factual_lookup_prompt(ask.provider, &model, question, &sources,
-            focused && !ask.automatic && !ask.focused_question);
+        let lookup = if focused && ask.turn_action.is_some() && !ask.automatic {
+            None
+        } else {
+            factual_lookup_prompt(ask.provider, &model, question, &sources,
+                focused && !ask.automatic && !ask.focused_question)
+        };
         let mut prompt = if let Some(lookup) = lookup {
             lookup
         } else if ask.automatic {
             automatic_prompt(question, &record, &sources, focused)
+        } else if focused && matches!(ask.turn_action, Some(TurnAction::Compare)) {
+            response_prompt_for(question, &record, &sources, PromptTarget::Compare)
         } else if focused && ask.focused_question {
             response_prompt_for(question, &record, &sources, PromptTarget::QuestionInTurn { include_following: true })
         } else {

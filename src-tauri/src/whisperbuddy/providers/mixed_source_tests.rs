@@ -6,6 +6,95 @@ use super::super::{
     citation_indices, ollama_lookup_prompt, render_factual_lookup, ResponseLength, Source,
 };
 
+#[test]
+fn local_evidence_survives_a_full_turn_and_previous_session() {
+    use super::super::{
+        factual_lookup_prompt, memory, response_model, response_prompt_for, PromptTarget,
+        Provider, SourceKind,
+    };
+    use super::transcript;
+    use crate::whisperbuddy::local_context::ContextHit;
+
+    let turns = vec![
+        transcript("selected", "¿Qué garantizan los reintentos de facturas?", 40_000),
+        transcript("one", "Contrastemos la política y el código.", 32_000),
+        transcript("two", "¿Qué pasa si no llega la respuesta?", 22_000),
+        transcript("three", "Queremos revisar los fallos.", 18_000),
+        transcript("four", "Empecemos por las facturas.", 11_000),
+    ];
+    let previous = ["earlier", "older"].map(|id| {
+        let mut source = transcript(id, "We discussed five retries.", 2_000);
+        source.meeting_id = Some("previous".into());
+        source.meeting_title = Some("Earlier planning".into());
+        source
+    });
+    let local = |kind, id: &str, path: &str, text: &str| Source::from(ContextHit {
+        id: id.into(),
+        source_id: format!("{kind:?}"),
+        kind,
+        label: "Fictitious project".into(),
+        title: path.into(),
+        text: text.into(),
+        path: Path::new("/synthetic/root").join(path),
+        relative_path: path.into(),
+        heading: None,
+        block: None,
+        start_line: 2,
+        end_line: 4,
+        revision: format!("revision-{id}"),
+        commit: None,
+        dirty: kind == Kind::Git,
+        allow_cloud: true,
+    });
+    let note = local(Kind::Obsidian, "policy", "Notas/Facturas.md", "El contrato exige cinco intentos.");
+    let code = local(Kind::Git, "code", "src/invoice.ts", "retryInvoice({ attempts: 3 });");
+    let question = "According to the policy and checkout, how many invoice attempts are documented and how many implemented?";
+    for (first, second) in [(&code, &note), (&note, &code)] {
+        let mut lower_ranked = first.clone();
+        lower_ranked.id = "secondary".into();
+        lower_ranked.text = "More retry details.".into();
+        let sources = memory::blend_context(
+            turns.clone(),
+            vec![first.clone(), lower_ranked, second.clone()],
+            previous.to_vec(),
+            true,
+        );
+        assert!(sources.len() <= 8);
+        assert_eq!(sources[0].id, "selected");
+        assert!(sources.iter().any(|source| source.meeting_id.as_deref() == Some("previous")));
+        for provider in [Provider::Ollama, Provider::GeminiFlash, Provider::GeminiLive] {
+            let model = response_model(provider, None).unwrap();
+            let prompt = factual_lookup_prompt(provider, &model, question, &sources, false)
+                .unwrap_or_else(|| response_prompt_for(question, &prompt_test_meeting(), &sources,
+                    PromptTarget::QuestionInTurn { include_following: true }));
+            let (field, citation) = if prompt.lookup.is_some() {
+                ("source_passages", "number")
+            } else {
+                ("sources", "cite")
+            };
+            let passages = prompt.evidence[field].as_array().unwrap();
+            let mut numbers = Vec::new();
+            for source in [&code, &note] {
+                let passage = passages.iter().find(|p| p["text"] == source.text)
+                    .expect("both the contract and implementation must reach the provider");
+                let number = passage[citation].as_u64().unwrap() as usize;
+                numbers.push(number);
+                assert_eq!(sources[number - 1].id, source.id);
+                if prompt.lookup.is_none() {
+                    assert_eq!(passage["file"]["working_tree_changed"], source.kind == SourceKind::Git);
+                }
+            }
+            if prompt.lookup.is_some() {
+                let selection = serde_json::json!({"sources":numbers}).to_string();
+                let answer = render_factual_lookup(&prompt, &selection, &sources, false);
+                assert!(answer.contains("cinco intentos") && answer.contains("attempts: 3"));
+                assert_eq!(citation_indices(&answer, sources.len()), numbers);
+            }
+            assert!(!prompt.evidence.to_string().contains("/synthetic/root"));
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires the synthetic local-context fixture and a loopback Ollama model"]
 async fn real_ollama_cites_the_note_and_working_checkout() {

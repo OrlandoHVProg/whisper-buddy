@@ -152,7 +152,7 @@ interface Suggestion {
   error?: string;
   pending: boolean;
   arrived?: boolean;
-  retryContext?: { question: string; focusSegmentId?: string; focusedQuestion?: boolean; previousReplyId?: string; retryOf?: string };
+  retryContext?: { question: string; focusSegmentId?: string; focusedQuestion?: boolean; turnAction?: "clarify" | "compare"; previousReplyId?: string; retryOf?: string };
 }
 
 function focusSuggestion(id: string) {
@@ -1243,6 +1243,7 @@ export function Workspace() {
       question: requestQuestion,
       focusSegmentId,
       focusedQuestion: Boolean(focusSegmentId && (automatic || action !== "reply" || retryOf?.retryContext?.focusedQuestion)),
+      turnAction: retryOf?.retryContext?.turnAction ?? (action === "reply" ? undefined : action),
       previousReplyId: automatic || action !== "reply" ? undefined : retryOf ? retryOf.retryContext?.previousReplyId : drafts.find((draft) =>
         draft.answer?.proposal && !draft.sourceChanged && draft.answer.provider === provider)?.id,
       retryOf: retryOf?.answer?.automaticOutcome === "unanswered" ? retryOf.id : retryOf?.retryContext?.retryOf,
@@ -1253,7 +1254,7 @@ export function Workspace() {
       ...previous.filter((draft) => draft.id !== retryOf?.id || draft.answer?.automaticOutcome === "unanswered"),
     ]);
     if (retryOf) focusSuggestion(id);
-    void commands.ask({ requestId: id, meetingId: selected, provider, model: responseModel, question: requestQuestion, audioConsent, focusSegmentId, focusedQuestion: retryContext.focusedQuestion || undefined, automatic: automatic || undefined, previousReplyId: retryContext.previousReplyId, responseLength, retryOf: retryContext.retryOf }).then((answer) => {
+    void commands.ask({ requestId: id, meetingId: selected, provider, model: responseModel, question: requestQuestion, audioConsent, focusSegmentId, focusedQuestion: retryContext.focusedQuestion || undefined, turnAction: retryContext.turnAction, automatic: automatic || undefined, previousReplyId: retryContext.previousReplyId, responseLength, retryOf: retryContext.retryOf }).then((answer) => {
       if (request.current?.id === id) {
         if (providerUnavailable) setProviderCheckAttempt((value) => value + 1);
         const unanswered = answer.automaticOutcome === "unanswered";
