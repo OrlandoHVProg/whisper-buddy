@@ -6,6 +6,8 @@ WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and S
 
 [Download for Mac](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Detailed user guide](docs/whisperbuddy.en.md) · [Español](README.md) · [WhisperDev](https://whisperdev.es/)
 
+[What's new in 0.1.48](docs/validacion-mac-0.1.48.en.md#before-upgrading) · [Tests and known limitations](docs/validacion-mac-0.1.48.en.md#candidate-results)
+
 ## First meeting
 
 1. On an **Apple Silicon Mac with macOS 14.2 or later**, download the DMG and drag **WhisperBuddy** into **Applications**. The build is ad hoc signed and unnotarized. See [installation and verification](docs/whisperbuddy.en.md#install-on-apple-silicon) or [build it from source](docs/DEVELOPMENT.en.md).
@@ -18,6 +20,14 @@ WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and S
 ![WhisperBuddy session settings in English with bilingual transcription and local Ollama](docs/media/whisperbuddy-setup-en.webp)
 
 *Session setup using a fictional meeting.*
+
+In **Settings → This session**, check the provider, models, audio devices and Gemini permissions for the session you opened. Under **Assistant**, choose the defaults for new meetings. **Float** starts with equal space for the transcript and the reply. You can collapse either panel.
+
+<details>
+  <summary>See the live view and floating window with sample data in Spanish</summary>
+  <p><img src="docs/media/whisperbuddy-live.webp" alt="The assistant cites a 30-day agreement and a separate proposal for 90 days" width="960"></p>
+  <p><img src="docs/media/whisperbuddy-floating.webp" alt="Transcript and reply side by side in the floating window" width="780"></p>
+</details>
 
 | Provider | Setup |
 | --- | --- |
