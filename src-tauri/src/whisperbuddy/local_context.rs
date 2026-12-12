@@ -954,7 +954,7 @@ impl Index {
         let caller = terms.caller_expression();
         let precise = if scoped.is_none() && caller.is_some() && kinds.len() == 1 && kinds[0] == Kind::Git.as_str() {
             caller.as_deref()
-        } else if scoped.is_none() && kind == Some(Kind::Git) && graph_query.is_none() {
+        } else if scoped.is_none() && kind == Some(Kind::Git) && graph_query.is_none() && !terms.implementation {
             terms.precise_expression.as_deref()
         } else {
             None

@@ -257,6 +257,28 @@ fn graph_paths(index: &Index, cloud: bool) -> Vec<PathBuf> {
 }
 
 #[test]
+fn bilingual_implementation_lookup_cites_code_instead_of_generic_docs() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/access.ts", "export function deleteRecording() {
+  return removeAudioFile();
+}
+");
+    fixture.write("repo/guide.md", "# Ayuda
+¿Dónde se elimina un archivo de grabación? Consulta al equipo.
+");
+    git(&root, &["add", "src/access.ts", "guide.md"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    add(&index, Kind::Git, root, Scope::Meeting("lookup".into()), false);
+    let query = "¿Dónde se elimina el archivo de la grabación?";
+    let hits = index.search(meeting("lookup"), query, false, 5).unwrap();
+    let code = hits.iter().find(|hit| hit.relative_path == Path::new("src/access.ts")).unwrap();
+    assert!(code.text.contains("removeAudioFile"));
+    assert!(!index.resolve(meeting("lookup"), &code.id).unwrap().changed);
+    assert!(index.search(meeting("lookup"), query, true, 5).unwrap().is_empty());
+}
+
+#[test]
 fn caller_search_ranks_invocations_above_comments_without_a_graph() {
     let (fixture, root, _) = graph_repo();
     fixture.write("repo/src/help.ts", "export function help() {\n // retryInvoice();\n return 'retryInvoice()';\n}\n");

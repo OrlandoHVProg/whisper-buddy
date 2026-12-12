@@ -1138,6 +1138,7 @@ pub(super) struct SearchTerms {
     groups: Vec<Vec<String>>,
     code_intent: Option<CodeIntent>,
     caller_symbols: Vec<String>,
+    pub(super) implementation: bool,
     exact: Vec<String>,
     full: String,
 }
@@ -1228,6 +1229,50 @@ impl SearchTerms {
         if words.is_empty() {
             return None;
         }
+        // A question about where a behaviour is implemented often has no
+        // identifier. Expand common engineering vocabulary for that route,
+        // keeping ordinary document and spoken factual searches unchanged.
+        let lower = query.to_lowercase();
+        let implementation = [
+            "where ", "how does ", "which part", "what part", "in the code", "which function",
+            "dónde ", "donde ", "en qué archivo", "which file", "what file", "cómo se ", "como se ", "qué parte", "que parte",
+            "implement", "en el código", "en el codigo", "qué función", "que funcion",
+        ].iter().any(|cue| lower.contains(cue));
+        const CODE_TERMS: &[&[&str]] = &[
+            &["guard", "save", "writ", "persist"],
+            &["lectur", "leer", "read", "carg", "load"],
+            &["borr", "elimin", "delet", "remov"],
+            &["archivo", "file", "fichero"],
+            &["busca", "búsque", "busque", "search", "lookup"],
+            &["enví", "envia", "enviad", "send", "submit"],
+            &["valid", "verific", "comprueb", "check"],
+            &["permis", "permission", "access", "acceso", "consent"],
+            &["activ", "enabl", "habilit"],
+            &["paus", "suspend"],
+            &["cerr", "close", "termin", "finish", "releas", "liber"],
+            &["dispositiv", "device"],
+            &["entrada", "input"],
+            &["salida", "output"],
+            &["captur", "record", "grabac"],
+            &["reunio", "reunió", "meeting"],
+            &["bibliotec", "librar"],
+            &["recuent", "conteo", "count"],
+            &["revis", "review"],
+            &["seleccion", "select"],
+            &["asunt", "tema", "topic"],
+            &["plazo", "period", "duraci", "duration"],
+            &["ajust", "setting", "configur"],
+            &["prepar", "setup"],
+            &["fuente", "source"],
+            &["cita", "citati", "referenc"],
+            &["atajo", "shortcut", "hotkey", "keybind"],
+            &["pregunt", "question", "ask"],
+            &["respuesta", "answer", "reply"],
+            &["resum", "summar"],
+            &["decisi", "acuerd", "agreed"],
+            &["document"],
+            &["micrófono", "microfono", "microphone", "mic"],
+        ];
         const EQUIVALENTS: &[&[&str]] = &[
             &["retenc", "reten", "retain", "conserv"],
             &["recibo", "receipt"],
@@ -1252,8 +1297,10 @@ impl SearchTerms {
         let groups: Vec<Vec<String>> = words
             .iter()
             .filter_map(|word| {
-                let alternatives = EQUIVALENTS
+                let alternatives = CODE_TERMS
                     .iter()
+                    .filter(|_| implementation)
+                    .chain(EQUIVALENTS)
                     .find(|group| group.iter().any(|term| word.starts_with(term)));
                 match alternatives {
                     Some(group) if seen_roots.insert(group[0]) => {
@@ -1307,6 +1354,7 @@ impl SearchTerms {
             groups,
             code_intent,
             caller_symbols,
+            implementation,
             exact,
             full,
         })
@@ -1358,7 +1406,21 @@ impl SearchTerms {
             Some(CodeIntent::Tests) => test_path,
             None => false,
         };
-        matches + if matches_intent { 3 } else { 0 }
+        let mut score = matches + if matches_intent { 3 } else { 0 };
+        if self.implementation && matches >= 2 && !test_path {
+            let code = !matches!(hit.relative_path.extension().and_then(|ext| ext.to_str()),
+                Some("md" | "txt" | "rst" | "json" | "toml" | "yaml" | "yml" | "css" | "scss" | "html"));
+            if code {
+                let mut identifiers = lexical_words(&hit.title);
+                if let Some(heading) = &hit.heading {
+                    identifiers.extend(lexical_words(heading));
+                }
+                let anchors = self.groups.iter().filter(|group| group.iter()
+                    .any(|stem| identifiers.iter().any(|word| word.starts_with(stem)))).count();
+                score += 2 + anchors.min(3) as i32;
+            }
+        }
+        score
     }
 
     pub fn exact_score(&self, candidate: &super::ContextHit) -> i32 {
