@@ -21,6 +21,10 @@ La ventana **Fuentes locales** muestra el estado del índice y permite actualiza
 
 SQLite FTS5 busca pasajes por términos y familias bilingües. Al responder desde un turno, ese turno conserva la primera cita y aporta el tema de búsqueda. Un índice pequeño por tipo se puede consultar en memoria. Git prueba términos exactos antes de ampliar con prefijos. Notas y código comparten un plazo de 400 ms. Si vence, el asistente conserva los pasajes ya comprobados. **Detalles** muestra el contexto enviado por tipo y las citas abren la evidencia que el proveedor usó.
 
+En **Aclarar** y **Contrastar**, la búsqueda usa el asunto de la intervención seleccionada. Si hay notas, código e historial de una reunión anterior, reserva sitio para un pasaje de cada tipo de fuente local disponible. Contrastar pide separar la intervención, el requisito documentado y la implementación. Comprueba la revisión y abre las citas antes de considerar resuelta una discrepancia. Una búsqueda que no devuelve código no demuestra que la función no exista.
+
+Actualiza el índice de las fuentes antiguas para recuperar texto omitido. Las líneas que superan los 1.450 caracteres se dividen en pasajes con citas independientes que apuntan a la misma línea. Para averiguar quién llama a una función, incluye el nombre exacto y, si lo sabes, el archivo. Prueba con `¿Quién llama a retryInvoice en producción?`.
+
 ## Graphify y comprobación de citas
 
 En un repo que ya tenga un artefacto Graphify compatible, WhisperBuddy puede seguir relaciones para consultas de arquitectura. La fuente debe seguir en la revisión que describe el grafo. Cuando falta el grafo o está desactualizado, la búsqueda sigue con FTS5. La cita se verifica contra el archivo actual antes de incorporar el pasaje.

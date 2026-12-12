@@ -2,19 +2,29 @@
 
 ## 0.1.48
 
-Ajustes organiza las preferencias en cinco secciones con navegación por teclado. Al abrir una sesión se añade **Esta reunión**, con los modelos, los dispositivos y los permisos de Gemini. El flotante reparte el espacio por igual entre la transcripción y la respuesta.
+[English release notes](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.48) · [Pruebas y límites](docs/validacion-mac-0.1.48.md)
 
-La biblioteca muestra el origen de cada cita. La preparación agrupa los perfiles. Cuando la transcripción sin signos repite una acción que se acaba de prohibir, se ofrece revisarla antes de enviar una consulta.
+**Antes de actualizar**, cierra la aplicación y guarda una [copia completa](docs/whisperbuddy.md#datos-y-copia-del-mac). Al abrir por primera vez se migra el historial al esquema 13 y el índice de fuentes al 3. Para volver a la versión anterior necesitas también sus bases de datos.
 
-La biblioteca permite buscar decisiones confirmadas, abrir citas y recuperar pendientes por serie. La preparación rápida distingue el modelo de transcripción del proveedor de respuestas. Gemini y Ollama guardan sus modelos por separado.
+### Preparar y seguir la llamada
 
-Antes de empezar puedes probar las dos fuentes durante diez segundos en Ajustes. La prueba distingue silencio y falta de señal sin guardar ni enviar audio. Las respuestas vuelven a comprobar los permisos antes de guardarse. Las citas de una consulta factual deben corresponder al asunto preguntado.
+- La biblioteca permite buscar decisiones confirmadas, abrir la cita original y recuperar preguntas pendientes de una serie. La preparación rápida distingue el modelo de voz del proveedor de respuestas.
+- Ajustes organiza las preferencias en cinco secciones con navegación por teclado. **Esta reunión** muestra los dispositivos aplicados, los cambios pendientes, los modelos y los permisos. Gemini Flash, Gemini Live y Ollama recuerdan sus modelos por separado.
+- La prueba de diez segundos distingue silencio de falta de señal sin guardar ni enviar audio. El flotante reparte el espacio por igual entre transcripción y respuesta y permite plegar cada panel.
+- Responder espera la intervención remota seleccionada. Cuando se pierde la interrogación de una frase que repite una acción prohibida, queda disponible para revisión manual.
 
-Los PDF anteriores quedan disponibles localmente. Antes de usarlos con Gemini, autoriza cada archivo en la sesión correspondiente. Las capturas se pueden conservar por separado. Gemini Live descarta el audio pendiente al pausar, terminar o retirar el permiso.
+### Fuentes y privacidad
 
-Al terminar, **Revisar y entregar** reúne los asuntos, el resumen y los documentos. Las correcciones de texto y los cambios de hablante quedan separados de la confirmación de acuerdos. Revisa las clasificaciones antiguas antes de incluirlas en tickets. La actualización migra las bases locales a los esquemas 13 y 3. Para volver a una versión anterior se necesita una copia previa de ambas bases. [Pruebas y límites](docs/validacion-mac-0.1.48.md).
+- Aclarar y Contrastar buscan el tema de la intervención. Al incorporar una reunión anterior, el contexto reserva espacio para las notas y el código pertinentes. Contrastar distingue la petición, lo documentado y la implementación.
+- Las búsquedas de código conservan los identificadores y dan prioridad a las llamadas verificables. El índice incorpora el final de las líneas largas de Markdown y código. Actualiza las fuentes para recuperar los pasajes omitidos en índices anteriores.
+- Cada PDF y captura necesita autorización para Gemini. Las notas y los repositorios conservan su propio permiso de reunión o perfil. La app vuelve a comprobar los permisos antes de enviar, reintentar y guardar.
+- Live descarta el audio pendiente al pausar, terminar o retirar el permiso. El registro local cuenta tramas y bytes de audio enviados en las consultas de Live completadas, sin guardar muestras en el registro.
 
-Una objeción no se puede aprobar cambiando solo el resumen. Si una intervención mezcla un acuerdo y una negativa, elige la frase acordada antes de preparar el ticket. Corregir una cifra invalida la aprobación anterior.
+### Revisar y entregar
+
+- Separa las correcciones de texto o hablante de la confirmación de acuerdos. Revisa las clasificaciones antiguas antes de incluirlas en tickets.
+- Elige la frase respaldada en un turno mixto. Una objeción no se puede aprobar cambiando solo el resumen. Corregir una cifra invalida la aprobación anterior.
+- Reúne asuntos, resumen y documentos en **Revisar y entregar**. Solo las decisiones seleccionadas pasan al ticket y al brief. Los cambios de revisión y las citas desactualizadas quedan señalados.
 
 ## 0.1.47
 

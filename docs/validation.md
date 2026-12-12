@@ -49,6 +49,26 @@ uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-
 
 Comprueba que una consulta recupera una nota y código ficticio. Revoca un permiso y repite. Una cita obsoleta tiene que indicar el problema y la actualización debe poder ejecutarse desde el panel de fuentes.
 
+### Recuperación nativa con Markdown y Git
+
+Tras preparar el entorno de compilación, ejecuta el piloto desde la raíz. Crea notas y un repositorio efímeros. Cada consulta usa el índice de Rust cinco veces. El informe indica la posición de la cita esperada y los casos sin permiso. No llama a un modelo.
+
+```sh
+work="$(mktemp -d /tmp/whisperbuddy-sources.XXXXXX)"
+python3 scripts/test-whisperbuddy-local-context.py --pilot-fixture-dir "$work/mixed"
+export WB_LOCAL_CONTEXT_PILOT="$work/mixed/pilot.json"
+export WB_LOCAL_CONTEXT_PILOT_RESULT="$work/metrics.json"
+(cd src-tauri && cargo test --locked --lib local_context_pilot -- --ignored --test-threads=1)
+```
+
+Para comprobar también la respuesta, inicia Ollama local con `gemma3:4b` disponible. Ejecuta este bloque en la misma terminal. Usa una carpeta nueva en cada intento. El ejemplo documenta 37 días en Markdown y cambia de dos a tres los intentos en el código local. La prueba abre ambas citas y comprueba la revisión.
+
+```sh
+python3 scripts/test-whisperbuddy-local-context.py --fixture-dir "$work/pair" > "$work/pair.json"
+export WB_MIXED_CONTEXT_FIXTURE="$work/pair"
+(cd src-tauri && cargo test --locked --lib real_ollama_cites_the_note_and_working_checkout -- --ignored --test-threads=1)
+```
+
 ## Integraciones nativas y paquete
 
 ```sh

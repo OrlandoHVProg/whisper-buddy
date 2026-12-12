@@ -49,6 +49,26 @@ uv run --python 3.12 --with playwright==1.61.0 python scripts/test-whisperbuddy-
 
 Check that a query retrieves a note and fictitious code. Revoke a permission and repeat the query. A stale citation must show the issue, and you must be able to refresh the source from the panel.
 
+### Native Markdown and Git retrieval
+
+After setting up the build environment, run the pilot from the repository root. It creates temporary notes and a Git repository, then runs each query five times against the Rust index. The report includes citation ranks and access checks. This test makes no model requests.
+
+```sh
+work="$(mktemp -d /tmp/whisperbuddy-sources.XXXXXX)"
+python3 scripts/test-whisperbuddy-local-context.py --pilot-fixture-dir "$work/mixed"
+export WB_LOCAL_CONTEXT_PILOT="$work/mixed/pilot.json"
+export WB_LOCAL_CONTEXT_PILOT_RESULT="$work/metrics.json"
+(cd src-tauri && cargo test --locked --lib local_context_pilot -- --ignored --test-threads=1)
+```
+
+To test the generated answer too, start a local Ollama server with `gemma3:4b` available. Run this block in the same terminal. Use a fresh directory for each run. The sample documents 37 days in Markdown and changes the number of attempts from two to three in the working tree. The test resolves both citations and checks the revision.
+
+```sh
+python3 scripts/test-whisperbuddy-local-context.py --fixture-dir "$work/pair" > "$work/pair.json"
+export WB_MIXED_CONTEXT_FIXTURE="$work/pair"
+(cd src-tauri && cargo test --locked --lib real_ollama_cites_the_note_and_working_checkout -- --ignored --test-threads=1)
+```
+
 ## Native integrations and packaging
 
 ```sh

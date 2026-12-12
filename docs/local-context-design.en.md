@@ -21,6 +21,10 @@ In **Local sources**, you can check indexing status and refresh the index. You c
 
 SQLite FTS5 searches passages by term and uses related terms in both languages. When you request a reply to a turn, that turn provides the search topic and keeps the first citation. Each source type can use a small in-memory index. Git tries exact terms before widening the search to prefixes. Notes and code share a 400 ms search deadline. If it expires, the assistant keeps passages it has already checked. **Details** shows how much context the provider received from each source type. Open the citations to see the evidence the provider used.
 
+**Clarify** and **Compare** search for the subject of the selected turn. With previous meeting context, available notes and code each get space for a passage. Compare asks the provider to separate the request, the documented requirement and the implementation. Check the revision and open the citations before resolving a discrepancy. Missing search results cannot establish that a feature is absent.
+
+Refresh sources indexed by older versions to include omitted text. Lines over 1,450 characters are indexed in several passages with independent citations pointing to the same physical line. When looking for a caller, include the exact function name and, if possible, the file path. For example, try `Who calls retryInvoice in production?`.
+
 ## Graphify and citation verification
 
 In a repo with a compatible Graphify artifact, WhisperBuddy can follow relationships for architecture queries. The source must still match the revision described by the graph. When the graph is missing or stale, search continues with FTS5. The app checks citations against the current file before including an excerpt.
