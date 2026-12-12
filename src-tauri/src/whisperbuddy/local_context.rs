@@ -1480,6 +1480,13 @@ impl Index {
         let trust_stamps = self.heads().get(root_id) == Some(&head);
         let mut present = HashSet::new();
         let mut restamp = Vec::new();
+        // Replacing many unchanged files one fragment at a time forces a
+        // secure FTS delete for each row. Stage metadata only for a large
+        // tokenizer upgrade. Small edits keep the incremental path.
+        let bulk = old.iter().filter(|(path, (_, _, stamp))| {
+            files::needs_reindex(path, stamp.as_deref(), "")
+        }).take(64).count() == 64;
+        let mut upgrades = Vec::new();
         let mut source_bytes = 0usize;
         for path in &scanned.paths {
             if self.active().get(root_id) == Some(&true) {
@@ -1540,6 +1547,12 @@ impl Index {
                 present.remove(path);
                 continue;
             }
+            if bulk && old.get(path).is_some_and(|(revision, ..)| revision == &file.revision) {
+                if let Some(update) = metadata_upgrade(&connection, root_id, path, &file, &chunks, token.as_deref())? {
+                    upgrades.push(update);
+                    continue;
+                }
+            }
             let _writer = self.lock_writer();
             let tx = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1561,6 +1574,15 @@ impl Index {
         let tx = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(index_error)?;
+        if !upgrades.is_empty() {
+            if self.active().get(root_id) != Some(&false) || !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM local_sources WHERE root_id=?1)",
+                [root_id], |row| row.get::<_, bool>(0),
+            ).map_err(index_error)? {
+                return Ok(());
+            }
+            apply_metadata_upgrades(&tx, root_id, &upgrades).map_err(index_error)?;
+        }
         {
             let mut remove = tx
                 .prepare("DELETE FROM local_files WHERE source_id=?1 AND path=?2")
@@ -1794,6 +1816,112 @@ fn parse_citation(id: &str) -> Result<(&str, &str)> {
         return Err(tr("Cita local inválida", "Invalid local citation").into());
     }
     Ok((fragment, revision))
+}
+
+struct MetadataUpgrade {
+    file_id: i64,
+    path: String,
+    revision: String,
+    stamp: Option<String>,
+    commit: Option<String>,
+    changes: Vec<(i64, String, String)>,
+}
+
+/// A metadata upgrade need not replace unchanged passages. Check every
+/// citation against its indexed passage before touching the external FTS
+/// index. An older splitter or any different content uses the normal rebuild.
+fn metadata_upgrade(
+    tx: &Connection,
+    source: &str,
+    path: &Path,
+    file: &files::IndexedFile,
+    chunks: &[files::Fragment],
+    stamp: Option<&str>,
+) -> Result<Option<MetadataUpgrade>> {
+    let Some(file_id) = tx
+        .query_row(
+            "SELECT id FROM local_files WHERE source_id=?1 AND path=?2 AND revision=?3",
+            params![source, path_text(path)?, file.revision],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(index_error)?
+    else {
+        return Ok(None);
+    };
+    let mut changes = Vec::new();
+    {
+        let mut read = tx
+            .prepare(
+                "SELECT rowid,id,title,heading,block,start_line,end_line,text,metadata
+             FROM local_fragments WHERE file_id=?1 ORDER BY rowid",
+            )
+            .map_err(index_error)?;
+        let mut rows = read.query([file_id]).map_err(index_error)?;
+        for chunk in chunks {
+            let Some(row) = rows.next().map_err(index_error)? else {
+                return Ok(None);
+            };
+            if row.get::<_, String>(1).map_err(index_error)?
+                != fragment_id(source, path, &chunk.key)
+                || row.get::<_, String>(2).map_err(index_error)? != chunk.title
+                || row.get::<_, Option<String>>(3).map_err(index_error)? != chunk.heading
+                || row.get::<_, Option<String>>(4).map_err(index_error)? != chunk.block
+                || row.get::<_, i64>(5).map_err(index_error)? != chunk.start_line as i64
+                || row.get::<_, i64>(6).map_err(index_error)? != chunk.end_line as i64
+                || row.get::<_, String>(7).map_err(index_error)? != chunk.text
+            {
+                return Ok(None);
+            }
+            if row.get::<_, String>(8).map_err(index_error)? != chunk.metadata {
+                changes.push((row.get::<_, i64>(0).map_err(index_error)?, row.get::<_, String>(1).map_err(index_error)?, chunk.metadata.clone()));
+            }
+        }
+        if rows.next().map_err(index_error)?.is_some() {
+            return Ok(None);
+        }
+    }
+    Ok(Some(MetadataUpgrade {
+        file_id,
+        path: path_text(path)?.to_owned(),
+        revision: file.revision.clone(),
+        stamp: stamp.map(str::to_owned),
+        commit: file.commit.clone(),
+        changes,
+    }))
+}
+
+// The scan runs outside the writer lock. Recheck the file and fragment
+// identities in the transaction. A concurrent replacement aborts the whole
+// upgrade, including the version stamps, so the next refresh can retry.
+fn apply_metadata_upgrades(
+    tx: &Transaction<'_>,
+    root: &str,
+    updates: &[MetadataUpgrade],
+) -> rusqlite::Result<()> {
+    let mut stamp = tx.prepare(
+        "UPDATE local_files SET stamp=?1,commit_id=?2
+         WHERE id=?3 AND source_id=?4 AND path=?5 AND revision=?6",
+    )?;
+    let mut write = tx.prepare(
+        "UPDATE local_fragments SET metadata=?1 WHERE rowid=?2 AND file_id=?3 AND id=?4",
+    )?;
+    for update in updates {
+        if stamp.execute(params![update.stamp, update.commit, update.file_id, root, update.path, update.revision])? != 1 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        for (row, id, metadata) in &update.changes {
+            if write.execute(params![metadata, row, update.file_id, id])? != 1 {
+                return Err(rusqlite::Error::QueryReturnedNoRows);
+            }
+        }
+    }
+    // Only INSERT and DELETE have triggers. Rebuild once with the same
+    // secure-delete settings before making changed metadata visible.
+    if updates.iter().any(|update| !update.changes.is_empty()) {
+        tx.execute("INSERT INTO local_fts(local_fts) VALUES('rebuild')", [])?;
+    }
+    Ok(())
 }
 
 fn replace_file(

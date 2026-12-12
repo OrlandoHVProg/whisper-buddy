@@ -311,6 +311,30 @@ fn open_query_finds_words_inside_a_call_even_when_the_heading_is_unrelated() {
 }
 
 #[test]
+fn named_symbols_outrank_generic_inner_headings_in_a_mixed_index() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write(
+        "repo/src/order.ts",
+        "export const SHIPPING_LIMIT = 12;\nexport function shippingDelay(status) {\n  const pending = status.wait;\n  return pending;\n}\n",
+    );
+    git(&root, &["add", "src/order.ts"]);
+    commit_graph_fixture(&root);
+    let note = fixture.write("vault/orders.md", "# Plazos\nEl plazo de envío comparte las reglas del perfil.\n");
+    let index = fixture.index();
+    let scope = meeting("shipping");
+    add(&index, Kind::Git, root, Scope::Meeting("shipping".into()), false);
+    add(&index, Kind::Obsidian, note, Scope::Meeting("shipping".into()), false);
+    for (query, expected) in [
+        ("¿Qué plazo de envío comparten las reglas en SHIPPING_LIMIT?", "SHIPPING_LIMIT"),
+        ("How does shippingDelay handle the pending status?", "shippingDelay"),
+    ] {
+        let hits = index.search(scope, query, false, 5).unwrap();
+        assert_eq!(hits[0].heading.as_deref(), Some(expected));
+        assert!(index.search(scope, query, true, 5).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn nested_declarations_keep_their_own_citations_and_enclosing_search_terms() {
     let (fixture, root, _) = graph_repo();
     fixture.write(
@@ -362,6 +386,9 @@ fn refresh_upgrades_old_symbol_metadata_once_without_invalidating_citations() {
     let db = index.open().unwrap();
     db.execute_batch(
         "UPDATE local_files SET stamp='legacy' WHERE path='src/tasks.ts';
+         UPDATE local_fragments SET metadata='oldterms' WHERE file_id IN
+            (SELECT id FROM local_files WHERE path='src/tasks.ts');
+         INSERT INTO local_fts(local_fts) VALUES('rebuild');
          CREATE TABLE rewritten(name TEXT);
          CREATE TRIGGER observed AFTER INSERT ON local_files
          BEGIN INSERT INTO rewritten VALUES (new.path); END;"
@@ -370,6 +397,10 @@ fn refresh_upgrades_old_symbol_metadata_once_without_invalidating_citations() {
     index.refresh(&source.id).unwrap();
     let count: i64 = db.query_row("SELECT COUNT(*) FROM rewritten", [], |row| row.get(0)).unwrap();
     assert_eq!(count, 1);
+    db.execute("INSERT INTO local_fts(local_fts,rank) VALUES('integrity-check',1)", []).unwrap();
+    assert_eq!(db.query_row("SELECT count(*) FROM local_fts WHERE local_fts MATCH 'metadata:xml'",
+        [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+    assert!(index.search(scope, "oldterms", false, 1).unwrap().is_empty());
     assert!(!index.resolve(scope, &hit.id).unwrap().changed);
     assert_eq!(hit.id, index.search(scope, "XML Buffer", false, 1).unwrap()[0].id);
 }
@@ -1746,4 +1777,120 @@ fn profile_exclusions_follow_every_read_path_and_are_deleted_with_the_session() 
         "SELECT count(*) FROM local_exclusions",[],|row| row.get(0),
     ).unwrap();
     assert_eq!(remaining,0);
+}
+
+#[test]
+fn bulk_refresh_preserves_anchors_and_rolls_back_a_stale_plan() {
+    let (fixture, root, _) = graph_repo();
+    for i in 0..65 {
+        fixture.write(&format!("repo/src/task{i}.ts"), &format!("export const task{i} = verifyShipmentCode();\n"));
+    }
+    git(&root, &["add", "src"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("shipping");
+    let source = add(&index, Kind::Git, root, Scope::Meeting("shipping".into()), false);
+    let hit = index.search(scope, "task33", false, 1).unwrap().remove(0);
+    let mut db = index.open().unwrap();
+    db.execute_batch(
+        "UPDATE local_files SET stamp='legacy';
+         UPDATE local_fragments SET metadata='previousmetadata';
+         INSERT INTO local_fts(local_fts) VALUES('rebuild');"
+    ).unwrap();
+    index.refresh(&source.id).unwrap();
+    assert!(!index.resolve(scope, &hit.id).unwrap().changed);
+    assert!(index.search(scope, "previousmetadata", false, 1).unwrap().is_empty());
+    assert!(!index.search(scope, "shipment", false, 1).unwrap().is_empty());
+    assert!(index.search(scope, "shipment", true, 1).unwrap().is_empty());
+    let update = db.query_row(
+        "SELECT id,path,revision,stamp FROM local_files WHERE path='src/task33.ts'", [],
+        |r| Ok(MetadataUpgrade {
+            file_id: r.get(0)?, path: r.get(1)?, revision: r.get(2)?, stamp: Some("invalid".into()),
+            commit: None, changes: vec![(-1, "stale".into(), "unreachable".into())],
+        }),
+    ).unwrap();
+    let tx = db.transaction().unwrap();
+    assert!(apply_metadata_upgrades(&tx, &source.root_id, &[update]).is_err());
+    tx.rollback().unwrap();
+    let invalid: i64 = db.query_row("SELECT count(*) FROM local_files WHERE stamp='invalid'", [], |r| r.get(0)).unwrap();
+    assert_eq!(invalid, 0);
+    db.execute("INSERT INTO local_fts(local_fts,rank) VALUES('integrity-check',1)", []).unwrap();
+}
+
+#[test]
+#[ignore = "compares metadata migration paths on synthetic indexes"]
+fn metadata_migration_timing() {
+    for (batch, changed) in [(false, 128), (true, 0), (true, 13), (true, 64), (true, 128)] {
+        let fixture = Fixture::new();
+        let mut db = fixture.index().open().unwrap();
+        let file = files::IndexedFile {
+            text: String::new(),
+            revision: "a".repeat(64),
+            commit: None,
+        };
+        let mut chunks: Vec<_> = (0..128).map(|i| files::Fragment {
+            key: format!("part{i}"),
+            title: "modules".into(),
+            heading: Some(format!("handle{i}")),
+            block: None,
+            start_line: i + 1,
+            end_line: i + 1,
+            metadata: "oldterms".into(),
+            text: format!("const result{i} = resolveIdentifier(value, shipping);").repeat(6),
+        }).collect();
+        let paths: Vec<_> = (0..16).map(|i| PathBuf::from(format!("src/{i}.ts"))).collect();
+        for path in &paths {
+            let tx = db.transaction().unwrap();
+            replace_file(&tx, "root", path, &file, &chunks, None).unwrap();
+            tx.commit().unwrap();
+        }
+        for chunk in chunks.iter_mut().take(changed) {
+            chunk.metadata = "newterms".into();
+        }
+        let started = Instant::now();
+        if batch {
+            let mut updates = Vec::new();
+            for path in &paths {
+                updates.push(metadata_upgrade(&db, "root", path, &file, &chunks, Some("current")).unwrap().unwrap());
+            }
+            let tx = db.transaction().unwrap();
+            apply_metadata_upgrades(&tx, "root", &updates).unwrap();
+            tx.commit().unwrap();
+        } else {
+            for path in &paths {
+                let tx = db.transaction().unwrap();
+                replace_file(&tx, "root", path, &file, &chunks, Some("current")).unwrap();
+                tx.commit().unwrap();
+            }
+        }
+        println!("batch={batch} changed={changed}/128 elapsed={:?}", started.elapsed());
+        db.execute("INSERT INTO local_fts(local_fts,rank) VALUES('integrity-check',1)", []).unwrap();
+        for term in ["metadata:oldterms", "metadata:newterms"] {
+            let n: i64 = db.query_row("SELECT count(*) FROM local_fts WHERE local_fts MATCH ?1", [term], |r| r.get(0)).unwrap();
+            assert_eq!(n, if term == "metadata:newterms" { changed as i64 * 16 } else { (128 - changed as i64) * 16 });
+        }
+        let tx = db.transaction().unwrap();
+        assert!(metadata_upgrade(&tx, "root", &paths[0], &file, &chunks[..127], None).unwrap().is_none());
+    }
+}
+
+#[test]
+#[ignore = "refreshes an isolated copy of a Git and Markdown index"]
+fn refresh_metadata_on_an_index_copy() {
+    let folder = PathBuf::from(std::env::var_os("WB_LOCAL_METADATA_COPY").unwrap());
+    assert!(folder.join("isolated-test-copy").is_file());
+    let index = Index::at(&folder);
+    let db = index.open().unwrap();
+    let roots = db.prepare("SELECT DISTINCT root_id FROM local_sources WHERE kind='git'").unwrap()
+        .query_map([], |r| r.get::<_, String>(0)).unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>().unwrap();
+    assert!(!roots.is_empty());
+    for _ in 0..2 {
+        let start = Instant::now();
+        for root in &roots {
+            index.refresh_root(root).unwrap();
+        }
+        println!("Refresh of {} repositories in {:?}", roots.len(), start.elapsed());
+        db.execute("INSERT INTO local_fts(local_fts,rank) VALUES('integrity-check',1)", []).unwrap();
+    }
 }

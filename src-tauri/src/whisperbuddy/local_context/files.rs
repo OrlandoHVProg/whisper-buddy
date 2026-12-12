@@ -1201,6 +1201,7 @@ pub(super) struct SearchTerms {
     prefixes: [Vec<(String, u32)>; 27],
     code_intent: Option<CodeIntent>,
     caller_symbols: Vec<String>,
+    named_symbols: Vec<String>,
     implementation: bool,
     behavior: bool,
     pub(super) descriptive: bool,
@@ -1320,7 +1321,7 @@ impl SearchTerms {
         let descriptive = words.len() >= 2
             && !lower.contains('/')
             && (identifiers.is_empty() || (words.len() >= 4
-                && identifiers.iter().all(|word| word.starts_with(char::is_uppercase))
+                && identifiers.iter().all(|word| word.starts_with(char::is_uppercase) && !word.contains('_'))
                 && super::graph_direction(query).is_none()));
         let implementation = descriptive && [
             "where ", "how does ", "which part", "what part", "in the code", "which function",
@@ -1329,7 +1330,8 @@ impl SearchTerms {
         ].iter().any(|cue| lower.contains(cue));
         let documentation = literal_words.iter().any(|word| matches!(word.as_str(),
             "history" | "changelog" | "docs" | "documentation" | "documentación" | "documentacion"
-                | "historial" | "manual" | "release" | "translation" | "traducción" | "i18n"));
+                | "historial" | "manual" | "release" | "translation" | "traducción" | "i18n"
+                | "requirement" | "requirements" | "requisito" | "requisitos" | "policy" | "política"));
         let behavior = descriptive && !documentation && (implementation || query.contains('?')
             || literal_words.iter().any(|word| matches!(word.as_str(),
                 "when" | "if" | "why" | "does" | "can" | "si" | "cuando" | "cuándo" | "puede" | "puedo")));
@@ -1546,6 +1548,7 @@ impl SearchTerms {
             .trim_matches(['?', '¿', '!', '¡', '`', '\'', '"'])
             .trim()
             .to_lowercase();
+        let named_symbols = identifiers.iter().map(|name| name.to_lowercase()).collect();
         let caller_symbols = if matches!(super::graph_direction(query), Some((super::graphify::Direction::Incoming, 1))) {
             identifiers
         } else {
@@ -1558,6 +1561,7 @@ impl SearchTerms {
             prefixes,
             code_intent,
             caller_symbols,
+            named_symbols,
             implementation,
             behavior,
             descriptive,
@@ -1882,6 +1886,11 @@ impl SearchTerms {
         }
         if !self.full.is_empty() && (self.full == heading || self.full == title) {
             return 8;
+        }
+        // A named declaration outranks a local variable whose name is also
+        // an ordinary word in the question. Keep an explicit file in scope.
+        if candidate.kind == Kind::Git && self.named_symbols.contains(&heading) {
+            return if self.exact.contains(&relative) || self.exact.contains(&file) { 8 } else { 7 };
         }
         if self
             .exact
