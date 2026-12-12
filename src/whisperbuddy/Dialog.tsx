@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { Segment } from "./api";
 import { useI18n } from "./i18n";
@@ -28,14 +29,15 @@ export function Modal({ title, children, close, className = "", header = true, c
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [restoreFocusTo]);
-  return <dialog ref={ref} className={`modal ${className}`} aria-label={header ? undefined : title} aria-labelledby={header ? heading : undefined} onCancel={(event) => {
+  // Keep the active dialog outside the meeting subtree WebKit makes inert.
+  return createPortal(<dialog ref={ref} className={`modal ${className}`} aria-label={header ? undefined : title} aria-labelledby={header ? heading : undefined} onCancel={(event) => {
     event.preventDefault();
     event.stopPropagation();
     if (!closeDisabled) close();
   }}>
     {header && <header><h2 id={heading}>{title}</h2><button type="button" className="icon-button" aria-label={t("Cerrar", "Close")} disabled={closeDisabled} onClick={close}><X size={19} /></button></header>}
     {children}
-  </dialog>;
+  </dialog>, document.getElementById("dialogs") ?? document.body);
 }
 
 export function TranscriptCitation({ segment, meetingId, returnLabel, returnTo, close, onReview }: { segment: Segment; meetingId?: string; returnLabel: string; returnTo: string; close: () => void; onReview?: () => void }) {
