@@ -12,6 +12,8 @@ use std::sync::OnceLock;
 fn library_candidates(exe_dir: &Path) -> impl Iterator<Item = PathBuf> {
     [
         exe_dir.join("../Resources/libonnxruntime.dylib"),
+        // Developer ID packages sign the nested library in Contents/Frameworks.
+        exe_dir.join("../Frameworks/libonnxruntime.dylib"),
         exe_dir.join("libonnxruntime.dylib"),
         #[cfg(any(debug_assertions, test))]
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ort/libonnxruntime.dylib"),
@@ -50,4 +52,17 @@ pub fn ensure_loaded() -> Result<(), String> {
         Ok(())
     })
     .clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_the_library_in_both_mac_package_layouts() {
+        let base = Path::new("/Example.app/Contents/MacOS");
+        let mut paths = library_candidates(base);
+        assert_eq!(paths.next().unwrap(), base.join("../Resources/libonnxruntime.dylib"));
+        assert_eq!(paths.next().unwrap(), base.join("../Frameworks/libonnxruntime.dylib"));
+    }
 }

@@ -43,6 +43,23 @@ La prueba verifica la imagen con `hdiutil verify`, la monta en modo de solo lect
 
 El DMG de compilación pública usa firma ad hoc. Para una distribución notarizada, configura tu identidad Developer ID, realiza la notarización y prueba el paquete con Gatekeeper en otro Mac. La opción explícita `--local-delivery` usa una identidad de desarrollo y un auxiliar de credenciales propios de ese equipo. [Firma de Tauri](https://v2.tauri.app/distribute/sign/macos/) · [Distribución de Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
+### Ensayar y notarizar la distribución pública
+
+Después de compilar el DMG ad hoc, ejecuta las pruebas sin credenciales y ensaya el empaquetado. El ensayo no envía nada a Apple. Se guarda como `UNNOTARIZED-…` en `src-tauri/target/rehearsal/<versión>/`.
+
+```sh
+python3 scripts/test-whisperbuddy-notary.py
+python3 scripts/whisperbuddy_notary.py --rehearse
+```
+
+Para distribuir con [Developer ID Application](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/), instala la identidad con su clave privada en el Llavero y crea allí el perfil mediante `xcrun notarytool store-credentials WhisperBuddy` en modo interactivo. El nombre del titular será visible en la firma. Comprueba que sea el previsto para uso público. `--check` comprueba la identidad y consulta el historial de Apple sin enviar el DMG. Usa `--team` para elegir equipo o `--profile` para especificar otro perfil.
+
+```sh
+python3 scripts/whisperbuddy_notary.py --check
+```
+
+Solo cuando autorices la subida a Apple, ejecuta `python3 scripts/whisperbuddy_notary.py --submit`. El script verifica la imagen ad hoc, firma ONNX en `Contents/Frameworks`, la app con el entorno de ejecución reforzado y el DMG, y espera la [notarización](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/). Exige aceptación sin incidencias, adjunta y valida el ticket y comprueba Gatekeeper. Solo entonces deja el DMG y `SHA256SUMS.txt` en `src-tauri/target/notarized/<versión>/`. El script rechaza un directorio de salida ya existente. Comprueba el paquete descargado en otro Mac antes de anunciar la distribución. Conserva los archivos de `target/delivery`, los perfiles y el registro de Apple fuera de la publicación.
+
 ## Datos de desarrollo
 
 La app guarda sus datos en `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`. El registro técnico está en `~/Library/Logs/com.orlandohurtado.whisperbuddy/whisperbuddy.log`. Conserva las grabaciones, credenciales y bases de datos fuera del repositorio. [Copia del Mac](whisperbuddy.md#datos-y-copia-del-mac) · [Cómo contribuir](../CONTRIBUTING.md).

@@ -43,6 +43,23 @@ The check verifies the image with `hdiutil verify`, mounts it read-only and vali
 
 The public build's DMG is ad hoc signed. For notarized distribution, configure your Developer ID identity, notarize the package, and test it with Gatekeeper on another Mac. The explicit `--local-delivery` option uses a development identity and credential helper specific to that machine. [Tauri signing](https://v2.tauri.app/distribute/sign/macos/) · [Apple distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
+### Rehearse and notarize the public distribution
+
+After building the ad hoc DMG, run the offline tests and rehearse packaging. The rehearsal sends nothing to Apple and writes an `UNNOTARIZED-…` image under `src-tauri/target/rehearsal/<version>/`.
+
+```sh
+python3 scripts/test-whisperbuddy-notary.py
+python3 scripts/whisperbuddy_notary.py --rehearse
+```
+
+For [Developer ID Application](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) distribution, install the identity and private key in Keychain. Create the profile interactively using `xcrun notarytool store-credentials WhisperBuddy`. The signature discloses the certificate holder. Check the name before public distribution. `--check` checks the identity and queries Apple’s submission history without sending a DMG. Use `--team` to choose a team or `--profile` for another profile.
+
+```sh
+python3 scripts/whisperbuddy_notary.py --check
+```
+
+Only when ready to upload to Apple, run `python3 scripts/whisperbuddy_notary.py --submit`. It validates the ad hoc image, signs ONNX in `Contents/Frameworks`, the hardened app and the disk image, then waits for [notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/). It requires acceptance with no issues, staples and validates the ticket, and checks Gatekeeper before placing the DMG and `SHA256SUMS.txt` under `src-tauri/target/notarized/<version>/`. Existing output directories are rejected. Test the download on another Mac before announcing it. Keep `target/delivery`, profiles and Apple’s log out of the release.
+
 ## Development data
 
 WhisperBuddy stores its data in `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`. The diagnostic log is at `~/Library/Logs/com.orlandohurtado.whisperbuddy/whisperbuddy.log`. Keep recordings, credentials, and databases outside the repository. [Mac backups](whisperbuddy.en.md#data-and-backups) · [Contributing](../CONTRIBUTING.en.md).
