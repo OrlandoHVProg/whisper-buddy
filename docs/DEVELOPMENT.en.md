@@ -35,7 +35,11 @@ Rust cases marked `ignored` require the audio, engine, or service named in the t
 
 ## Package for Apple Silicon
 
-Use `./build-mac.sh --bundles app,dmg` to create the DMG in `src-tauri/target/release/bundle/dmg/`. Run `hdiutil verify` on the DMG and `codesign --verify --deep --strict` on the mounted app bundle. License notices are copied into `Contents/Resources`. [Notices and regeneration](licenses/README.en.md).
+Use `./build-mac.sh --bundles app,dmg` to create the DMG in `src-tauri/target/release/bundle/dmg/`. The script replaces the builder’s home directory with `/build` in the paths that Rust and Clang embed in the executable. This also applies to local delivery builds. License notices are copied into `Contents/Resources`. [Notices and regeneration](licenses/README.en.md).
+
+The build runs a Python 3 check when it generates a public DMG at the standard location. To repeat the check before publishing, run `python3 scripts/test-whisperbuddy-public-dmg.py` from the project root. Keep the matching outputs from the same build in `bundle/macos/` and `bundle/dmg/`.
+
+The check verifies the image with `hdiutil verify`, mounts it read-only and validates the signature with `codesign --verify --deep --strict`. It checks the version, arm64 architecture, resources and executable against the built app. It rejects embedded local paths and the private credential helper. ONNX Runtime retains its vendor’s build paths and must match the verified build input byte for byte. On success, the script prints one line with the SHA-256 digest and filename for `SHA256SUMS.txt`.
 
 The public build's DMG is ad hoc signed. For notarized distribution, configure your Developer ID identity, notarize the package, and test it with Gatekeeper on another Mac. The explicit `--local-delivery` option uses a development identity and credential helper specific to that machine. [Tauri signing](https://v2.tauri.app/distribute/sign/macos/) · [Apple distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 

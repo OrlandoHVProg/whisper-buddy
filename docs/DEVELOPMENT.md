@@ -35,7 +35,11 @@ Los casos de Rust marcados `ignored` necesitan el audio, motor o servicio que in
 
 ## Empaquetar para Apple Silicon
 
-Usa `./build-mac.sh --bundles app,dmg` para crear el DMG en `src-tauri/target/release/bundle/dmg/`. Ejecuta `hdiutil verify` sobre el DMG y `codesign --verify --deep --strict` sobre el bundle montado. Los avisos de licencia se copian al directorio `Contents/Resources`. [Avisos y regeneración](licenses/README.md).
+Usa `./build-mac.sh --bundles app,dmg` para crear el DMG en `src-tauri/target/release/bundle/dmg/`. El script sustituye la carpeta personal por `/build` en las rutas que Rust y Clang incorporan al ejecutable. La sustitución también se aplica al preparar la entrega local. Los avisos de licencia se copian a `Contents/Resources`. [Avisos y regeneración](licenses/README.md).
+
+La compilación ejecuta una comprobación con Python 3 al generar el DMG público en la ruta habitual. Antes de publicar puedes repetirla desde la raíz del proyecto con `python3 scripts/test-whisperbuddy-public-dmg.py`. Conserva juntos los resultados de la misma compilación en `bundle/macos/` y `bundle/dmg/`.
+
+La prueba verifica la imagen con `hdiutil verify`, la monta en modo de solo lectura y valida la firma con `codesign --verify --deep --strict`. Comprueba la versión, la arquitectura arm64, los recursos y que el ejecutable coincida con el de la app recién compilada. Rechaza rutas locales incrustadas y el auxiliar privado de credenciales. ONNX Runtime conserva las rutas del entorno de compilación del proveedor y debe coincidir byte a byte con la biblioteca verificada al preparar la compilación. Si todo coincide, el script imprime una línea con la suma SHA-256 y el nombre del archivo para `SHA256SUMS.txt`.
 
 El DMG de compilación pública usa firma ad hoc. Para una distribución notarizada, configura tu identidad Developer ID, realiza la notarización y prueba el paquete con Gatekeeper en otro Mac. La opción explícita `--local-delivery` usa una identidad de desarrollo y un auxiliar de credenciales propios de ese equipo. [Firma de Tauri](https://v2.tauri.app/distribute/sign/macos/) · [Distribución de Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
