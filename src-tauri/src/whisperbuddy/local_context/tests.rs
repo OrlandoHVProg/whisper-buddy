@@ -311,6 +311,33 @@ fn open_query_finds_words_inside_a_call_even_when_the_heading_is_unrelated() {
 }
 
 #[test]
+fn shortcut_questions_seek_the_binding_next_to_the_action() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/keys.ts",
+        "export function exportInvoiceShortcut() { return exportInvoice(); }\n");
+    fixture.write("repo/guide.md", "# Controls\nExport invoice | Ctrl+E\n");
+    fixture.write("repo/other.md", "# Invoice shortcut\nExport invoice\nClose window | ⌘W\n");
+    git(&root, &["add", "src/keys.ts", "guide.md", "other.md"]);
+    commit_graph_fixture(&root);
+    let note = fixture.write("vault/help.md", "# Facturas\nExportar factura | ⌘E\n");
+    let index = fixture.index();
+    let scope = meeting("bindings");
+    add(&index, Kind::Git, root, Scope::Meeting("bindings".into()), true);
+    add(&index, Kind::Obsidian, note, Scope::Meeting("bindings".into()), false);
+    for (query, expected, cloud) in [
+        ("Which shortcut exports an invoice?", "Ctrl+E", true),
+        ("¿Qué atajo permite exportar una factura?", "⌘E", false),
+    ] {
+        let hits = index.search(scope, query, cloud, 5).unwrap();
+        assert!(hits[0].text.contains(expected), "{query}: {}", hits[0].text);
+        assert_eq!(index.resolve(scope, &hits[0].id).unwrap().hit.text, hits[0].text);
+    }
+    let hits = index.search(scope, "What happens if the exportInvoiceShortcut fails?", true, 5).unwrap();
+    assert_eq!(hits[0].heading.as_deref(), Some("exportInvoiceShortcut"));
+    assert!(hits.iter().all(|hit| hit.kind == Kind::Git));
+}
+
+#[test]
 fn named_symbols_outrank_generic_inner_headings_in_a_mixed_index() {
     let (fixture, root, _) = graph_repo();
     fixture.write(

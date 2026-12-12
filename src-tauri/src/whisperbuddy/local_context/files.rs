@@ -1204,6 +1204,7 @@ pub(super) struct SearchTerms {
     named_symbols: Vec<String>,
     implementation: bool,
     behavior: bool,
+    shortcut_lookup: bool,
     pub(super) descriptive: bool,
     exact: Vec<String>,
     full: String,
@@ -1335,6 +1336,13 @@ impl SearchTerms {
         let behavior = descriptive && !documentation && (implementation || query.contains('?')
             || literal_words.iter().any(|word| matches!(word.as_str(),
                 "when" | "if" | "why" | "does" | "can" | "si" | "cuando" | "cuándo" | "puede" | "puedo")));
+        let shortcut_lookup = descriptive && !implementation && code_intent.is_none()
+            && literal_words.iter().any(|w| matches!(w.as_str(),
+                "atajo" | "atajos" | "hotkey" | "shortcut" | "keybind" | "keybinding"))
+            && literal_words.iter().any(|w| matches!(w.as_str(),
+                "what" | "which" | "qué" | "que" | "cuál" | "cual"))
+            && !literal_words.iter().any(|w| matches!(w.as_str(),
+                "if" | "when" | "why" | "si" | "cuando" | "cuándo" | "happens" | "pasa" | "ocurre"));
         const DESCRIPTIVE_TERMS: &[&[&str]] = &[
             &["guard", "save", "saving", "writ", "persist"],
             &["lectur", "leer", "read", "carg", "load"],
@@ -1563,7 +1571,8 @@ impl SearchTerms {
             caller_symbols,
             named_symbols,
             implementation,
-            behavior,
+            behavior: behavior && !shortcut_lookup,
+            shortcut_lookup,
             descriptive,
             exact,
             full,
@@ -1715,7 +1724,7 @@ impl SearchTerms {
             // Its parent title applies to every sibling, including old ones.
             score += 4 * (heading & body).count_ones() as i32;
         }
-        if code && !test_path && matches >= 2 {
+        if code && !test_path && !self.shortcut_lookup && matches >= 2 {
             score += if self.implementation { 12 } else { 5 };
             score += 6 * (compound - 1);
             let imports = hit.text.lines().all(|line| {
@@ -1735,6 +1744,21 @@ impl SearchTerms {
             }
             if !self.prefers_tests() && (hit.text.contains("assert!(") || hit.text.contains("assert_eq!(")) {
                 score -= 6;
+            }
+        }
+        // Keyboard glyphs aren't searchable tokens in FTS5. For a direct
+        // lookup, reward an actual binding on the same line as the action.
+        if self.shortcut_lookup && !test_path {
+            let shortcut = self.coverage("shortcut").0;
+            let specificity = hit.text.lines().filter_map(|line| {
+                let keys = line.contains(['⌘', '⌥', '⇧', '⌃']) || {
+                    let ascii = line.to_ascii_lowercase();
+                    ["ctrl+", "cmd+", "alt+", "shift+", "command+"].iter().any(|m| ascii.contains(m))
+                };
+                keys.then(|| (self.coverage(line).0 & !shortcut).count_ones())
+            }).max().unwrap_or(0);
+            if specificity > 0 {
+                score += 12 + 6 * specificity.min(3) as i32;
             }
         }
         // A question heading or a TODO is weaker than an actual answer.
