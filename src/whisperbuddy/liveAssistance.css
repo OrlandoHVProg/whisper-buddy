@@ -328,6 +328,17 @@
 .workspace.compact-mode .turn .turn-meta { gap: 3px 6px; }
 .workspace.compact-mode .turn .turn-meta strong { font-size: 12px; }
 .workspace.compact-mode .turn p { grid-column: 1 / -1; }
+/* Keep the review state out of the narrow space between the clock and the actions. */
+.compact-mode .panes[data-panel="split"] .turn:has(.status-label) {
+  grid-template-columns: max-content minmax(0, 1fr) auto auto auto;
+}
+.compact-mode .panes[data-panel="split"] .turn-meta:has(.status-label) { display: contents; }
+.compact-mode .panes[data-panel="split"] .turn-meta strong { grid-area: 1 / 2; }
+.compact-mode .panes[data-panel="split"] .turn-meta span:not(.status-label) { grid-area: 1 / 3; margin-inline: 3px; }
+.compact-mode .panes[data-panel="split"] .turn:has(.status-label) .mark-turn { grid-column: 4; }
+.compact-mode .panes[data-panel="split"] .turn:has(.status-label) .turn-actions { grid-column: 5; }
+.compact-mode .panes[data-panel="split"] .turn-meta .status-label { grid-area: 2 / 1 / 3 / -1; }
+.compact-mode .panes[data-panel="split"] .turn:has(.status-label) p { grid-row: 3; }
 .workspace.compact-mode .turn :is(.turn-action, .mark-turn) { min-width: 24px; width: 24px; min-height: 24px; }
 .workspace.compact-mode .assistant-pane .turn-assistance { padding: 4px 10px 0; }
 .workspace.compact-mode .assistant-pane .suggestions { padding: 7px 10px; }
