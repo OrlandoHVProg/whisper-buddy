@@ -494,9 +494,19 @@ struct Generation {
     text: String,
     first_token_ms: Option<u64>,
     usage: Option<Value>,
+    live_audio_sent: Option<LiveAudioSent>,
     finish: Option<String>,
     retries: usize,
     local_method: Option<(&'static str, &'static str)>,
+}
+
+// Measured at the WebSocket boundary, independently of the provider's token
+// accounting. A completed text-only Live turn has two explicit zeroes.
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LiveAudioSent {
+    frames: usize,
+    pcm_bytes: usize,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -1818,6 +1828,7 @@ where
     }
     let mut ready = false;
     let mut generated = Generation::default();
+    let mut sent = LiveAudioSent::default();
     while let Some(message) = socket.next().await {
         let message = message.map_err(|_| tr("Gemini Live perdió la conexión", "Gemini Live lost its connection"))?;
         let data: &[u8] = match &message {
@@ -1848,6 +1859,8 @@ where
                     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
                     let _permit = permit().await?;
                     send_live_frame(&mut socket, json!({"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=16000","data":data}}})).await?;
+                    sent.frames += 1;
+                    sent.pcm_bytes += std::mem::size_of_val(chunk);
                 }
                 let _permit = permit().await?;
                 send_live_frame(&mut socket, json!({"realtimeInput":{"text":prompt.evidence.to_string()}})).await?;
@@ -1872,6 +1885,7 @@ where
             .and_then(Value::as_bool)
             == Some(true)
         {
+            generated.live_audio_sent = Some(sent);
             return Ok(generated);
         }
     }
@@ -2280,7 +2294,7 @@ pub async fn wb_ask(
     let uncited = !is_proposal && question_for_participants.is_none()
         && !text.is_empty() && cited.is_empty() && !sources.is_empty() && !factual_lookup;
     let output_model = generated.local_method.map_or(model.as_str(), |(_, label)| label);
-    let audit = json!({"provider":ask.provider,"model":output_model,"elapsedMs":elapsed_ms,
+    let mut audit = json!({"provider":ask.provider,"model":output_model,"elapsedMs":elapsed_ms,
         "localMethod":generated.local_method.map(|(method, _)| method),
         "configuredModel":generated.local_method.map(|_| &model),
         "firstTokenMs":generated.first_token_ms,"retrievalMs":retrieval_ms,
@@ -2295,6 +2309,9 @@ pub async fn wb_ask(
         "contextByKind":&context_by_kind,"citedByKind":SourceCounts::count(&cited),
         "factualLookup":factual_lookup,
         "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
+    if let Some(sent) = generated.live_audio_sent {
+        audit["liveAudioSent"] = json!(sent);
+    }
     if let Err(err) = audit_result(&app, &ask.meeting_id, audit) {
         log::warn!("Could not record provider metrics: {err}");
     }

@@ -1577,13 +1577,19 @@ async fn gemini_live_history_sends_only_text_when_the_capture_has_stopped() {
             assert!(message.get("realtimeInput").is_none());
             assert_eq!(message["clientContent"]["turnComplete"], true);
             assert!(message["clientContent"]["turns"][0]["parts"][0]["text"].as_str().unwrap().contains("30 days."));
-            send_json(&mut socket, json!({"serverContent":{"turnComplete":true}})).await;
+            // Some text-only calls are still assigned audio tokens by the service.
+            send_json(&mut socket, json!({
+                "serverContent": {"turnComplete": true},
+                "usageMetadata": {"promptTokensDetails": [{"modality": "AUDIO", "tokenCount": 222}]}
+            })).await;
             assert!(!matches!(socket.next().await, Some(Ok(Message::Text(_) | Message::Binary(_)))));
         });
         let audio = capture::Capture::default().recent_pcm("meeting");
         let prompt = meeting_prompt("How long?", &prompt_test_meeting(), &[transcript("test", "30 days.", 1_000)]);
-        stream_live_frames(client, "fixture-live", &prompt, &audio, |_| {}, Instant::now(), || async { Ok(()) })
+        let answer = stream_live_frames(client, "fixture-live", &prompt, &audio, |_| {}, Instant::now(), || async { Ok(()) })
             .await.unwrap();
+        assert_eq!(answer.usage.unwrap()["promptTokensDetails"][0]["tokenCount"], 222);
+        assert_eq!(answer.live_audio_sent, Some(LiveAudioSent::default()));
         server.await.unwrap();
     }).await.expect("WS fixture timed out");
 }
@@ -1706,6 +1712,7 @@ async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
         assert_eq!(spoken_citations(&answer.text, 2), "30 days [1].");
         assert_eq!(*received.lock().unwrap(), ["30 days", "30 days source 1."]);
         assert_eq!(answer.usage.unwrap()["totalTokenCount"], 7);
+        assert_eq!(json!(answer.live_audio_sent), json!({"frames": 2, "pcmBytes": 6402}));
         println!("Gemini Live WS PCM and fresh connection: {} ms first token, {:.2} ms complete",
             answer.first_token_ms.unwrap(), start.elapsed().as_secs_f64() * 1000.0);
     }).await.expect("WS fixture timed out");

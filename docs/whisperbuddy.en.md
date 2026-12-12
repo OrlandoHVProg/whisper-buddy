@@ -95,6 +95,8 @@ Use **Settings → Assistant → Configure provider** and **Edit model** to conf
 
 **Gemini Live** requires permission for each meeting. Only audio captured after you grant permission is eligible. Pausing, ending capture, changing audio sources, provider or response model, or withdrawing permission clears the buffer and cancels pending audio transfers. Written questions asked while paused or after the meeting use text only. Saved WAV files stay on the Mac.
 
+After a completed Gemini Live request, the local `providers.jsonl` entry includes `liveAudioSent.frames` and `liveAudioSent.pcmBytes`. These count audio frames written to the WebSocket by the client and the raw PCM bytes before encoding. A text-only request reports zero for both. The service accounts for audio tokens separately.
+
 The local transcript keeps recording and saving to SQLite during provider or network outages. Click **Retry** after the provider comes back or switch providers before retrying. [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) · [Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live).
 
 WhisperBuddy combines full-meeting FTS5 search, bilingual search terms, recent turns and reviewed statuses. For a reply anchored to a confirmed turn, the assistant prioritizes its topic and up to four previous turns from the last 40 seconds. An explicit topic narrows the linked notes and code to relevant passages. For a follow-up like “How would we do that?”, the nearby turns guide the search. Local source excerpts, PDF excerpts, screenshot OCR, Live audio, and full transcripts for cloud summaries each have their own permissions.

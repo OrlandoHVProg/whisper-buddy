@@ -94,6 +94,8 @@ Al responder desde una intervención, el asistente prioriza ese tema y hasta cua
 
 **Gemini Live** requiere autorización en cada reunión. Solo puede usar audio capturado después de conceder el permiso. Al pausar, terminar, cambiar de fuente de audio, proveedor o modelo de respuesta, o retirar el permiso, WhisperBuddy vacía el búfer y cancela los envíos de audio pendientes. Las consultas escritas durante una pausa o al volver al historial usan únicamente texto. Los WAV guardados en el Mac quedan fuera de las consultas.
 
+Al completarse una consulta a Gemini Live, el registro local `providers.jsonl` incluye `liveAudioSent.frames` y `liveAudioSent.pcmBytes`. Cuentan las tramas de audio que el cliente escribió en el WebSocket y sus bytes PCM antes de codificarlos. Una consulta de solo texto muestra cero en ambos campos. Los tokens de audio que comunica el servicio usan su propia contabilidad.
+
 La captura local y SQLite siguen funcionando durante un corte de red. Si una consulta falla, repítela al recuperar el proveedor o cambia a otro. El modo local usa un cliente sin proxy y conecta Ollama a la interfaz de loopback. El envío a Gemini, la descarga de modelos y la publicación privada se disparan desde sus controles.
 
 [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) · [Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live).
