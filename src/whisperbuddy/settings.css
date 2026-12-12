@@ -43,9 +43,9 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   margin-top: 3px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 450;
-  color: var(--muted);
+  color: #c2bfcd;
 }
 .settings-navigation button svg { color: #b4b1c2; }
 .settings-navigation button[aria-selected="true"] { background: #363047; color: #e2d9ff; }
@@ -55,6 +55,7 @@
 .settings-content { display: flex; flex-direction: column; min-width: 0; --inset: clamp(20px, 3vw, 30px); }
 .settings-title { display: flex; align-items: center; justify-content: space-between; padding: 20px 19px 14px var(--inset); }
 .settings-title h3 { font-size: 21px; font-weight: 620; letter-spacing: -.025em; }
+.settings-title h3 span { display: none; }
 .settings-title button.icon-button, .settings-content .audio-tools button {
   background: transparent;
   border-color: transparent;
@@ -69,7 +70,27 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
   scroll-padding: 16px;
-  padding: 8px var(--inset) 26px;
+  padding: 8px var(--inset) 18px;
+}
+.settings-session { font-size: 15px; line-height: 1.4; }
+.settings-session dl, .settings-session dd { margin: 0; }
+.settings-session dl > div {
+  display: grid;
+  grid-template-columns: minmax(138px, 32%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.settings-session dt, .settings-session dd span { color: #c2bfcd; font-size: 14px; }
+.settings-session dd { font-weight: 530; }
+.settings-session dd span { display: block; font-weight: 430; margin-top: 2px; }
+.settings-session dd .warning { color: var(--warning); }
+.settings-session h4 {
+  margin: 13px 0 6px;
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+  font-weight: 600;
 }
 .settings-section .form-grid { gap: 18px 16px; }
 .settings-assistant .form-grid { gap: 14px 16px; }
@@ -134,9 +155,11 @@
   .settings-content { --inset: 16px; }
   .settings-title { padding: 10px 12px 8px var(--inset); }
   .settings-title h3 { font-size: 18px; }
+  .settings-title h3 span { display: inline; font-weight: 450; color: #c2bfcd; }
   .settings-section .form-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 @media (max-width: 550px) {
+  .settings-session dl > div { grid-template-columns: 39% minmax(0, 1fr); gap: 8px; }
   .model-preferences > label, .settings-window .form-grid > label[for="ui-language"],
   .settings-audio .form-grid > label:has(select) { grid-template-columns: minmax(0, 1fr); }
 }

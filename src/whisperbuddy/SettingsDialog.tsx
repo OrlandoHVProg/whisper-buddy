@@ -1,27 +1,34 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { AudioLines, Captions, Command, MessageCircle, PanelsTopLeft, Server, X } from "lucide-react";
+import { Activity, AudioLines, Captions, Command, MessageCircle, PanelsTopLeft, Server, X } from "lucide-react";
+import type { CaptureOptions, Device, LocalSource, MeetingRecord, ScreenshotInfo } from "./api";
 import { Modal } from "./Dialog";
 import { useI18n } from "./i18n";
+import { countLocalSources } from "./LocalSources";
 import "./settings.css";
 
-const sections = ["audio", "transcript", "assistant", "window", "publishing"] as const;
-type Section = typeof sections[number];
+const preferences = ["audio", "transcript", "assistant", "window", "publishing"] as const;
+type Preference = typeof preferences[number];
+type Section = Preference | "session";
 
 interface Props {
   busy: boolean;
   close: () => void;
   error: string;
   footer: ReactNode;
-  children: Record<Section, ReactNode>;
-  details: Record<Section, string>;
+  session?: { status: string; content: ReactNode; needsAudio: boolean };
+  children: Record<Preference, ReactNode>;
+  details: Record<Preference, string>;
 }
 
-export function SettingsDialog({ busy, close, error, footer, children, details }: Props) {
+export function SettingsDialog({ busy, close, error, footer, children, details, session }: Props) {
   const { t } = useI18n();
   const id = useId();
-  const [selected, select] = useState<Section>("audio");
+  const sections: readonly Section[] = session ? ["session", ...preferences] : preferences;
+  const [tab, select] = useState<Section>(session && !session.needsAudio ? "session" : "audio");
+  const selected = tab === "session" && !session ? "audio" : tab;
   const tabs = useRef<Partial<Record<Section, HTMLButtonElement>>>({});
   const labels = {
+    session: [Activity, t("Esta reunión", "This session"), t("Esta reunión", "This session")],
     audio: [AudioLines, t("Audio", "Audio"), t("Fuentes de audio", "Audio sources")],
     transcript: [Captions, t("Transcripción", "Transcription"), t("Transcripción local", "Local transcription")],
     assistant: [MessageCircle, t("Asistencia", "Assistant"), t("Asistencia", "Assistant")],
@@ -49,32 +56,88 @@ export function SettingsDialog({ busy, close, error, footer, children, details }
           {sections.map((key, index) => {
             const [Icon, label] = labels[key];
             const current = selected === key;
+            const detail = key === "session" ? session?.status : details[key];
             return <button key={key} type="button" role="tab" ref={el => { tabs.current[key] = el ?? undefined; }}
               aria-controls={`${id}-${key}`} id={`${id}-tab-${key}`} aria-selected={current} aria-label={label} title={label}
               aria-disabled={busy && !current} tabIndex={current ? 0 : -1} data-dialog-focus={current || undefined}
               onClick={() => { if (!busy) select(key); }} onKeyDown={event => navigate(event, index)}>
               <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-              <span>{label}<small title={details[key]}>{details[key]}</small></span>
+              <span>{label}<small title={detail}>{detail}</small></span>
             </button>;
           })}
         </div>
       </div>
       <div className="settings-content">
         <div className="settings-title">
-          <h3 id={`${id}-title`}>{labels[selected][2]}</h3>
+          <h3 id={`${id}-title`}>{labels[selected][2]}{selected === "session" && <span> · {session?.status}</span>}</h3>
           <button type="button" className="icon-button" disabled={busy} onClick={close} aria-label={t("Cerrar", "Close")}><X size={18} /></button>
         </div>
         {error && <p className="dialog-feedback warning" role="alert">{error}</p>}
         {sections.map(key => <div key={key} role="tabpanel" className="settings-pane"
-          hidden={selected !== key} aria-labelledby={`${id}-tab-${key}`} id={`${id}-${key}`}>
+          hidden={selected !== key} tabIndex={key === "session" ? 0 : undefined}
+          aria-labelledby={`${id}-tab-${key}`} id={`${id}-${key}`}>
           {selected === key && <section className={`settings-section settings-${key}`} aria-labelledby={`${id}-title`}>
-            <div className="form-grid">{children[key]}</div>
+            {key === "session" ? session?.content : <div className="form-grid">{children[key]}</div>}
           </section>}
         </div>)}
         {footer}
       </div>
     </div>
   </Modal>;
+}
+
+interface SessionSettingsProps {
+  record: MeetingRecord;
+  capture: CaptureOptions;
+  devices: { inputs: Device[]; outputs: Device[] };
+  processName?: string;
+  transcription: string;
+  provider: string;
+  model?: string;
+  blockedReason?: string;
+  live: boolean;
+  allowAudio: boolean;
+  sources?: LocalSource[];
+  screenshots?: ScreenshotInfo[];
+}
+
+export function SessionSettings({ record: { meeting, documents }, capture, devices, processName, transcription,
+  provider, model, blockedReason, live, allowAudio, sources, screenshots }: SessionSettingsProps) {
+  const { t } = useI18n();
+  const unavailable = t("No disponible", "Unavailable");
+  const deviceName = (list: Device[], id: string) =>
+    list.find(device => id === "default" ? device.is_default : device.id === id)?.name ?? unavailable;
+  const remote = deviceName(capture.systemIsInput ? devices.inputs : devices.outputs, capture.systemDevice);
+  const count = (allowed: number, total: number) => t(`${allowed} de ${total}`, `${allowed} of ${total}`);
+  const audio = !allowAudio ? t("Sin permiso", "Not allowed") : live
+    ? t("Hasta 12 s por consulta", "Up to 12 s per request")
+    : t("Permitido · captura detenida", "Allowed · capture stopped");
+
+  return <>
+    <dl>
+      <div><dt>{t("Asistente", "Assistant")}</dt><dd>{provider}
+        {model && <span>{model}</span>}{blockedReason && <span className="warning">{blockedReason}</span>}</dd></div>
+      <div><dt>{t("Transcripción", "Transcription")}</dt><dd>{transcription}</dd></div>
+      {!meeting.endedAt && <>
+        <div><dt>{t("Micrófono", "Microphone")}</dt><dd>{deviceName(devices.inputs, capture.micDevice)}</dd></div>
+        <div><dt>{capture.systemIsInput ? t("Entrada virtual", "Virtual input") : t("Salida del sistema", "System output")}</dt>
+          <dd>{remote}{!capture.systemIsInput && capture.processId != null && <span>{processName || unavailable}</span>}</dd></div>
+      </>}
+    </dl>
+    <h4>{t("Permisos de Gemini", "Gemini permissions")}</h4>
+    <dl>
+      <div><dt>{t("Audio reciente", "Recent audio")}</dt><dd>{audio}</dd></div>
+      {documents.length > 0 && <div><dt>PDF</dt><dd>{count(documents.filter(item => item.allowGemini).length, documents.length)}</dd></div>}
+      {screenshots?.length !== 0 && <div><dt>{t("Texto de capturas", "Screenshot text")}</dt>
+        <dd>{screenshots ? count(screenshots.filter(item => item.allowGemini).length, screenshots.length) : unavailable}</dd></div>}
+      {sources?.length !== 0 && <div><dt>{t("Notas y código", "Notes and code")}</dt>
+        <dd>{sources ? count(countLocalSources(sources.filter(item => item.allowGemini)), countLocalSources(sources)) : unavailable}</dd></div>}
+      {!documents.length && screenshots?.length === 0 && sources?.length === 0 &&
+        <div><dt>{t("Adjuntos", "Attachments")}</dt><dd>{t("Sin archivos ni fuentes", "No files or sources")}</dd></div>}
+      <div><dt>{t("Contexto previo", "Prior context")}</dt><dd>{meeting.usePreviousContext && meeting.allowPreviousContextInGemini
+        ? t("Permitido", "Allowed") : t("Sin permiso", "Not allowed")}</dd></div>
+    </dl>
+  </>;
 }
 
 export function MeetingShortcuts() {

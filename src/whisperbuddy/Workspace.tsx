@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
-import { SettingsDialog, MeetingShortcuts } from "./SettingsDialog";
+import { SettingsDialog, SessionSettings, MeetingShortcuts } from "./SettingsDialog";
 import ReactMarkdown from "react-markdown";
 import { isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from "@tauri-apps/api/window";
@@ -2051,10 +2051,21 @@ export function Workspace() {
       </div>
     </Modal>}
     {modal === "settings" && <SettingsDialog busy={Boolean(busy)} error={failure} close={() => setModal(undefined)}
+      session={record && {
+        status: live ? t("En directo", "Live") : meetingStatus(record.meeting, t),
+        needsAudio: live && Boolean(sourceDraft || reconnectSource),
+        content: <SessionSettings record={record} capture={capture} devices={devices}
+          processName={processes.find(({ pid }) => pid === capture.processId)?.name}
+          transcription={captureModels[captureModel].label}
+          provider={provider === "gemini_live" && audioConsent && !live ? t("Gemini Live · solo texto", "Gemini Live · text only") : route}
+          model={provider === "demo" ? undefined : responseModel?.trim() || modelDefaults[provider]}
+          blockedReason={blockedReason} live={live} allowAudio={provider === "gemini_live" && audioConsent}
+          sources={localSourceError ? undefined : localSources} screenshots={screenshots} />,
+      }}
       details={{
         audio: sourceSelection.systemIsInput ? t("Entrada virtual", "Virtual input") : t("Salida del sistema", "System output"),
         transcript: captureModels[captureModel].label,
-        assistant: providerLabel(defaultProvider, t),
+        assistant: record ? t("Modelos y clave", "Models and key") : providerLabel(defaultProvider, t),
         window: preference === "system" ? t("Idioma del sistema", "System language") : preference === "es" ? "Español" : "English",
         publishing: selfHostedConfigured ? t("Token guardado", "Token saved") : t("Sin configurar", "Not configured"),
       }}
@@ -2111,6 +2122,10 @@ export function Workspace() {
           {(Object.keys(modelDefaults) as ConfigurableProvider[]).map((kind) => <option key={kind} value={kind}>{providerLabel(kind, t)}</option>)}
         </select></label>
         <div className="wide"><ResponseModelSetting provider={modelProvider} value={responseModelDraft ?? settingsModel ?? ""}
+          label={editingMeetingModel
+            ? responseModelDraft !== undefined && responseModelDraft.trim() !== (settingsModel ?? "")
+              ? t("Modelo sin aplicar", "Unapplied model") : t("Modelo de esta reunión", "Model for this session")
+            : t("Modelo para nuevas reuniones", "Model for new meetings")}
           onChange={(model) => {
             setResponseModelDraft(model);
             if (!editingMeetingModel && validResponseModel(model)) {

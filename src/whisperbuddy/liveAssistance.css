@@ -327,12 +327,18 @@
 .workspace.compact-mode .turn time { margin-inline-end: 7px; }
 .workspace.compact-mode .turn .turn-meta { gap: 3px 6px; }
 .workspace.compact-mode .turn .turn-meta strong { font-size: 12px; }
-.workspace.compact-mode .turn p { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; }
+.workspace.compact-mode .turn p { grid-column: 1 / -1; }
 .workspace.compact-mode .turn :is(.turn-action, .mark-turn) { min-width: 24px; width: 24px; min-height: 24px; }
 .workspace.compact-mode .assistant-pane .turn-assistance { padding: 4px 10px 0; }
 .workspace.compact-mode .assistant-pane .suggestions { padding: 7px 10px; }
 .workspace.compact-mode .assistant-pane .suggestions .suggestion:first-child h3 { margin-bottom: 4px; }
-.workspace.compact-mode .assistant-pane .suggestions .suggestion:first-child .suggestion-copy p { font-size: 15px; line-height: 1.42; }
+.workspace.compact-mode .turn p,
+.workspace.compact-mode .assistant-pane .suggestions .suggestion:first-child .suggestion-copy p {
+  font-size: 15px;
+  line-height: 1.42;
+  font-weight: 450;
+  color: var(--text);
+}
 .workspace.compact-mode .suggestion .citations { margin-block: 6px 0; }
 @media (max-width: 580px) {
   .workspace.compact-mode .live-shell .live-brand { display: none; }

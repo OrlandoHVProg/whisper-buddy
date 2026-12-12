@@ -155,9 +155,10 @@ export function CaptureModelDownload({ model, available, download, onDownload, o
   </div>;
 }
 
-export function ResponseModelSetting({ provider, value, onChange }: {
+export function ResponseModelSetting({ provider, value, label, onChange }: {
   provider: Exclude<Provider, "demo">;
   value: string;
+  label?: string;
   onChange: (value: string) => void;
 }) {
   const { t } = useI18n();
@@ -166,7 +167,7 @@ export function ResponseModelSetting({ provider, value, onChange }: {
   const valid = validResponseModel(value);
   return <div className="response-model">
     <div className="response-model-current">
-      <strong>{t("Modelo en uso", "Current model")}</strong>
+      <strong>{label ?? t("Modelo elegido", "Selected model")}</strong>
       <span>{value.trim() || defaultModel}</span>
     </div>
     <details className="response-model-advanced">

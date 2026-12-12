@@ -1651,6 +1651,11 @@ def run(page, manifest, url, artifact_dir, results):
     settings.get_by_label("Fuente remota").select_option("input")
     settings.get_by_label("Dispositivo remoto").select_option("Other Loopback")
     expect(settings.get_by_text("Cambios de audio sin aplicar", exact=True)).to_be_visible()
+    overview = settings.get_by_role("tab", name="Esta reunión")
+    overview.click()
+    session = settings.get_by_role("tabpanel", name="Esta reunión")
+    expect(session.get_by_text("MacBook Pro Speakers")).to_be_visible()
+    expect(session.get_by_text("Other Loopback")).not_to_be_attached()
     settings.get_by_role("button", name="Cerrar").click()
     live.get_by_role("button", name="Ajustes", exact=True).click()
     expect(settings.get_by_text("Cambios de audio sin aplicar", exact=True)).to_be_visible()
@@ -1677,6 +1682,9 @@ def run(page, manifest, url, artifact_dir, results):
     }
     assert changed["options"] == expected_options, (changed["options"], expected_options)
     if settings.is_visible():
+        overview.click()
+        expect(session.get_by_text("Other Loopback")).to_be_visible()
+        expect(session.get_by_text("Virtual Desktop Mic")).to_be_visible()
         settings.get_by_role("button", name="Cerrar").click()
     assert page.evaluate("fixture.calls.filter(({name}) => name === 'wb_start_capture').length") == 1
     assert page.evaluate("fixture.calls.every(({name}) => name !== 'wb_pause_capture' && name !== 'wb_end_capture')")
@@ -1818,6 +1826,16 @@ def run(page, manifest, url, artifact_dir, results):
     expect(panels).to_have_attribute("data-panel", "split")
     expect(page.get_by_role("button", name="Buscar en la reunión")).to_be_visible()
     expect(page.get_by_role("button", name="Escribir en vista completa")).to_be_visible()
+    for width in (510, 650, 690):
+        page.set_viewport_size({"width": width, "height": 365})
+        sizes = panels.evaluate("""el => ['.transcript', '.assistant-pane'].map(
+          selector => el.querySelector(selector).getBoundingClientRect().width)""")
+        assert min(sizes) > 0 and abs(sizes[0] - sizes[1]) <= 1, (width, sizes)
+        for selector in (".turn p", ".suggestion-copy p"):
+            text = panels.locator(selector).first
+            expect(text).to_have_css("font-size", "15px")
+            expect(text).to_have_css("font-weight", "450")
+    overlay_viewport()
     expect(live.get_by_role("button", name="Asistencia", pressed=True)).to_be_visible()
     expect(live.get_by_role("button", name="Transcripción", exact=True, pressed=True)).to_be_visible()
     expect(assistant_toggle.locator("svg.lucide-lightbulb")).to_be_visible()
