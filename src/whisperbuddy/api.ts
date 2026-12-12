@@ -114,6 +114,8 @@ export interface Answer {
   truncated?: boolean;
   /** The text has no citation that can be opened. */
   uncited?: boolean;
+  /** Compare checks which kinds of evidence have an openable citation. */
+  comparison?: boolean;
   /** Notes and repositories did not answer in time and are missing from the evidence. */
   localSearchTimedOut?: boolean;
   localSearchFailed?: boolean;

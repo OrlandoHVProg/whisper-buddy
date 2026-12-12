@@ -180,6 +180,28 @@ fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
 }
 
 #[test]
+fn comparison_lists_only_supplied_sources_with_their_actual_numbers() {
+    let mut notes = transcript("policy", "The policy specifies 30 days.", 0);
+    notes.kind = memory::SourceKind::Obsidian;
+    let mut code = transcript("implementation", "const RETENTION_DAYS = 30", 0);
+    code.kind = memory::SourceKind::Git;
+    let sources = [
+        transcript("question", "Is the change approved?", 0),
+        transcript("answer", "No, 30 days remains in force.", 500),
+        notes,
+        code,
+    ];
+    let compare = |sources: &[Source]| {
+        response_prompt_for("Compare", &prompt_test_meeting(), sources, PromptTarget::Compare).instructions
+    };
+    let prompt = compare(&sources);
+    assert!(prompt.contains("turns: [1] [2]"));
+    assert!(prompt.contains("notes: [3]"));
+    assert!(prompt.contains("repository: [4]"));
+    assert!(compare(&sources[..3]).contains("repository: none"));
+}
+
+#[test]
 fn live_recovers_spoken_bilingual_citations_without_inventing_references() {
     let text = spoken_citations("30 days, source one. 90 días sin aprobar, fuente número dos.", 2);
     assert_eq!(text, "30 days, [1]. 90 días sin aprobar, [2].");
@@ -712,6 +734,7 @@ fn automatic_missing_context_is_distinct_from_filtered_speech() {
         output_bytes: 0,
         truncated: false,
         uncited: false,
+        comparison: false,
         local_search_timed_out: false,
         local_search_failed: false,
         automatic_outcome: Some(AutomaticOutcome::Unanswered),
@@ -1588,6 +1611,170 @@ async fn send_json(socket: &mut LiveSocket, value: Value) {
         .send(Message::Text(value.to_string().into()))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn gemini_live_finishes_transcribed_text_before_simulated_playback() {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (client, mut socket) = live_pair().await;
+        let (delivered, playback) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let setup = recv_json(&mut socket).await;
+            assert_eq!(setup["setup"]["model"], "models/gemini-3.8-live");
+            assert_eq!(setup["setup"]["outputAudioTranscription"], json!({}));
+            send_json(&mut socket, json!({"setupComplete":{}})).await;
+            assert!(recv_json(&mut socket).await["realtimeInput"].get("activityStart").is_some());
+            for _ in 0..60 {
+                assert!(recv_json(&mut socket).await["realtimeInput"].get("audio").is_some());
+            }
+            assert!(recv_json(&mut socket).await["realtimeInput"].get("text").is_some());
+            assert!(recv_json(&mut socket).await["realtimeInput"].get("activityEnd").is_some());
+            send_json(&mut socket, json!({"serverContent":{"modelTurn":{"parts":[{"inlineData":{
+                "mimeType":"audio/pcm;rate=24000","data":"AAAA"
+            }}]}}})).await;
+            send_json(&mut socket, json!({"serverContent":{"outputTranscription":{"text":"30 days source 1."}}})).await;
+            send_json(&mut socket, json!({"serverContent":{"outputTranscription":{"text":" 90 days not approved"}}})).await;
+            send_json(&mut socket, json!({
+                "serverContent":{"outputTranscription":{"text":" source 2."},"generationComplete":true},
+                "usageMetadata":{"totalTokenCount":42}
+            })).await;
+            // Returning the text should release the server before its playback timer fires.
+            if tokio::time::timeout(Duration::from_millis(800), playback).await.is_err() {
+                send_json(&mut socket, json!({"serverContent":{"turnComplete":true}})).await;
+                return false;
+            }
+            true
+        });
+        let prompt = meeting_prompt(
+            "How long?", &prompt_test_meeting(),
+            &[transcript("retention", "30 days.", 3_000), transcript("pending", "90 days not approved.", 33_000)],
+        );
+        let start = Instant::now();
+        let answer = stream_live_frames(
+            client, "gemini-3.8-live", &prompt, &vec![7; 192_000], |_| {}, start, || async { Ok(()) },
+        ).await.unwrap();
+        let elapsed_ms = start.elapsed().as_millis();
+        let _ = delivered.send(());
+        let before_playback = server.await.unwrap();
+        assert_eq!(spoken_citations(&answer.text, 2), "30 days [1]. 90 days not approved [2].");
+        assert_eq!(answer.usage.unwrap()["totalTokenCount"], 42);
+        assert_eq!(json!(answer.live_audio_sent), json!({"frames":60,"pcmBytes":384000}));
+        let timing = answer.live_timing.unwrap();
+        let checkpoints = [
+            timing.connected_ms, timing.setup_complete_ms.unwrap(), timing.input_sent_ms.unwrap(),
+            timing.first_audio_ms.unwrap(), answer.first_token_ms.unwrap(), timing.last_text_ms.unwrap(),
+            timing.generation_complete_ms.unwrap(),
+        ];
+        assert!(checkpoints.is_sorted());
+        assert_eq!(timing.turn_complete_ms, None);
+        println!("Live synthetic checkpoints {}", json!(timing));
+        println!("Live synthetic fixture: first text {:?} ms, complete {elapsed_ms} ms, before playback {before_playback}, 60 PCM frames, 384000 bytes, 2 citations", answer.first_token_ms);
+        assert!(before_playback);
+    }).await.expect("WS fixture timed out");
+}
+
+// Exercise the text-only path, including providers that return binary JSON.
+async fn live_text_sequence(model: &str, events: Vec<Value>) -> Result<Generation, String> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (client, mut socket) = live_pair().await;
+        let server = tokio::spawn(async move {
+            assert!(recv_json(&mut socket).await.get("setup").is_some());
+            send_json(&mut socket, json!({"setupComplete":{}})).await;
+            assert_eq!(recv_json(&mut socket).await["clientContent"]["turnComplete"], true);
+            for event in events {
+                socket.send(Message::Binary(serde_json::to_vec(&event).unwrap().into())).await.unwrap();
+            }
+        });
+        let prompt = meeting_prompt("How long?", &prompt_test_meeting(), &[transcript("test", "30 days.", 1_000)]);
+        let result = stream_live_frames(client, model, &prompt, &[], |_| {}, Instant::now(), || async { Ok(()) }).await;
+        server.await.unwrap();
+        result
+    }).await.expect("WS fixture timed out")
+}
+
+#[tokio::test]
+async fn gemini_live_keeps_paused_counters_even_without_provider_usage() {
+    let answer = live_text_sequence("gemini-3.8-live", vec![
+        json!({"serverContent":{"outputTranscription":{"text":"30 days"}}}),
+        json!({"serverContent":{"outputTranscription":{"text":" source 1."}}}),
+        json!({"serverContent":{"generationComplete":true}}),
+    ]).await.unwrap();
+    assert_eq!(spoken_citations(&answer.text, 1), "30 days [1].");
+    assert_eq!(answer.live_audio_sent, Some(LiveAudioSent::default()));
+    assert!(answer.usage.is_none());
+    let timing = answer.live_timing.unwrap();
+    assert!(timing.generation_complete_ms.is_some());
+    assert!(timing.first_audio_ms.is_none() && timing.turn_complete_ms.is_none());
+}
+
+#[tokio::test]
+async fn gemini_live_waits_for_the_final_turn_when_background_work_can_continue() {
+    for model in ["gemini-3.8-live", "custom-live"] {
+        let mut events = vec![json!({"serverContent":{"outputTranscription":{"text":"30 days"}}})];
+        if model == "custom-live" {
+            events.push(json!({"serverContent":{"generationComplete":true}}));
+        }
+        events.extend([
+            json!({"serverContent":{"generationComplete":true,"turnComplete":true,"interactionStatus":"IN_PROGRESS"}}),
+            json!({"serverContent":{"outputTranscription":{"text":" source 1."}}}),
+            json!({"serverContent":{"generationComplete":true}}),
+            json!({"serverContent":{"turnComplete":true,"interactionStatus":"IDLE"},"usageMetadata":{"totalTokenCount":9}}),
+        ]);
+        let answer = live_text_sequence(model, events).await.unwrap();
+        assert_eq!(spoken_citations(&answer.text, 1), "30 days [1].");
+        assert_eq!(answer.usage.unwrap()["totalTokenCount"], 9);
+        assert!(answer.live_timing.unwrap().turn_complete_ms.is_some());
+    }
+}
+
+#[tokio::test]
+async fn gemini_live_does_not_save_interrupted_or_oversized_transcripts() {
+    for event in [
+        json!({"serverContent":{"interrupted":true,"turnComplete":true}}),
+        json!({"serverContent":{"outputTranscription":{"text":"x".repeat(MAX_REPLY_BYTES)},"generationComplete":true}}),
+    ] {
+        let result = live_text_sequence("gemini-3.8-live", vec![
+            json!({"serverContent":{"outputTranscription":{"text":"30 days"}}}),
+            event,
+        ]).await;
+        assert!(result.is_err());
+    }
+}
+
+#[test]
+fn live_trims_only_digital_silence_outside_the_voice_window() {
+    assert!(live_audio_window(&[]).is_empty());
+    let mut pcm = vec![0; 192_000];
+    assert!(live_audio_window(&pcm).is_empty());
+    pcm[32_000] = 1;
+    pcm[112_000] = -1;
+    assert_eq!(live_audio_window(&pcm), &pcm[30_720..113_281]);
+    pcm[0] = i16::MIN;
+    pcm[191_999] = i16::MAX;
+    assert_eq!(live_audio_window(&pcm), pcm);
+}
+
+#[test]
+fn gemini_live_only_shortens_simple_facts_in_brief_mode() {
+    for length in [ResponseLength::Brief, ResponseLength::Standard, ResponseLength::Detailed] {
+        let mut prompt = automatic_prompt(
+            "How long?", &prompt_test_meeting(),
+            &[transcript("retention", "30 days.", 3_000), transcript("pending", "90 days pending.", 33_000)], false,
+        );
+        prompt.apply_response_length(length, true);
+        let previous = prompt.instructions.clone();
+        let evidence = prompt.evidence.clone();
+        prompt.apply_live_delivery(length);
+        assert_eq!(prompt.evidence, evidence);
+        assert!(prompt.instructions.starts_with(&previous));
+        if matches!(length, ResponseLength::Brief) {
+            assert!(prompt.instructions.contains("one short sentence"));
+            assert!(prompt.instructions.contains("negations, pending decisions"));
+            assert!(prompt.instructions.contains("conflicting evidence and all required citations"));
+        } else {
+            assert_eq!(prompt.instructions, previous);
+        }
+    }
 }
 
 #[tokio::test]

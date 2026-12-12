@@ -474,6 +474,9 @@ pub struct Answer {
     truncated: bool,
     /// The provider answered from the evidence without a citation that can be opened.
     uncited: bool,
+    /// Also check citation coverage after loading or revoking a source.
+    #[serde(default)]
+    comparison: bool,
     /// Notes and repositories may be partially represented in the evidence.
     local_search_timed_out: bool,
     #[serde(default)]
@@ -515,6 +518,7 @@ struct Generation {
     first_token_ms: Option<u64>,
     usage: Option<Value>,
     live_audio_sent: Option<LiveAudioSent>,
+    live_timing: Option<LiveTiming>,
     finish: Option<String>,
     retries: usize,
     local_method: Option<(&'static str, &'static str)>,
@@ -527,6 +531,21 @@ struct Generation {
 struct LiveAudioSent {
     frames: usize,
     pcm_bytes: usize,
+}
+
+// Milliseconds since wb_ask began. No payload, source, or connection details.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LiveTiming {
+    request_started_ms: Option<u64>,
+    trimmed_silence_ms: u64,
+    connected_ms: u64,
+    setup_complete_ms: Option<u64>,
+    input_sent_ms: Option<u64>,
+    first_audio_ms: Option<u64>,
+    last_text_ms: Option<u64>,
+    generation_complete_ms: Option<u64>,
+    turn_complete_ms: Option<u64>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -615,6 +634,16 @@ impl ProviderPrompt {
         };
         self.instructions.push_str("\nResponse length: ");
         self.instructions.push_str(guidance);
+    }
+
+    fn apply_live_delivery(&mut self, length: ResponseLength) {
+        if matches!(length, ResponseLength::Brief) {
+            self.instructions.push_str(concat!(
+                "\nSkip the spoken introduction and recap. For a simple fact, aim for one short sentence. ",
+                "Use more as needed to preserve relevant numbers, negations, pending decisions, ",
+                "conflicting evidence and all required citations."
+            ));
+        }
     }
 }
 
@@ -796,13 +825,14 @@ pub(super) fn http() -> Result<reqwest::Client, String> {
 }
 
 const DEFAULT_GEMINI_FLASH_MODEL: &str = "gemini-3.5-flash-lite";
+const DEFAULT_GEMINI_LIVE_MODEL: &str = "gemini-3.8-live";
 
 pub(super) fn response_model(provider: Provider, value: Option<&str>) -> Result<String, String> {
     let default = match provider {
         Provider::Demo => "simulador",
         Provider::Ollama => "gemma3:4b",
         Provider::GeminiFlash => DEFAULT_GEMINI_FLASH_MODEL,
-        Provider::GeminiLive => "gemini-3.8-live",
+        Provider::GeminiLive => DEFAULT_GEMINI_LIVE_MODEL,
     };
     let model = value
         .map(str::trim)
@@ -1080,8 +1110,26 @@ fn response_prompt_for(
         _ if language_sample.contains('¿') || language_sample.contains('¡') => " Responde en español.",
         _ => "",
     };
+    let comparison;
     let answer_mode = if target == PromptTarget::Compare {
-        "Report the request, the documented requirement and the current implementation separately, with a citation for each. Identify any mismatch or missing evidence. A note alone cannot prove what code does, and code cannot establish an agreement. Do not invent a resolution or propose a design."
+        let numbers = |kind: SourceKind| {
+            let ids = sources.iter().enumerate()
+                .filter(|(_, s)| s.kind == kind)
+                .map(|(i, _)| format!("[{}]", i + 1))
+                .collect::<Vec<_>>();
+            if ids.is_empty() { "none".to_owned() } else { ids.join(" ") }
+        };
+        comparison = format!(
+            "Return a short evidence comparison, without a suggested reply or a design. \
+             Report the request, the documented requirement and the current implementation separately, with a citation for each. \
+             First cite the actual transcript statement for each agreement, proposal or correction (turns: {}). \
+             A question alone cannot establish an agreement. Next cite the note (notes: {}) and the implementation (repository: {}). \
+             A note alone cannot prove what code does. A repository may include documentation or tests. \
+             Use only relevant passages. For each missing fact say it is unknown. Put citations immediately after each fact, including the first sentence. \
+             Identify any mismatch or missing evidence. Do not invent a resolution or propose a design.",
+            numbers(SourceKind::Transcript), numbers(SourceKind::Obsidian), numbers(SourceKind::Git)
+        );
+        comparison.as_str()
     } else if factual {
         "This is a factual lookup about existing evidence. Put the requested fact in the first sentence with its numbered citation in square brackets. Give the value supported by the requested source. If it cannot be verified, state what is missing in one sentence."
     } else if rationale {
@@ -1289,8 +1337,10 @@ fn emit_progress(app: &AppHandle, id: &str, text: &str) {
     );
 }
 
+const MAX_REPLY_BYTES: usize = 64_000;
+
 fn push(generated: &mut Generation, value: &str, notify: impl FnOnce(&str), start: Instant) {
-    if value.is_empty() || generated.text.len() + value.len() > 64_000 {
+    if value.is_empty() || generated.text.len() + value.len() > MAX_REPLY_BYTES {
         return;
     }
     generated
@@ -1798,10 +1848,12 @@ async fn stream_live(
     let mut url = url::Url::parse("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent").map_err(|error| error.to_string())?;
     url.query_pairs_mut().append_pair("key", key);
     let sources_authorized = &sources_authorized;
-    let (socket, _) = tokio_tungstenite::connect_async(url.as_str())
+    let request_started_ms = start.elapsed().as_millis() as u64;
+    // Send short activity and evidence frames without waiting for a TCP batch.
+    let (socket, _) = tokio_tungstenite::connect_async_with_config(url.as_str(), None, true)
         .await
         .map_err(|_| tr("Gemini Live no pudo conectarse", "Gemini Live could not connect"))?;
-    stream_live_frames(
+    let mut generated = stream_live_frames(
         socket,
         model,
         prompt,
@@ -1826,7 +1878,22 @@ async fn stream_live(
             Ok(permit)
         },
     )
-    .await
+    .await?;
+    if let Some(timing) = &mut generated.live_timing {
+        timing.request_started_ms = Some(request_started_ms);
+    }
+    Ok(generated)
+}
+
+// Drop only digital silence at the two ends of the authorized snapshot.
+// Retain 80 ms of padding, every nonzero sample and all internal pauses.
+fn live_audio_window(audio: &[i16]) -> &[i16] {
+    const PAD: usize = 80 * 16;
+    let Some(first) = audio.iter().position(|&sample| sample != 0) else {
+        return &[];
+    };
+    let last = audio.iter().rposition(|&sample| sample != 0).unwrap_or(first);
+    &audio[first.saturating_sub(PAD)..(last + 1 + PAD).min(audio.len())]
 }
 
 async fn stream_live_frames<S, Permit, Check>(
@@ -1842,6 +1909,11 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
     Check: Future<Output = Result<Permit, String>>,
 {
+    let elapsed_ms = || start.elapsed().as_millis() as u64;
+    let mut timing = LiveTiming { connected_ms: elapsed_ms(), ..Default::default() };
+    let snapshot_samples = audio.len();
+    let audio = live_audio_window(audio);
+    timing.trimmed_silence_ms = ((snapshot_samples - audio.len()) / 16) as u64;
     {
         let _permit = permit().await?;
         send_live_frame(&mut socket, json!({"setup":{
@@ -1850,7 +1922,7 @@ where
             "outputAudioTranscription":{}, "realtimeInputConfig":{"automaticActivityDetection":{"disabled":true}}
         }})).await?;
     }
-    let mut ready = false;
+    let mut background_work = false;
     let mut generated = Generation::default();
     let mut sent = LiveAudioSent::default();
     while let Some(message) = socket.next().await {
@@ -1865,11 +1937,12 @@ where
         };
         let value: Value =
             serde_json::from_slice(data).map_err(|_| tr("Respuesta de Gemini Live no válida", "Invalid response from Gemini Live"))?;
-        if value.get("error").is_some() || value.get("goAway").is_some() {
+        let content = &value["serverContent"];
+        if value.get("error").is_some() || value.get("goAway").is_some() || content["interrupted"] == true {
             return Err(tr("Gemini Live interrumpió la solicitud", "Gemini Live interrupted the request").into());
         }
-        if value.get("setupComplete").is_some() && !ready {
-            ready = true;
+        if value.get("setupComplete").is_some() && timing.setup_complete_ms.is_none() {
+            timing.setup_complete_ms = Some(elapsed_ms());
             if !audio.is_empty() {
                 {
                     let _permit = permit().await?;
@@ -1894,22 +1967,45 @@ where
                 send_live_frame(&mut socket, json!({"clientContent":{"turns":[{"role":"user","parts":[{"text":prompt.evidence.to_string()}]}],
                     "turnComplete":true}})).await?;
             }
-        }
-        if let Some(text) = value
-            .pointer("/serverContent/outputTranscription/text")
-            .and_then(Value::as_str)
-        {
-            push(&mut generated, text, &notify, start);
+            timing.input_sent_ms = Some(elapsed_ms());
         }
         if let Some(usage) = value.get("usageMetadata") {
             generated.usage = Some(usage.clone());
         }
-        if value
-            .pointer("/serverContent/turnComplete")
-            .and_then(Value::as_bool)
-            == Some(true)
-        {
+        if timing.input_sent_ms.is_none() || content.is_null() {
+            continue;
+        }
+        if timing.first_audio_ms.is_none() && content["modelTurn"]["parts"].as_array().is_some_and(|parts| {
+            parts.iter().any(|part| part["inlineData"]["mimeType"].as_str().is_some_and(|mime| mime.starts_with("audio/")))
+        }) {
+            timing.first_audio_ms = Some(elapsed_ms());
+        }
+        if let Some(text) = content["outputTranscription"]["text"].as_str().filter(|s| !s.is_empty()) {
+            if generated.text.len() + text.len() > MAX_REPLY_BYTES {
+                return Err(tr("La respuesta de Gemini Live es demasiado larga", "The Gemini Live response is too long").into());
+            }
+            push(&mut generated, text, &notify, start);
+            timing.last_text_ms = Some(elapsed_ms());
+        }
+        let generation_complete = content["generationComplete"] == true;
+        let turn_complete = content["turnComplete"] == true;
+        if generation_complete {
+            timing.generation_complete_ms = Some(elapsed_ms());
+        }
+        if turn_complete {
+            timing.turn_complete_ms = Some(elapsed_ms());
+            background_work = content["interactionStatus"] == "IN_PROGRESS";
+        }
+        // The last outputTranscription precedes generationComplete. Standard
+        // 3.8 can then wait for simulated playback, but we only display text.
+        // Other models may continue reasoning across turns. Server usage sent
+        // only after generationComplete may be absent, unlike local PCM counts.
+        // https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent
+        let transcribed = model == DEFAULT_GEMINI_LIVE_MODEL && generation_complete
+            && !generated.text.trim().is_empty();
+        if !background_work && (turn_complete || transcribed) {
             generated.live_audio_sent = Some(sent);
+            generated.live_timing = Some(timing);
             return Ok(generated);
         }
     }
@@ -2120,6 +2216,9 @@ pub async fn wb_ask(
                 prompt.refine(&previous);
             }
             prompt.apply_response_length(ask.response_length, ask.automatic);
+            if ask.provider == Provider::GeminiLive {
+                prompt.apply_live_delivery(ask.response_length);
+            }
         }
         let source_ids = dependencies.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
         let sources_authorized = || {
@@ -2339,6 +2438,9 @@ pub async fn wb_ask(
     if let Some(sent) = generated.live_audio_sent {
         audit["liveAudioSent"] = json!(sent);
     }
+    if let Some(timing) = generated.live_timing {
+        audit["liveTiming"] = json!(timing);
+    }
     if let Err(err) = audit_result(&app, &ask.meeting_id, audit) {
         log::warn!("Could not record provider metrics: {err}");
     }
@@ -2363,6 +2465,8 @@ pub async fn wb_ask(
         output_bytes,
         truncated,
         uncited,
+        comparison: !ask.automatic && ask.focus_segment_id.is_some()
+            && matches!(ask.turn_action, Some(TurnAction::Compare)),
         local_search_timed_out,
         local_search_failed,
         automatic_outcome,

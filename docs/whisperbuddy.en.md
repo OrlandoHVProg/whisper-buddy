@@ -97,6 +97,10 @@ Use **Settings → Assistant → Configure provider** and **Edit model** to conf
 
 After a completed Gemini Live request, the local `providers.jsonl` entry includes `liveAudioSent.frames` and `liveAudioSent.pcmBytes`. These count audio frames written to the WebSocket by the client and the raw PCM bytes before encoding. A text-only request reports zero for both. The service accounts for audio tokens separately.
 
+Live drops only digital silence at the beginning and end of the audio window. It keeps internal pauses and quiet samples. A fully silent window sends text only. With the default Live model, WhisperBuddy displays the complete transcript when generation ends. The service’s final token counts may arrive too late. Local timings are recorded in `liveTiming`.
+
+Select a turn and choose **Compare** to check it against authorized notes and code. **Uncited sources** identifies groups passed to the assistant that lack a citation in its answer. Open each citation to check that it supports the claim. If a result is too broad, include a heading, filename, or function name in your question. A test or a requirement can describe intended behavior even when the current implementation differs.
+
 The local transcript keeps recording and saving to SQLite during provider or network outages. Click **Retry** after the provider comes back or switch providers before retrying. [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) · [Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live).
 
 WhisperBuddy combines full-meeting FTS5 search, bilingual search terms, recent turns and reviewed statuses. For a reply anchored to a confirmed turn, the assistant prioritizes its topic and up to four previous turns from the last 40 seconds. An explicit topic narrows the linked notes and code to relevant passages. For a follow-up like “How would we do that?”, the nearby turns guide the search. Local source excerpts, PDF excerpts, screenshot OCR, Live audio, and full transcripts for cloud summaries each have their own permissions.

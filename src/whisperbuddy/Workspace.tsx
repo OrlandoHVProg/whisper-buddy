@@ -117,7 +117,16 @@ function readPreferences(): Preferences {
 
 /** What the user should know before relying on an answer. */
 function answerWarnings(answer: Answer, t: Translate, sourceChanged?: boolean) {
+  const missing: string[] = [];
+  if (answer.comparison && answer.contextByKind && !answer.uncited) {
+    for (const kind of ["transcript", "obsidian", "git"] as const) {
+      if (!answer.contextByKind[kind] || answer.sources.some((source) => source.kind === kind)) continue;
+      missing.push(kind === "transcript" ? t("conversación", "conversation")
+        : kind === "obsidian" ? t("notas", "notes") : t("repositorio", "repository"));
+    }
+  }
   return [
+    missing.length > 0 && t(`Fuentes sin citar · ${missing.join(", ")}`, `Uncited sources · ${missing.join(", ")}`),
     sourceChanged && t("La fuente cambió. Comprueba la cita antes de usar esta respuesta.", "The source changed. Check the citation before using this answer."),
     answer.uncited && t("Sin cita verificable. Contrasta el dato antes de usarlo.", "No verifiable citation. Check the claim before relying on it."),
     answer.truncated && t("El modelo llegó a su límite y la respuesta quedó cortada.", "The model reached its limit and cut the answer short."),

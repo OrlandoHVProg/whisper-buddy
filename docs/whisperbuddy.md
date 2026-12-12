@@ -96,6 +96,10 @@ Al responder desde una intervención, el asistente prioriza ese tema y hasta cua
 
 Al completarse una consulta a Gemini Live, el registro local `providers.jsonl` incluye `liveAudioSent.frames` y `liveAudioSent.pcmBytes`. Cuentan las tramas de audio que el cliente escribió en el WebSocket y sus bytes PCM antes de codificarlos. Una consulta de solo texto muestra cero en ambos campos. Los tokens de audio que comunica el servicio usan su propia contabilidad.
 
+Live recorta el silencio digital de los extremos del audio. Conserva las pausas internas y las muestras de bajo volumen. Si toda la ventana está en silencio digital, solo envía texto. Con el modelo predeterminado de Live, WhisperBuddy muestra la transcripción completa al terminar la generación. El recuento final de tokens del proveedor puede llegar después. Los tiempos locales quedan en `liveTiming`.
+
+Selecciona una intervención y pulsa **Contrastar** para comprobarla con las notas y el código autorizados. **Fuentes sin citar** indica qué grupos recibió el asistente y dejó sin cita en la respuesta. Abre cada referencia para comprobar que respalda la afirmación. Si el resultado es demasiado general, añade a tu pregunta el encabezado, el archivo o el nombre de la función. Una prueba o un requisito pueden describir un comportamiento distinto del que implementa el código actual.
+
 La captura local y SQLite siguen funcionando durante un corte de red. Si una consulta falla, repítela al recuperar el proveedor o cambia a otro. El modo local usa un cliente sin proxy y conecta Ollama a la interfaz de loopback. El envío a Gemini, la descarga de modelos y la publicación privada se disparan desde sus controles.
 
 [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) · [Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live).

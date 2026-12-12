@@ -88,7 +88,7 @@ MOCK = r"""
     startMs:segment.startMs, speaker:segment.speaker});
   const pages = (doc) => doc.pages.map((page) => ({kind:"pdf", id:`${doc.id}-${page.page}`,
     documentName:doc.name, documentId:doc.id, page:page.page, text:page.text}));
-  const reply = ({meetingId, question, provider, focusSegmentId, automatic, previousReplyId}) => {
+  const reply = ({meetingId, question, provider, focusSegmentId, automatic, previousReplyId, turnAction}) => {
     const segments = state.segments[meetingId];
     if (question.includes("código de la captura")) {
       const capture = state.screenshots[meetingId]?.[0];
@@ -104,6 +104,10 @@ MOCK = r"""
     if (focusSegmentId && !automatic) {
       const selected = segments.find((segment) => segment.id === focusSegmentId);
       if (!selected) throw new Error("Intervención simulada no disponible");
+      if (turnAction === "compare") {
+        return {text:"Se propuso un cambio [1].", sources:[source(selected)], provider, comparison:true,
+          contextByKind:{transcript:2,pdf:0,obsidian:1,git:1}, model:"simulado", elapsedMs:30};
+      }
       const talkingPoints = {
         "turn-04": "Let's keep the 30-day retention period as the baseline while we discuss any changes.",
         "turn-19": "Podemos valorar los 90 días como propuesta y mantener por ahora el plazo acordado.",
@@ -605,7 +609,7 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
         page.close()
 
 
-def check_live_capture_context(browser, manifest, url, results):
+def check_live_capture_context(browser, manifest, url, artifacts, results):
     title = "Continuidad de captura ficticia"
     meeting = {"id": "live-context", "title": title, "createdAt": "2026-11-13T12:00:00Z",
                "language": "auto", "profile": "meeting", "options": {"autoAnswer": False,
@@ -679,6 +683,10 @@ def check_live_capture_context(browser, manifest, url, results):
         compare = page.evaluate(f"{asks}.at(-1).args.ask")
         assert compare["focusSegmentId"] == "partial" and compare["focusedQuestion"]
         assert compare["turnAction"] == "compare" and "Contrasta esta" in compare["question"]
+        expect(page.get_by_text("Fuentes sin citar · notas, repositorio", exact=True)).to_be_visible()
+        if artifacts:
+            artifacts.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=artifacts / "whisperbuddy-compare-simulated.png")
         check(results, "Reply, Clarify and Compare preserve the confirmed speaker and action", start)
 
         start = perf_counter()
@@ -2629,7 +2637,7 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
             check_ui_languages(browser, manifest, args.url, args.artifacts, results)
-            check_live_capture_context(browser, manifest, args.url, results)
+            check_live_capture_context(browser, manifest, args.url, args.artifacts, results)
             check_audio_preferences(browser, manifest, args.url, results)
             check_retired_model_preferences(browser, manifest, args.url, results)
             check_response_length_preferences(browser, manifest, args.url, results)
