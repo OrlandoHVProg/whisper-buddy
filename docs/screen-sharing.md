@@ -2,7 +2,7 @@
 
 [English](screen-sharing.en.md)
 
-**Ajustes → Ventana → Modo privacidad** viene activado por defecto. La app solicita a macOS que excluya la ventana principal y la vista flotante, que comparten la misma ventana de sistema. Puedes desactivarlo o reactivarlo durante la reunión sin pausar la transcripción. Tu elección se conserva después de cerrar la app. El resultado depende también de la ruta de captura elegida por macOS o por la aplicación que presenta.
+**Ajustes → Ventana e idioma → Ocultar al compartir pantalla** viene activado por defecto. La app solicita a macOS que excluya la ventana principal y la vista flotante, que comparten la misma ventana de sistema. Puedes desactivarlo o reactivarlo durante la reunión sin pausar la transcripción. Tu elección se conserva después de cerrar la app. El resultado depende también de la ruta de captura elegida por macOS o por la aplicación que presenta.
 
 | Situación | Qué se puede hacer |
 | --- | --- |
@@ -15,7 +15,7 @@
 
 ## Verificar el ajuste en el paquete
 
-1. Abre WhisperBuddy con **Modo privacidad** activado y coloca una ventana de prueba con un fondo reconocible debajo. Deja los Ajustes visibles.
+1. Abre WhisperBuddy con **Ocultar al compartir pantalla** activado y coloca una ventana de prueba con un fondo reconocible debajo. Deja los Ajustes visibles.
 2. Captura una región donde se superpongan las dos ventanas con `⇧⌘4`, y luego el monitor completo con `⇧⌘3`. Comprueba si la zona cubierta revela el fondo de prueba.
 3. Desactiva el ajuste y repite las dos capturas. Comprueba si se ve la ventana de WhisperBuddy. Ciérrala y ábrela para comprobar que el ajuste sigue desactivado. Reactívalo y repite ambas capturas para verificar que se recuperó la exclusión.
 

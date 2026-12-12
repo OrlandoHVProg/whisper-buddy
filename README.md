@@ -24,12 +24,12 @@ Necesitas un **Mac con Apple Silicon y macOS 14.2 o posterior**. Abre el [DMG de
 
 ## Primera reunión
 
-WhisperBuddy sigue el idioma preferido de macOS. Puedes elegir **Sistema**, **Español** o **English** en **Ajustes → Apariencia → Idioma de la interfaz**. El idioma de transcripción se elige al preparar cada reunión.
+WhisperBuddy sigue el idioma preferido de macOS. Puedes elegir **Sistema**, **Español** o **English** en **Ajustes → Ventana e idioma → Idioma de la interfaz**. El idioma de transcripción se elige al preparar cada reunión.
 
 1. Pulsa **Nueva reunión** y elige el idioma. Para una sesión bilingüe, descarga **Parakeet Ultra**. Para fijar español o inglés, elige **Whisper Turbo**. La descarga se hace una vez y la transcripción se ejecuta en el Mac.
-2. Elige un proveedor de asistencia. Puedes empezar con **Simulador** para probar el flujo con respuestas de ejemplo o configurar tu proveedor en **Ajustes → Asistencia**. La captura local funciona sin clave.
-3. Pulsa **Crear reunión** y luego **Iniciar captura**. Concede acceso al micrófono y al audio del sistema cuando macOS lo solicite. Comprueba los dos indicadores de audio. Usa **Responder ⌘↩** para pedir una sugerencia o **Flotante** para seguir la llamada con los dos paneles a mano.
-4. Al terminar, revisa el resumen y guárdalo como **PDF** o **Markdown**. Puedes elegir el archivo o guardar una nota fechada en una carpeta. En **Entregables** encontrarás la transcripción, el acta, los tickets y el brief.
+2. Elige un proveedor de asistencia. Puedes empezar con **Simulador** para probar el flujo con respuestas de ejemplo o configurar tu proveedor en **Ajustes → Asistencia**. En **Predeterminado para nuevas reuniones** puedes dejar Gemini Flash, Gemini Live u Ollama. Cada sesión conserva su proveedor y su modelo. La captura local funciona sin clave.
+3. Pulsa **Crear e iniciar captura**. Si vas a revisar las fuentes antes de grabar, elige **Crear reunión** y luego **Iniciar captura**. Concede acceso al micrófono y al audio del sistema cuando macOS lo solicite. Comprueba los dos indicadores de audio. Usa **Responder ⌘↩** para pedir una sugerencia o **Flotante** para seguir la llamada con los dos paneles a mano.
+4. Abre **Revisar y entregar** al terminar. Confirma los acuerdos e indica cuáles pasan a tickets. **Preparar entrega** reúne transcripción, acta, tickets y brief. También puedes editar el resumen y guardarlo como PDF, Markdown o nota fechada.
 
 | Si quieres… | Elige y configura |
 | --- | --- |
@@ -43,7 +43,7 @@ WhisperBuddy sigue el idioma preferido de macOS. Puedes elegir **Sistema**, **Es
 
 - **Citas que puedes comprobar.** Busca a lo largo de toda la reunión. Vincula PDF con texto o escaneados, archivos o carpetas Markdown y repositorios Git. Cada fuente tiene su propio permiso de envío a la nube.
 - **Una ventana pequeña durante la llamada.** Ajusta el fondo del flotante, abre los paneles que necesitas y usa el teclado para pedir una respuesta.
-- **Historial para dar seguimiento.** Reutiliza una preparación, revisa quién dijo qué y distingue los acuerdos de las propuestas.
+- **Historial para dar seguimiento.** Busca acuerdos confirmados por serie, abre la cita original y elige qué preguntas llevar a la próxima reunión.
 - **Archivo con Docker Compose.** Publica los cuatro Markdown de las reuniones que elijas en tu propio servidor. El resto del historial vive en el Mac.
 
 <details>

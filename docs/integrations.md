@@ -4,9 +4,11 @@
 
 ## Añadir un PDF
 
-Abre una reunión o elige su perfil y selecciona un PDF desde la app. La reunión limita el acceso a ese encuentro. El perfil permite recuperarlo en las reuniones de ese perfil.
+Abre una reunión o elige su perfil y selecciona un PDF desde la app. La reunión limita el acceso a ese encuentro. El perfil permite recuperarlo en las reuniones de ese perfil. En la preparación, desmarca **Incluir en esta sesión** para excluir un PDF del perfil de las búsquedas y consultas de esa reunión. Los demás encuentros conservan acceso.
 
-PDFKit extrae la capa de texto página por página. En páginas sin texto, Vision aplica OCR local con inglés y español. Los resultados conservan la numeración física de páginas desde 1. Una página en blanco puede quedar vacía. El PDF debe poder abrirse sin contraseña y tener como máximo 500 páginas y 50 MiB. El análisis funciona sin red. Los pasajes recuperados entran en el contexto del proveedor elegido para la consulta.
+Elige **Permitir extractos a Gemini en esta sesión** junto a cada PDF que Gemini pueda consultar. También puedes cambiar el permiso **Gemini** en **Fuentes y adjuntos**. Se guarda por PDF y sesión, incluso si el PDF pertenece a un perfil. Los PDF anteriores a la versión 0.1.48 y las copias nuevas empiezan como locales.
+
+PDFKit extrae la capa de texto página por página. En páginas sin texto, Vision aplica OCR local con inglés y español. Los resultados conservan la numeración física de páginas desde 1. Una página en blanco puede quedar vacía. El PDF debe poder abrirse sin contraseña y tener como máximo 500 páginas y 50 MiB. El análisis funciona sin red. Ollama puede usar pasajes de los PDF incluidos en la sesión. Flash y Live solo reciben extractos autorizados.
 
 ## Elegir un evento
 
@@ -20,9 +22,9 @@ El paquete firmado con runtime endurecido incluye `com.apple.security.personal-i
 
 ## Adjuntar una captura
 
-Durante la reunión, pulsa **Captura**. En el historial, abre **Fuentes y adjuntos → Capturar pantalla**. El selector de macOS permite elegir una ventana o pantalla. Revisa el PNG de hasta 1280 píxeles en su lado más largo y pulsa **Adjuntar a esta reunión**. Si ya hay una imagen, confirma **Reemplazar captura**.
+Durante la reunión, pulsa **Captura**. En el historial, abre **Fuentes y adjuntos → Capturar pantalla**. El selector de macOS permite elegir una ventana o pantalla. Revisa el PNG de hasta 1280 píxeles en su lado más largo y pulsa **Adjuntar a esta reunión**. Si ya hay imágenes, deja **Añadir sin sustituir** o elige la captura que quieres reemplazar.
 
-**Ver captura adjunta** muestra el minuto y el texto obtenido con Vision. Asistencia y búsqueda pueden citar el extracto pertinente. El texto se queda en el Mac hasta que habilites **Permitir el envío del texto al proveedor remoto** en el adjunto. La imagen se conserva localmente. **Retirar captura** invalida sus citas. Una imagen nueva requiere su propia autorización.
+**Ver captura adjunta** muestra el minuto y el texto obtenido con Vision. Asistencia y búsqueda pueden citar el extracto pertinente. El texto se queda en el Mac hasta que habilites **Permitir el envío del texto al proveedor remoto** en el adjunto. La imagen se conserva localmente. **Retirar captura** invalida las citas de la imagen retirada. Las otras capturas conservan sus citas y permisos. Una imagen nueva requiere su propia autorización. Si falla el OCR, la imagen sigue disponible y puedes volver a intentar **Reconocer texto**.
 
 ## Validación
 

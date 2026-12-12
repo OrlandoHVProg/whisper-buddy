@@ -17,6 +17,8 @@ The interface uses its own CSS in `src/whisperbuddy/workspace.css`. The floating
 
 ## Capture and memory
 
+In Settings, `AudioProbe.tsx` calls `capture/probe.rs` to check both selected sources for ten seconds. It shares the capture lock and device workers. It reports one state per track based on signal level and sample arrival. Cancellation and completion release the devices. The probe never starts the recognizer, recorder or Live audio buffer.
+
 With Whisper Turbo and a fixed language, `whisperbuddy/vocabulary.rs` selects a project name from the available sources in the background. The title, setup, and attachments guide the selection. Both tracks share the text hint and check the permission when confirming a turn. Voice activity detection runs before the app applies the vocabulary. [Local context design](local-context-design.en.md#graphify-and-citation-verification).
 
 `transcript_context.rs` keeps technical spellings from up to 16 recent turns in the same meeting. Both engines can use them across the microphone and remote tracks. It learns spellings when a confirmed turn is saved. It restores capitalization and word boundaries when the letters and digits match. Replacing one letter requires the same turn's draft to contain the term and its technical spelling to be unambiguous. Restored spellings do not become new evidence. SQLite keeps the original text for review. On resume, context starts with the most recent turns of that meeting.
@@ -42,7 +44,11 @@ The transcription selector uses the language to determine which model to recomme
 
 ## Assistant and sources
 
-`providers.rs` combines FTS5 search over the whole session, recent context, PDF pages, and relevant text from the attached screenshot. Vision processes the PNG outside the audio path. Remote provider permission for screenshot text applies to that screenshot ID and resets when the screenshot is replaced. `local_context/` retrieves FTS5 candidates separately from authorized notes and repositories. It keeps partial results when a search times out or fails. If a repository has a current Graphify graph, it follows relationships to locate code. It verifies citations against the current file and uses FTS5 if the graph is missing or stale. [Local context design](local-context-design.en.md).
+`providers.rs` combines FTS5 search over the whole session, recent context, PDF pages, and relevant OCR text from up to three screenshots per query. Vision processes each PNG outside the audio path. Gemini permission for screenshot text applies to that screenshot ID and resets when the screenshot is replaced.
+
+The `accessible_documents` view enforces PDF scope and session exclusions. Gemini retrieval also requires a grant for the session and document before ranking and limiting pages. Copies receive a new ID and a fresh permission choice. The provider rechecks the attachments used by both the current query and the proposal being refined, including on retries.
+
+`local_context/` retrieves FTS5 candidates separately from authorized notes and repositories. It keeps partial results when a search times out or fails. If a repository has a current Graphify graph, it follows relationships to locate code. It verifies citations against the current file and uses FTS5 if the graph is missing or stale. [Local context design](local-context-design.en.md).
 
 Ollama receives requests over loopback. Gemini Flash uses HTTPS with SSE and reuses the query HTTP client for the lifetime of the process. The metrics record local preparation time, when the request was sent, when headers and the first text arrived for each attempt, and counts of excerpts and citations by type. The time to headers includes transport and time spent waiting for the endpoint. Gemini Live opens a WebSocket per request. The backend uses the provider and model saved for the meeting. It checks audio permission before every Live request and cancels pending work when the permission is revoked. Local excerpts and full transcripts for summaries have separate permissions. [Provider setup and data](whisperbuddy.en.md#answer-providers-and-permissions).
 
@@ -62,8 +68,8 @@ For factual queries with Ollama and explicit questions about past decisions with
 
 Local data lives in `~/Library/Application Support/com.orlandohurtado.whisperbuddy/`.
 
-- `meetings.sqlite3` (schema 12) stores meetings, their groups and calendar occurrences when known, session setup, turns, gaps, PDFs, and the attached screenshot with its OCR. It also stores the summary draft and its previous revision, answers with citation references, and the `segment_fts` and `page_fts` indexes.
-- `local-context.sqlite3` (schema 2) stores local source excerpts and permissions with FTS5. Each path is indexed once. Meeting and profile permissions for the same path share a `root_id`. After the first pass on startup, refresh skips files whose size and timestamps have not changed. Git state is reused until `HEAD`, the index, or the branch changes. One instance coordinates writes to source links and index updates. Scanning stays outside transactions.
+- `meetings.sqlite3` (schema 13) stores meetings, their groups and calendar occurrences when known, session setup, turns, gaps, PDFs, session grants, and screenshots with their OCR. It also stores the summary draft and its previous revision, answers with citation references, and the `segment_fts` and `page_fts` indexes.
+- `local-context.sqlite3` (schema 3) stores local source excerpts, permissions, and session exclusions. Grant selection precedes FTS5 retrieval. Each path is indexed once. Meeting and profile permissions for the same path share a `root_id`. After the first pass on startup, refresh skips files whose size and timestamps have not changed. Git state is reused until `HEAD`, the index, or the branch changes. One instance coordinates writes to source links and index updates. Scanning stays outside transactions.
 - `models/` holds downloaded models, and `recordings/<id>/` holds the WAV tracks users choose to keep.
 - The Keychain can hold encrypted keys and tokens. Gemini also supports a file protected with Argon2id and XChaCha20-Poly1305 that the user unlocks with a password for the current run. In locally signed builds, a stable signed helper holds the Gemini key. The app and helper verify each other's signatures and communicate over private pipes. Settings offers an explicit migration of the old item. The helper keeps its fingerprint across app updates so Keychain permission remains valid.
 

@@ -9,6 +9,12 @@ description: Meeting assistant for macOS.
 
 The library groups sessions, setup configures them in two steps, and the live view combines transcription and assistance. The floating window keeps the controls within reach and lets you collapse each panel. [Interface](docs/interface.en.md).
 
+## Settings and live controls
+
+Settings groups audio, transcription, the assistant, window and language, and publishing in a sidebar. Use the arrow keys to switch sections, Home or End to jump, Tab to enter the controls and Escape to return. The sidebar shows the default provider for new meetings. Selecting another provider to edit its model leaves that default unchanged.
+
+In the floating window, the top bar keeps Reply, capture, pause and end within reach. With the assistant open, its selector shows the provider and the bar shows the channel or an outstanding permission. Closing the assistant brings the provider back to the bar.
+
 ## Appearance
 
 The dark theme uses charcoal surfaces and lavender for selection, focus, and primary actions. Amber indicates issues. Coral marks recording and destructive actions. The floating window's background opacity setting ranges from 32% to 100%. The app respects the system's reduced transparency setting.

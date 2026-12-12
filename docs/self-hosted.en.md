@@ -42,7 +42,7 @@ To publish through the API, send a `POST /api/meetings` request with the value o
 }
 ```
 
-In WhisperBuddy, set the **Publishing token** under **Settings → Private publishing**. Open a finished meeting, choose **Deliverables → Publish to private server**, and enter the archive's local address or the HTTPS proxy URL in **Server URL**, and click **Publish meeting**.
+In WhisperBuddy, set the **Publishing token** under **Settings → Publishing**. Open a finished meeting, choose **Deliverables → Publish to private server**, and enter the archive's local address or the HTTPS proxy URL in **Server URL**, and click **Publish meeting**.
 
 To import the four Markdown files from an exported directory, run this example from `deploy/` and change the path, ID, and title. The script reads the token from the local file and keeps it out of the process arguments.
 

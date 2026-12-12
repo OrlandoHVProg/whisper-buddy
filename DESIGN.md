@@ -9,6 +9,12 @@ description: Asistente de reuniones para macOS.
 
 La biblioteca organiza sesiones, la preparación las configura en dos pasos y la llamada combina transcripción y asistencia. La ventana flotante mantiene a mano los controles y permite plegar sus paneles. [Interfaz](docs/interface.md).
 
+## Ajustes y controles en directo
+
+Ajustes reúne audio, transcripción, asistencia, ventana e idioma y publicación en una barra lateral. Usa las flechas para cambiar de sección, Inicio o Fin para saltar a un extremo, Tab para entrar en los controles y Escape para volver. La barra lateral muestra el proveedor predeterminado para nuevas reuniones. Puedes editar el modelo de otro proveedor y conservar ese valor.
+
+En el flotante, la barra mantiene a mano Responder, capturar, pausar y terminar. Con Asistencia abierta, el selector indica el proveedor y la barra muestra el canal o un permiso pendiente. Al cerrar Asistencia, el nombre del proveedor vuelve a la barra.
+
 ## Apariencia
 
 El tema oscuro usa carbón para las superficies y lavanda para las selecciones, el foco y las acciones principales. El ámbar señala incidencias y el coral identifica la grabación y las acciones destructivas. El fondo de la ventana flotante sigue el control de opacidad entre 32 % y 100 %. Respeta la preferencia del sistema para reducir la transparencia.

@@ -1,5 +1,19 @@
 # Cambios de WhisperBuddy
 
+## 0.1.48
+
+Ajustes pasa a cinco secciones con navegación por teclado. La biblioteca muestra el origen de cada cita. La preparación agrupa los perfiles y el flotante reserva más espacio para el texto y las respuestas. Cuando la transcripción sin signos repite una acción que se acaba de prohibir, se ofrece revisarla antes de enviar una consulta.
+
+La biblioteca permite buscar decisiones confirmadas, abrir citas y recuperar pendientes por serie. La preparación rápida distingue el modelo de transcripción del proveedor de respuestas. Gemini y Ollama guardan sus modelos por separado.
+
+Antes de empezar puedes probar las dos fuentes durante diez segundos en Ajustes. La prueba distingue silencio y falta de señal sin guardar ni enviar audio. Las respuestas vuelven a comprobar los permisos antes de guardarse. Las citas de una consulta factual deben corresponder al asunto preguntado.
+
+Los PDF anteriores quedan disponibles localmente. Antes de usarlos con Gemini, autoriza cada archivo en la sesión correspondiente. Las capturas se pueden conservar por separado. Gemini Live descarta el audio pendiente al pausar, terminar o retirar el permiso.
+
+Al terminar, **Revisar y entregar** reúne los asuntos, el resumen y los documentos. Las correcciones de texto y los cambios de hablante quedan separados de la confirmación de acuerdos. Revisa las clasificaciones antiguas antes de incluirlas en tickets. La actualización migra las bases locales a los esquemas 13 y 3. Para volver a una versión anterior se necesita una copia previa de ambas bases. [Pruebas y límites](docs/validacion-mac-0.1.48.md).
+
+Una objeción no se puede aprobar cambiando solo el resumen. Si una intervención mezcla un acuerdo y una negativa, elige la frase acordada antes de preparar el ticket. Corregir una cifra invalida la aprobación anterior.
+
 ## 0.1.47
 
 Interfaz en español e inglés, con detección del idioma de macOS y un selector persistente en Ajustes. Cada reunión conserva su configuración de transcripción. La guía en inglés utiliza las etiquetas de la interfaz en ese idioma. [Validación](docs/validacion-mac-0.1.47.md).

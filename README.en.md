@@ -9,11 +9,11 @@ WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and S
 ## First meeting
 
 1. On an **Apple Silicon Mac with macOS 14.2 or later**, download the DMG and drag **WhisperBuddy** into **Applications**. The build is ad hoc signed and unnotarized. See [installation and verification](docs/whisperbuddy.en.md#install-on-apple-silicon) or [build it from source](docs/DEVELOPMENT.en.md).
-2. WhisperBuddy follows your preferred macOS language. To select English yourself, open the settings icon and use **Appearance → Interface language → English**. This preference is independent of the transcription language.
+2. WhisperBuddy follows your preferred macOS language. To select English yourself, open the settings icon and use **Window & language → Interface language → English**. This preference is independent of the transcription language.
 3. Click **New meeting**, give it a name, and click **Continue**. Download **Parakeet Ultra** for Spanish and English or **Whisper Turbo** for a single language.
-4. Select **Simulator** for example responses without credentials, or configure a provider in **Settings → Assistant**. Transcription runs on your Mac without an API key.
-5. Click **Create meeting**, then **Start capture**. Grant microphone and system-audio permissions when macOS asks. **Reply ⌘↩** suggests a reply and **Float** opens the floating controls.
-6. After the call, open **Summary** and save it as a PDF, a Markdown file, or a dated Markdown note in a folder. **Deliverables** includes the transcript, minutes, ticket drafts, and brief.
+4. Select **Simulator** for example responses without credentials, or configure a provider in **Settings → Assistant**. Use **Default for new meetings** to keep Gemini Flash, Gemini Live or Ollama selected. Transcription runs on your Mac without an API key.
+5. Click **Create and start capture**, or use **Create meeting** to check sources before recording. Grant microphone and system-audio permissions when macOS asks. **Reply ⌘↩** suggests a reply and **Float** opens the floating controls.
+6. Open **Review and deliver** after the call. Confirm decisions and choose which ones to include in tickets. **Prepare delivery** includes the transcript, minutes, ticket drafts and brief. You can also save an edited summary as PDF, Markdown or a dated note.
 
 ![WhisperBuddy session settings in English with bilingual transcription and local Ollama](docs/media/whisperbuddy-setup-en.webp)
 

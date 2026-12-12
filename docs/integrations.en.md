@@ -4,9 +4,11 @@
 
 ## Add a PDF
 
-Open a meeting and choose **Meeting PDF** or **Profile PDF** under **Sources and attachments**. A meeting PDF is available to that session. A profile PDF can be retrieved in meetings that use that profile.
+Open a meeting and choose **Meeting PDF** or **Profile PDF** under **Sources and attachments**. A meeting PDF is available to that session. A profile PDF can be retrieved in meetings that use that profile. During setup, clear **Include in this session** to exclude that PDF from searches and requests for this session. Other meetings keep access.
 
-PDFKit extracts the text layer one page at a time. On pages without text, Vision performs local OCR in English and Spanish. Results use physical page numbers starting at one. Blank pages may stay empty. The PDF must open without a password and can contain up to 500 pages and 50 MiB. Analysis works offline. Retrieved passages become context for the provider selected for the request.
+Choose **Allow Gemini excerpts in this session** for each PDF that Gemini can use. You can also change the **Gemini** checkbox in **Sources and attachments**. Permission is saved per PDF and session, even for profile PDFs. PDFs from before version 0.1.48 and new copies start with local access only.
+
+PDFKit extracts the text layer one page at a time. On pages without text, Vision performs local OCR in English and Spanish. Results use physical page numbers starting at one. Blank pages may stay empty. The PDF must open without a password and can contain up to 500 pages and 50 MiB. Analysis works offline. Ollama can use passages from PDFs included in the session. Flash and Live receive only authorized excerpts.
 
 ## Choose a calendar event
 
@@ -20,9 +22,9 @@ The signed package with hardened runtime includes `com.apple.security.personal-i
 
 ## Attach a screenshot
 
-During a meeting, click **Capture**. From meeting history, open **Sources and attachments → Take screenshot**. Choose a window or screen in the macOS picker. Review the PNG, which has a maximum of 1280 pixels on its longest side, and click **Attach to this meeting**. If an image is already attached, click **Replace screenshot**.
+During a meeting, click **Capture**. From meeting history, open **Sources and attachments → Take screenshot**. Choose a window or screen in the macOS picker. Review the PNG, which has a maximum of 1280 pixels on its longest side, and click **Attach to this meeting**. If images are already attached, keep **Add without replacing** or choose which screenshot to replace.
 
-**View attached screenshot** shows the timestamp and text recognized with Vision. The assistant and search can cite the relevant text. Keep the text on your Mac by leaving **Allow sending the text to the remote provider** off for that attachment. The image stays local. **Remove screenshot** invalidates its citations. A replacement needs its own permission.
+**View attached screenshot** shows the timestamp and text recognized with Vision. The assistant and search can cite the relevant text. Keep the text on your Mac by leaving **Allow sending the text to the remote provider** off for that attachment. The image stays local. **Remove screenshot** invalidates citations to that image. Other screenshots keep their citations and permissions. A replacement needs its own permission. If OCR fails, you can still view the image and retry with **Recognize text**.
 
 ## Validation
 
