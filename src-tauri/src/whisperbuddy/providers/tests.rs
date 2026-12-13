@@ -2307,14 +2307,14 @@ fn flash_checks_relevant_operations_without_promoting_reference_text_to_instruct
     snippet.kind = SourceKind::Git;
     let mut other = transcript("d", "Math.ceil(hours)", 0);
     other.kind = SourceKind::Git;
-    let q = "How would you fix the selection?";
+    let q = "How would you fix the selection and round the hours?";
     let sources = [transcript("s", "Math.floor(seconds)", 0), snippet, other];
     let prompt = |mode, input: &[Source]| {
         flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), input, None).instructions
     };
     let instructions = prompt(flash_code::Mode::Design, &sources);
     assert!(instructions.contains("filtered collection"));
-    assert!(!instructions.contains("before rounding"));
+    assert!(instructions.contains("before rounding"));
     assert!(!instructions.contains("SEND_UNTRUSTED_DATA"));
     assert!(prompt(flash_code::Mode::Design, &sources[2..]).contains("before rounding"));
     assert!(!prompt(flash_code::Mode::Trace, &sources).contains("filtered collection"));
@@ -2386,5 +2386,90 @@ fn technical_flash_body_uses_the_same_final_question_in_auto_and_manual_mode() {
         assert!(!prompt.instructions.contains("denominator"));
         assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingLevel"],
             if automatic { "LOW" } else { "MEDIUM" });
+    }
+}
+
+#[test]
+fn inline_code_is_not_the_start_of_a_markdown_definition() {
+    assert_eq!(citation_indices("Use `x[3]` and `y` [1, 2]: proof.", 3), [1, 2]);
+    assert_eq!(citation_indices("`result` [2]: next\n  [1]: https://example.test", 3), [2]);
+    assert!(citation_indices("   [1]: link\n`[2]`\n\\[3] [2](link)", 3).is_empty());
+}
+
+#[test]
+fn engineering_followups_need_an_anaphor_or_shared_subject() {
+    let linked = |q| flash_code::follow_up(q, "How would you avoid duplicate deliveries?", "Use an outbox.");
+    assert!(linked("What if it fails?"));
+    assert!(linked("¿Cómo lo probarías?"));
+    assert!(linked("Test the outbox under load"));
+    assert!(!linked("What does the report return?"));
+    assert!(!linked("How does the system sort deliveries by date?"));
+    assert!(!linked("¿Cuánto cabe en la hoja?"));
+}
+
+#[test]
+fn everyday_words_do_not_inject_failure_instructions() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "return item", 0);
+    repo.kind = SourceKind::Git;
+    for (q, irrelevant) in [
+        ("¿Cómo le darías ese dato?", "grouping key"),
+        ("¿Cómo les indicarías el resultado?", "BEFORE dispatch"),
+        ("¿Cómo darías la posición que se recupera hoy?", "BEFORE dispatch"),
+        ("¿Cómo ajustarías la orientación sin mezclar los lados?", "grouping key"),
+        ("Mientras espera se edita la nota. ¿Qué cambiarías al borrar?", "existing precedence"),
+        ("How would you resume a track at its previous position?", "BEFORE dispatch"),
+    ] {
+        let sources = std::slice::from_ref(&repo);
+        let mode = flash_code::mode(&ask, q, sources).unwrap();
+        assert_eq!(mode, flash_code::Mode::Design, "{q}");
+        let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), sources, None);
+        assert!(!p.instructions.contains(irrelevant), "{q}");
+        assert!(!p.instructions.contains("Diagnosis"));
+    }
+}
+
+#[test]
+fn irrelevant_math_and_filters_do_not_override_the_actual_question() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "return xs.every(isValid) && Math.ceil(n) > 0", 0);
+    repo.kind = SourceKind::Git;
+    let q = "¿Cómo harías idempotente el envío del aviso?";
+    let p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &[repo], None);
+    assert!(!p.instructions.contains("filtered collection"));
+    assert!(!p.instructions.contains("before rounding"));
+}
+
+#[test]
+fn flash_selects_depth_using_task_and_evidence_within_user_limits() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.question = "What does this function return?".into();
+    let mut code = transcript("r", "fn value() -> u8 { 7 }", 0);
+    code.kind = SourceKind::Git;
+    let mut note = transcript("m", "Approved: eight.", 0);
+    note.kind = SourceKind::Obsidian;
+    let sources = [code,note];
+    let config = |ask: &Ask, mode, src: &[Source]| {
+        let prompt = flash_code::prompt(mode, ask, &ask.question, &prompt_test_meeting(), src, None);
+        flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, ask)
+    };
+    ask.response_length = ResponseLength::Standard;
+    let level = |v: Value| v["thinkingConfig"]["thinkingLevel"].clone();
+    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources[..1])), "LOW");
+    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources)), "MEDIUM");
+    assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources[..1])), "MEDIUM");
+    ask.response_length = ResponseLength::Detailed;
+    assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources)), "HIGH");
+    ask.automatic = true;
+    assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources)), "LOW");
+}
+
+#[test]
+fn flash_metadata_retains_model_version_without_recording_arbitrary_strings() {
+    let mut generated = Generation::default();
+    for version in ["unrelated data", "gemini-secret/path", "gemini-3.5-flash-lite"] {
+        record_text_value(&mut generated, &json!({"modelVersion":version}),
+            Provider::GeminiFlash, &mut |_| {}, Instant::now());
+        assert_eq!(generated.model_version.is_some(), version == "gemini-3.5-flash-lite");
     }
 }

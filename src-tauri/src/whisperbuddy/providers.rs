@@ -450,28 +450,11 @@ struct PreviousReply {
 }
 
 impl PreviousReply {
-    // The UI passes the latest proposal as a candidate, even if a different
-    // question was asked in between. Keep short follow-ups, explicit references
-    // and shared technical terms. A new standalone task must stand on its own.
+    // A previous proposal may belong to a totally different task in this
+    // meeting. A short question or a shared generic word alone is not consent
+    // to reinterpret it as a refinement.
     fn relevant_to_code_question(&self, question: &str) -> bool {
-        let current = question.to_lowercase();
-        let words = |ch: char| !ch.is_alphanumeric() && ch != '_';
-        let terms: Vec<_> = current.split(words).filter(|word| !word.is_empty()).collect();
-        if terms.len() <= 7 || [
-            "tu propuesta", "tu respuesta", "tu solución", "esa solución", "esa propuesta",
-            "ese enfoque", "lo anterior", "ese caso", "ese diseño", "en tu ejemplo",
-            "your proposal", "your answer", "your solution", "that solution", "that approach",
-            "that design", "in that case", "previous answer", "your example",
-        ].iter().any(|phrase| current.contains(phrase)) {
-            return true;
-        }
-        let previous = self.question.to_lowercase();
-        previous.split(words).any(|word| {
-            word.chars().count() >= 6 && terms.contains(&word)
-                && !matches!(word, "código" | "actual" | "aplicación" | "propuesta" | "después"
-                    | "evitarías" | "fuentes" | "acuerdo" | "vigente" | "sistema" | "mientras"
-                    | "current" | "application" | "proposal" | "system" | "implementation")
-        })
+        flash_code::follow_up(question, &self.question, &self.text)
     }
 
     fn can_refine(&self, ask: &Ask) -> bool {
@@ -542,6 +525,7 @@ struct Generation {
     text: String,
     first_token_ms: Option<u64>,
     usage: Option<Value>,
+    model_version: Option<String>,
     live_audio_sent: Option<LiveAudioSent>,
     live_timing: Option<LiveTiming>,
     finish: Option<String>,
@@ -1348,7 +1332,7 @@ pub(super) fn citation_indices(text: &str, length: usize) -> Vec<usize> {
         if fence.is_some() {
             continue;
         }
-        for outside_code in line.split('`').step_by(2) {
+        for (piece, outside_code) in line.split('`').step_by(2).enumerate() {
             for (opening, _) in outside_code.match_indices('[') {
                 let before = &outside_code[..opening];
                 let Some((group, after)) = outside_code[opening + 1..].split_once(']') else {
@@ -1360,7 +1344,9 @@ pub(super) fn citation_indices(text: &str, length: usize) -> Vec<usize> {
                     || after.strip_prefix('[').and_then(|label| label.split_once(']'))
                     .is_some_and(|(label, _)| citation_group(label).is_none());
                 if escaped || before.ends_with(['!', '[']) || after.starts_with('(') || reference_link
-                    || (before.trim().is_empty() && after.starts_with(':')) {
+                    // A Markdown definition starts the physical line. A citation
+                    // after an inline code span can legitimately precede a colon.
+                    || (piece == 0 && before.trim().is_empty() && after.starts_with(':')) {
                     continue;
                 }
                 for number in citation_group(group).into_iter().flatten() {
@@ -1604,6 +1590,13 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask) -> Value
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
+            // Direct reads of one implementation do not need the same budget
+            // as a design or a comparison against policy. Keep the output cap
+            // high enough to include reasoning even when the answer is short.
+            (ResponseLength::Standard, _) if prompt.flash_mode == Some(flash_code::Mode::Trace)
+                && prompt.evidence["sources"].as_array().is_some_and(|sources|
+                    !sources.is_empty() && sources.iter().all(|s| s["kind"] == "git"))
+                && ask.question.split_whitespace().count() <= 22 => ("LOW", 1024),
             (ResponseLength::Standard, _) => ("MEDIUM", 1536),
             (ResponseLength::Detailed, _) => ("HIGH", 3072),
         };
@@ -1969,6 +1962,12 @@ fn record_text_value(
     start: Instant,
 ) {
     let (text, usage) = response_value(value, provider);
+    if provider == Provider::GeminiFlash && generated.model_version.is_none() {
+        generated.model_version = value.get("modelVersion").and_then(Value::as_str)
+            .filter(|s| s.starts_with("gemini-") && s.len() <= 100
+                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b)))
+            .map(str::to_owned);
+    }
     if usage.is_some() {
         generated.usage = usage;
     }
@@ -2303,17 +2302,7 @@ pub async fn wb_ask(
             })
         });
         if let Some(topic) = focus_topic.filter(|_| focused) {
-            local_sources.retain(|source| topic.matches(source));
-        }
-        if focused {
-            if let Some(first) = local_sources.first() {
-                if let Some(other) = local_sources.iter().position(|source| source.kind != first.kind) {
-                    if other >= 3 {
-                        local_sources.swap(2, other);
-                    }
-                }
-            }
-            local_sources.truncate(3);
+            topic.retain_related(&mut local_sources);
         }
         let current_previous = memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())?;
         let previous = previous.filter(|reply| {
@@ -2412,6 +2401,8 @@ pub async fn wb_ask(
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
+                "revision":2,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
                 "usesPrior":prompt.evidence.get("prior_exchange").is_some()})
@@ -2636,7 +2627,12 @@ pub async fn wb_ask(
         "contextByKind":&context_by_kind,"citedByKind":SourceCounts::count(&cited),
         "factualLookup":factual_lookup,
         "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
-    if let Some(stats) = request_stats {
+    if let Some(mut stats) = request_stats {
+        stats["modelVersion"] = json!(generated.model_version);
+        stats["finishReason"] = json!(generated.finish.as_deref().filter(|s| s.len() <= 40
+            && s.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')));
+        stats["reportedThoughtTokens"] = json!(generated.usage.as_ref()
+            .and_then(|u| u.get("thoughtsTokenCount")).is_some());
         audit["flashRequest"] = stats;
     }
     if let Some(sent) = generated.live_audio_sent {

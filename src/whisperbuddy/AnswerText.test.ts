@@ -16,6 +16,13 @@ describe("citations inside a suggestion", () => {
     expect(markup).not.toContain('class="citations"');
   });
 
+  it("links grouped references following inline code before a colon", () => {
+    const text = "Con `x[2]` y `y` [6, 2]: resultado.";
+    const markup = renderToStaticMarkup(createElement(AnswerText, { text, citations }));
+    expect(markup).toContain("<code>x[2]</code>");
+    expect(markup.match(/class="inline-citation"/g)).toHaveLength(2);
+  });
+
   it("leaves code, escaped markers and provider links inert and keeps unplaced sources accessible", () => {
     const text = "Código `arr[6]`.\n\n\\[6].\n\n[2](https://example.invalid) y ![imagen](https://example.invalid)";
     const markup = renderToStaticMarkup(createElement(AnswerText, { text, citations }));
