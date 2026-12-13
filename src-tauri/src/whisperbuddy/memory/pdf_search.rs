@@ -595,7 +595,6 @@ pub(super) fn interview(
         vec![semantic::Match::default(); shortlist.len()]
     };
     let mut candidates = Vec::new();
-    let mut field_found = false;
     for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
         let Some((score, passage)) = passage(&text, &q, &hits, &weights, meaning) else {
             continue;
@@ -696,8 +695,11 @@ pub(super) fn interview(
                     mask
                 }
             });
-        field_found |= backed;
-        let score = score + 36 * usize::from(q.multi && q.facts.constrained() && backed);
+        let field_evidence = q.multi
+            && (q.facts.constrained() || q.intent.attribute.is_some())
+            && backed
+            && q.supports_focus(&passage);
+        let score = score + 72 * usize::from(field_evidence);
         candidates.push((
             (score + bonus)
                 .saturating_sub(usize::from(role == Some(ARCHIVE) && !q.historical) * 46),
@@ -706,9 +708,6 @@ pub(super) fn interview(
             entities,
             meaning.clauses,
         ));
-    }
-    if q.facts.constrained() && !field_found {
-        return Ok(Vec::new());
     }
     // Evaluate the connection in both directions, before locking in the
     // first page. It must distinguish pages of the two documents.
@@ -836,6 +835,16 @@ pub(super) fn interview(
         size += len;
         covered |= terms;
         result.push(source);
+    }
+    // Check the final selection. A supporting candidate dropped from
+    // the provider's context must not authorize weaker neighbours.
+    if q.multi
+        && (q.facts.constrained() || q.intent.attribute.is_some())
+        && !result
+            .iter()
+            .any(|page| q.facts.supports(&page.text) && q.supports_focus(&page.text))
+    {
+        result.clear();
     }
     Ok(result)
 }

@@ -493,18 +493,30 @@ impl Question {
         let multi = compare
             && !personal_lookup
             && (derived || joint && relational || stated >= 2 || multiple || separate_clauses);
-        let facts = if multi { Facts::new(&q, true) } else { direct };
+        let mut intent = lookup::analyze(raw, &named_subjects(raw));
+        // Mentioning several files is not necessarily a request for a
+        // difference. A direct lookup still needs an explicit value on
+        // at least one of the returned pages.
+        let asks_for_value = intent.literal
+            || any(
+                &q,
+                &[
+                    "what", "which", "where", "when", "cuant", "cual", "quien", "cuando", "fecha",
+                    "much", "many", "que",
+                ],
+            );
+        let lookup = asks_for_value && !comparative && !synthesis && !multiple && !separate_clauses;
+        let facts = if multi && !lookup {
+            Facts::new(&q, true)
+        } else {
+            direct
+        };
         if personal_lookup && stated == 1 {
             roles.retain(|kind| any(&q, kind));
         }
         let compare = compare && !personal_lookup;
         facts.expand(&mut terms);
-        let mut intent = lookup::analyze(raw, &named_subjects(raw));
-        if facts.constrained()
-            || comparative
-            || multiple
-            || (compare && roles.len() >= 2 && (personal && external || compound))
-        {
+        if facts.constrained() || (multi && !lookup) {
             intent.attribute = None;
         }
         Self {

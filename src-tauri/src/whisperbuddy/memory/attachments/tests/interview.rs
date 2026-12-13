@@ -558,3 +558,37 @@ fn compound_comparisons_can_keep_distinct_evidence_without_duplicate_or_private_
         .iter()
         .all(|p| p.document_name.as_deref() == Some("posting.pdf")));
 }
+
+#[test]
+fn mentioning_several_documents_does_not_establish_a_missing_field() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "cv.pdf",
+        &["I presented the annual budget in 2024."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &["Salary review after training. The training budget is 1000 EUR."],
+        true,
+    );
+    let task = "According to my CV and the job posting, what is the exact salary?";
+    assert!(ask(&mut db, &m, task).is_empty());
+    let offer = attach(
+        &mut db,
+        &m,
+        "offer.pdf",
+        &["El salario anual es de 38500 euros."],
+        true,
+    );
+    assert!(ask(&mut db, &m, task)
+        .iter()
+        .any(|s| s.document_id.as_ref() == Some(&offer.id)));
+    set_consent(&db, &m.id, &offer.id, false).unwrap();
+    assert!(ask(&mut db, &m, task).is_empty());
+}
