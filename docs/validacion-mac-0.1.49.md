@@ -4,9 +4,30 @@
 
 La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
+## Comportamiento del código y citas de API · `0bf1aea`
+
+En el control final de **diez preguntas inéditas en español**, cinco devolvieron información suficiente para responder, frente a una antes del cambio. Tres incluyeron la línea objetivo, frente a ninguna. Se mantuvieron aparte los ejemplos que ya habían servido para ajustar la búsqueda.
+
+| Consultas | Línea entre las cinco primeras, antes → después | Evidencia suficiente, antes → después |
+| --- | ---: | ---: |
+| Diez inéditas sobre las bibliotecas plist y url | 0 → 3 | 1 → 5 |
+| Cincuenta conocidas sobre WhisperBuddy, serde_json, plist y url | 11 → 26 | 19 → 31 |
+| Otra batería de 88 controles conocidos | 64 → 75 | Sin calificación |
+| De esos 88, las 30 consultas españolas de la ronda anterior | 13 → 25 | Sin calificación |
+
+Ambos binarios buscaron en los mismos archivos. La referencia era la compilación local descrita en la sección siguiente. Se fijaron las preguntas y las líneas antes de buscar. Se admitió evidencia alternativa solo si el pasaje justificaba la respuesta. En el grupo inédito se recuperaron, entre otros, el método que recorre claves y la explicación del formato de fecha. El ejemplo de sangría del XML y la normalización del esquema de una URL se pudieron resolver por otras líneas. La consulta del índice con y sin Graphify produjo los mismos resultados. Todas las citas comprobadas seguían vigentes y las búsquedas para nube sin consentimiento devolvieron cero pasajes.
+
+En las diez consultas de WhisperBuddy dentro del conjunto de 60, la evidencia suficiente bajó de tres a dos. La mejora se concentró en las bibliotecas plist y url. En los 88 controles dejaron de aparecer las líneas sobre la descarga con suma incorrecta, la espera de la búsqueda en la biblioteca y la confirmación de la frase de paso. En las otras 60 consultas se perdieron tres explicaciones antes suficientes. En la primera evaluación de las diez preguntas inmediatamente anteriores, la evidencia suficiente pasó de tres a cuatro. Tras utilizarlas durante el ajuste pasó a cinco. No se cuentan dos veces.
+
+Los resultados miden **recuperación**, sin garantía sobre la respuesta generada. En una prueba local aislada se pasaron cinco referencias por cada una de diez preguntas conocidas a Gemma 3 4B. Aunque en las diez estaba la línea esperada, hubo tres respuestas completas, una parcial, cuatro erróneas y dos abstenciones. Solo una respuesta completa incluyó las citas numéricas correctas. La mediana fue de 1,84 s. Este ensayo usó una instrucción breve, fuera de la interfaz. Conviene comprobar la condición citada antes de dar una explicación por válida.
+
+Con la compilación optimizada y tres notas de proyecto más el repositorio, se recuperaron 11/12 referencias y se respetaron cuatro exclusiones. La combinación para responder aparecía en la guía de interfaz en lugar del README fijado. El percentil 95 fue de 16,09 ms. Tres pilotos simultáneos con índices independientes registraron 15,97, 16,42 y 16,14 ms. La carga del Mac puede variar. Las 43 consultas con fuentes ficticias recuperaron su pasaje y se respetaron las 11 exclusiones. Indexar 10.000 notas tardó 3,51 s y el percentil 95 de 100 consultas fue de 2,24 ms. En el ensayo mixto nativo Ollama citó los 37 días de la nota y los tres intentos del código de trabajo en 6,71 s durante la compilación.
+
+Pasaron 297 pruebas de Rust y 176 del frontend. La ejecución normal omitió 21 y una, respectivamente. Pasaron 107 comprobaciones de Chromium con el puente Tauri simulado. Se verificaron los dos DMG, nueve comprobaciones nativas en cada imagen, ONNX y la actualización firmada sobre una aplicación temporal. GitHub seguía ofreciendo la 0.1.48. La actualización desde una publicación posterior y el reinicio en otro Mac siguen sin medirse.
+
 ## Búsqueda en español y actualizaciones · `fd88221`
 
-En las diez consultas nuevas de la última comparación, **cuatro devolvieron evidencia suficiente para responder**, frente a tres en la base. El código reconoce mejor operaciones ejecutables, llamadas asíncronas contiguas y expresiones sobre tipos, colecciones y límites. No se puede asumir que entienda cualquier pregunta sobre un repositorio.
+En las diez consultas nuevas de esa comparación, **cuatro devolvieron evidencia suficiente para responder**, frente a tres en la base. El código reconoce mejor operaciones ejecutables, llamadas asíncronas contiguas y expresiones sobre tipos, colecciones y límites. No se puede asumir que entienda cualquier pregunta sobre un repositorio.
 
 Se compararon los ejecutables anterior y actual sobre los mismos archivos de cada proyecto. Se fijaron la pregunta, el archivo y la línea antes de buscar. Un acierto exacto exige esa línea entre los cinco primeros pasajes. Para la valoración de evidencia suficiente también se admite una explicación explícita en otra cita. No se generaron respuestas de un proveedor. Las búsquedas sin permiso para la nube no devolvieron pasajes para ese destino.
 

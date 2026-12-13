@@ -4,9 +4,30 @@
 
 This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
+## Code behavior and API citations · `0bf1aea`
+
+In the final set of **ten unseen Spanish questions**, five returned enough evidence to answer, up from one. Three returned the target line, up from zero. The development questions were scored separately.
+
+| Questions | Target line in top five, before → after | Sufficient evidence, before → after |
+| --- | ---: | ---: |
+| Ten unseen questions about the plist and url libraries | 0 → 3 | 1 → 5 |
+| Fifty known questions about WhisperBuddy, serde_json, plist and url | 11 → 26 | 19 → 31 |
+| Separate set of 88 known controls | 64 → 75 | Unscored |
+| Of those 88, the 30 Spanish questions from the previous round | 13 → 25 | Unscored |
+
+Both binaries searched the same files. The baseline was the local build described in the next section. Questions and lines were fixed before testing. Alternative evidence counted only when the passage justified the answer. The unseen cases recovered a key iterator and date formatting, among others. XML indentation and URL scheme normalization were supported by other lines. Searches with and without Graphify returned the same results. All checked citations were current, and cloud searches without consent returned no passages.
+
+In the ten-question WhisperBuddy subset of the 60 cases, sufficient evidence fell from three to two. The gains were concentrated in the two external libraries plist and url. The 88 controls lost the expected lines for download checksum failure, library search delay and local passphrase confirmation. Three previously sufficient explanations were lost in the other 60 questions. In the preceding ten-question holdout the first comparison improved sufficient evidence from three to four. After tuning on those cases it reached five. Those cases are counted once.
+
+These results measure **retrieval**. A correct answer from a model requires separate evaluation. An isolated local test supplied Gemma 3 4B with five references for each of ten known questions. All ten included the expected line. Three answers were complete, one partial and four incorrect, with two abstentions. Only one complete answer included correct numbered citations. Median time was 1.84 s. This test used a short instruction outside the app. Check the cited condition before relying on an explanation.
+
+With an optimized build, three project notes and the repository, 11/12 references were retrieved and all four exclusions held. The reply shortcut appeared in the interface guide instead of the expected README. The 95th percentile was 16.09 ms. Three simultaneous runs with independent indexes measured 15.97, 16.42 and 16.14 ms. Machine load can vary. All 43 synthetic source queries retrieved the target and all 11 exclusions held. Indexing 10,000 notes took 3.51 s with a 2.24 ms p95 over 100 searches. In the native mixed-source test, Ollama cited the note’s 37 days and the working tree’s three attempts in 6.71 s during compilation.
+
+297 Rust and 176 frontend tests passed. The regular suites skipped 21 and one respectively. Chromium passed 107 checks using a simulated Tauri bridge. Both disk images, nine native checks per image, ONNX and the signed update on a temporary app were verified. GitHub still offered 0.1.48. Updating from a later public release and restarting on another Mac remain untested.
+
 ## Spanish retrieval and updates · `fd88221`
 
-Of the ten unseen questions in the last comparison, **four returned enough evidence to answer**, up from three in the baseline. The code now recognizes executable operations, adjacent asynchronous calls and questions about types, collections and limits. It still misses decisive conditions in natural-language questions.
+Of the ten unseen questions in that comparison, **four returned enough evidence to answer**, up from three in the baseline. The code now recognizes executable operations, adjacent asynchronous calls and questions about types, collections and limits. It still misses decisive conditions in natural-language questions.
 
 Both builds searched the same files for each project. We fixed the question, file and line before measuring. An exact match requires that line in the first five passages. The sufficient evidence score also accepts an explicit explanation in another citation. These tests did not generate model answers. Searches without permission to send passages to the cloud returned none for that destination.
 
