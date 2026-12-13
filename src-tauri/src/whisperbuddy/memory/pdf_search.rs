@@ -150,12 +150,12 @@ fn passage(
     // across a large gap. Ordinary lookups keep the shorter excerpt.
     let mut window = WINDOW;
     let mut max_chars = MAX_CHARS;
-    if q.multi && score > 0 && meaning.boost >= 14 {
+    if q.multi && score > 0 && meaning.boost > 0 {
         let center = meaning.center;
         let outside = center
             .saturating_sub(start + WINDOW - 22)
             .max((start + 22).saturating_sub(center));
-        if (1..=64).contains(&outside) {
+        if (1..=80).contains(&outside) {
             window += 48;
             max_chars += 300;
             if center < start + 22 {
@@ -574,6 +574,7 @@ pub(super) fn interview(
         vec![semantic::Match::default(); shortlist.len()]
     };
     let mut candidates = Vec::new();
+    let mut field_found = false;
     for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
         let Some((score, passage)) = passage(&text, &q, &hits, &weights, meaning) else {
             continue;
@@ -607,7 +608,8 @@ pub(super) fn interview(
         // The two sources may express either side in different units
         // or supply distinct parts. Never require both to contain the
         // requested result of a calculation.
-        if !q.facts.supports(&passage) && (!q.multi || q.facts.constrained()) {
+        let backed = q.facts.supports(&passage);
+        if !backed && !q.multi {
             continue;
         }
         // Superseded material is not a source for the current terms.
@@ -661,6 +663,8 @@ pub(super) fn interview(
                     mask
                 }
             });
+        field_found |= backed;
+        let score = score + 36 * usize::from(q.multi && q.facts.constrained() && backed);
         candidates.push((
             (score + bonus)
                 .saturating_sub(usize::from(role == Some(ARCHIVE) && !q.historical) * 46),
@@ -669,6 +673,9 @@ pub(super) fn interview(
             entities,
             meaning.clauses,
         ));
+    }
+    if q.facts.constrained() && !field_found {
+        return Ok(Vec::new());
     }
     // Evaluate the connection in both directions, before locking in the
     // first page. It must distinguish pages of the two documents.
@@ -733,15 +740,15 @@ pub(super) fn interview(
                     + 48 * usize::from(new_role && q.historical && *role == Some(JOB))
                     + 40 * (mask & !entities).count_ones() as usize
                     + 8 * (covered & !clauses).count_ones() as usize
-                    + 140 * usize::from(new_role)
-                    + 85 * usize::from(
+                    + 168 * usize::from(new_role)
+                    + 98 * usize::from(
                         q.multi
                             && missing
                             && !q.multiple
                             && !q.historical
                             && (preferred || *role != Some(PREP)),
                     )
-                    + 32 * usize::from(q.multi && new_doc && !current && *role != Some(ARCHIVE))
+                    + 20 * usize::from(q.multi && new_doc && !current && *role != Some(ARCHIVE))
                     + 38 * usize::from(new_doc && (next == 1 || q.multiple));
                 if gain > high {
                     best = i;

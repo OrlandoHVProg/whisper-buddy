@@ -180,7 +180,8 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
             if tag == "Verb" || tag == "Preposition" || tag == "Pronoun" || tag == "Conjunction" {
                 break;
             }
-            if tag == "Noun" && useful(&w) {
+            if (tag == "Noun" || tag == "Adjective" && keys.is_empty() && w.len() > 4) && useful(&w)
+            {
                 keys.push(w);
             }
         }

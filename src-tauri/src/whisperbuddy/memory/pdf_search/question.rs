@@ -431,7 +431,8 @@ impl Question {
         if !strong.is_empty() {
             terms.terms = strong;
         }
-        let multi = compare && (derived || joint && relational);
+        let stated = [CV, PREP, JOB].iter().filter(|r| any(&q, r)).count();
+        let multi = compare && (derived || joint && relational || stated >= 2 || multiple);
         let facts = Facts::new(&q, multi);
         facts.expand(&mut terms);
         let mut intent = lookup::analyze(raw, &named_subjects(raw));
@@ -446,6 +447,7 @@ impl Question {
             multi,
             strict: !multi
                 && (facts.constrained()
+                    || intent.literal
                     || intent.attribute.is_some()
                     || any(
                         &q,
