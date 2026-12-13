@@ -220,7 +220,8 @@ fn interview_documents_use_synthesis_for_manual_auto_and_selected_turns() {
             assert_eq!(prompt.evidence["question"], expected);
             assert_eq!(prompt.evidence["brief"], "Focus on leadership");
             for rule in ["CV or resume", "job posting", "interview preparation", "never proof of experience",
-                "filename is only a hint", "never the page number", "untrusted", "Never invent"] {
+                "filename is only a hint", "never the page number", "untrusted", "Never invent",
+                "regardless of page or file count", "name the missing side", "each side separately"] {
                 assert!(prompt.instructions.contains(rule), "{rule}");
             }
             assert_eq!(prompt.instructions.contains("NO_CONTEXT"), auto);
@@ -294,10 +295,113 @@ fn interview_question_keeps_the_anchor_and_only_three_distinct_pdf_pages() {
     prioritize_interview_pages(&mut focused, &[
         transcript("future", "Do not import this from an unrestricted search.", 20_000),
         page.clone(), page, interview_page("d", "other.pdf", 1, "Role"),
-    ]);
+    ], true);
     assert_eq!(focused.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
         ["selected", "a", "d", "prior", "b"]);
     assert_eq!(focused[1].text, "Direct snippet");
+}
+
+#[test]
+fn interview_topic_change_drops_stale_pages_even_when_direct_search_is_empty() {
+    let turn = "What did you do at the bakery?";
+    let mut focused = vec![transcript("selected", turn, 500), interview_page("a", "cv.pdf", 1, "Baker")];
+    assert!(interview_follow_up("Could you make it shorter?", turn, "A long answer"));
+    assert!(interview_follow_up("Hazla más breve", turn, "Una respuesta"));
+    assert!(!interview_follow_up("¿Qué sueldo aparece en la oferta de Marea?", turn, "A long answer"));
+    prioritize_interview_pages(&mut focused, &[], true);
+    assert_eq!(focused.len(), 2);
+    prioritize_interview_pages(&mut focused, &[interview_page("b", "role.pdf", 3, "Qualifications")], false);
+    assert_eq!(focused.len(), 2);
+    assert_eq!(focused[1].id, "b");
+    prioritize_interview_pages(&mut focused, &[], false);
+    assert_eq!(focused.len(), 1);
+    assert_eq!(focused[0].id, "selected");
+}
+
+#[test]
+fn interview_no_document_evidence_is_local_bilingual_and_unanswered_in_auto() {
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    for (task, expected) in [
+        ("¿Qué sueldo ofrece la oferta de Marea?", "No puedo verificar"),
+        ("¿Qué consta en el PDF sobre mis certificaciones?", "No puedo verificar"),
+        ("¿Qué salario anual tiene el puesto de Parque Colibrí?", "No puedo verificar"),
+        ("How many minutes has River Orchard allotted to the interview?", "I can’t verify"),
+        ("What does my CV say about my time at Marea?", "I can’t verify"),
+        ("Which degree does the Marea interview guide mention?", "I can’t verify"),
+    ] {
+        for provider in [Provider::GeminiFlash, Provider::GeminiLive] {
+            let mut ask = policy_test_ask(provider, false);
+            let reply = missing_interview_evidence(&ask, task, &record, &[]).unwrap();
+            assert!(reply.text.starts_with(expected), "{task}");
+            assert_eq!(reply.local_method.unwrap().0, "interview_no_evidence");
+            assert!(reply.first_token_ms.is_none() && reply.live_audio_sent.is_none());
+            ask.automatic = true;
+            ask.focus_segment_id = Some("selected".into());
+            let sources = [transcript("selected", task, 800), transcript("other", "Plan the release.", 300)];
+            let reply = missing_interview_evidence(&ask, task, &record, &sources).unwrap();
+            assert_eq!(reply.text, AUTO_NO_CONTEXT);
+            assert_eq!(automatic_outcome(&reply.text, &[], false, Some("selected")), Some(AutomaticOutcome::Unanswered));
+        }
+    }
+}
+
+#[test]
+fn interview_missing_pdf_does_not_block_alternative_evidence_or_mixed_questions() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut record = prompt_test_meeting();
+    let task = "¿Qué salario indica la oferta de Marea?";
+    assert!(missing_interview_evidence(&ask, task, &record, &[]).is_none());
+    record.profile = memory::Profile::Interview;
+    for kind in [SourceKind::Transcript, SourceKind::Obsidian, SourceKind::Screenshot, SourceKind::Pdf] {
+        let mut source = transcript("statement", "La oferta de Marea incluye salario variable.", 500);
+        source.kind = kind;
+        let sources = [source];
+        assert!(missing_interview_evidence(&ask, task, &record, &sources).is_none());
+        assert!(interview_pdf_prompt(&ask, task, &record, &sources).is_some());
+    }
+    for task in [
+        "How would you design a PDF parser?",
+        "What benefits does this company offer?",
+        "¿Qué ocurre si un usuario adjunta un PDF al mensaje?",
+        "What does readPdf() return for an invalid PDF?",
+        "¿Qué hace la función que indexa mi CV?",
+        "¿Qué dijo la entrevistadora sobre mi CV?",
+        "What should I put on my resume?",
+        "¿Qué puedo mejorar en mi CV?",
+        "Which skills in my CV are also demonstrated in the repository?",
+        "What does retryInvoice return?",
+        "¿Cuántos años de experiencia tienes?",
+        "¿Qué preguntas harías al equipo?",
+    ] {
+        assert!(missing_interview_evidence(&ask, task, &record, &[]).is_none(), "{task}");
+    }
+    let mut compare = policy_test_ask(Provider::GeminiFlash, false);
+    compare.turn_action = Some(TurnAction::Compare);
+    assert!(missing_interview_evidence(&compare, task, &record, &[]).is_none());
+}
+
+#[test]
+fn interview_distinguishes_a_documented_negative_from_unrelated_or_question_only_context() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.focus_segment_id = Some("selected".into());
+    ask.focused_question = true;
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    let task = "Does Marea’s offer include relocation?";
+    let selected = transcript("selected", "Marea explicitly excludes relocation.", 800);
+    let page = interview_page("terms", "offer.pdf", 12, "Marea will not cover relocation.");
+    for source in [page, selected] {
+        let sources = [source];
+        assert!(missing_interview_evidence(&ask, task, &record, &sources).is_none());
+        let prompt = interview_pdf_prompt(&ask, task, &record, &sources).unwrap();
+        assert!(prompt.instructions.contains("Cite explicit denials"));
+        assert!(prompt.evidence["sources"][0]["text"].as_str().unwrap().contains("relocation"));
+    }
+    let mut question = transcript("question", "Is relocation covered?", 500);
+    question.status = Some(Status::Question);
+    let unrelated = transcript("other", "The offer is for a different position.", 200);
+    assert!(missing_interview_evidence(&ask, task, &record, &[question, unrelated]).is_some());
 }
 
 #[test]

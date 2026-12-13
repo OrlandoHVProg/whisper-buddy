@@ -10,7 +10,9 @@ const PAGE_LIMIT: usize = 3;
 const WINDOW: usize = 112;
 const MAX_CHARS: usize = 760;
 
+mod facts;
 mod terms;
+use facts::Facts;
 use terms::{CONCEPTS, CV, GENERIC, JOB, PREP};
 
 fn any(text: &str, terms: &[&str]) -> bool {
@@ -29,8 +31,8 @@ struct Question {
     terms: ContextQuery,
     roles: Vec<&'static [&'static str]>,
     compare: bool,
-    scheduled: bool,
-    required: Vec<&'static [&'static str]>,
+    each_job: bool,
+    facts: Facts,
 }
 
 impl Question {
@@ -42,13 +44,50 @@ impl Question {
                 roles.push(kind);
             }
         }
+        let each_job = [
+            "each employer",
+            "each job",
+            "both roles",
+            "both companies",
+            "both offers",
+            "cada empresa",
+            "cada oferta",
+            "ambas ofertas",
+            "cada puesto",
+        ]
+        .iter()
+        .any(|t| q.contains(t));
+        if !roles.contains(&JOB)
+            && (each_job
+                || any(
+                    &q,
+                    &[
+                        "requisit",
+                        "requir",
+                        "obligatori",
+                        "exige",
+                        "exigen",
+                        "employer",
+                    ],
+                )
+                || (any(&q, &["minim"])
+                    && any(&q, &["our", "nuestro", "cumpl", "meet", "alcanz", "supero"])))
+        {
+            roles.push(JOB);
+        }
         // A comparison can ask about "my work" versus a requirement
         // without using the word "resume".
         if roles.contains(&JOB)
+            && !each_job
             && !roles.contains(&CV)
             && any(
                 &q,
                 &[
+                    "your",
+                    "tus",
+                    "tu",
+                    "acredito",
+                    "declar",
                     "my",
                     "i",
                     "mis",
@@ -68,12 +107,41 @@ impl Question {
         {
             roles.push(CV);
         }
-        let compare = roles.len() > 1
+        let compare = each_job
+            || roles.len() > 1
+            || (any(&q, &["sirve", "servir", "qualif", "suitab"])
+                && any(&q, &["caso", "entrevist", "example", "interview"]))
+            || q.contains("still need")
+            || q.contains("me faltan")
             || any(
                 &q,
                 &[
-                    "compar", "contrast", "diferenc", "differ", "frente", "versus", "both",
-                    "ambos", "coincid", "match", "fit", "encaj", "brecha", "gap",
+                    "compar",
+                    "contrast",
+                    "diferenc",
+                    "differ",
+                    "frente",
+                    "versus",
+                    "both",
+                    "ambos",
+                    "coincid",
+                    "match",
+                    "fit",
+                    "encaj",
+                    "brecha",
+                    "gap",
+                    "margen",
+                    "sobran",
+                    "shortfall",
+                    "exceed",
+                    "supero",
+                    "meet",
+                    "cumpl",
+                    "alcanza",
+                    "encaja",
+                    "than",
+                    "instead",
+                    "necesitar",
                 ],
             );
         // Preserve the tail of long spoken questions. These often end
@@ -120,120 +188,17 @@ impl Question {
         if !strong.is_empty() {
             terms.terms = strong;
         }
-        // A matching employer, school or interview is insufficient for
-        // sensitive, specific attributes. Keep explicit negatives too.
-        let attributes: &[&'static [&'static str]] = &[
-            &[
-                "salary",
-                "salar",
-                "sueldo",
-                "compensac",
-                "compensat",
-                "remuner",
-                "retribu",
-                "wage",
-                "salario",
-                "gross",
-                "bruto",
-            ],
-            &["grade", "gpa", "calificac", "puntuac", "score", "marks"],
-            &["visado", "visa", "patrocin", "sponsor"],
-            &["telefono", "telephone"],
-            &["domicil", "postal", "postcode"],
-        ];
-        let required = attributes
-            .iter()
-            .copied()
-            .filter(|group| any(&q, group))
-            .collect();
         Self {
-            required,
-            scheduled: any(&q, &["fecha", "date"])
-                && any(
-                    &q,
-                    &[
-                        "incorpor",
-                        "start",
-                        "comienz",
-                        "entrevist",
-                        "interview",
-                        "schedul",
-                        "programad",
-                    ],
-                ),
+            facts: Facts::new(&q, compare),
+            each_job,
             terms,
             roles,
             compare,
         }
     }
 
-    fn preferred(&self, name: &str, text: &str) -> bool {
-        if self.roles.is_empty() {
-            return false;
-        }
-        let head = fold(&format!(
-            "{} {}",
-            name,
-            text.chars().take(96).collect::<String>()
-        ));
-        self.roles.iter().any(|kind| any(&head, kind))
-    }
-
-    fn supports_attribute(&self, text: &str) -> bool {
-        if self.required.is_empty() && !self.scheduled {
-            return true;
-        }
-        let text = fold(text);
-        if !self.required.is_empty() && !self.required.iter().any(|terms| any(&text, terms)) {
-            return false;
-        }
-        // Availability, a round's duration and office hours are not a date.
-        !self.scheduled
-            || any(
-                &text,
-                &[
-                    "fecha",
-                    "date",
-                    "enero",
-                    "febrer",
-                    "marzo",
-                    "abril",
-                    "mayo",
-                    "junio",
-                    "julio",
-                    "agosto",
-                    "septiem",
-                    "octubr",
-                    "noviem",
-                    "diciem",
-                    "january",
-                    "february",
-                    "march",
-                    "april",
-                    "june",
-                    "july",
-                    "august",
-                    "september",
-                    "october",
-                    "november",
-                    "december",
-                    "tomorrow",
-                    "manana",
-                    "proxim",
-                    "next",
-                    "tbd",
-                    "pendiente",
-                ],
-            )
-            || text.contains("in may")
-            || text.split_whitespace().any(|token| {
-                let digits = token.trim_matches(|c: char| !c.is_ascii_digit());
-                let parts: Vec<_> = digits.split(['-', '/']).collect();
-                matches!(parts.len(), 2 | 3)
-                    && parts.iter().all(|n| {
-                        !n.is_empty() && n.len() <= 4 && n.chars().all(|c| c.is_ascii_digit())
-                    })
-            })
+    fn preferred(&self, role: Option<&[&str]>) -> bool {
+        role.is_some_and(|r| self.roles.contains(&r))
     }
 
     fn matches(&self, text: &str) -> Vec<(usize, u32)> {
@@ -332,9 +297,34 @@ fn named_subjects(query: &str) -> Vec<String> {
     let mut current = Vec::new();
     for token in query.split_whitespace().chain(std::iter::once("")) {
         let word = token.trim_matches(|c: char| !c.is_alphanumeric());
-        if word.len() > 1 && word.starts_with(char::is_uppercase) {
+        let connector = !current.is_empty() && matches!(word, "de" | "del" | "of" | "la" | "the");
+        if connector
+            || (word.len() > 1
+                && word.starts_with(char::is_uppercase)
+                && !matches!(
+                    word,
+                    "En" | "At"
+                        | "Does"
+                        | "Is"
+                        | "Did"
+                        | "For"
+                        | "From"
+                        | "In"
+                        | "Según"
+                        | "CV"
+                        | "PDF"
+                        | "What"
+                        | "Which"
+                ))
+        {
             current.push(word);
         } else {
+            while current
+                .last()
+                .is_some_and(|s: &&str| s.starts_with(char::is_lowercase))
+            {
+                current.pop();
+            }
             if current.len() >= 2 {
                 names.push(fold(&current.join(" ")));
             }
@@ -342,6 +332,33 @@ fn named_subjects(query: &str) -> Vec<String> {
         }
     }
     names
+}
+
+// A file name is a hint for ranking only. Reading the role from the
+// clipped passage can misclassify a vacancy that mentions a resume.
+fn document_role(name: &str, text: &str) -> Option<&'static [&'static str]> {
+    let kind = |s: &str| [PREP, JOB, CV].into_iter().find(|role| any(s, role));
+    kind(&fold(name)).or_else(|| kind(&fold(&text.chars().take(96).collect::<String>())))
+}
+
+// A named employer plus a specific requested field can imply the
+// attached posting even when the question never says "PDF".
+pub(in crate::whisperbuddy) fn interview_fact_request(task: &str) -> bool {
+    let q = fold(task);
+    Facts::new(&q, false).constrained()
+        && (!named_subjects(task).is_empty()
+            || [
+                "mi taller",
+                "mi curso",
+                "my course",
+                "my workshop",
+                "mi contrato",
+                "my contract",
+                "my interview",
+                "mi entrevista",
+            ]
+            .iter()
+            .any(|phrase| q.contains(phrase)))
 }
 
 fn source(id: String, name: String, page: i64, text: String) -> Source {
@@ -458,25 +475,36 @@ pub(super) fn interview(
     if q.terms.terms.is_empty() {
         return Ok(Vec::new());
     }
+    // Diversify before applying the 20-page limit as well. A single
+    // repeated listing must not crowd a short resume out of the shortlist.
     let mut statement = tx
         .prepare_cached(
-            "SELECT d.id,d.name,p.page,CASE WHEN length(p.text)<=16000 THEN p.text
-             ELSE snippet(page_fts,0,'','',' … ',64) END
+            "WITH ranked AS MATERIALIZED (
+             SELECT d.id,d.name,p.page,bm25(page_fts) AS relevance,CASE WHEN length(p.text)<=16000 THEN p.text
+             ELSE snippet(page_fts,0,'','',' … ',64) END AS body
          FROM page_fts JOIN pages p ON p.rowid=page_fts.rowid
          JOIN accessible_documents d ON d.id=p.document_id
          WHERE page_fts MATCH ?1 AND d.target_id=?2 AND (NOT ?3 OR d.allow_gemini=1)
-         ORDER BY bm25(page_fts),d.name,p.page,d.id LIMIT 20",
+         ORDER BY relevance,d.name,p.page,d.id LIMIT 100
+         ), diverse AS (
+            SELECT *,row_number() OVER (PARTITION BY id ORDER BY relevance,page) AS pos FROM ranked
+         )
+         SELECT id,name,page,body FROM diverse
+         ORDER BY CASE WHEN ?4 AND pos=1 THEN 0 ELSE 1 END,relevance,name,page,id LIMIT 20",
         )
         .map_err(db_error)?;
     let rows = statement
-        .query_map(params![q.terms.expression(), meeting.id, cloud], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, String>(3)?,
-            ))
-        })
+        .query_map(
+            params![q.terms.expression(), meeting.id, cloud, q.compare],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            },
+        )
         .map_err(db_error)?;
     let mut shortlist = Vec::new();
     let mut counts = [0usize; 32];
@@ -491,12 +519,20 @@ pub(super) fn interview(
         }
         shortlist.push((entry, hits));
     }
-    let weights = counts.map(|n| 2 + shortlist.len() / (1 + n));
-    let names = if q.scheduled || !q.required.is_empty() {
-        named_subjects(query)
-    } else {
-        Vec::new()
-    };
+    let mut weights = counts.map(|n| 2 + shortlist.len() / (1 + n));
+    // A repeated header can contain several words of a proper name.
+    // Keep those terms for page selection without letting them drown
+    // out the actual question in a distant paragraph.
+    let names = named_subjects(query);
+    for name in names.iter().filter(|_| q.compare || !q.roles.is_empty()) {
+        for (_, mask) in q.matches(name) {
+            for (i, w) in weights.iter_mut().enumerate() {
+                if mask & (1 << i) != 0 {
+                    *w = 1;
+                }
+            }
+        }
+    }
     let mut linked = std::collections::HashSet::new();
     if !names.is_empty() {
         for ((id, _, _, text), _) in &shortlist {
@@ -506,38 +542,85 @@ pub(super) fn interview(
             }
         }
     }
+    let first_roles: std::collections::HashMap<_, _> = shortlist
+        .iter()
+        .filter(|((_, _, page, _), _)| *page == 1)
+        .filter_map(|((id, name, _, text), _)| document_role(name, text).map(|r| (id.clone(), r)))
+        .collect();
     let mut candidates = Vec::new();
     for ((id, name, page, text), hits) in shortlist {
         let Some((score, passage)) = passage(&text, &hits, &weights) else {
             continue;
         };
-        if (!names.is_empty() && !linked.contains(&id)) || !q.supports_attribute(&passage) {
+        let named = linked.contains(&id);
+        if !q.facts.supports(&passage) {
             continue;
         }
-        let bonus = if q.preferred(&name, &text) { 16 } else { 0 };
-        candidates.push((score + bonus, source(id, name, page, passage)));
+        let role = first_roles
+            .get(&id)
+            .copied()
+            .or_else(|| document_role(&name, &text));
+        // A comparison with the candidate can also use their own CV, but
+        // a competing employer cannot supply the requested field.
+        if q.facts.constrained()
+            && !names.is_empty()
+            && !named
+            && !(q.compare && role == Some(CV) && q.roles.contains(&CV))
+        {
+            continue;
+        }
+        if q.facts.constrained()
+            && !q.compare
+            && q.roles.len() == 1
+            && role.is_some()
+            && !q.preferred(role)
+        {
+            continue;
+        }
+        // Prefer the named organization at the document level. Repeating
+        // its heading on every line does not earn extra passage points.
+        let bonus = 16 * usize::from(q.preferred(role)) + 36 * usize::from(q.compare && named);
+        candidates.push((score + bonus, source(id, name, page, passage), role));
     }
-    candidates.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    if let Some(&(top, _)) = candidates.first() {
-        candidates.retain(|(score, _)| q.compare || *score * 3 >= top);
+    candidates.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));
+    if let Some(&(top, ..)) = candidates.first() {
+        candidates.retain(|(score, ..)| q.compare || *score * 3 >= top);
     }
-    if q.compare && candidates.len() > 1 {
-        let id = &candidates[0].1.document_id;
-        let other = candidates
-            .iter()
-            .position(|(_, s)| {
-                s.document_id != *id
-                    && q.preferred(s.document_name.as_deref().unwrap_or_default(), &s.text)
-            })
-            .or_else(|| candidates.iter().position(|(_, s)| s.document_id != *id));
-        if let Some(i) = other {
-            let other = candidates.remove(i);
-            candidates.insert(1, other);
+    // Preserve the best evidence for each requested role before spending
+    // the remaining slots on another page or on a second offer.
+    if q.compare {
+        let mut next = 1;
+        while next < candidates.len().min(PAGE_LIMIT) {
+            let (selected, rest) = candidates.split_at_mut(next);
+            let fresh_doc = |s: &Source| {
+                !selected
+                    .iter()
+                    .any(|(_, other, _)| other.document_id == s.document_id)
+            };
+            let index = rest
+                .iter()
+                .position(|(_, source, role)| {
+                    q.preferred(*role)
+                        && fresh_doc(source)
+                        && ((q.each_job && *role == Some(JOB))
+                            || !selected.iter().any(|(_, _, r)| r == role))
+                })
+                .or_else(|| {
+                    if selected.len() == 1 || q.each_job {
+                        rest.iter().position(|(_, s, _)| fresh_doc(s))
+                    } else {
+                        None
+                    }
+                });
+            if let Some(i) = index {
+                rest[..=i].rotate_right(1);
+            }
+            next += 1;
         }
     }
     Ok(candidates
         .into_iter()
         .take(PAGE_LIMIT)
-        .map(|(_, s)| s)
+        .map(|(_, s, _)| s)
         .collect())
 }

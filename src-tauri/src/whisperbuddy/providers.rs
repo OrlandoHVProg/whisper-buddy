@@ -964,7 +964,7 @@ fn prioritize_factual_passages(
 // A question about a selected turn can name a different topic. Only merge
 // already authorized pages from that question. In particular, never import
 // later transcript matches from the unanchored search into the selected turn.
-fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source]) {
+fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source], same_topic: bool) {
     if !focused.first().is_some_and(|s| s.kind == SourceKind::Transcript) {
         return;
     }
@@ -978,10 +978,8 @@ fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source]) {
             break;
         }
     }
-    if pages.is_empty() {
-        return;
-    }
-    let mut remaining = 3 - pages.len();
+    // Never use the old topic to fill a new question's empty slots.
+    let mut remaining = if same_topic { 3 - pages.len() } else { 0 };
     focused.retain(|source| {
         if source.kind != SourceKind::Pdf {
             return true;
@@ -1213,6 +1211,92 @@ fn numbered_references(sources: &[Source]) -> Vec<Value> {
     })).collect()
 }
 
+// This is an intent check, not an inference about what a document contains.
+// Keep coaching, software questions and mixed requests on their normal routes.
+fn interview_document_request(task: &str) -> bool {
+    let folded = memory::fold(task);
+    let terms = folded.split(|c: char| !c.is_alphanumeric()).filter(|s| !s.is_empty())
+        .collect::<Vec<_>>().join(" ");
+    let q = format!(" {terms} ");
+    let has = |phrases: &[&str]| phrases.iter().any(|phrase| q.contains(phrase));
+    (memory::interview_fact_request(task) || has(&[" pdf ", " cv ", " curriculum ", " my resume ", " your resume ", " the resume ",
+        " oferta ", " vacante ", " descripcion del puesto ", " job description ", " job posting ",
+        " job listing ", " the posting ", " job offer ", " the offer ", " this offer ", " s offer ",
+        " offer letter ", " offer from ", " la guia ", " mi guia ", " guia de ", " the guide ",
+        " s guide ", " interview guide ", " prep guide ", " preparation guide ", " preparation notes ",
+        " practice sheet ", " prep notes ", " notas de preparacion "]))
+        && has(&[" segun ", " en el ", " en mi ", " dice ", " indica ", " menciona ", " consta ",
+            " figura ", " aparece ", " acredita ", " demuestra ", " exige ", " pide ", " ofrece ",
+            " incluye ", " recomienda ", " que ", " cual ", " cuanto", " donde ", " cuando ", " que porcentaje ",
+            " compara ", " contrasta ", " according to ", " in my ", " in the ", " what ", " which ",
+            " when ", " where ", " how many ", " how much ", " does ", " is ", " are ", " did ",
+            " mention ", " list ", " compare ", " contrast ", " summarize ", " requiere "])
+        && !has(&[" repo ", " repository ", " repositorio ", " git ", " code ", " codigo ", " parser ",
+            " function ", " funcion ", " api ", " implement", " design ", " disen", " debug ",
+            " transcript", " transcrip", " reunion ", " meeting ", " dijo ", " said ", " captura ",
+            " screenshot ", " obsidian ", " should ", " would ", " suggest ", " propon", " deberia",
+            " mejorar ", " redact", " adaptar ", " rewrite ", " revise ", " improve ", " how can i ",
+            " como puedo ", " como podemos ", " como haria", " how do i ", " how to ",
+            " que harias ", " como se puede ", " a cv ", " a pdf ", " un cv ", " un pdf ",
+            " una oferta ", " una vacante ", " a job ", " a guide "])
+        && !task.contains("::") && !task.contains("()")
+}
+
+fn interview_follow_up(task: &str, prior: &str, answer: &str) -> bool {
+    let folded = memory::fold(task);
+    let q = folded.trim_start_matches(['¿', ' ', '¡']);
+    ["hazlo ", "hazla ", "acort", "reformul", "mas breve", "mas corto", "make it ",
+        "make that ", "shorten ", "rephrase ", "y en ese ", "y en esa "]
+        .iter().any(|phrase| q.starts_with(phrase))
+        || (!interview_document_request(task)
+            && (q.starts_with("and what about ") || flash_code::follow_up(task, prior, answer)))
+}
+
+fn missing_interview_evidence(ask: &Ask, task: &str, record: &memory::Meeting, sources: &[Source]) -> Option<Generation> {
+    if !ask.provider.cloud() || record.profile != memory::Profile::Interview || ask.turn_action.is_some()
+        || sources.iter().any(|s| s.kind == SourceKind::Pdf) || !interview_document_request(task)
+    {
+        return None;
+    }
+    // Relevant authorized notes or statements may still support a partial
+    // answer. The detected question and unrelated fallback turns cannot.
+    let subject = memory::fold(task).split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !matches!(*s, "cv" | "curriculum" | "resume" | "pdf" | "oferta" | "offer"
+            | "vacante" | "job" | "posting" | "guia" | "guide"))
+        .collect::<Vec<_>>().join(" ");
+    let topic = memory::FocusTopic::from_turn(&subject).or_else(|| memory::FocusTopic::from_turn(task));
+    if sources.iter().any(|source| {
+        if source.kind == SourceKind::Transcript {
+            let selected = source.meeting_id.is_none() && ask.focus_segment_id.as_ref() == Some(&source.id);
+            if source.status == Some(Status::Question) || source.text.trim() == task.trim()
+                || (selected && (ask.automatic || !ask.focused_question))
+            {
+                return false;
+            }
+        }
+        topic.as_ref().is_some_and(|topic| topic.matches(source))
+    }) {
+        return None;
+    }
+    let english = flash_code::answer_language(task).map_or_else(
+        || factual::question_is_english(task)
+            || matches!(task.split_whitespace().next().unwrap_or("").to_ascii_lowercase().as_str(),
+                "does" | "is" | "are" | "where" | "according"),
+        |lang| lang == whatlang::Lang::Eng);
+    let text = if ask.automatic {
+        AUTO_NO_CONTEXT
+    } else if english {
+        "I can’t verify that from the authorized excerpts available for this question."
+    } else {
+        "No puedo verificar ese dato con los fragmentos autorizados disponibles para esta pregunta."
+    };
+    Some(Generation {
+        text: text.into(),
+        local_method: Some(("interview_no_evidence", if english { "Local evidence check" } else { "Comprobación local" })),
+        ..Default::default()
+    })
+}
+
 // A weak PDF match must not turn a request to debug the repository into
 // interview coaching. Conversely a stray code hit is not a request for a trace.
 fn prefer_interview_pages(task: &str, mode: flash_code::Mode, sources: &[Source]) -> bool {
@@ -1248,9 +1332,7 @@ fn interview_pdf_prompt(
     record: &memory::Meeting,
     sources: &[Source],
 ) -> Option<ProviderPrompt> {
-    if !ask.provider.cloud() || record.profile != memory::Profile::Interview
-        || !sources.iter().any(|s| s.kind == SourceKind::Pdf)
-    {
+    if !ask.provider.cloud() || record.profile != memory::Profile::Interview {
         return None;
     }
     let focused = ask.focus_segment_id.is_some();
@@ -1260,6 +1342,9 @@ fn interview_pdf_prompt(
     } else {
         question
     };
+    if !sources.iter().any(|s| s.kind == SourceKind::Pdf) && !interview_document_request(task) {
+        return None;
+    }
     if flash_code::mode(ask, question, sources)
         .is_some_and(|mode| !prefer_interview_pages(task, mode, sources))
     {
@@ -1273,7 +1358,10 @@ fn interview_pdf_prompt(
         "is never proof of experience. Neither is a job requirement, a question, a team result or a code sample. ",
         "Claim personal actions, employers, dates, skills and metrics only when explicitly attributed to the candidate by evidence. ",
         "Never invent missing background. Preserve dates, units, qualifications and negations. Omit unrelated personal details. ",
-        "For a comparison, state what each side establishes and identify any gap without treating missing evidence as disproof. ",
+        "Cite explicit denials. Treat missing information as unknown. Check the employer and candidate match the question. ",
+        "For comparisons, identify each side by content regardless of page or file count. Cite the passage supporting each side separately. ",
+        "If only one side is supported, give that fact with its citation and name the missing side. Do not infer a match or a mismatch. ",
+        "Never cite a question, an unrelated passage or a missing source. Distinguish a note or statement from the document it describes. ",
         "Cite each fact immediately using the numeric cite field in square brackets like [2], never the page number. Cite both sides of a discrepancy. ",
         "The brief and prior drafts provide context only. Never reuse their citations. Distinguish previous meetings from the current one. ",
         "Only reviewed decisions confirm agreements. Keep unreviewed transcripts provisional. A question cannot establish its own premise. ",
@@ -2477,6 +2565,8 @@ pub async fn wb_ask(
             let explicit_interview_question = ask.provider.cloud() && record.profile == memory::Profile::Interview
                 && target.trim() != selected.trim();
             if factual_turn || explicit_interview_question {
+                let same_topic = explicit_interview_question && (memory::fold(selected.trim()) == memory::fold(target.trim())
+                    || interview_follow_up(target, selected, ""));
                 let query = if explicit_interview_question { target } else { factual::retrieval_question(target) };
                 let direct = memory::context_for(&app, &ask.meeting_id, query, ask.provider.cloud())?;
                 let (pages, turns): (Vec<_>, Vec<_>) = if explicit_interview_question {
@@ -2491,7 +2581,7 @@ pub async fn wb_ask(
                     })?;
                 }
                 if explicit_interview_question {
-                    prioritize_interview_pages(&mut sources, &pages);
+                    prioritize_interview_pages(&mut sources, &pages, same_topic);
                 }
             }
             focus_query = Some(query);
@@ -2500,12 +2590,6 @@ pub async fn wb_ask(
             memory::context_for(&app, &ask.meeting_id, question, ask.provider.cloud())?
         };
         let meeting_retrieval = start.elapsed();
-        // A provider lookup must not interrupt a meeting with a Keychain dialog.
-        let key = if ask.provider.cloud() {
-            Some(gemini.authorized_key().await?)
-        } else {
-            None
-        };
         let retrieval_start = Instant::now();
         let focused = ask.focus_segment_id.is_some();
         let selected_turn = meeting_sources.first().filter(|_| focused);
@@ -2534,6 +2618,8 @@ pub async fn wb_ask(
         let mut previous = if let Some(id) = ask.previous_reply_id.as_deref() {
             state.proposals.lock().await.iter().rev().find(|reply|
                 reply.id == id && reply.can_refine(&ask)
+                    && (!ask.provider.cloud() || record.profile != memory::Profile::Interview
+                        || interview_follow_up(question, &reply.question, &reply.text))
                     && (ask.provider != Provider::GeminiFlash
                         || !local_sources.iter().any(|source| source.kind == SourceKind::Git)
                         || reply.relevant_to_code_question(question))
@@ -2613,6 +2699,21 @@ pub async fn wb_ask(
             }
         }
         let retrieval_ms = (meeting_retrieval + retrieval_start.elapsed()).as_millis() as u64;
+        // No key access, socket, audio transmission or provisional text for a
+        // local abstention. Keep the normal cancellation, audit and save path.
+        let task = ask.retrieval_target(question, sources.first().filter(|_| focused).map_or(question, |s| s.text.as_str()));
+        if let Some(local) = missing_interview_evidence(&ask, task, &record, &sources) {
+            check_response_policy(&app, &ask, &model)?;
+            return Ok((local, sources, 0, Vec::new(), retrieval_ms, None,
+                memory::attachments::Attachments::default(), local_search_timed_out, local_search_failed,
+                false, SourceCounts::default(), None, false));
+        }
+        // A provider lookup must not interrupt a meeting with a Keychain dialog.
+        let key = if ask.provider.cloud() {
+            Some(gemini.authorized_key().await?)
+        } else {
+            None
+        };
         let interview = interview_pdf_prompt(&ask, question, &record, &sources);
         let flash_mode = if interview.is_some() { None } else { flash_code::mode(&ask, question, &sources) };
         let design = flash_mode == Some(flash_code::Mode::Design);
@@ -2858,7 +2959,7 @@ pub async fn wb_ask(
         String::new()
     } else if let Some(suggestion) = proposal.or(question_for_participants) {
         suggestion.to_owned()
-    } else if !factual_lookup && cited.is_empty() && sources.is_empty() {
+    } else if generated.local_method.is_none() && !factual_lookup && cited.is_empty() && sources.is_empty() {
         "Todavía no hay una fuente que permita confirmar ese dato.".into()
     } else {
         // An answer without a citation is kept and labelled. Replacing it with a fixed
@@ -2900,7 +3001,7 @@ pub async fn wb_ask(
     let output_bytes = text.len();
     let elapsed_ms = start.elapsed().as_millis() as u64;
     let truncated = !text.is_empty() && stopped_at_limit(generated.finish.as_deref());
-    let uncited = !is_proposal && question_for_participants.is_none()
+    let uncited = generated.local_method.is_none() && !is_proposal && question_for_participants.is_none()
         && !text.is_empty() && cited.is_empty() && !sources.is_empty() && !factual_lookup;
     let output_model = generated.local_method.map_or(model.as_str(), |(_, label)| label);
     let mut audit = json!({"provider":ask.provider,"model":output_model,"elapsedMs":elapsed_ms,

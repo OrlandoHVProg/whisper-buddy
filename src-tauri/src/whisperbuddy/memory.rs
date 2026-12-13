@@ -22,6 +22,7 @@ pub(crate) mod attachments;
 mod exports;
 mod lifecycle;
 mod pdf_search;
+pub(super) use pdf_search::interview_fact_request;
 mod review_state;
 pub(crate) mod screenshots;
 mod technical;

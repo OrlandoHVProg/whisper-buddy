@@ -1,0 +1,367 @@
+//! Some questions ask for a specific field. A job title or an employer
+//! match alone does not establish the field, even on the right page.
+use super::{any, fold, term_matches, CONCEPTS};
+
+const FIELDS: &[&[&str]] = &[
+    &[
+        "salar",
+        "gross",
+        "bruto",
+        "sueldo",
+        "compensac",
+        "compensat",
+        "remuner",
+        "retribu",
+        "wage",
+        "stipend",
+        "estipend",
+        "payroll",
+        "nomina",
+    ],
+    &["grade", "gpa", "calificac", "puntuac", "score", "marks"],
+    &["visado", "visa", "patrocin", "sponsor"],
+    &["telefono", "telephone", "phone", "tel"],
+    &["correo", "email", "mail"],
+    &["domicil", "postal", "postcode", "address", "direccion"],
+    &["vacacion", "holiday", "vacation", "pto"],
+    &["bonus", "bono", "incentiv", "comision", "commission"],
+    &["insurance", "seguro", "cobertura"],
+    &["pension", "retirement", "jubilac"],
+    &["equity", "accionarial", "participaciones"],
+    &["probation", "probatorio"],
+    &["relocation", "reubicac", "mudanza"],
+    &["dietas", "allowance", "reembols", "reimburs"],
+    &["overtime", "extraordinarias"],
+    &["version", "release"],
+    &["invoice", "factura"],
+];
+const CONTRACT: &[&str] = &["contrat", "contract"];
+const LENGTH: &[&str] = &[
+    "durac", "durat", "dura", "length", "tiempo", "long", "last", "mes", "meses", "month", "ano",
+    "anos", "year", "semana", "week", "term", "plazo",
+];
+
+pub(super) struct Facts {
+    fields: Vec<&'static [&'static str]>,
+    date: bool,
+    start: bool,
+    measure: Option<Measure>,
+    percentage: bool,
+    contract_length: bool,
+}
+
+impl Facts {
+    pub(super) fn new(q: &str, compare: bool) -> Self {
+        let mut fields: Vec<_> = FIELDS
+            .iter()
+            .copied()
+            .filter(|group| any(q, group))
+            .collect();
+        if q.contains("cuanto paga") || q.contains("how much does") && any(q, &["pay"]) {
+            fields.push(&[
+                "pay",
+                "pago",
+                "paga",
+                "complemento",
+                "sueldo",
+                "tarifa",
+                "rate",
+                "euros",
+                "dolares",
+                "dollars",
+            ]);
+        }
+        if q.contains("periodo de prueba") || q.contains("trial period") {
+            fields.push(&[
+                "probation",
+                "probatorio",
+                "periodo de prueba",
+                "trial period",
+            ]);
+        }
+        Self {
+            fields,
+            start: any(
+                q,
+                &[
+                    "incorpor", "start", "comienz", "inicio", "comenz", "iniciara", "joining",
+                ],
+            ),
+            percentage: !compare
+                && any(q, &["porcent", "percent"])
+                && !any(
+                    q,
+                    &["ahorr", "saving", "increas", "reduc", "crecim", "cambio"],
+                ),
+            measure: if compare { None } else { Measure::requested(q) },
+            date: any(q, &["fecha", "date"]) && !any(q, &["period", "rango", "range"]),
+            contract_length: any(q, CONTRACT) && any(q, LENGTH),
+        }
+    }
+
+    pub(super) fn constrained(&self) -> bool {
+        self.date
+            || self.percentage
+            || self.contract_length
+            || !self.fields.is_empty()
+            || self.measure.is_some()
+    }
+
+    pub(super) fn supports(&self, passage: &str) -> bool {
+        if !self.constrained() {
+            return true;
+        }
+        let text = fold(passage);
+        if self.percentage {
+            return text.split(['.', ';', '!', '?']).any(|s| {
+                let digits = words(s)
+                    .filter(|w| w.starts_with(|c: char| c.is_ascii_digit()))
+                    .count();
+                (digits >= 2
+                    && [
+                        " out of ", " de ", " of ", " sobre ", " entre ", " from ", " to ",
+                    ]
+                    .iter()
+                    .any(|r| s.contains(r)))
+                    || (digits >= 1
+                        && (any(s, &["porcent", "percent"])
+                            || s.contains('%')
+                            || s.contains("por ciento")))
+            });
+        }
+        if let Some(measure) = &self.measure {
+            if !self.contract_length && !self.date {
+                return measure.supports(&text);
+            }
+        }
+        // Keep supported parts of compound questions and explicit negatives.
+        self.fields.iter().any(|field| {
+            any(&text, field)
+                || (field.contains(&"email") && text.contains('@'))
+                || field
+                    .iter()
+                    .any(|phrase| phrase.contains(' ') && text.contains(phrase))
+        }) || (self.date
+            && text.split(['.', ';', '!', '?']).any(|s| {
+                has_date(s)
+                    && !(self.start
+                        && any(s, &["candidatur", "application", "deadline", "solicitud"])
+                        && !any(s, &["fecha", "date"]))
+                    && (!self.start
+                        || any(
+                            s,
+                            &[
+                                "incorpor", "start", "comienz", "inicio", "empiez", "comenz",
+                                "joining", "begins", "iniciara", "commenc",
+                            ],
+                        ))
+            }))
+            || (self.contract_length
+                && text.split(['.', ';', '!', '?']).any(|s| {
+                    any(s, CONTRACT)
+                        && (any(s, LENGTH)
+                            || any(
+                                s,
+                                &[
+                                    "indefinid",
+                                    "temporal",
+                                    "permanent",
+                                    "temporary",
+                                    "pending",
+                                    "pendient",
+                                    "tbd",
+                                    "unspecified",
+                                    "fijo",
+                                    "renovable",
+                                    "renewable",
+                                ],
+                            )
+                            || has_date(s))
+                }))
+    }
+}
+
+fn has_date(text: &str) -> bool {
+    if any(
+        text,
+        &[
+            "fecha",
+            "date",
+            "enero",
+            "febrer",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiem",
+            "octubr",
+            "noviem",
+            "diciem",
+            "january",
+            "february",
+            "march",
+            "april",
+            "june",
+            "july",
+            "august",
+            "september",
+            "october",
+            "november",
+            "december",
+            "tomorrow",
+            "manana",
+            "tbd",
+        ],
+    ) || text.contains("in may")
+        || text.contains("next week")
+        || text.contains("semana que viene")
+    {
+        return true;
+    }
+    text.split_whitespace().any(|token| {
+        let digits = token.trim_matches(|c: char| !c.is_ascii_digit());
+        let parts: Vec<_> = digits.split(['-', '/']).collect();
+        (parts.len() == 3
+            || (parts.len() == 2 && (digits.contains('/') || parts.iter().any(|n| n.len() == 4))))
+            && parts
+                .iter()
+                .all(|n| !n.is_empty() && n.len() <= 4 && n.chars().all(|c| c.is_ascii_digit()))
+            && parts
+                .iter()
+                .any(|n| n.len() <= 2 && matches!(n.parse::<u8>(), Ok(1..=12)))
+    }) || text
+        .split_once("may ")
+        .is_some_and(|(_, tail)| tail.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+// Keep a value bound to its unit. A year, page number or time elsewhere
+// in the paragraph is not a head count. Comparative questions can ask
+// the model to compute a difference from different units, so only gate
+// direct lookups here.
+struct Measure {
+    unit: String,
+    exact: bool,
+    context: Option<&'static [&'static str]>,
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '%')
+        .filter(|w| !w.is_empty())
+}
+
+fn number(word: &str) -> bool {
+    const NUMBERS: &str = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety dozen hundred thousand half cero un una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa cien mil media ningun ninguna none";
+    word.starts_with(|c: char| c.is_ascii_digit())
+        || word.starts_with("veinti")
+        || word.starts_with("dieci")
+        || NUMBERS.split_ascii_whitespace().any(|n| n == word)
+}
+
+impl Measure {
+    fn requested(q: &str) -> Option<Self> {
+        let terms: Vec<_> = words(q).collect();
+        let noun = terms
+            .iter()
+            .position(|t| matches!(*t, "cuantas" | "cuantos" | "many"))
+            .and_then(|i| {
+                terms[i + 1..].iter().copied().find(|t| {
+                    !matches!(
+                        *t,
+                        "working"
+                            | "business"
+                            | "full"
+                            | "total"
+                            | "different"
+                            | "exactly"
+                            | "distintos"
+                            | "diferentes"
+                    )
+                })
+            })?;
+        if any(
+            q,
+            &[
+                "mas", "menos", "more", "fewer", "left", "quedan", "faltan", "porcent", "percent",
+                "than",
+            ],
+        ) || matches!(noun, "times" | "veces" | "of" | "de" | "other")
+        {
+            return None;
+        }
+        let subjects: &[&'static [&'static str]] = &[
+            &["entrevist", "interview"],
+            &["taller", "workshop"],
+            &["curso", "course"],
+            &["ensayo", "rehears", "practice", "practic"],
+            &["decisi", "resoluc"],
+        ];
+        let context = if any(
+            noun,
+            &[
+                "hora", "hour", "minut", "segund", "second", "day", "days", "dias", "seman", "week",
+            ],
+        ) {
+            subjects.iter().copied().find(|group| any(q, group))
+        } else {
+            None
+        };
+        Some(Self {
+            unit: noun.to_owned(),
+            exact: any(q, &["exact"]),
+            context,
+        })
+    }
+
+    fn supports(&self, text: &str) -> bool {
+        let family = CONCEPTS
+            .iter()
+            .find(|group| group.iter().any(|t| term_matches(&self.unit, t)));
+        let time_units = [
+            &["minuto", "minut", "mins", "min"][..],
+            &["hour", "hora", "hrs"],
+            &["second", "segundo", "secs"],
+        ]
+        .into_iter()
+        .find(|u| any(&self.unit, u));
+        let matches_unit = |w: &str| {
+            if let Some(units) = time_units {
+                return any(w, units);
+            }
+            w == self.unit
+                || family.is_some_and(|group| group.iter().any(|t| term_matches(w, t)))
+                || matches!(
+                    (self.unit.as_str(), w),
+                    ("people", "personas" | "asistentes" | "attendees")
+                        | ("personas", "people" | "attendees")
+                )
+        };
+        text.split(['.', ';', '!', '?']).any(|s| {
+            if self.context.is_some_and(|ctx| !any(s, ctx)) {
+                return false;
+            }
+            let tokens: Vec<_> = words(s).collect();
+            tokens.iter().enumerate().any(|(i, w)| {
+                matches_unit(w)
+                    && (tokens[i.saturating_sub(2)..i].iter().any(|t| {
+                        number(t)
+                            && (!matches!(*t, "un" | "una") || (!self.exact && tokens[i - 1] == *t))
+                    }) || tokens.get(i + 1).is_some_and(|t| number(t))
+                        || any(
+                            s,
+                            &[
+                                "unknown",
+                                "unspecified",
+                                "pending",
+                                "tbd",
+                                "pendiente",
+                                "desconocid",
+                                "indefinid",
+                                "undisclosed",
+                            ],
+                        ))
+            })
+        })
+    }
+}

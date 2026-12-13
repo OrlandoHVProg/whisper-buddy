@@ -146,7 +146,7 @@ fn compare_keeps_the_implementation_and_the_requirement_separate() {
         &mut db,
         &m,
         "vacancy.pdf",
-        &["Required English level C2 and technical certification."; 5],
+        &["Required English level C2 and technical certification."; 26],
         true,
     );
     let cv = attach(&mut db, &m, "resume.pdf", &["Nivel de inglés B2."], true);
@@ -178,4 +178,167 @@ fn oversized_pdf_pages_keep_the_matching_position_with_bounded_output() {
     assert_eq!(hits.len(), 1);
     assert!(hits[0].text.contains("Embarcadero: 43"));
     assert!(hits[0].text.chars().count() <= 764);
+}
+
+#[test]
+fn three_roles_outrank_repeated_job_pages_but_respect_revocation() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    for f in ["job.pdf", "vacancy.pdf"] {
+        attach(
+            &mut db,
+            &m,
+            f,
+            &["A public presentation must last at most 18 minutes. Minimum English level B2."; 4],
+            true,
+        );
+    }
+    let cv = attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &["I gave a 21 minute presentation."],
+        true,
+    );
+    let prep = attach(
+        &mut db,
+        &m,
+        "guide.pdf",
+        &["Practice session: rehearse for 15 minutes."],
+        true,
+    );
+    let q="Compare the minutes in my CV, the practice guide and the job posting for the public presentation in English.";
+    let pages = ask(&mut db, &m, q);
+    assert_eq!(pages.len(), 3);
+    for id in [&cv.id, &prep.id] {
+        assert!(pages.iter().any(|s| s.document_id.as_ref() == Some(id)));
+    }
+    assert!(pages.iter().any(|s| s.text.contains("18 minutes")));
+    set_consent(&db, &m.id, &cv.id, false).unwrap();
+    assert!(ask(&mut db, &m, q)
+        .iter()
+        .all(|s| s.document_id.as_ref() != Some(&cv.id)));
+}
+
+#[test]
+fn an_event_year_or_a_project_schedule_cannot_supply_a_contract_term_or_exact_date() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "role.pdf",
+        &["Vivero Bosque firmó el contrato en 2025. El proyecto dura 7 meses. Horario 9-17."],
+        true,
+    );
+    for q in [
+        "¿Cuántos meses dura el contrato de Vivero Bosque?",
+        "What was the exact date of the contract with Vivero Bosque?",
+        "¿Cuál es el correo de Vivero Bosque?",
+    ] {
+        assert!(ask(&mut db, &m, q).is_empty(), "{q}");
+    }
+    attach(&mut db,&m,"oferta.pdf",&["Vivero Bosque. Contrato de 14 meses con fecha de inicio 15/01/2027. El correo aún no se ha asignado."],true);
+    for q in [
+        "How long is the Vivero Bosque contract?",
+        "What is the start date at Vivero Bosque?",
+        "¿Cuál es el correo de Vivero Bosque?",
+    ] {
+        let pages = ask(&mut db, &m, q);
+        assert_eq!(pages.len(), 1, "{q}");
+        assert_eq!(pages[0].document_name.as_deref(), Some("oferta.pdf"));
+    }
+}
+
+#[test]
+fn measured_values_are_bound_to_the_requested_event_unit_and_employer() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(&mut db,&m,"posting.pdf",&[
+        "Instituto del Lago. Applications open on April 20. Production targets are reviewed every 20 minutes. The interview covers the product launch. In the first month you visit 4 sites.",
+        "Instituto del Lago. The team has a budget of 25000 euros. Lunch takes 25 minutes."
+    ],true);
+    attach(
+        &mut db,
+        &m,
+        "second.pdf",
+        &["Instituto del Parque. The interview lasts 35 minutes. Salario anual de 33000 euros."],
+        true,
+    );
+    for q in [
+        "How many minutes is the interview at Instituto del Lago?",
+        "What is the start date at Instituto del Lago?",
+        "¿Qué sueldo ofrece Instituto del Lago?",
+    ] {
+        assert!(ask(&mut db, &m, q).is_empty(), "{q}");
+    }
+    for q in [
+        "How many minutes is the interview at Instituto del Parque?",
+        "¿Qué sueldo ofrece Instituto del Parque?",
+    ] {
+        let pages = ask(&mut db, &m, q);
+        assert_eq!(pages.len(), 1, "{q}");
+        assert_eq!(pages[0].document_name.as_deref(), Some("second.pdf"));
+    }
+}
+
+#[test]
+fn preserve_documented_denials_and_partial_coverage() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &["Experiencia con equipos pequeños. No info on compensation."],
+        false,
+    );
+    attach(
+        &mut db,
+        &m,
+        "job.pdf",
+        &["The company does not sponsor visas. The company requires 3 years of experience."],
+        true,
+    );
+    let sources = ask(
+        &mut db,
+        &m,
+        "Compare the visa sponsorship in my CV and in the job posting.",
+    );
+    assert_eq!(sources.len(), 1);
+    assert!(sources[0].text.contains("does not sponsor"));
+}
+
+#[test]
+fn single_units_and_gross_figures_are_valid_but_belong_to_their_source() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "job.pdf",
+        &["Blue Meadow offers extra training."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "role.pdf",
+        &["Blue Coast. 42.000 euros brutos anuales."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &["One year of experience in product management."],
+        true,
+    );
+    assert!(ask(&mut db, &m, "What salary does employer Blue Meadow offer?").is_empty());
+    for q in [
+        "¿Cuál es el salario en Blue Coast?",
+        "How many years of experience does my CV list?",
+    ] {
+        assert_eq!(ask(&mut db, &m, q).len(), 1, "{q}");
+    }
 }
