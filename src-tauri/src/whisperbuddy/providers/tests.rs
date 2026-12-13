@@ -2263,19 +2263,41 @@ fn engineering_routing_preserves_the_request_and_keeps_facts_separate() {
         "Two workers receive the same job. How could we preserve the result across restarts?",
         "Suggest a fix for concurrent imports.",
         "¿Qué tendría que garantizar la transición para impedir la carrera?",
+        "Mientras se procesa el pedido cambia el precio. ¿Qué garantía pedirías al guardar?",
+        "¿Qué garantías exigirías a una implementación alternativa?",
+        "What invariant would you enforce when moving the balance?",
         "What guarantees should the new implementation provide?",
     ] {
         assert_eq!(flash_code::mode(&ask, text, &sources), design, "{text}");
     }
     for text in ["¿Cómo funciona el importador hoy?", "What would the code return?",
         "¿Qué valor devuelve el código con este estado?", "¿Qué solución se acordó?",
-        "¿Cómo se diseñó el mecanismo actual?", "How does the implementation avoid a race?"] {
+        "¿Cómo se diseñó el mecanismo actual?", "How does the implementation avoid a race?",
+        "¿Qué garantía da el código al guardar?", "What guarantees does this implementation offer?"] {
         assert_eq!(flash_code::mode(&ask, text, &sources), Some(flash_code::Mode::Trace), "{text}");
     }
     assert_eq!(flash_code::mode(&ask, "¿Cómo resolverías esta carrera entre dos servicios?", &[]), design);
     assert_eq!(flash_code::mode(&ask, "¿Qué pregunta harías al equipo?", &sources), None);
     ask.provider = Provider::GeminiLive;
     assert_eq!(flash_code::mode(&ask, "How would you fix it?", &sources), None);
+}
+
+#[test]
+fn design_answers_require_observable_results_without_mislabeling_pending_work() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "send(payload)", 0);
+    repo.kind = SourceKind::Git;
+    let question = "Dos procesos se reconectan a la vez. ¿Qué garantías pedirías al reintentar?";
+    let sources = [repo];
+    let mode = flash_code::mode(&ask, question, &sources).unwrap();
+    assert_eq!(mode, flash_code::Mode::Design);
+    let prompt = flash_code::prompt(mode, &ask, question, &prompt_test_meeting(), &sources, None);
+    for requirement in ["mark DONE only after success", "BOTH outcomes", "expected result after the change"] {
+        assert!(prompt.instructions.contains(requirement));
+    }
+    let trace = flash_code::prompt(flash_code::Mode::Trace, &ask, "What happens today?", &prompt_test_meeting(), &sources, None);
+    assert!(!trace.instructions.contains("mark DONE"));
+    assert!(trace.instructions.contains("outcome for the same input"));
 }
 
 #[test]

@@ -54,6 +54,13 @@ fn design_clause(text: &str) -> bool {
             "que deberia garantizar",
             "que deberiamos garantizar",
             "que tendria que garantizar",
+            "que garantia pedirias",
+            "que garantias pedirias",
+            "que garantia exigirias",
+            "que garantias exigirias",
+            "que condicion exigirias",
+            "que mecanismo usarias",
+            "que cambio propon",
             "que habria que cambiar",
             "que tendriamos que cambiar",
             "como se podria",
@@ -65,6 +72,9 @@ fn design_clause(text: &str) -> bool {
             "what would need to change",
             "what guarantees should",
             "what guarantees must",
+            "what guarantee would you",
+            "what guarantees would you",
+            "what invariant would you",
             "what would it take to",
             "suggest a fix",
             "what approach would",
@@ -237,18 +247,20 @@ A missing definition proves nothing. Say what is unknown. Use earlier meetings o
 const TRACE: &str = "\
 Give each requested result first. Trace the actual code in execution order with the given inputs, guards, units and exact return values. State units explicitly and compare amounts in the same units. \
 Keep the original comparison operators, substitute numbers and check equality before concluding. \
-For comparisons check all relevant notes, including pending alternatives and their status. Cite each result separately for the same input. \
+For comparisons give the concrete outcome for the same input under EACH rule (code, agreement and pending alternatives), not just the thresholds. Cite each result separately. \
 For a question about a team rule, cite the decision text even when it leaves a gap. State only what those notes establish. Otherwise stick to the requested behavior. \
 Give only the decisive calculation or condition. No unsolicited redesign or test plan. ";
 
 const DESIGN: &str = "\
-Start the ENTIRE response with exactly PROPUESTA: followed by one actionable recommendation, never a promise to perform it. \
-Solve the whole problem using engineering knowledge, even if the fix is absent from the sources. \
-Trace the current operations exactly [n]. An input that the code never reads cannot affect its result. \
-Cite the applicable rule and exceptions from the actual note [n]. Cite facts only. \
-Give the smallest implementable change preserving every unrelated guard and calculation. State the expected result for the user's inputs. \
-Before answering, try to break your algorithm with a boundary case and correct it. Show the decisive test, not a generic checklist. \
-Do not invent filters, APIs, measurements or guarantees. ";
+Start the ENTIRE response with exactly PROPUESTA: followed by one actionable recommendation. \
+Use engineering knowledge to solve the problem even when the solution is absent from the sources. \
+Answer every subquestion in three short parts, without repeating the recommendation. \
+1. Diagnosis. Show what happens today for the supplied inputs [n] and WHY. A field never read cannot affect the result. \
+Compare with the actual decision and its exceptions [n]. Cite facts only. \
+2. Change. Explain exactly where and how to implement it, including which existing checks still apply. \
+Name any policy decision left open. Do not invent filters, APIs, measurements or guarantees. \
+3. Proof. End with a concrete test: input or failure sequence → expected result after the change. \
+Use the user's own numbers. Give the boundary or counterexample that distinguishes a correct fix from a partial one. ";
 
 // Only select fixed review questions. Never copy text from the repository
 // into the system instruction or ask the model to execute a snippet.
@@ -319,10 +331,11 @@ fn design_checks(question: &str, output: &mut String) {
         ],
     );
     if restart || replay {
-        output.push_str("For recovery name the exact two operations a crash could separate and the effect on retry. \
-Give durable states and restart actions for each. For external effects record intent BEFORE dispatch, \
-skip completed operations, and reconcile uncertain ones or defer for review. \
-Only promise deduplication with an atomic claim and an idempotent recipient keyed per logical effect. ");
+        output.push_str("For recovery give the persistent key per entity, states and resume action for each, including terminal states. \
+For external effects only: preserve routing and exclusions, atomically record PENDING BEFORE dispatch, \
+mark DONE only after success. Skipping pending work loses deliveries. On retry skip DONE, \
+reconcile uncertain effects or retry with the same idempotency key at the recipient. \
+Test a crash between effect and confirmation. ");
     } else if has(
         &q,
         &[
@@ -360,7 +373,8 @@ Preserve distinct records. Identify what runs per unit, per group or once overal
             "while ",
         ],
     ) {
-        output.push_str("Show competing operations, protect the full read-check-write or use a conditional write. Specify scope and what happens to the loser. ");
+        output.push_str("Protect the full read-check-write or use a conditional write against the same version. \
+Name the scope. Test two interleaved operations and give BOTH outcomes, including what happens to the loser. ");
     }
     if has(
         &q,
@@ -377,6 +391,7 @@ Preserve distinct records. Identify what runs per unit, per group or once overal
     ) {
         output.push_str("If asked to estimate, the METHOD is the answer. State what is unknown. Substitute the actual \
 eligibility guards, affected range, exclusions, denominator, baseline, units and requested period in the formula. \
+Measure the requested quantity itself, never a count of records when their sizes or values vary. \
 For deterministic savings replay the same events under both rules without writes. \
 For causal impact give a pilot with comparable groups or randomized control. Count all eligible opportunities before observing outcomes, including nonconverters. \
 Estimate incremental outcomes as rate DIFFERENCE times that population per period. Eligibility alone cannot establish impact. ");
@@ -448,7 +463,7 @@ pub(super) fn prompt(
         (ResponseLength::Brief, _) => "Use at most 50 words. ",
         (ResponseLength::Standard, Mode::Trace) => "Aim for 70 words or fewer. ",
         (ResponseLength::Standard, Mode::Design) => {
-            "Use about 100 words of natural speech. Prioritize a correct mechanism over brevity. "
+            "Use up to about 150 words. Keep the concrete test and any explicit exceptions. "
         }
         (ResponseLength::Detailed, _) => {
             "Explain the relevant branches, limits and failure cases in detail. "
