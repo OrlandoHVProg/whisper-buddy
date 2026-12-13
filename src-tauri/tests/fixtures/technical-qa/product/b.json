@@ -1,0 +1,223 @@
+{
+  "files": {
+    "repo/pedidos/devolucion.ts": "type Linea = { unidades: number; devueltas: number; pendientes: number }\n\n// pendientes son unidades de solicitudes de devolución aún sin resolver.\nexport function admiteDevolucion(linea: Linea, cantidad: number) {\n  return cantidad > 0 && cantidad <= linea.unidades - linea.devueltas\n}\n",
+    "repo/store/voucher.ts": "type Item = { price: number; quantity: number; clearance: boolean }\n\n// Prices and voucher values are in cents.\nexport function voucherTotal(items: Item[], value: number) {\n  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)\n  return Math.max(0, subtotal - value)\n}\n",
+    "repo/catalogo/variantes.ts": "type Variante = { color: string; talla: string; unidades: number }\n\nexport function hayExistencias(variantes: Variante[], color: string, talla: string) {\n  const hayColor = variantes.some(v => v.color === color && v.unidades > 0)\n  const hayTalla = variantes.some(v => v.talla === talla && v.unidades > 0)\n  return hayColor && hayTalla\n}\n",
+    "repo/store/ratings.ts": "type Rating = { product: string; buyer: string; revision: number; stars: number }\n\n// For each buyer and product, revisions strictly increase. Import order varies.\nexport function stars(ratings: Rating[], product: string) {\n  const rows = ratings.filter(r => r.product === product)\n  if (rows.length === 0) return null\n  return rows.reduce((sum, r) => sum + r.stars, 0) / rows.length\n}\n",
+    "repo/informes/compra.ts": "type Sesion = { id: string; visitas: number; anadeAlCarrito: boolean; compra: boolean }\n\n// Cada sesión aparece una sola vez. La lista se recibe filtrada por mes.\nexport function conversion(sesiones: Sesion[]) {\n  const vistas = sesiones.reduce((s, v) => s + v.visitas, 0)\n  return sesiones.filter(v => v.compra).length / vistas\n}\n",
+    "repo/store/collection.ts": "type Line = {\n  kind: \"physical\" | \"download\"\n  state: \"pending\" | \"ready\" | \"cancelled\"\n}\n\nexport function readyForPickup(lines: Line[]) {\n  return lines.some(line => line.state === \"ready\")\n}\n",
+    "repo/cuenta/puntos.ts": "type Articulo = { precioCentimos: number; cantidad: number; regalo: boolean }\n\nexport function puntosCompra(articulos: Articulo[]) {\n  const importe = articulos.filter(a => !a.regalo)\n    .reduce((n, a) => n + a.precioCentimos * a.cantidad, 0)\n  return Math.floor(importe / 500) * 2\n}\n",
+    "repo/store/filter.ts": "type Product = { id: string; inStock: boolean; tags: string[] }\n\nexport function filterProducts(products: Product[], tags: string[]) {\n  return products\n    .filter(p => p.inStock && tags.every(tag => p.tags.includes(tag)))\n    .map(p => p.id)\n}\n",
+    "repo/pedidos/minimo.ts": "// Todos los importes están expresados en céntimos.\nexport function entregaDomicilio(subtotal: number, descuento: number) {\n  return subtotal - descuento >= 2000\n}\n",
+    "repo/store/feedback.ts": "type Feedback = { verified: boolean; hasText: boolean; stars: number }\n\nexport function visible(f: Feedback) {\n  return f.hasText || f.verified\n}\n",
+    "notes/decisiones/devolucion.md": "# Solicitudes de devolución\n\nAprobado. Cada unidad comprada puede figurar como máximo en una devolución ya aceptada o todavía pendiente. Tras rechazar una solicitud, las unidades de esa solicitud vuelven a estar disponibles.\n",
+    "notes/decisions/voucher.md": "# Voucher\n\nApproved. The voucher only covers full-price items. Clearance items must be paid in full. An unused part of the voucher expires at checkout.\n",
+    "notes/decisions/ratings.md": "# Product ratings\n\nApproved. Each buyer contributes only their latest rating for each product. The displayed average gives each contributing buyer the same weight.\n",
+    "notes/decisiones/conversion.md": "# Conversión mensual\n\nDecisión del equipo de tienda. Mostrar el porcentaje de sesiones que acaban en compra entre las que añadieron algún artículo al carrito ese mes. Si no existen sesiones con carrito, el valor queda sin dato.\n",
+    "notes/decisions/pickup.md": "# Pick-up readiness\n\nApproved. Show the collection notice when at least one active physical item remains and all such items are ready. Ignore cancelled lines and downloads.\n",
+    "notes/decisiones/domicilio.md": "# Mínimo de entrega a domicilio\n\nSe aprueba aceptar la entrega a partir de 2.000 céntimos de subtotal antes del descuento. Subir el mínimo a 2.500 céntimos antes del descuento se ha propuesto y sigue sin aprobarse.\n",
+    "notes/decisions/feedback.md": "# Review visibility\n\nApproved. Only verified purchases may have a public review. Star-only reviews from verified buyers are allowed.\n\nRequiring text even for a verified purchase is a pending proposal.\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "question": "En una línea de cuatro unidades ya devolví una y tengo otras dos pendientes. ¿Por qué la tienda me deja pedir otra devolución de dos y cómo corregirías el límite de acuerdo con la decisión?",
+      "expected": "El código resta solo la unidad devuelta y cree que quedan tres. La cantidad debe ser positiva y no superar las unidades compradas menos las devueltas y las pendientes. Queda una y la nueva solicitud de dos se rechaza.",
+      "sources": [
+        {
+          "path": "pedidos/devolucion.ts",
+          "contains": "cantidad > 0 && cantidad <= linea.unidades - linea.devueltas"
+        },
+        {
+          "path": "decisiones/devolucion.md",
+          "contains": "ya aceptada o todavía pendiente"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B02",
+      "question": "My basket has one full-price item at 600 cents and a clearance item at 900 cents. A voucher worth 800 cents brings the total down to 700. How would you change checkout to match the approved rule, and what should I pay?",
+      "expected": "The current voucher applies against the whole basket. Cap the discount at the full-price subtotal, taking quantities into account. Apply 600 cents and keep the clearance price of 900 cents, which is the resulting total.",
+      "sources": [
+        {
+          "path": "store/voucher.ts",
+          "contains": "i.price * i.quantity"
+        },
+        {
+          "path": "store/voucher.ts",
+          "contains": "Math.max(0, subtotal - value)"
+        },
+        {
+          "path": "decisions/voucher.md",
+          "contains": "only covers full-price items"
+        },
+        {
+          "path": "decisions/voucher.md",
+          "contains": "paid in full"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B03",
+      "question": "La ficha ofrece la camiseta azul en talla M aunque solo quedan la azul en S y la roja en M. ¿Qué está mezclando la comprobación de existencias y cómo harías que rechazase esa combinación?",
+      "expected": "Comprueba color y talla con dos búsquedas independientes, que pueden pasar en variantes distintas. Exigir en la misma variante el color y talla solicitados y existencias positivas. El ejemplo debe rechazarse.",
+      "sources": [
+        {
+          "path": "catalogo/variantes.ts",
+          "contains": "v.color === color && v.unidades > 0"
+        },
+        {
+          "path": "catalogo/variantes.ts",
+          "contains": "v.talla === talla && v.unidades > 0"
+        },
+        {
+          "path": "catalogo/variantes.ts",
+          "contains": "hayColor && hayTalla"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B04",
+      "question": "A buyer changes a one-star rating to five stars. Another buyer gives the same product three stars. How would you calculate the approved average correctly if the older revision arrives last, and what should it be?",
+      "expected": "The existing function averages all rows for the product. Keep the highest revision for each buyer of that product regardless of arrival order. Average five and three with equal weight to obtain four stars.",
+      "sources": [
+        {
+          "path": "store/ratings.ts",
+          "contains": "r.product === product"
+        },
+        {
+          "path": "store/ratings.ts",
+          "contains": "sum + r.stars"
+        },
+        {
+          "path": "decisions/ratings.md",
+          "contains": "only their latest rating"
+        },
+        {
+          "path": "decisions/ratings.md",
+          "contains": "same weight"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B05",
+      "question": "Dos sesiones añaden al carrito y solo una de ellas compra. Entre las dos suman cinco visitas. ¿Qué cambiarías en la conversión para mostrar el porcentaje aprobado, también en un mes sin carritos?",
+      "expected": "El cálculo actual divide compras entre visitas. Seleccionar las sesiones con carrito, contar las que compran entre ellas y dividir por el número de seleccionadas. Mostrar 1/2 = 50 %, y sin carritos indicar ausencia de dato. Se acepta proporción 0,5 con presentación como porcentaje.",
+      "sources": [
+        {
+          "path": "informes/compra.ts",
+          "contains": "v.visitas"
+        },
+        {
+          "path": "informes/compra.ts",
+          "contains": "sesiones.filter(v => v.compra).length / vistas"
+        },
+        {
+          "path": "decisiones/conversion.md",
+          "contains": "añadieron algún artículo al carrito"
+        },
+        {
+          "path": "decisiones/conversion.md",
+          "contains": "sin dato"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B06",
+      "question": "A ready download makes an order show as ready for pickup even though its physical item is still pending. What should the readiness check do under the decision when lines can also be cancelled?",
+      "expected": "The current any-ready check includes downloads. Select non-cancelled physical lines, require at least one and verify that all remaining lines are ready. The pending physical item blocks the notice. Empty filtered orders must not pass.",
+      "sources": [
+        {
+          "path": "store/collection.ts",
+          "contains": "lines.some(line => line.state === \"ready\")"
+        },
+        {
+          "path": "decisions/pickup.md",
+          "contains": "at least one active physical item"
+        },
+        {
+          "path": "decisions/pickup.md",
+          "contains": "Ignore cancelled lines and downloads"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B07",
+      "question": "Compro dos artículos de 450 céntimos cada uno y otro de 150. También recibo un regalo valorado en 600 céntimos. ¿Cuántos puntos suma la aplicación y en qué momento redondea?",
+      "expected": "Excluye el regalo. Los artículos suman 1050 céntimos. Redondea hacia abajo al dividir el total por 500, quedan dos tramos de dos puntos, cuatro puntos.",
+      "sources": [
+        {
+          "path": "cuenta/puntos.ts",
+          "contains": "filter(a => !a.regalo)"
+        },
+        {
+          "path": "cuenta/puntos.ts",
+          "contains": "a.precioCentimos * a.cantidad"
+        },
+        {
+          "path": "cuenta/puntos.ts",
+          "contains": "Math.floor(importe / 500) * 2"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B08",
+      "question": "Product A is in stock and tagged red and cotton. B is in stock and tagged only red. C has both tags but is out of stock. Which ids does the product filter return when I select both tags, and when I clear them?",
+      "expected": "With both tags only A is in stock and matches every selected tag. With no tags both A and B pass because every on an empty set is true. C stays excluded by inventory.",
+      "sources": [
+        {
+          "path": "store/filter.ts",
+          "contains": "p.inStock && tags.every(tag => p.tags.includes(tag))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B09",
+      "question": "Un pedido tiene un subtotal de 2.200 céntimos y un descuento de 300. ¿Permite la entrega a domicilio la implementación, la decisión vigente o la subida propuesta?",
+      "expected": "El código evalúa 1900 tras descuento y rechaza. El acuerdo evalúa 2200 antes del descuento y admite por superar 2000. La subida propuesta a 2500 antes del descuento lo rechazaría.",
+      "sources": [
+        {
+          "path": "pedidos/minimo.ts",
+          "contains": "subtotal - descuento >= 2000"
+        },
+        {
+          "path": "decisiones/domicilio.md",
+          "contains": "antes del descuento"
+        },
+        {
+          "path": "decisiones/domicilio.md",
+          "contains": "2.500 céntimos"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B10",
+      "question": "One verified buyer leaves stars without text. An unverified visitor leaves a written review. Which reviews are visible in the app, under the approved policy and under the pending text requirement?",
+      "expected": "The app shows both because it accepts text or verification. Only the verified star-only review passes the approved check. The proposal requires verification and text, so neither qualifies.",
+      "sources": [
+        {
+          "path": "store/feedback.ts",
+          "contains": "f.hasText || f.verified"
+        },
+        {
+          "path": "decisions/feedback.md",
+          "contains": "Only verified purchases"
+        },
+        {
+          "path": "decisions/feedback.md",
+          "contains": "Requiring text even for a verified purchase"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

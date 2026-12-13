@@ -1,0 +1,235 @@
+{
+  "files": {
+    "repo/tablero/carga.ts": "type Tarjeta = {\n  codigo: string\n  padre: string | null\n  horas: number\n  terminada: boolean\n}\n\n// Las subtareas cuelgan directamente de una tarjeta raíz.\nexport function horasPendientes(tarjetas: Tarjeta[]) {\n  return tarjetas.filter(t => !t.terminada).reduce((s, t) => s + t.horas, 0)\n}\n",
+    "repo/board/reorder.ts": "// The drop target is the id of the card to insert before.\n// A null target means the bottom of the same column.\nexport function reorder(ids: string[], dragged: string, before: string | null) {\n  const next = [...ids]\n  const target = before === null ? next.length : next.indexOf(before)\n  const from = next.indexOf(dragged)\n  if (from < 0 || target < 0) return ids\n  next.splice(from, 1)\n  next.splice(target, 0, dragged)\n  return next\n}\n",
+    "repo/tablero/edicion.ts": "type Tarea = { asunto: string; responsable: string | null; prioridad: number }\ntype Cambios = Partial<Tarea>\n\n// El servidor recibe objetos JSON.\nexport function aplicarEdicion(actual: Tarea, cambios: Cambios): Tarea {\n  return {\n    asunto: cambios.asunto ?? actual.asunto,\n    responsable: cambios.responsable ?? actual.responsable,\n    prioridad: cambios.prioridad ?? actual.prioridad\n  }\n}\n",
+    "repo/board/blocked.ts": "type Task = { id: string; dependsOn: string[]; state: \"open\" | \"done\" }\n\n// The board may load a subset of the project.\nexport function canStart(task: Task, loaded: Task[]) {\n  return !loaded.some(t => task.dependsOn.includes(t.id) && t.state === \"open\")\n}\n",
+    "repo/informes/ciclo.ts": "type Cambio = { dia: number; columna: \"pendiente\" | \"en curso\" | \"terminada\" }\n\n// Historial de una tarjeta en orden temporal.\nexport function diasEnCurso(historial: Cambio[]) {\n  const inicio = historial.find(c => c.columna === \"en curso\")\n  const fin = historial.find(c => c.columna === \"terminada\")\n  return inicio && fin ? fin.dia - inicio.dia : null\n}\n",
+    "repo/board/comments.ts": "type Post = { id: string; text: string; delivery: \"sending\" | \"saved\" }\n\nexport function optimistic(posts: Post[], localId: string, text: string): Post[] {\n  return [...posts, { id: localId, text, delivery: \"sending\" }]\n}\n\n// The callback receives the original local id and the new server id.\nexport function saved(posts: Post[], localId: string, serverId: string, text: string): Post[] {\n  return [...posts, { id: serverId, text, delivery: \"saved\" }]\n}\n",
+    "repo/informes/avance.ts": "type Punto = { estimacion: number | null; terminada: boolean }\n\nexport function avance(tareas: Punto[]) {\n  const total = tareas.reduce((s, t) => s + (t.estimacion ?? 0), 0)\n  const hecho = tareas.reduce((s, t) => s + (t.terminada ? t.estimacion ?? 0 : 0), 0)\n  return total ? Math.round(100 * hecho / total) : null\n}\n",
+    "repo/board/inbox.ts": "type Card = { id: string; archived: boolean; due: number | null; owner: string }\n\nexport function inbox(cards: Card[], user: string, today: number) {\n  return cards\n    .filter(c => !c.archived && c.owner === user && c.due !== null && c.due <= today)\n    .map(c => c.id)\n}\n",
+    "repo/tablero/fijadas.ts": "type Tarjeta = { fijada: boolean; archivada: boolean; terminada: boolean }\n\nexport function enCabecera(t: Tarjeta) {\n  return t.fijada && !t.archivada\n}\n",
+    "repo/board/mentions.ts": "type Settings = { member: boolean; muted: boolean; mentioned: boolean }\n\nexport function notifyComment(s: Settings) {\n  if (!s.member) return false\n  return s.mentioned || !s.muted\n}\n",
+    "notes/criterios/carga.md": "# Carga del tablero\n\nAcuerdo. Si una tarjeta tiene subtareas, sus horas son un resumen. Solo cuentan las horas de las subtareas pendientes. Una tarjeta sin subtareas aporta sus propias horas si está pendiente.\n",
+    "notes/criterios/edicion.md": "# Edición de tareas\n\nDecisión sobre el campo responsable. Omitirlo en una edición conserva la asignación. Enviar el valor nulo quita la asignación. Un identificador la reemplaza.\n",
+    "notes/decisions/dependencies.md": "# Dependencies\n\nApproved. Start work only when every dependency is confirmed done. A task with no dependencies is ready. A dependency missing from the loaded board is unconfirmed.\n",
+    "notes/criterios/ciclo.md": "# Tiempo en curso\n\nSe ha aprobado sumar todos los tramos que la tarjeta pasa en la columna en curso, incluidas las reaperturas. Pasar dos veces seguidas a la misma columna no debe reiniciar el tramo. El informe se limita a tarjetas ya cerradas.\n",
+    "notes/decisions/comments.md": "# Comment delivery\n\nApproved. On successful save, replace the pending copy in its original position. An acknowledgement may be delivered more than once for the same post. Two separate submissions with the same wording are independent.\n",
+    "notes/criterios/fijadas.md": "# Cabecera del tablero\n\nAprobado. Solo permanecen en la cabecera las tarjetas fijadas que sigan pendientes y no estén archivadas.\n\nSigue en discusión conservar las terminadas durante el día de cierre.\n",
+    "notes/decisions/mentions.md": "# Comment notifications\n\nApproved. Muting a board silences all comment notifications, including direct mentions. Former members must never receive notifications.\n\nA suggested exception for direct mentions of current members has not been approved.\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "question": "En el tablero tengo una tarjeta abierta de ocho horas con dos subtareas de tres y cinco. Acabo de terminar la de tres. ¿Por qué sigue saliendo una carga de trece horas y cómo aplicarías el acuerdo sobre subtareas?",
+      "expected": "Se suma el resumen de ocho y la pendiente de cinco. Identificar las tarjetas que son padres usando todas las subtareas, también las terminadas, y sumar solo las hojas pendientes. Quedan cinco horas. No eliminar las tarjetas independientes.",
+      "sources": [
+        {
+          "path": "tablero/carga.ts",
+          "contains": "padre: string | null"
+        },
+        {
+          "path": "tablero/carga.ts",
+          "contains": "filter(t => !t.terminada)"
+        },
+        {
+          "path": "criterios/carga.md",
+          "contains": "sus horas son un resumen"
+        },
+        {
+          "path": "criterios/carga.md",
+          "contains": "sin subtareas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A02",
+      "question": "Dragging B before D in the column A, B, C, D puts B at the bottom instead. What causes that, and how would you fix the move while keeping a drop onto the same card a no-op?",
+      "expected": "The target index was measured before removing B. After removal, D moved left. Recompute the target after removal or adjust it for moves to the right. Moving onto the same card does nothing. Result A, C, B, D.",
+      "sources": [
+        {
+          "path": "board/reorder.ts",
+          "contains": "const target = before === null"
+        },
+        {
+          "path": "board/reorder.ts",
+          "contains": "next.splice(from, 1)"
+        },
+        {
+          "path": "board/reorder.ts",
+          "contains": "next.splice(target, 0, dragged)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A03",
+      "question": "Al desasignar una tarea el responsable vuelve a aparecer. ¿Cómo cambiarías la edición parcial para distinguir el campo omitido del campo enviado a null, tal y como acordamos?",
+      "expected": "El operador ?? usa el valor anterior tanto al faltar el campo como con null. Comprobar presencia o distinguir undefined de null en el campo responsable. Conservar si falta, quitar con null y aceptar el identificador que se envíe. Para objetos JSON también sirve una mezcla superficial que preserve null.",
+      "sources": [
+        {
+          "path": "tablero/edicion.ts",
+          "contains": "responsable: cambios.responsable ?? actual.responsable"
+        },
+        {
+          "path": "criterios/edicion.md",
+          "contains": "Omitirlo en una edición conserva"
+        },
+        {
+          "path": "criterios/edicion.md",
+          "contains": "valor nulo quita"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A04",
+      "question": "A task depends on two others. One is done and the other is off the loaded board. Why does the app let me start, and how would you enforce the decision without blocking tasks that have no dependencies?",
+      "expected": "Current check only rejects known open dependencies. Require every dependency id to resolve to a done task. Reject the missing one, but an empty dependency list passes. Checking only the loaded subset is insufficient.",
+      "sources": [
+        {
+          "path": "board/blocked.ts",
+          "contains": "!loaded.some"
+        },
+        {
+          "path": "board/blocked.ts",
+          "contains": "task.dependsOn.includes(t.id)"
+        },
+        {
+          "path": "decisions/dependencies.md",
+          "contains": "every dependency is confirmed done"
+        },
+        {
+          "path": "decisions/dependencies.md",
+          "contains": "no dependencies is ready"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A05",
+      "question": "Una tarjeta pasa a en curso el día 2, se termina el 5, se reabre en curso el 8 y se termina el 10. ¿Cómo ajustarías el informe para contar el tiempo real de trabajo según la decisión? ¿Cuántos días saldrían?",
+      "expected": "La función usa el primer inicio y el primer fin. Recorrer las transiciones ordenadas, sumar cada salida menos entrada en curso y volver a contar al reabrir sin reiniciar la entrada ante repeticiones de columna. Resultado (5−2)+(10−8)=5 días. También sirve sumar diferencias entre cambios contiguos si el estado previo es en curso.",
+      "sources": [
+        {
+          "path": "informes/ciclo.ts",
+          "contains": "historial.find(c => c.columna === \"en curso\")"
+        },
+        {
+          "path": "informes/ciclo.ts",
+          "contains": "historial.find(c => c.columna === \"terminada\")"
+        },
+        {
+          "path": "criterios/ciclo.md",
+          "contains": "todos los tramos"
+        },
+        {
+          "path": "criterios/ciclo.md",
+          "contains": "no debe reiniciar el tramo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A06",
+      "question": "A comment appears once while sending and twice after it is saved. How would you reconcile the acknowledgement with the pending post if two different posts can have identical text and acknowledgements may repeat?",
+      "expected": "The save handler appends without using the local id. Match by local id and replace that element in place with the server id and saved state. Do nothing on another acknowledgement for the same completed post. Do not merge unrelated posts by text.",
+      "sources": [
+        {
+          "path": "board/comments.ts",
+          "contains": "id: localId"
+        },
+        {
+          "path": "board/comments.ts",
+          "contains": "id: serverId"
+        },
+        {
+          "path": "decisions/comments.md",
+          "contains": "replace the pending copy"
+        },
+        {
+          "path": "decisions/comments.md",
+          "contains": "more than once"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A07",
+      "question": "En el avance hay una tarea terminada de dos puntos, otra abierta de cuatro y una terminada sin estimación. ¿Qué porcentaje se muestra? ¿Qué devuelve si todas carecen de estimación?",
+      "expected": "Se suman dos puntos completados de seis estimados. Se redondea 100 × 2/6 a 33 %. Sin puntos totales devuelve null.",
+      "sources": [
+        {
+          "path": "informes/avance.ts",
+          "contains": "t.estimacion ?? 0"
+        },
+        {
+          "path": "informes/avance.ts",
+          "contains": "Math.round(100 * hecho / total) : null"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A08",
+      "question": "All four cards belong to me. A is due today, B was due yesterday but is archived, C has no due date and D is due tomorrow. Which ids reach my inbox today and which will reach it tomorrow if nothing changes?",
+      "expected": "The inbox includes only unarchived, assigned cards with a non-null due date at or before today. A today. A and D tomorrow.",
+      "sources": [
+        {
+          "path": "board/inbox.ts",
+          "contains": "!c.archived && c.owner === user"
+        },
+        {
+          "path": "board/inbox.ts",
+          "contains": "c.due !== null && c.due <= today"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A09",
+      "question": "Acabo de terminar una tarjeta fijada que no está archivada. ¿Se mantiene en la cabecera según el código, según lo aprobado y según la idea que sigue en discusión?",
+      "expected": "El código la mantiene porque solo comprueba fijación y archivo. La decisión vigente la quita al terminar. La idea pendiente la mantendría durante el día de cierre.",
+      "sources": [
+        {
+          "path": "tablero/fijadas.ts",
+          "contains": "t.fijada && !t.archivada"
+        },
+        {
+          "path": "criterios/fijadas.md",
+          "contains": "sigan pendientes"
+        },
+        {
+          "path": "criterios/fijadas.md",
+          "contains": "día de cierre"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A10",
+      "question": "I muted a board but someone mentioned me directly in a comment. As a current member, would I be notified in the implementation, under the approved rule, and under the suggested exception?",
+      "expected": "The implementation notifies a mentioned current member even if muted. The approved rule suppresses the notification. The suggested exception would notify, but is not approved.",
+      "sources": [
+        {
+          "path": "board/mentions.ts",
+          "contains": "if (!s.member) return false"
+        },
+        {
+          "path": "board/mentions.ts",
+          "contains": "s.mentioned || !s.muted"
+        },
+        {
+          "path": "decisions/mentions.md",
+          "contains": "including direct mentions"
+        },
+        {
+          "path": "decisions/mentions.md",
+          "contains": "has not been approved"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

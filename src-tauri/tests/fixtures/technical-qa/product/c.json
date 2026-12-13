@@ -1,0 +1,218 @@
+{
+  "files": {
+    "repo/escucha/historial.ts": "type Tramo = { desde: number; hasta: number }\n\n// Cada tramo registra segundos del episodio realmente reproducidos.\n// Volver atrás puede generar tramos solapados.\nexport function segundosEscuchados(tramos: Tramo[]) {\n  return tramos.reduce((s, t) => s + t.hasta - t.desde, 0)\n}\n",
+    "repo/player/queue.ts": "type Queue = { episodes: string[]; active: number }\n\n// An episode id occurs at most once in the queue.\nexport function removeEpisode(q: Queue, episodeId: string): Queue {\n  const episodes = q.episodes.filter(id => id !== episodeId)\n  return { episodes, active: Math.min(q.active, episodes.length - 1) }\n}\n",
+    "repo/descargas/limite.ts": "type Audio = { id: string; mb: number }\n\n// La lista de candidatos llega en orden de preferencia.\nexport function elegirDescargas(candidatos: Audio[], libreMb: number) {\n  return candidatos.filter(a => a.mb <= libreMb).map(a => a.id)\n}\n",
+    "repo/player/details.ts": "type Episode = { id: string; title: string }\ntype Load = (id: string) => Promise<Episode>\n\nlet selected: string | null = null\nlet details: Episode | null = null\n\nexport async function selectEpisode(id: string, load: Load) {\n  selected = id\n  details = await load(id)\n}\n\nexport function panel() {\n  return { selected, details }\n}\n",
+    "repo/escucha/silencios.ts": "type Reproduccion = { episodio: string; duracionSeg: number; omitirSilencios: boolean }\n\n// Un registro por reproducción iniciada en la semana.\nexport function tiempoMarcado(registros: Reproduccion[]) {\n  return registros.filter(r => r.omitirSilencios)\n    .reduce((s, r) => s + r.duracionSeg, 0)\n}\n",
+    "repo/feed/import.ts": "type Entry = { show: string; guid: string; title: string; audio: string }\n\n// The publisher can correct the title and audio URL in a later import.\nexport function sync(existing: Entry[], incoming: Entry[]) {\n  const known = new Set(existing.map(e => e.audio))\n  return existing.concat(incoming.filter(e => !known.has(e.audio)))\n}\n",
+    "repo/escucha/reloj.ts": "export function minutosRestantes(totalSeg: number, escuchadoSeg: number, velocidad: number) {\n  const resto = Math.max(0, totalSeg - escuchadoSeg)\n  return Math.ceil(resto / velocidad / 60)\n}\n",
+    "repo/player/quality.ts": "type Stream = { name: string; kbps: number }\n\nexport function selectStream(streams: Stream[], limit: number) {\n  const sorted = [...streams].sort((a, b) => b.kbps - a.kbps)\n  return sorted.find(s => s.kbps <= limit)?.name ?? sorted.at(-1)?.name ?? null\n}\n",
+    "repo/descargas/limpieza.ts": "type Episodio = { favorito: boolean; terminado: boolean; diasSinEscuchar: number }\n\nexport function borrarDescarga(e: Episodio) {\n  return e.terminado && e.diasSinEscuchar >= 7\n}\n",
+    "repo/feed/trailers.ts": "type Episode = { trailer: boolean; followed: boolean; played: boolean }\n\nexport function autoplay(e: Episode) {\n  return e.followed && !e.played\n}\n",
+    "notes/producto/historial.md": "# Segundos de episodio escuchados\n\nAprobado. En la historia de un episodio se cuenta una sola vez cada segundo de contenido reproducido. Dos pasadas sobre el mismo tramo no aumentan el resultado.\n",
+    "notes/product/queue.md": "# Removing queued episodes\n\nApproved. Removing an earlier episode must keep the same episode playing. Removing the active one moves playback to its successor, or to the previous episode if it was last. An empty queue has active index −1.\n",
+    "notes/producto/descargas.md": "# Selección de descargas\n\nDecisión de producto. Se recorren los episodios en el orden recibido, guardando cada uno si todavía cabe entero. Se puede saltar un episodio demasiado grande y seguir buscando otros más pequeños. No se altera el orden de prioridad.\n",
+    "notes/product/metadata.md": "# Catalogue updates\n\nApproved. An episode is identified by its show and the publisher’s GUID within that show. A later entry for that identity replaces its title and audio URL. For repeats within one batch the final entry wins.\n",
+    "notes/producto/limpieza.md": "# Limpieza de descargas\n\nAprobado. Las descargas de favoritos se conservan aunque el episodio esté terminado. El resto puede borrarse a partir de siete días sin escuchar si se terminó.\n\nTambién se ha planteado borrar favoritos terminados tras treinta días sin escuchar. Sigue pendiente.\n",
+    "notes/product/autoplay.md": "# Autoplay\n\nApproved. Only unplayed full episodes from followed shows can start automatically. Do not start trailers automatically.\n\nAllowing unplayed trailers of followed shows is under discussion.\n"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "question": "Escucho los segundos 0 a 40 de un episodio, retrocedo y escucho del 25 al 60. ¿Cómo corregirías el historial para seguir la decisión sobre repeticiones? ¿Cuántos segundos cuenta hoy y cuántos debería contar?",
+      "expected": "Suma 40 y 35 y obtiene 75. Hay 15 segundos solapados y la unión cubre 60. Calcular la unión de los tramos del episodio, por ejemplo ordenar por inicio, fusionar solapados con el mayor final y sumar longitudes.",
+      "sources": [
+        {
+          "path": "escucha/historial.ts",
+          "contains": "s + t.hasta - t.desde"
+        },
+        {
+          "path": "producto/historial.md",
+          "contains": "una sola vez cada segundo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C02",
+      "question": "The queue is A, B, C and B is playing. When I remove A it jumps to C. How would you fix the index under the queue policy, including when the playing episode is the last one and I remove it?",
+      "expected": "The current index stays 1 after removing A, now pointing to C. Decrement when removing an earlier item, or find the still-playing id in the new list. If the active item is removed, use the same index for a successor or clamp to the previous item when removing the last. Empty must yield −1.",
+      "sources": [
+        {
+          "path": "player/queue.ts",
+          "contains": "q.episodes.filter"
+        },
+        {
+          "path": "player/queue.ts",
+          "contains": "Math.min(q.active, episodes.length - 1)"
+        },
+        {
+          "path": "product/queue.md",
+          "contains": "keep the same episode playing"
+        },
+        {
+          "path": "product/queue.md",
+          "contains": "if it was last"
+        },
+        {
+          "path": "product/queue.md",
+          "contains": "active index −1"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C03",
+      "question": "Tengo 100 MB libres y tres episodios de 60, 50 y 35 MB en ese orden. ¿Por qué se ofrecen los tres para descargar y qué harías para respetar la selección acordada? ¿Cuáles quedarían?",
+      "expected": "Se compara cada tamaño con el espacio inicial. Recorrer en el orden dado, descontar solo los seleccionados y seguir si uno no cabe. Elegir 60 y 35, saltar 50 al quedar 40.",
+      "sources": [
+        {
+          "path": "descargas/limite.ts",
+          "contains": "filter(a => a.mb <= libreMb)"
+        },
+        {
+          "path": "producto/descargas.md",
+          "contains": "si todavía cabe entero"
+        },
+        {
+          "path": "producto/descargas.md",
+          "contains": "seguir buscando otros más pequeños"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C04",
+      "question": "I select episode A and immediately select B. B loads first, but the panel later shows A under the B selection. What causes this and how would you prevent a late response from taking over?",
+      "expected": "Both calls independently overwrite details after awaiting. Guard the assignment after load by checking the active selection or a per-request generation, or use equivalent cancellation ensuring obsolete completions cannot commit. With B selected, A must not overwrite B when it completes.",
+      "sources": [
+        {
+          "path": "player/details.ts",
+          "contains": "selected = id"
+        },
+        {
+          "path": "player/details.ts",
+          "contains": "details = await load(id)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C05",
+      "question": "El contador de omitir silencios marca 900 segundos esta semana. ¿Podemos decir que hemos ahorrado esos 900 segundos? ¿Qué registrarías para saber cuánto contenido en silencio se ha saltado realmente?",
+      "expected": "El contador suma duraciones completas de episodios iniciados con la opción activa. No mide silencio saltado, ni garantiza escucha completa. Medir saltos realmente ejecutados por la función y sumar la duración de contenido omitido en esos eventos de la semana, distinguiendo búsquedas manuales. Se admite un contador equivalente del reproductor.",
+      "sources": [
+        {
+          "path": "escucha/silencios.ts",
+          "contains": "filter(r => r.omitirSilencios)"
+        },
+        {
+          "path": "escucha/silencios.ts",
+          "contains": "s + r.duracionSeg"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C06",
+      "question": "A publisher fixes an episode’s audio URL and title. The import now lists it twice. How would you make sync follow the approved identity rule if two shows can reuse a GUID and a batch may contain repeated entries?",
+      "expected": "Existing URLs are used as keys so a corrected URL appends. Index by the pair of show and GUID, keeping different shows distinct. Update metadata in place or replace on each incoming entry, including already-seen identities in the same batch, so the final entry wins.",
+      "sources": [
+        {
+          "path": "feed/import.ts",
+          "contains": "existing.map(e => e.audio)"
+        },
+        {
+          "path": "feed/import.ts",
+          "contains": "!known.has(e.audio)"
+        },
+        {
+          "path": "product/metadata.md",
+          "contains": "show and the publisher’s GUID"
+        },
+        {
+          "path": "product/metadata.md",
+          "contains": "final entry wins"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C07",
+      "question": "Un episodio dura 3.600 segundos y llevo 2.680 escuchados. A velocidad 1,5, ¿cuántos minutos restantes muestra el reloj? ¿Qué devuelve si la posición supera la duración?",
+      "expected": "Restan 920 segundos de contenido. Se redondea hacia arriba 920/1,5/60 a 11 minutos. Si se supera el final queda cero por el límite inferior.",
+      "sources": [
+        {
+          "path": "escucha/reloj.ts",
+          "contains": "Math.max(0, totalSeg - escuchadoSeg)"
+        },
+        {
+          "path": "escucha/reloj.ts",
+          "contains": "Math.ceil(resto / velocidad / 60)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C08",
+      "question": "I have three streams named low, medium and high at 64, 128 and 256 kbps respectively. Which one does the player select at a 128 kbps limit, which at 40 kbps, and what happens with no streams?",
+      "expected": "Descending selection includes the equal bitrate, so medium at 128. At 40 no stream qualifies, so it falls back to low. With none available it returns null.",
+      "sources": [
+        {
+          "path": "player/quality.ts",
+          "contains": "b.kbps - a.kbps"
+        },
+        {
+          "path": "player/quality.ts",
+          "contains": "s.kbps <= limit"
+        },
+        {
+          "path": "player/quality.ts",
+          "contains": "sorted.at(-1)?.name ?? null"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C09",
+      "question": "Tengo descargado un episodio favorito que terminé y no escucho desde hace 35 días. ¿Lo borraría la limpieza actual, la norma aprobada o la alternativa que aún se discute?",
+      "expected": "El código actual lo borra porque está terminado y supera siete días, sin comprobar favorito. El acuerdo protege los favoritos. La propuesta pendiente permitiría borrarlo al superar treinta días.",
+      "sources": [
+        {
+          "path": "descargas/limpieza.ts",
+          "contains": "e.terminado && e.diasSinEscuchar >= 7"
+        },
+        {
+          "path": "producto/limpieza.md",
+          "contains": "favoritos se conservan"
+        },
+        {
+          "path": "producto/limpieza.md",
+          "contains": "treinta días"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "C10",
+      "question": "A trailer belongs to a show I follow and I have never played it. Will it start automatically in the current implementation? How does that compare with the approved policy and the idea under discussion?",
+      "expected": "The code returns true because the show is followed and the trailer is unplayed. Approved policy excludes trailers. The pending idea would permit it.",
+      "sources": [
+        {
+          "path": "feed/trailers.ts",
+          "contains": "e.followed && !e.played"
+        },
+        {
+          "path": "product/autoplay.md",
+          "contains": "Do not start trailers automatically"
+        },
+        {
+          "path": "product/autoplay.md",
+          "contains": "under discussion"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}
