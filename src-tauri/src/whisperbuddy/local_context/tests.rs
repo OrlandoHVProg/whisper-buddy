@@ -456,6 +456,69 @@ fn bilingual_expansion_is_bounded_even_for_repeated_concepts() {
 }
 
 #[test]
+fn action_queries_distinguish_a_draft_from_deletion_and_literal_names() {
+    let save = files::SearchTerms::new("¿Cómo guardo el borrador de una factura?").unwrap();
+    let delete = files::SearchTerms::new("¿Cómo borro una factura?").unwrap();
+    assert!(save.expression.contains("\"draft\"*"));
+    assert!(!save.expression.contains("\"delet\"*"));
+    assert!(delete.expression.contains("\"delet\"*"));
+    let named = files::SearchTerms::new("fetch_invoice_draft").unwrap();
+    assert!(!named.descriptive);
+    assert_eq!(named.expression, "\"fetch_invoice_draft\"*");
+}
+
+#[test]
+fn action_order_keeps_two_adjacent_calls_as_separate_authorized_citations() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/queue.ts", concat!(
+        "export async function publish(item) {\n",
+        "  const saved = await saveDraft(item);\n",
+        "  const sent = await sendDraft(saved);\n",
+        "  return sent;\n}\n",
+    ));
+    fixture.write("repo/src/messages.ts", concat!(
+        "const messages = ['save draft', 'send draft'];\n",
+        "// await saveDraft(item)\n// await sendDraft(item)\n",
+    ));
+    git(&root, &["add", "src/queue.ts", "src/messages.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("queue");
+    add(&index, Kind::Git, root, Scope::Meeting("queue".into()), false);
+    for query in ["¿Guarda el borrador antes de enviarlo?", "Does it save the draft before sending it?"] {
+        let hits = index.search(scope, query, false, 2).unwrap();
+        assert_eq!(hits.len(), 2, "{query}");
+        assert!(hits.iter().all(|hit| hit.relative_path.ends_with("queue.ts")));
+        assert!(hits.iter().any(|hit| hit.start_line == 2));
+        assert!(hits.iter().any(|hit| hit.start_line == 3));
+        for hit in hits {
+            assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
+        }
+        assert!(index.search(scope, query, true, 5).unwrap().is_empty());
+        assert!(index.search(meeting("unrelated"), query, false, 5).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn case_insensitive_match_prefers_a_real_conversion_over_a_repeated_label() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/names.ts",
+        "export function compare(name) { return name.toLowerCase() === other.toLowerCase(); }\n");
+    fixture.write("repo/src/labels.ts",
+        "export const example = 'compare name.toLowerCase() in uppercase and lowercase';\n");
+    git(&root, &["add", "src/names.ts", "src/labels.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("names");
+    add(&index, Kind::Git, root, Scope::Meeting("names".into()), true);
+    for query in ["¿Cómo compara el nombre sin distinguir mayúsculas?", "How does it compare a name ignoring case?"] {
+        let hits = index.search(scope, query, true, 3).unwrap();
+        assert!(hits[0].relative_path.ends_with("names.ts"), "{query}");
+        assert!(hits.iter().any(|hit| hit.relative_path.ends_with("labels.ts")));
+    }
+}
+
+#[test]
 fn nested_declarations_keep_their_own_citations_and_enclosing_search_terms() {
     let (fixture, root, _) = graph_repo();
     fixture.write(

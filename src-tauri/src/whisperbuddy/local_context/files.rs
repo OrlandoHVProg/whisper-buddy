@@ -1164,6 +1164,8 @@ pub(super) struct SearchTerms {
     implementation: bool,
     behavior: bool,
     conditional: bool,
+    sequence: bool,
+    normalization: bool,
     duration: bool,
     shortcut_lookup: bool,
     pub(super) descriptive: bool,
@@ -1300,11 +1302,21 @@ impl SearchTerms {
         let duration = ["how long", "how often", "cuánto tiempo", "cuanto tiempo", "cada cuánto",
             "cada cuanto", "cuántos segundos", "how many seconds", "timeout", "duration", "intervalo"]
             .iter().any(|phrase| lower.contains(phrase));
+        let sequence = behavior && literal_words.iter().any(|w| matches!(w.as_str(),
+            "antes" | "después" | "despues" | "luego" | "mientras" | "primero" |
+            "before" | "after" | "then" | "while" | "first"));
+        let normalization = behavior && literal_words.iter().any(|word| {
+            ["mayúscul", "mayuscul", "minúscul", "minuscul", "accent", "acent", "tilde",
+                "diacri", "normaliz", "case", "uppercase", "lowercase"]
+                .iter().any(|stem| word.starts_with(stem))
+        });
         let conditional = literal_words.iter().any(|w| matches!(w.as_str(),
             "if" | "when" | "unless" | "why" | "si" | "cuando" | "cuándo" | "cómo" | "como" |
             "happens" | "pasa" | "ocurre" | "which" | "cuál" | "cual" | "depende" | "condición"
             | "condicion" | "condition" | "impide" | "evita" | "requires" | "requiere"))
-            || lower.contains("how does") || lower.contains("por qué") || lower.contains("por que");
+            || lower.contains("how does") || lower.contains("por qué") || lower.contains("por que")
+            || lower.trim_start_matches('¿').starts_with("al ")
+            || literal_words.iter().any(|w| matches!(w.as_str(), "durante" | "whether"));
         let shortcut_lookup = descriptive && !implementation && code_intent.is_none()
             && literal_words.iter().any(|w| matches!(w.as_str(),
                 "atajo" | "atajos" | "hotkey" | "shortcut" | "keybind" | "keybinding"))
@@ -1315,11 +1327,21 @@ impl SearchTerms {
         const DESCRIPTIVE_TERMS: &[&[&str]] = &[
             &["guard", "save", "saving", "writ", "persist"],
             &["lectur", "leer", "read", "carg", "load"],
+            // A draft is a document, not a request to delete one.
+            &["borrador", "draft"],
             &["borr", "elimin", "delet", "remov"],
             &["archivo", "file", "fichero"],
-            &["busca", "búsque", "busque", "encuentr", "search", "lookup", "find"],
+            &["busca", "búsque", "busque", "encuentr", "encontr", "search", "lookup", "find"],
             &["enví", "envia", "enviad", "send", "submit", "sent", "transmit"],
-            &["valid", "verific", "comprueb", "check"],
+            &["valid", "verific", "comprueb", "comprob", "check"],
+            &["descarg", "download"],
+            &["tempor", "tmp"],
+            &["coincid", "match", "mismatch"],
+            &["sustitu", "reemplaz", "sobrescri", "replac", "overwrit"],
+            &["mayúscul", "mayuscul", "minúscul", "minuscul", "lowercase", "uppercase", "casefold"],
+            &["agrup", "group"],
+            &["motor", "engine"],
+            &["directo", "live", "streaming"],
             &["permis", "permission", "access", "acceso", "consent"],
             &["activ", "enabl", "habilit"],
             &["paus", "suspend"],
@@ -1410,7 +1432,7 @@ impl SearchTerms {
             &["muestr", "sample"],
             &["voz", "voice", "speech"],
             &["sonido", "sound", "audio"],
-            &["altav", "speaker"],
+            &["altav", "speaker", "habl", "talker"],
             &["silencio", "silence", "silent"],
             &["ruido", "noise"],
             &["segund", "second"],
@@ -1486,6 +1508,7 @@ impl SearchTerms {
                     // identifiers such as load, handle and version.
                     if matches!(word.as_str(), "lo" | "yo" | "han" | "hay" | "ya" | "va" | "pero"
                         | "estoy" | "dos" | "más" | "todavía" | "than" | "none" | "me" | "le"
+                        | "no" | "había" | "habia" | "tienen" | "tiene"
                         | "te" | "les" | "nosotros" | "durante" | "podría" | "podria" | "pueden") {
                         return None;
                     }
@@ -1526,6 +1549,10 @@ impl SearchTerms {
                         // prefix is used identically by FTS and local ranking.
                         let stem = ["iendo", "ando", "ados", "adas", "ing", "ed", "es", "s"]
                             .iter().find_map(|suffix| word.strip_suffix(suffix)
+                                .filter(|stem| stem.chars().count() >= 5))
+                            // Keep a final e when stripping -ed would make
+                            // the remaining prefix too short (e.g. cached).
+                            .or_else(|| word.ends_with("ed").then(|| word.strip_suffix('d')).flatten()
                                 .filter(|stem| stem.chars().count() >= 5))
                             .unwrap_or(word);
                         Some(vec![stem.to_owned()])
@@ -1586,6 +1613,8 @@ impl SearchTerms {
             implementation,
             behavior: behavior && !shortcut_lookup,
             conditional,
+            sequence,
+            normalization,
             duration,
             shortcut_lookup,
             descriptive,
@@ -1732,16 +1761,39 @@ impl SearchTerms {
         let mut tested = 0u32;
         let mut interval = false;
         let mut predicate = false;
+        let mut operation = 0;
         for line in hit.text.lines().map(str::trim_start) {
-            if line.starts_with(['/', '#', '*', '<', '"', '\'', '`'])
+            if line.starts_with(['/', '#', '<', '"', '\'', '`'])
+                || line.starts_with("* ") || line.starts_with("*/")
                 || line.starts_with("import ") || line.starts_with("use ")
             {
                 continue;
             }
             let prefix = line.split(['"', '\'', '`']).next().unwrap_or_default();
+            let prefix = prefix.split_once("//").map_or(prefix, |(code, _)| code);
             let (covered, nearby, _) = self.coverage_in(prefix, &mut window, &mut cursor);
             names |= covered;
             near |= nearby > 1;
+            // A single expression connecting different concepts is stronger
+            // evidence than the same names spread over unrelated UI fields.
+            // Count the strongest such operation once, regardless of length.
+            let concepts = covered.count_ones();
+            if self.normalization && concepts > 0 && [
+                ".normalize(", ".replace(", "lowercase(", "uppercase(", "LowerCase(",
+                "UpperCase(", "casefold(", "ignore_ascii_case(",
+            ].iter().any(|operation| prefix.contains(operation)) {
+                operation = operation.max(16);
+            }
+            if concepts >= 2 && !self.duration {
+                let returns = prefix.contains("return ") && (prefix.contains(" ? ")
+                    || prefix.contains("&&") || prefix.contains("||") || prefix.starts_with("if "));
+                let applies = self.implementation && concepts >= 3 && prefix.contains('(')
+                    && (prefix.contains('.') || prefix.contains("::"));
+                let awaited = self.sequence && (prefix.contains("await ") || prefix.contains(".await"));
+                if returns || awaited || applies {
+                    operation = operation.max(3 * concepts.min(4) as i32 + if awaited { 6 } else { 0 });
+                }
+            }
             if self.duration && line.bytes().any(|b| b.is_ascii_digit()) {
                 let lower = prefix.to_ascii_lowercase();
                 interval |= ["ms", "duration", "second", "interval", "timeout", "millis"]
@@ -1756,7 +1808,7 @@ impl SearchTerms {
                 // A comparison that computes a result is often the answer to
                 // the question; callers and labels can mention the same terms.
                 predicate |= covered != 0 && (prefix.contains(" = ") || prefix.contains(": ")
-                    || prefix.contains("else if ") || prefix.starts_with("return "));
+                    || prefix.contains("else if ") || prefix.contains("return "));
             }
             branch |= prefix.starts_with("if ") || prefix.starts_with("match ")
                 || prefix.contains("return ") || prefix.contains(" ? ")
@@ -1768,7 +1820,7 @@ impl SearchTerms {
             return relationship + if interval { 20 } else { 0 };
         }
         let decision = 5 * guards.min(3) + 5 * tested.count_ones().min(2) as i32;
-        relationship + decision + if predicate { 8 } else { 0 }
+        relationship + decision + operation + if predicate { 8 } else { 0 }
     }
 
     fn evidence(&self, hit: &super::ContextHit) -> (u32, i32) {
@@ -1853,10 +1905,6 @@ impl SearchTerms {
                 && hit.text.chars().any(|c| c.is_ascii_digit()) && heading & body != 0
                 && (hit.text.contains('=') || hit.text.contains(':')) {
                 score += 12;
-            }
-            if self.behavior && hit.text.len() < 240 && heading & body != 0 &&
-                (hit.text.contains(".replace(") || hit.text.contains(".normalize(")) {
-                score += 10;
             }
             if !self.prefers_tests() && (hit.text.contains("assert!(") || hit.text.contains("assert_eq!(")) {
                 score -= 6;
@@ -1946,13 +1994,13 @@ impl SearchTerms {
         // A declaration can end just before its guard or fallback. Prefer
         // complementary evidence at that exact boundary, without joining
         // fragments or fetching any passage outside the authorised shortlist.
-        if self.behavior && self.conditional && !self.duration && !self.prefers_tests() {
+        if self.behavior && (self.conditional || self.sequence) && !self.duration && !self.prefers_tests() {
             let mut boundaries = HashMap::new();
-            for (candidate, mask, _) in &ranked {
+            for (index, (candidate, mask, _)) in ranked.iter().enumerate() {
                 let hit = &candidate.hit;
                 if *mask != 0 && hit.kind == Kind::Git && is_code(&hit.relative_path)
                     && !super::graphify::is_test_path(&hit.relative_path) {
-                    boundaries.insert((&hit.source_id, &hit.relative_path, hit.end_line), *mask);
+                    boundaries.insert((&hit.source_id, &hit.relative_path, hit.end_line), index);
                 }
             }
             let mut boosts = Vec::new();
@@ -1960,9 +2008,29 @@ impl SearchTerms {
                 let hit = &candidate.hit;
                 if *mask == 0 || hit.kind != Kind::Git { continue; }
                 let key = (&hit.source_id, &hit.relative_path, hit.start_line.saturating_sub(1));
-                let Some(previous) = boundaries.get(&key) else { continue };
+                let Some(&prior) = boundaries.get(&key) else { continue };
+                let previous = ranked[prior].1;
+                if previous & mask == 0 { continue; }
                 let extra = (previous & !mask).count_ones();
-                if previous & mask != 0 && extra != 0 && hit.text.lines().any(|line| {
+                // A sequence question needs both steps. Match concepts in
+                // the awaited calls themselves, not just in their file names.
+                if self.sequence {
+                    let awaited = |line: &str| {
+                        let prefix = line.split(['"', '\'', '`']).next().unwrap_or_default().trim_start();
+                        if !prefix.starts_with(['/', '#', '*']) && (prefix.contains("await ") || prefix.contains(".await")) {
+                            self.coverage(prefix).0
+                        } else { 0 }
+                    };
+                    let before = ranked[prior].0.hit.text.lines().next_back().map_or(0, awaited);
+                    let after = hit.text.lines().next().map_or(0, awaited);
+                    if before & after != 0 && before != after {
+                        let bonus = 7 * (before | after).count_ones().min(4) as i32;
+                        boosts.push((prior, bonus));
+                        boosts.push((i, bonus));
+                        continue;
+                    }
+                }
+                if extra != 0 && self.conditional && hit.text.lines().any(|line| {
                     let line = line.trim_start();
                     line.starts_with("if ") || line.starts_with("return ") || line.starts_with("else ")
                 }) {
