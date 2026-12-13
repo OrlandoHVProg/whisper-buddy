@@ -37,6 +37,7 @@ pub(super) struct Intent {
     pub subjects: Vec<String>,
     pub separate_predicates: bool,
     pub action: bool,
+    pub predicates: String,
 }
 
 fn broad(w: &str) -> bool {
@@ -154,10 +155,13 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         .collect();
     let words = word_classes(&bounded);
     // Auxiliary verbs are not independent actions.
-    let action = words.iter().any(|(w, tag)| {
-        tag == "Verb"
-            && !matches!(
-                fold(w).as_str(),
+    let predicates = words
+        .iter()
+        .filter(|(_, tag)| tag == "Verb")
+        .map(|(w, _)| fold(w))
+        .filter(|w| {
+            !matches!(
+                w.as_str(),
                 "did"
                     | "do"
                     | "does"
@@ -192,7 +196,11 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
                     | "mentions"
                     | "lists"
             )
-    });
+        })
+        .take(8)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let action = !predicates.is_empty();
     let separate_predicates = words.iter().enumerate().any(|(i, (w, _))| {
         if !matches!(fold(w).as_str(), "and" | "y") {
             return false;
@@ -372,6 +380,7 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         subjects: entities(raw),
         separate_predicates,
         action,
+        predicates,
         person: person.then_some(q),
         literal: words.iter().any(|(w, _)| label(&fold(w))),
         head,
@@ -682,7 +691,7 @@ impl Question {
                 && key & matches == 0
                 && (same || intent.literal || !intent.action)
                 && !self.facts.has_unit()
-                && (!self.facts.constrained() || self.facts.unbound_value())
+                && (!self.facts.constrained() || self.facts.unbound_value() || intent.literal)
             {
                 return false;
             }
@@ -714,12 +723,20 @@ impl Question {
         if self.facts.constrained() && !self.facts.unbound_value() {
             return true;
         }
-        if self.intent.head.is_some() && self.supports_focus(passage) && matched != 0 {
+        if self.intent.head.is_some()
+            && self.supports_focus(passage)
+            && matched != 0
+            && !self.intent.literal
+        {
             return true;
         }
         // Require independent evidence for a compound requested
         // property, not merely a repeated place, modifier or date.
-        let needed = nouns.count_ones().min(2);
+        let needed = if self.intent.literal {
+            nouns.count_ones()
+        } else {
+            nouns.count_ones().min(2)
+        };
         matched.count_ones() >= needed
             || matched != 0
                 && self.intent.action

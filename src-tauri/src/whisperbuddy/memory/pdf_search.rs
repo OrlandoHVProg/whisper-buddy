@@ -734,12 +734,12 @@ pub(super) fn interview(
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
             );
+        let predicates = q.coverage(&q.intent.predicates) & !name_terms;
+        let action_match = !q.intent.literal && predicates & lexical_scope != 0;
+        let named_action = !q.intent.literal && q.intent.action && (named || q.preferred(role));
         if !translated
             && (!on_topic
-                || !q.noun_support(&passage, name_terms)
-                    && !q.preferred(role)
-                    && !named
-                    && q.intent.subjects.is_empty())
+                || !q.noun_support(&passage, name_terms) && !named_action && !action_match)
         {
             continue;
         }
@@ -751,9 +751,12 @@ pub(super) fn interview(
             let contextual = topical.count_ones() >= 2 && (matches != 0 || focus == 0);
             let topical_translation = translated
                 || !q.intent.literal
+                    && (matches != 0 || q.intent.attribute.is_none())
                     && (q.preferred(role) || named)
                     && meaning.boost >= 36
                     && (!same || q.intent.attribute.is_none());
+            // The action and object can identify evidence even when
+            // the answer names an instrument rather than its category.
             let evidence = contextual
                 && (q.intent.head.is_none()
                     || q.intent.action && same && matches != 0
@@ -766,7 +769,8 @@ pub(super) fn interview(
                 && (q.roles.is_empty() || !same && !q.preferred(role) && topical.count_ones() < 2)
                 && focus.count_ones() >= 2
                 && matches.count_ones() < 2
-                && (q.intent.subjects.is_empty() || page_scope == 0)
+                && !action_match
+                && !named_action
             {
                 continue;
             }
