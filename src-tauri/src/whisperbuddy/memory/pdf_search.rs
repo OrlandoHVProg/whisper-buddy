@@ -608,7 +608,7 @@ pub(super) fn interview(
             .or_else(|| document_role(&name, &text));
         if q.strict
             && known != scoped
-            && (q.facts.constrained() || q.intent.literal || known.count_ones() >= 2)
+            && (q.facts.constrained() || q.intent.literal || known != 0)
             && !(q.roles.len() == 1
                 && q.preferred(role)
                 && !doc_entities
@@ -618,19 +618,19 @@ pub(super) fn interview(
             continue;
         }
         if q.strict && !q.supports_focus(&passage) {
-            let topical = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
+            // A company name, role and unrelated concepts on the same
+            // page do not establish the requested attribute.
             if q.intent.literal
-                || topical.count_ones() < 2
-                || !scope.is_empty() && !q.preferred(role)
+                || !scope.is_empty()
+                || (q.coverage(&passage) & !name_terms).count_ones() < 2
             {
                 continue;
             }
         }
-        // If a direct, specific question has only a company or project
-        // in common with the excerpt, a semantic neighbour is not proof.
-        if q.strict && !q.facts.constrained() && !scope.is_empty() {
-            let topical = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
-            if topical == 0 {
+        if q.strict && !q.facts.constrained() {
+            let topical = q.coverage(&passage) & !name_terms;
+            let focus = q.coverage(&q.intent.topic) & !name_terms;
+            if topical == 0 || (focus != 0 && topical & focus == 0) {
                 continue;
             }
             if q.intent.literal && !scope.is_empty() && scoped == 0 {
@@ -640,7 +640,7 @@ pub(super) fn interview(
         // The two sources may express either side in different units
         // or supply distinct parts. Never require both to contain the
         // requested result of a calculation.
-        let backed = q.facts.supports(&passage);
+        let backed = q.grounded_value(&passage, name_terms);
         if !backed && !q.multi {
             continue;
         }

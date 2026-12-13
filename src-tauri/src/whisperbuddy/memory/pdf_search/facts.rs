@@ -382,6 +382,10 @@ impl Facts {
         }
     }
 
+    pub(super) fn metric(&self) -> bool {
+        self.percentage || self.date
+    }
+
     pub(super) fn constrained(&self) -> bool {
         self.date
             || self.value.is_some()

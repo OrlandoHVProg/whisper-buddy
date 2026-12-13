@@ -592,3 +592,28 @@ fn mentioning_several_documents_does_not_establish_a_missing_field() {
     set_consent(&db, &m.id, &offer.id, false).unwrap();
     assert!(ask(&mut db, &m, task).is_empty());
 }
+
+#[test]
+fn an_unrelated_percentage_cannot_be_attributed_to_a_nearby_event() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "cv.pdf",
+        &["The annual inspection took place in June. Product orders grew by 21%."],
+        true,
+    );
+    let query = "What percentage passed the inspection?";
+    assert!(ask(&mut db, &m, query).is_empty());
+    let record = attach(
+        &mut db,
+        &m,
+        "results.pdf",
+        &["El 86% superó la inspección."],
+        true,
+    );
+    let pages = ask(&mut db, &m, query);
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[0].document_id.as_ref(), Some(&record.id));
+}

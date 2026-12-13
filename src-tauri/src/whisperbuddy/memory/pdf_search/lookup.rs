@@ -194,6 +194,62 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
 }
 
 impl Question {
+    pub(super) fn coverage(&self, text: &str) -> u32 {
+        self.matches(text).iter().fold(0, |mask, (_, m)| mask | m)
+    }
+
+    // Test the qualifier against the sentence that provides the value,
+    // not every unrelated detail in a 100-word neighbourhood. Ignore
+    // names and generic units when identifying the subject of the value.
+    pub(super) fn grounded_value(&self, passage: &str, names: u32) -> bool {
+        if !self.facts.supports(passage) {
+            return false;
+        }
+        if !self.strict || !self.facts.metric() {
+            return true;
+        }
+        let units=self.coverage("total time duration date fecha month mes year ano hour hora minute minuto day dia week semana exact percent porcentaje amount number euro euros dollar precio how many cuantos cantidad");
+        let topics = self.coverage(&self.intent.topic) & !(units | names);
+        if topics == 0 {
+            return true;
+        }
+        let matched = self.coverage(passage) & topics;
+        let mut previous = 0;
+        for sentence in passage.split(". ").flat_map(|s| s.split(".\n")) {
+            let current = self.coverage(sentence) & topics;
+            // Keep a single explicit coreference, e.g. "of these" or
+            // "de ellas", without merging arbitrary adjacent sentences.
+            let lower = fold(sentence);
+            let refers = [
+                "of these",
+                "of those",
+                "of which",
+                "among them",
+                "these ",
+                "this ",
+                "de ellos",
+                "de ellas",
+                "de estos",
+                "de estas",
+                "entre ellos",
+                "entre ellas",
+                "de los cuales",
+                "de las cuales",
+            ]
+            .iter()
+            .any(|lead| lower.trim_start().starts_with(lead));
+            let evidence = if refers { previous | current } else { current };
+            if evidence != 0
+                && evidence.count_ones() >= matched.count_ones().min(2)
+                && self.facts.supports(sentence)
+            {
+                return true;
+            }
+            previous = current;
+        }
+        false
+    }
+
     pub(super) fn supports_focus(&self, passage: &str) -> bool {
         let Some(focus) = &self.intent.attribute else {
             return true;
