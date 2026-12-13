@@ -82,7 +82,7 @@ const INDEX_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_SEARCH_CANDIDATES_PER_KIND: i64 = 32;
 // OR over bilingual alternatives needs room for short implementations that
 // would otherwise be displaced by longer documentation and UI labels.
-const MAX_DESCRIPTIVE_CANDIDATES: i64 = 160;
+const MAX_DESCRIPTIVE_CANDIDATES: i64 = 128;
 
 fn candidate_limit(descriptive: bool) -> i64 {
     if descriptive { MAX_DESCRIPTIVE_CANDIDATES } else { MAX_SEARCH_CANDIDATES_PER_KIND }

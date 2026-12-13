@@ -1609,18 +1609,28 @@ impl SearchTerms {
         let words = text.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty());
         for (index, token) in words.enumerate() {
             let mut mask = 0;
-            for part in token.split('_').flat_map(|word| std::iter::once(word).chain(case_parts(word))) {
-                if part.len() < 2 { continue; }
-                let folded;
-                let word = if part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
-                    part
-                } else {
-                    folded = part.to_lowercase();
-                    &folded
-                };
-                for (prefix, bit) in &self.prefixes[Self::bucket(word)] {
-                    if word.starts_with(prefix) {
-                        mask |= bit;
+            for word in token.split('_').filter(|w| w.len() >= 2) {
+                if word.is_ascii() {
+                    // Most words in source and its metadata are lowercase.
+                    // Avoid Unicode decomposition and temporary strings for
+                    // those, while preserving case boundaries in identifiers.
+                    let bucket = word.as_bytes()[0].to_ascii_lowercase().wrapping_sub(b'a').min(26);
+                    for (prefix, bit) in &self.prefixes[usize::from(bucket)] {
+                        if word.as_bytes().get(..prefix.len()).is_some_and(|s| s.eq_ignore_ascii_case(prefix.as_bytes())) {
+                            mask |= bit;
+                        }
+                    }
+                    if !word.as_bytes().iter().skip(1).any(u8::is_ascii_uppercase) {
+                        continue;
+                    }
+                }
+                let whole = (!word.is_ascii()).then_some(word);
+                for part in whole.into_iter().chain(case_parts(word)).filter(|s| s.len() >= 2) {
+                    let folded = part.to_lowercase();
+                    for (prefix, bit) in &self.prefixes[Self::bucket(&folded)] {
+                        if folded.starts_with(prefix) {
+                            mask |= bit;
+                        }
                     }
                 }
             }
