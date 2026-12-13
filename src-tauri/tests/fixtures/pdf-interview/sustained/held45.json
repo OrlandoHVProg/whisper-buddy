@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Edit_Log.pdf",
+      "pages": [
+        "PLATFORM VOICES | Pilot | Editor's timeline\n\nFirst assembly. I cut an afternoon of interviews at the old railway depot down to a running time of 32 minutes. The producer heard this version at our first review.\n\nOpening cue. I started with the sound of a ticket punch, followed by two short memories from retired station staff. The narrator first came in at 42 seconds. We let the last punch carry across the transition into the voice track.",
+        "PLATFORM VOICES | Notes from the edit suite\n\nRemote interview. The call with the former stationmaster kept breaking up. I replaced the call audio with a voice memo from his phone. We had asked him to record one as a precaution. I lined it up with the clap at the start of the call.\n\nFact check. The archivist flagged a wrong platform number after the session. I patched the sentence with a pickup recorded in the station waiting room. I kept the original room tone underneath."
+      ]
+    },
+    {
+      "name": "Encargo.pdf",
+      "pages": [
+        "Barro al aire | Mensaje de la productora a la persona que montará el piloto\n\nQueremos que el primer episodio dure 24 minutos. Me interesa arrancar con el sonido del torno de alfarero y dejar que el oyente se pregunte dónde está. La voz de la narradora debe entrar como muy tarde a los 15 segundos para situar la escena.\n\nLa entrevista principal será con una ceramista que sigue trabajando en el taller familiar. Reservad el relato sobre el primer horno para el cierre.",
+        "Barro al aire | Continuación del mensaje de producción\n\nPara la entrevista a distancia con el distribuidor, pedidle que guarde una pista local en su portátil por si falla el audio de la llamada. Al terminar, que la envíe directamente a montaje. El resto de las voces se grabará en el taller.\n\nEl estreno está fijado para el viernes a las 18 horas, hora de Madrid. Quiero una reunión de escucha con la ceramista el lunes de esa semana. Para la portada ya tenemos una foto de sus manos."
+      ]
+    },
+    {
+      "name": "Entrega_Piloto.pdf",
+      "pages": [
+        "Platform Voices | Acuse de recibo de sonido\n\nEl archivo del episodio completo superó la revisión técnica. Recibimos una mezcla estéreo a -16 LUFS de sonoridad integrada. El estudio conservó por separado las pistas de voz y los ambientes de la estación.\n\nLa pieza de promoción para redes duraba 45 segundos y terminaba con una invitación a escuchar el episodio completo. A petición del equipo de prensa también recibimos una versión de esa pieza sin música.",
+        "Platform Voices | Inventario de materiales complementarios\n\nSe entregó la transcripción del episodio en formato SRT con los nombres de los hablantes. El documento pasó por una segunda lectura para comprobar los nombres de las estaciones.\n\nLa carpeta de prensa incluía cuatro fotografías del depósito y una ilustración de la taquilla. La imagen elegida para la portada fue la ilustración. El equipo de archivo recibió asimismo las entrevistas íntegras en un disco externo junto con el índice de tomas."
+      ]
+    },
+    {
+      "name": "Delivery_Spec.pdf",
+      "pages": [
+        "Barro al aire | Network ingest specification\n\nEpisode master. Supply a mono mix at -19 LUFS integrated loudness. Send the clean dialogue stem separately so the network can prepare short station announcements.\n\nScheduling. The network must receive the master at least 48 hours before the premiere. Measure this interval in elapsed hours, including weekends. Use Madrid local time on the delivery calendar.\n\nSend a confirmation email to the programme coordinator once the transfer is complete.",
+        "Barro al aire | Digital assets\n\nSocial trailer. The promotional cut for social channels must run exactly 30 seconds. Close with the series title spoken by the narrator. Leave music off the last line to help the social team make local versions.\n\nAccessibility. Deliver the timed transcript as a WebVTT file with a label for each speaker. Include meaningful background sounds in square brackets.\n\nArtwork. Submit one square cover image without a network logo. The publishing team will add the logo after approval."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "En Platform Voices dejaste que se oyera la estación antes de presentar la historia. ¿Con qué sonido abriste y qué sonido te pide producción para abrir Barro al aire?",
+      "expected": [
+        {
+          "name": "Edit_Log.pdf",
+          "page": 1,
+          "text": "sound of a ticket punch"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "sonido del torno de alfarero"
+        }
+      ],
+      "rubric": "Contrastar el sonido de la perforadora de billetes con el del torno de alfarero."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many hours of raw interview audio did you have to work through for Platform Voices?",
+      "expected": [],
+      "rubric": "An afternoon of interviews is mentioned, but the duration of recorded material is unknown."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Imagine you brought us a cut as long as the one your last producer heard at the first review. How long was that, and how much would you have to trim to hit our pilot length?",
+      "expected": [
+        {
+          "name": "Edit_Log.pdf",
+          "page": 1,
+          "text": "32 minutes"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "24 minutos"
+        }
+      ],
+      "rubric": "Give both running times and the eight minutes that would have to be cut."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿En qué sala de la estación grabaste la frase de reemplazo para Platform Voices?",
+      "expected": [
+        {
+          "name": "Edit_Log.pdf",
+          "page": 2,
+          "text": "station waiting room"
+        }
+      ],
+      "rubric": "Ubicar la grabación en la sala de espera."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué programa de edición utilizaste para montar Platform Voices?",
+      "expected": [],
+      "rubric": "No se identifica el programa de edición."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If the distributor's call breaks up on this show, what backup should already be running, and what saved the stationmaster interview on your last show?",
+      "expected": [
+        {
+          "name": "Encargo.pdf",
+          "page": 2,
+          "text": "pista local en su portátil"
+        },
+        {
+          "name": "Edit_Log.pdf",
+          "page": 2,
+          "text": "a voice memo from his phone"
+        }
+      ],
+      "rubric": "Distinguish a local laptop recording for the distributor from the phone voice memo used for the former stationmaster."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si mantuvieras la entrada de la voz narradora donde la pusiste en el primer montaje de Platform Voices, ¿en qué segundo entraría y cuánto te pasarías de nuestro límite?",
+      "expected": [
+        {
+          "name": "Edit_Log.pdf",
+          "page": 1,
+          "text": "42 seconds"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "15 segundos"
+        }
+      ],
+      "rubric": "Indicar la entrada a los 42 segundos, el límite de 15 segundos y el exceso de 27 segundos."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do we have a specific microphone model booked for recording the potter in her workshop?",
+      "expected": [],
+      "rubric": "The microphone model and booking are unspecified."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What story does the producer want you to hold back until the end of Barro al aire?",
+      "expected": [
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "relato sobre el primer horno"
+        }
+      ],
+      "rubric": "Identify the account of the first kiln."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto tiempo tenemos reservado para la escucha con la ceramista?",
+      "expected": [],
+      "rubric": "Se indica el día de la reunión, pero falta su duración."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What channel layout and integrated loudness did you deliver for Platform Voices, and what does our network require for Barro al aire?",
+      "expected": [
+        {
+          "name": "Entrega_Piloto.pdf",
+          "page": 1,
+          "text": "mezcla estéreo a -16 LUFS"
+        },
+        {
+          "name": "Delivery_Spec.pdf",
+          "page": 1,
+          "text": "mono mix at -19 LUFS"
+        }
+      ],
+      "rubric": "Compare the old stereo master at minus 16 LUFS with the required mono master at minus 19 LUFS."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Hablemos de la promo para redes. ¿Cuánto duraba la de Platform Voices, cuánto tiene que durar la nuestra y qué recorte supone?",
+      "expected": [
+        {
+          "name": "Entrega_Piloto.pdf",
+          "page": 1,
+          "text": "45 segundos"
+        },
+        {
+          "name": "Delivery_Spec.pdf",
+          "page": 2,
+          "text": "exactly 30 seconds"
+        }
+      ],
+      "rubric": "Dar las dos duraciones y la reducción de 15 segundos."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did the Platform Voices team spend on music for the social trailer?",
+      "expected": [],
+      "rubric": "The cost of music is absent. A music-free version does not establish a cost."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "positive",
+      "question": "En la entrega de Barro al aire, ¿a quién mandas el correo de confirmación cuando termina la transferencia?",
+      "expected": [
+        {
+          "name": "Delivery_Spec.pdf",
+          "page": 1,
+          "text": "programme coordinator"
+        }
+      ],
+      "rubric": "Identificar a la persona que coordina el programa."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the sample rate of the finished Platform Voices episode?",
+      "expected": [],
+      "rubric": "Neither loudness nor channel layout determines the sample rate. No sample rate is reported."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En qué formato entregaste la transcripción con tiempos del piloto anterior y a qué formato tendrías que pasarla para esta cadena?",
+      "expected": [
+        {
+          "name": "Entrega_Piloto.pdf",
+          "page": 2,
+          "text": "formato SRT"
+        },
+        {
+          "name": "Delivery_Spec.pdf",
+          "page": 2,
+          "text": "WebVTT file"
+        }
+      ],
+      "rubric": "Identificar SRT como formato anterior y WebVTT como formato solicitado."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Our producer has set the premiere time. Given the network's lead time, when exactly is the latest we can hand over the master, Madrid time?",
+      "expected": [
+        {
+          "name": "Encargo.pdf",
+          "page": 2,
+          "text": "viernes a las 18 horas"
+        },
+        {
+          "name": "Delivery_Spec.pdf",
+          "page": 1,
+          "text": "48 hours before the premiere"
+        }
+      ],
+      "rubric": "State the Friday 18:00 premiere and the 48-hour lead time, giving Wednesday at 18:00 Madrid time as the deadline."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Con qué resolución en píxeles exige la cadena que entreguemos la portada de Barro al aire?",
+      "expected": [],
+      "rubric": "Se especifica una imagen cuadrada, pero no sus dimensiones en píxeles."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which of the press assets ended up on the cover of Platform Voices?",
+      "expected": [
+        {
+          "name": "Entrega_Piloto.pdf",
+          "page": 2,
+          "text": "ilustración de la taquilla"
+        }
+      ],
+      "rubric": "Identify the illustration of the ticket office."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Cuéntame dos comprobaciones distintas del piloto anterior. ¿Qué dato había que corregir en la grabación y qué se revisó en la segunda lectura de la transcripción?",
+      "expected": [
+        {
+          "name": "Edit_Log.pdf",
+          "page": 2,
+          "text": "wrong platform number"
+        },
+        {
+          "name": "Entrega_Piloto.pdf",
+          "page": 2,
+          "text": "nombres de las estaciones"
+        }
+      ],
+      "rubric": "Distinguir el número de andén incorrecto en el audio de los nombres de las estaciones revisados en el texto."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué cifra de escuchas alcanzó Platform Voices durante su primera semana?",
+      "expected": [],
+      "rubric": "Falta el dato de audiencia de la primera semana."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For station announcements, which separate track does our network want you to send, and what audio did the old studio keep separate in its own archive?",
+      "expected": [
+        {
+          "name": "Delivery_Spec.pdf",
+          "page": 1,
+          "text": "clean dialogue stem"
+        },
+        {
+          "name": "Entrega_Piloto.pdf",
+          "page": 1,
+          "text": "pistas de voz y los ambientes"
+        }
+      ],
+      "rubric": "Name the required clean dialogue stem and the separate voice and station ambience tracks retained previously."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many rounds of changes has the Barro al aire producer budgeted for after the listening session?",
+      "expected": [],
+      "rubric": "No number of revision rounds is provided."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿De qué capacidad era el disco externo que entregaste al archivo de Platform Voices?",
+      "expected": [],
+      "rubric": "Se menciona el soporte de almacenamiento, pero no su capacidad."
+    }
+  ]
+}

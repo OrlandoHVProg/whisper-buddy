@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Entrevista.pdf",
+      "pages": [
+        "Tin Roof | An excerpt from the producers' roundtable\n\nWhat did the audience hear when the series went out?\n\nWe made six episodes of 26 minutes each. The dialogue was entirely in Portuguese, including the telephone calls. We released two episodes every Sunday so listeners could hear both sides of the same event in one sitting.\n\nWhere did you find the sound of the crowded fish market?\n\nWe took a portable recorder to an indoor skating rink. Once we removed the sharpest skate noises, the overlapping voices gave us just the right sense of space.",
+        "Tin Roof | Inside the recording room\n\nHow did you get the cast ready?\n\nWe held three rehearsals before recording the opening scene. First we read around a table, then we tried moving the actors around the room. On the final pass we worked with the lights out so the actors had to listen for each other's breathing.\n\nAnd that strange thunder in the last scene?\n\nI shook a sheet of copper behind the actors. The first attempt drowned out the closing line. I moved back a few steps and the next take made it into the show."
+      ]
+    },
+    {
+      "name": "Encargo.pdf",
+      "pages": [
+        "La Sal | Bases del encargo de ficción sonora\n\nLa emisora municipal busca una persona que dirija la adaptación de una novela por entregas. La temporada constará de ocho episodios de 19 minutos cada uno. Todo el diálogo se interpretará en gallego. La emisora facilitará los guiones adaptados una vez resuelta la selección.\n\nSe publicará un episodio cada viernes en el canal de ficción. El equipo de dirección deberá proponer un cierre que mantenga el interés entre entregas. En la entrevista podrá presentar una muestra de trabajos anteriores.",
+        "La Sal | Anexo de entrega\n\nEl archivo maestro de cada episodio se entregará en formato WAV estéreo con una frecuencia de muestreo de 48 kHz y una profundidad de 24 bits. La emisora hará la conversión para escuchar la serie en línea.\n\nPara identificar el episodio dentro del nombre del archivo se usarán dos dígitos consecutivos después del título y antes de la extensión. Cada entrega incluirá una hoja de músicas y una transcripción revisada. La coordinación editorial devolverá sus observaciones a la persona responsable de la dirección."
+      ]
+    },
+    {
+      "name": "Lantern.pdf",
+      "pages": [
+        "Lantern Studio | Booking card for the oak room\n\nThe oak room accommodates up to four actors at the microphones at once. The director and engineer have seats in the control room. Please tell the desk if a visitor needs step-free access so the courtyard entrance can be opened in advance.\n\nRoom hire costs EUR 75 per hour before tax, with a minimum booking of four hours. The price covers the room and installed equipment only. Allow time within your booking to clear any props and return the chairs to their marked positions.",
+        "Lantern Studio | Notes from the engineer\n\nThe recording template loads at 44.1 kHz by default. Ask the engineer to change the sample rate before recording if a broadcaster needs a different setting. For quiet direction during a take, use the amber talkback button to speak into the cast's headphones. The control room monitors dim automatically.\n\nWe retain a copy of the raw session on the studio server for 21 days after recording. Collect your own copy at checkout. The studio does not provide permanent storage for completed productions."
+      ]
+    },
+    {
+      "name": "Cuaderno.pdf",
+      "pages": [
+        "La Sal | Apuntes de dirección para la escena del muelle\n\nQuiero que el público perciba la tormenta antes de que los personajes hablen del tiempo. Probaré a imitar el trueno con un timbal cubierto de arena. Para marcar la entrada de la narradora levantaré un pañuelo azul sin interrumpir el sonido del viento.\n\nPreveo dos ensayos antes de grabar la escena inicial. Me gustaría reunir a seis intérpretes a la vez ante los micrófonos de la sala de roble de Lantern. Así podrán solaparse las voces de los marineros durante la discusión.",
+        "La Sal | Margen del cuaderno de producción\n\nPara la primera lectura con micrófonos he calculado una reserva de tres horas en la sala de roble. En el borrador de gastos he previsto 90 euros por hora antes de impuestos solo para el alquiler de la sala. Llevaré los objetos para los efectos en una maleta pequeña.\n\nQuiero que Lantern conserve los archivos brutos en su servidor durante 30 días después de grabar por si la emisora solicita una versión distinta del final. El equipo se llevará otra copia al terminar la sesión."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Quién escribió la novela que vamos a adaptar para La Sal?",
+      "expected": [],
+      "rubric": "Indicar que las bases no identifican a la persona autora de la novela."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would you have to tighten the pacing for La Sal? Give me the running time of a Tin Roof episode and the length we commissioned.",
+      "expected": [
+        {
+          "name": "Entrevista.pdf",
+          "page": 1,
+          "text": "26 minutes"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "19 minutos"
+        }
+      ],
+      "rubric": "Give 26 minutes for Tin Roof and 19 minutes for La Sal."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the audience size for the final installment of Tin Roof?",
+      "expected": [],
+      "rubric": "State that no listener count is given for the finale."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Con qué señal piensas dar entrada a la narradora en el muelle?",
+      "expected": [
+        {
+          "name": "Cuaderno.pdf",
+          "page": 1,
+          "text": "pañuelo azul"
+        }
+      ],
+      "rubric": "Mencionar que se levantará un pañuelo azul."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Al pasar de Tin Roof a La Sal, ¿de qué idioma de interpretación vendrías y en cuál dirigirías ahora los diálogos?",
+      "expected": [
+        {
+          "name": "Entrevista.pdf",
+          "page": 1,
+          "text": "Portuguese"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "en gallego"
+        }
+      ],
+      "rubric": "Identificar el portugués de Tin Roof y el gallego de La Sal."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Talk me through the thunder effect. What did you use in Tin Roof and what would you try for La Sal?",
+      "expected": [
+        {
+          "name": "Entrevista.pdf",
+          "page": 2,
+          "text": "a sheet of copper"
+        },
+        {
+          "name": "Cuaderno.pdf",
+          "page": 1,
+          "text": "timbal cubierto de arena"
+        }
+      ],
+      "rubric": "Contrast the sheet of copper in Tin Roof with the proposed sand-covered drum in La Sal."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si tuviéramos que cancelar la reserva de Lantern la víspera, ¿qué penalización nos cobrarían?",
+      "expected": [],
+      "rubric": "Aclarar que no constan las condiciones de cancelación."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where did you actually record the crowd for the fish market in Tin Roof?",
+      "expected": [
+        {
+          "name": "Entrevista.pdf",
+          "page": 1,
+          "text": "indoor skating rink"
+        }
+      ],
+      "rubric": "Identify the indoor skating rink as the recording location."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Antes de grabar la escena inicial, ¿cuántos ensayos hiciste con el reparto de Tin Roof y cuántos has previsto para La Sal?",
+      "expected": [
+        {
+          "name": "Entrevista.pdf",
+          "page": 2,
+          "text": "three rehearsals"
+        },
+        {
+          "name": "Cuaderno.pdf",
+          "page": 1,
+          "text": "dos ensayos"
+        }
+      ],
+      "rubric": "Atribuir tres ensayos a Tin Roof y dos al plan de La Sal."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which model of microphone would the cast use in Lantern's oak room?",
+      "expected": [],
+      "rubric": "Acknowledge that the microphone model is unspecified."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Before we hit record at Lantern, what sample rate will the template open at and what rate does La Sal require for delivery?",
+      "expected": [
+        {
+          "name": "Lantern.pdf",
+          "page": 2,
+          "text": "44.1 kHz"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 2,
+          "text": "48 kHz"
+        }
+      ],
+      "rubric": "Identify the default of 44.1 kHz and the delivery requirement of 48 kHz."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué nivel de sonoridad en LUFS pide la emisora para los archivos maestros?",
+      "expected": [],
+      "rubric": "Reconocer que el anexo omite el objetivo de sonoridad en LUFS."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto tiempo pensabas reservar la sala para la primera lectura con micros y qué duración mínima acepta Lantern?",
+      "expected": [
+        {
+          "name": "Cuaderno.pdf",
+          "page": 2,
+          "text": "tres horas"
+        },
+        {
+          "name": "Lantern.pdf",
+          "page": 1,
+          "text": "four hours"
+        }
+      ],
+      "rubric": "Comparar las tres horas previstas con el mínimo de cuatro horas."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who has already been cast as the narrator for the pier scene?",
+      "expected": [],
+      "rubric": "Say the casting of the narrator is not specified."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Según el anexo de La Sal, ¿con cuántas cifras se identifica el episodio en el nombre del archivo?",
+      "expected": [
+        {
+          "name": "Encargo.pdf",
+          "page": 2,
+          "text": "dos dígitos"
+        }
+      ],
+      "rubric": "Indicar que se usan dos dígitos."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could you fit the whole pier scene cast at the microphones together? Give me your planned headcount and the oak room's limit.",
+      "expected": [
+        {
+          "name": "Cuaderno.pdf",
+          "page": 1,
+          "text": "seis intérpretes"
+        },
+        {
+          "name": "Lantern.pdf",
+          "page": 1,
+          "text": "four actors"
+        }
+      ],
+      "rubric": "Give six performers planned and room for four, so they cannot all record together there."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto nos costaría contratar al técnico de sonido de Lantern por jornada?",
+      "expected": [],
+      "rubric": "Indicar que la tarifa de personal técnico no figura en la ficha de alquiler."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What date has the broadcaster set for the premiere of La Sal?",
+      "expected": [],
+      "rubric": "Distinguish a weekly release day from a specific premiere date, which is absent."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué precio por hora sin impuestos has puesto en el borrador para la sala y cuánto cobra realmente Lantern por ese concepto?",
+      "expected": [
+        {
+          "name": "Cuaderno.pdf",
+          "page": 2,
+          "text": "90 euros por hora"
+        },
+        {
+          "name": "Lantern.pdf",
+          "page": 1,
+          "text": "EUR 75 per hour"
+        }
+      ],
+      "rubric": "Dar los 90 euros por hora del borrador y los 75 euros por hora de Lantern."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "positive",
+      "question": "If you need to whisper a direction into the actors' headphones during a take at Lantern, which control do you use?",
+      "expected": [
+        {
+          "name": "Lantern.pdf",
+          "page": 2,
+          "text": "amber talkback button"
+        }
+      ],
+      "rubric": "Identify the amber talkback button."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How did you space out releases on Tin Roof, and what weekly release pattern are we asking for on La Sal?",
+      "expected": [
+        {
+          "name": "Entrevista.pdf",
+          "page": 1,
+          "text": "two episodes every Sunday"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "un episodio cada viernes"
+        }
+      ],
+      "rubric": "Specify two episodes every Sunday for Tin Roof and one every Friday for La Sal."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué programa de edición utilizaste para limpiar el ambiente del mercado en Tin Roof?",
+      "expected": [],
+      "rubric": "Indicar que el testimonio no nombra el programa de edición."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para posibles cambios de final, ¿cuántos días quieres que se guarden los brutos en el servidor y cuántos ofrece Lantern de serie?",
+      "expected": [
+        {
+          "name": "Cuaderno.pdf",
+          "page": 2,
+          "text": "30 días"
+        },
+        {
+          "name": "Lantern.pdf",
+          "page": 2,
+          "text": "21 days"
+        }
+      ],
+      "rubric": "Contrastar los 30 días deseados con los 21 que ofrece el estudio."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long does the editorial team promise to take to return notes on each episode?",
+      "expected": [],
+      "rubric": "State that the brief promises feedback without specifying a turnaround time."
+    }
+  ]
+}

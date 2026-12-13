@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Incognito.pdf",
+      "pages": [
+        "Cliente de incógnito\nCuaderno de estancia en el hotel del puerto\n\nViernes, llegada. Entré por la puerta del paseo marítimo. Cronometré una espera de 16 minutos en la cola antes de que me atendiera un recepcionista. Dejé la maleta en consigna y me dieron una ficha de madera numerada para recuperarla.\n\nAl preguntar por el camino al mercado, recibí un plano de papel con la ruta marcada a mano. En el reverso aparecían los horarios de las tiendas del barrio.",
+        "Sábado, salida\n\nBajé temprano al comedor y vi que abrieron el servicio de desayuno a las 07:40. Había fruta y pan en las dos islas del bufé. La máquina de café junto a la ventana estaba fuera de servicio.\n\nAl dejar la habitación pregunté en recepción por el traslado al aeropuerto. El personal me indicó que los minibuses salían cada 45 minutos por la mañana. Me entregaron la factura en un sobre y esperé en el vestíbulo."
+      ]
+    },
+    {
+      "name": "Service.pdf",
+      "pages": [
+        "Hotel group service standards\nCard A. Arrival desk\n\nStart serving each guest within 9 minutes of joining the reception queue. When the line reaches the entrance, call the duty manager to open another station.\n\nOn arrival day we guarantee access to rooms by 15:00. If a guest arrives before the room is ready, offer free luggage storage. Hand over the room key in a plain envelope with the floor number written inside.",
+        "Card B. Services during the stay\n\nAt harbour properties, breakfast service must open by 07:15 every day, including weekends. A member of the restaurant team must greet guests at the door.\n\nDeliver extra towels to the guest's room within 25 minutes of a request. Record the delivery on the housekeeping sheet. In the morning, airport shuttles must depart from the hotel at intervals of 30 minutes. Guests may book seats at reception the evening before departure."
+      ]
+    },
+    {
+      "name": "Candidatura.pdf",
+      "pages": [
+        "Transcripción de mi candidatura al puesto de responsable de experiencia del huésped\n\nPrimera nota de voz. Empezaría por las llegadas al hotel del puerto. Mi objetivo sería tener listas las habitaciones a las 14:30 para que los viajeros de los primeros barcos pudieran instalarse antes de comer.\n\nPondría una jarra de limonada casera en el vestíbulo como bebida de bienvenida. Para las familias que esperan con niños reservaría el rincón de lectura que hay junto a la terraza.",
+        "Segunda nota de voz. En mi primer mes probaría un sistema de avisos a pisos con el objetivo de entregar las toallas adicionales en 18 minutos desde la petición.\n\nPara el minibús al aeropuerto propongo la puerta lateral del jardín como punto de recogida en el hotel. Así quedaría libre la zona de taxis. A quienes ya se hayan marchado les pediría su opinión por SMS con una sola pregunta sobre la estancia."
+      ]
+    },
+    {
+      "name": "Poll.pdf",
+      "pages": [
+        "Harbour hotel guest poll\nWhat would make arrival easier?\n\nFor claiming a stored bag, the most popular choice was a barcode on a phone. Several respondents said they often misplace small objects while exploring the neighbourhood.\n\nWhen asked how they would like directions to local sights, most chose an interactive street map. The favourite welcome drink was chilled mint tea. Guests who arrived by ferry were particularly keen to find a seat in the lobby.",
+        "After the stay\nResults from departing travellers\n\nMost respondents wanted to board the airport shuttle at the main hotel entrance, where there is room to wait under cover. Guests with large bags mentioned the smooth paving at that spot.\n\nFor feedback after departure, the clear favourite was an email survey. The most requested language for that survey was Italian. Travellers also asked for a space to leave comments about the restaurant."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would you flag the mystery guest's wait in the reception queue as a breach of our standard? By how much?",
+      "expected": [
+        {
+          "name": "Incognito.pdf",
+          "page": 1,
+          "text": "espera de 16 minutos"
+        },
+        {
+          "name": "Service.pdf",
+          "page": 1,
+          "text": "within 9 minutes"
+        }
+      ],
+      "rubric": "The guest waited 16 minutes against a limit of 9, so the wait exceeded the standard by 7 minutes."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "El sábado de la visita de incógnito, ¿a qué hora abrió el desayuno y con cuánto retraso respecto al límite del grupo?",
+      "expected": [
+        {
+          "name": "Incognito.pdf",
+          "page": 2,
+          "text": "desayuno a las 07:40"
+        },
+        {
+          "name": "Service.pdf",
+          "page": 2,
+          "text": "by 07:15"
+        }
+      ],
+      "rubric": "El desayuno abrió a las 07:40. El límite era las 07:15, por lo que abrió 25 minutos tarde."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If you followed the group rules, how much would you shorten the morning gap between airport minibuses that reception quoted to the mystery guest?",
+      "expected": [
+        {
+          "name": "Incognito.pdf",
+          "page": 2,
+          "text": "cada 45 minutos"
+        },
+        {
+          "name": "Service.pdf",
+          "page": 2,
+          "text": "intervals of 30 minutes"
+        }
+      ],
+      "rubric": "Compare the stated 45 minutes with the required 30 minutes. Reduce the interval by 15 minutes."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con qué podía recuperar su maleta el cliente de incógnito y qué preferirían usar los huéspedes encuestados?",
+      "expected": [
+        {
+          "name": "Incognito.pdf",
+          "page": 1,
+          "text": "ficha de madera numerada"
+        },
+        {
+          "name": "Poll.pdf",
+          "page": 1,
+          "text": "barcode on a phone"
+        }
+      ],
+      "rubric": "El visitante recibió una ficha de madera numerada. La opción preferida fue un código de barras en el móvil."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Cuando pidió indicaciones para ir al mercado, ¿qué tipo de plano recibió el visitante y en qué se diferencia del que ganó en el sondeo?",
+      "expected": [
+        {
+          "name": "Incognito.pdf",
+          "page": 1,
+          "text": "plano de papel"
+        },
+        {
+          "name": "Poll.pdf",
+          "page": 1,
+          "text": "interactive street map"
+        }
+      ],
+      "rubric": "Recibió un plano en papel con la ruta marcada a mano, mientras que la mayoría prefería un mapa interactivo."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Looking at the room readiness target in your voice note, how much time would you have to spare before the chain's guaranteed access time?",
+      "expected": [
+        {
+          "name": "Candidatura.pdf",
+          "page": 1,
+          "text": "a las 14:30"
+        },
+        {
+          "name": "Service.pdf",
+          "page": 1,
+          "text": "by 15:00"
+        }
+      ],
+      "rubric": "State the proposed 14:30 target, the 15:00 guarantee and a 30 minute margin."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si funciona tu propuesta de avisos a pisos, ¿en cuánto mejorarías el plazo del grupo para llevar toallas extra a la habitación?",
+      "expected": [
+        {
+          "name": "Candidatura.pdf",
+          "page": 2,
+          "text": "en 18 minutos"
+        },
+        {
+          "name": "Service.pdf",
+          "page": 2,
+          "text": "within 25 minutes"
+        }
+      ],
+      "rubric": "El objetivo es de 18 minutos frente al plazo de 25 del grupo. La mejora sería de 7 minutos."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would your suggested airport shuttle pickup point suit the majority in the poll? What are the two locations?",
+      "expected": [
+        {
+          "name": "Candidatura.pdf",
+          "page": 2,
+          "text": "puerta lateral del jardín"
+        },
+        {
+          "name": "Poll.pdf",
+          "page": 2,
+          "text": "main hotel entrance"
+        }
+      ],
+      "rubric": "The proposed side door by the garden differs from the main entrance preferred by respondents."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para pedir opiniones después de la salida, ¿coincide el canal que planteaste en tu candidatura con el favorito de los viajeros?",
+      "expected": [
+        {
+          "name": "Candidatura.pdf",
+          "page": 2,
+          "text": "opinión por SMS"
+        },
+        {
+          "name": "Poll.pdf",
+          "page": 2,
+          "text": "email survey"
+        }
+      ],
+      "rubric": "La candidatura propone un SMS y los viajeros prefieren una encuesta por correo electrónico."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If you switched from the welcome drink in your application to the poll winner, what would you take off the lobby table and what would you put out?",
+      "expected": [
+        {
+          "name": "Candidatura.pdf",
+          "page": 1,
+          "text": "limonada casera"
+        },
+        {
+          "name": "Poll.pdf",
+          "page": 1,
+          "text": "chilled mint tea"
+        }
+      ],
+      "rubric": "Replace the proposed homemade lemonade with the guests' favourite, chilled mint tea."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many reception desks were staffed when the mystery guest joined the queue?",
+      "expected": [],
+      "rubric": "No staffing count was recorded for the arrival."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué tarifa por persona tiene el minibús del hotel al aeropuerto?",
+      "expected": [],
+      "rubric": "Los documentos no indican el precio del traslado."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué porcentaje de los participantes del sondeo llegó al hotel en barco?",
+      "expected": [],
+      "rubric": "No se indica la proporción de participantes que llegaron por mar."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did you budget for the welcome drinks in your application?",
+      "expected": [],
+      "rubric": "The applicant gives no budget for refreshments."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What checkout time does the hotel group set for guests on Sundays?",
+      "expected": [],
+      "rubric": "The hotel group specifies no Sunday checkout time."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas noches como mínimo exige el grupo para poder reservar una habitación en verano?",
+      "expected": [],
+      "rubric": "No consta una estancia mínima de verano."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which floor did the mystery guest stay on during the visit?",
+      "expected": [],
+      "rubric": "The visitor's floor is not identified."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas respuestas recibió el hotel en el sondeo entre viajeros?",
+      "expected": [],
+      "rubric": "No se proporciona el tamaño de la muestra."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En tu propuesta para el primer mes, ¿qué aplicación concreta elegiste para avisar al personal de pisos?",
+      "expected": [],
+      "rubric": "La propuesta no identifica ninguna aplicación específica."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many suitcases can the hotel store at once?",
+      "expected": [],
+      "rubric": "There is no stated baggage storage capacity."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Según la visita de incógnito, ¿qué equipo del comedor estaba fuera de servicio?",
+      "expected": [
+        {
+          "name": "Incognito.pdf",
+          "page": 2,
+          "text": "máquina de café junto a la ventana"
+        }
+      ],
+      "rubric": "La máquina de café junto a la ventana."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Under the arrival desk rules, who should the receptionist call when the queue reaches the entrance?",
+      "expected": [
+        {
+          "name": "Service.pdf",
+          "page": 1,
+          "text": "duty manager"
+        }
+      ],
+      "rubric": "The receptionist should call the duty manager."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "positive",
+      "question": "In your first voice note, where did you suggest families with children could wait?",
+      "expected": [
+        {
+          "name": "Candidatura.pdf",
+          "page": 1,
+          "text": "rincón de lectura"
+        }
+      ],
+      "rubric": "Identify the reading corner next to the terrace."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué idioma pidieron más los viajeros para la encuesta posterior a la estancia?",
+      "expected": [
+        {
+          "name": "Poll.pdf",
+          "page": 2,
+          "text": "Italian"
+        }
+      ],
+      "rubric": "El italiano."
+    }
+  ]
+}

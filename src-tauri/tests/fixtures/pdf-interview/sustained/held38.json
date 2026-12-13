@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "rack-map.pdf",
+      "pages": [
+        "Tide Museum. Patch map as installed. West gallery.\n\nTrace the blue cables from the playback rack to the two power amplifiers above the entrance. The ceiling array consists of eight loudspeakers arranged in parallel rows. The wall units near the exit carry the separate harbour soundscape.\n\nThe gallery rack receives programme audio over Dante. A green stripe marks the return feed to the control room. The local player takes over if the network drops. Its fallback track is a recording of waves on shingle.",
+        "Tide Museum. Operator key for the auditorium playback rack.\n\nThe rotary selector on the front panel offers five spoken languages. Each position calls a separate narration file. A short bell sound marks the beginning of each chapter and is common to every language.\n\nThe installed player reads FLAC files at a sample rate of 48 kHz. The current cabinet holds a spare player on the lower shelf. To check a narration track without disturbing the audience, use the headphone jack next to the selector."
+      ]
+    },
+    {
+      "name": "boceto.pdf",
+      "pages": [
+        "Boceto que llevaré a la entrevista para renovar el Museo de la Marea.\n\nEn el margen izquierdo he dibujado un arco de doce altavoces de techo para la galería oeste. Quiero que el sonido de las gaviotas siga a los visitantes desde la puerta hasta la maqueta del faro. Mantendría los altavoces de pared donde están.\n\nLa línea punteada representa el nuevo transporte de audio por red. Propongo usar AES67 entre la cabina y la galería para poder integrar equipos de varios fabricantes. He dejado la alimentación eléctrica fuera del dibujo.",
+        "Reverso del boceto. Cambios que defendería en el auditorio.\n\nSustituiría el mando giratorio por una pantalla táctil con siete idiomas de narración. Cada opción tendría un botón de escucha previa para identificar la voz antes de entrar en la sala. El icono de una oreja señala ese botón en el dibujo.\n\nPara el nuevo reproductor propongo una frecuencia de muestreo de 96 kHz. Llevaría dos versiones de la misma escena de la tormenta para hacer una escucha comparativa con el equipo del museo."
+      ]
+    },
+    {
+      "name": "walkthrough.pdf",
+      "pages": [
+        "Extract from the recorded handover tour. Stop at the west gallery lighthouse model.\n\nGuide. Why have you asked us to leave the room empty?\n\nAcoustician. We need an unoccupied reading with ventilation running. The background level here is 39 dBA. The rumble is most noticeable by the model. We have already switched off the harbour soundtrack.\n\nGuide. What did you get for reverberation?\n\nAcoustician. At 500 Hz the reverberation time came out at 1.3 seconds. I marked the microphone positions with removable tape for the next visit.",
+        "Extract from the recorded handover tour. Stop at the auditorium loan desk.\n\nGuide. Can every unit on this shelf go out with a visitor?\n\nTechnician. There are 22 working receivers for assisted listening. The ones in the red tray have damaged clips and are excluded from that count. Each working unit has its own neck strap.\n\nGuide. How did the battery test go?\n\nTechnician. The shortest continuous run on a full charge was 6.5 hours. We played the same spoken programme on every receiver until it switched off."
+      ]
+    },
+    {
+      "name": "concurso.pdf",
+      "pages": [
+        "Concurso de renovación sonora del Museo de la Marea. Criterios de aceptación para la galería oeste.\n\nSe medirá el ruido de fondo sin público, con la ventilación en marcha y las pistas de la exposición silenciadas. El límite será de 35 dBA. A 500 Hz se admitirá un tiempo de reverberación máximo de 0,9 segundos.\n\nDurante la demostración se interrumpirá la conexión de red. El sistema local deberá reproducir entonces una locución de bienvenida en lugar del paisaje sonoro habitual. Se entregará una copia de esa locución al museo.",
+        "Concurso de renovación sonora. Dotación del auditorio.\n\nEl adjudicatario pondrá a disposición del público un mínimo de 28 receptores operativos de ayuda auditiva. Cada unidad deberá mantener la reproducción continua de voz durante al menos 8 horas por carga. Los equipos pendientes de reparación quedarán fuera del inventario de préstamo.\n\nEl reproductor de sala utilizará archivos WAV para todas las narraciones. Se mantendrá la campana que introduce cada capítulo. El personal del museo recibirá una sesión práctica sobre la sustitución de pistas antes de la apertura."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "positive",
+      "question": "In your sketch for the west gallery, what sound are you trying to make follow the visitor?",
+      "expected": [
+        {
+          "name": "boceto.pdf",
+          "page": 1,
+          "text": "el sonido de las gaviotas"
+        }
+      ],
+      "rubric": "Identify the sound of seagulls."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si aprovechases todos los altavoces de techo de la galería oeste, ¿cuántos más tendrías que conseguir para montar el arco de tu boceto?",
+      "expected": [
+        {
+          "name": "rack-map.pdf",
+          "page": 1,
+          "text": "eight loudspeakers"
+        },
+        {
+          "name": "boceto.pdf",
+          "page": 1,
+          "text": "doce altavoces de techo"
+        }
+      ],
+      "rubric": "Indicar los dos recuentos y deducir que hacen falta cuatro altavoces adicionales."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What is the rated output power of each amplifier over the gallery entrance?",
+      "expected": [],
+      "rubric": "Acknowledge that the power rating is unspecified."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué altura del suelo quedaría el arco de altavoces que has dibujado?",
+      "expected": [],
+      "rubric": "Aclarar que el boceto no incluye la altura de montaje."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could you talk me through the change in network audio transport from the installed gallery rack to your proposal?",
+      "expected": [
+        {
+          "name": "rack-map.pdf",
+          "page": 1,
+          "text": "Dante"
+        },
+        {
+          "name": "boceto.pdf",
+          "page": 1,
+          "text": "AES67"
+        }
+      ],
+      "rubric": "Identify both network audio technologies and distinguish the installed one from the proposed one."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Al seguir el cableado de la galería, ¿cómo reconocerías el retorno a la cabina de control?",
+      "expected": [
+        {
+          "name": "rack-map.pdf",
+          "page": 1,
+          "text": "A green stripe"
+        }
+      ],
+      "rubric": "Señalar la franja verde que identifica el retorno."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si ahora se cortara la red, ¿qué oiríamos en la galería y qué tendría que sonar para pasar la demostración del concurso?",
+      "expected": [
+        {
+          "name": "rack-map.pdf",
+          "page": 1,
+          "text": "waves on shingle"
+        },
+        {
+          "name": "concurso.pdf",
+          "page": 1,
+          "text": "una locución de bienvenida"
+        }
+      ],
+      "rubric": "Contrastar la grabación de olas sobre guijarros con la bienvenida hablada que exige el concurso."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long is the gap in playback when the west gallery switches to the local player?",
+      "expected": [],
+      "rubric": "Distinguish the fallback behaviour from the undocumented switchover duration."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Con qué modelo de micrófono se hicieron las mediciones junto a la maqueta del faro?",
+      "expected": [],
+      "rubric": "Indicar que solo consta cómo se marcaron las posiciones, sin modelo de micrófono."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Based on the empty gallery reading from the handover tour, how much quieter would the background need to be to meet the tender?",
+      "expected": [
+        {
+          "name": "walkthrough.pdf",
+          "page": 1,
+          "text": "39 dBA"
+        },
+        {
+          "name": "concurso.pdf",
+          "page": 1,
+          "text": "35 dBA"
+        }
+      ],
+      "rubric": "Give the observed background level and the ceiling. A reduction of at least four decibels is required."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "En la banda de 500 hercios, ¿cómo queda la reverberación que midieron en la visita respecto a lo que admite el museo?",
+      "expected": [
+        {
+          "name": "walkthrough.pdf",
+          "page": 1,
+          "text": "1.3 seconds"
+        },
+        {
+          "name": "concurso.pdf",
+          "page": 1,
+          "text": "0,9 segundos"
+        }
+      ],
+      "rubric": "Citar el valor medido y el máximo permitido. La medición se pasa en 0,4 segundos."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How did the acoustician make it possible to find the same microphone positions on a later visit?",
+      "expected": [
+        {
+          "name": "walkthrough.pdf",
+          "page": 1,
+          "text": "removable tape"
+        }
+      ],
+      "rubric": "Identify the use of removable tape to mark the positions."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué superficie de paneles absorbentes se ha presupuestado para corregir la reverberación de la galería?",
+      "expected": [],
+      "rubric": "Reconocer que no figura la superficie de tratamiento absorbente presupuestada."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "compare",
+      "question": "When a visitor moves from the current auditorium language selector to your touchscreen, how many more narration choices would they have?",
+      "expected": [
+        {
+          "name": "rack-map.pdf",
+          "page": 2,
+          "text": "five spoken languages"
+        },
+        {
+          "name": "boceto.pdf",
+          "page": 2,
+          "text": "siete idiomas de narración"
+        }
+      ],
+      "rubric": "Give both language counts and the increase of two choices."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué idiomas concretos se pueden elegir hoy en el mando giratorio del auditorio?",
+      "expected": [],
+      "rubric": "Indicar que se conoce la cantidad de idiomas actuales y se desconoce la lista."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who composed the bell cue that introduces the auditorium chapters?",
+      "expected": [],
+      "rubric": "State that no composer is identified for that cue."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué frecuencia de muestreo usa el reproductor del auditorio y por qué factor la cambiarías según tu boceto?",
+      "expected": [
+        {
+          "name": "rack-map.pdf",
+          "page": 2,
+          "text": "48 kHz"
+        },
+        {
+          "name": "boceto.pdf",
+          "page": 2,
+          "text": "96 kHz"
+        }
+      ],
+      "rubric": "Identificar la frecuencia actual y la propuesta, que duplica la actual."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If we reused the narration recordings, which file format would we be starting with and which one does the museum require on the new player?",
+      "expected": [
+        {
+          "name": "rack-map.pdf",
+          "page": 2,
+          "text": "FLAC"
+        },
+        {
+          "name": "concurso.pdf",
+          "page": 2,
+          "text": "archivos WAV"
+        }
+      ],
+      "rubric": "Distinguish the current narration file format from the tender requirement."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué formación tiene que recibir el personal antes de abrir el auditorio?",
+      "expected": [
+        {
+          "name": "concurso.pdf",
+          "page": 2,
+          "text": "una sesión práctica sobre la sustitución de pistas"
+        }
+      ],
+      "rubric": "Describir la sesión práctica sobre cómo sustituir las pistas."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many receivers were in the red tray when the handover tour reached the loan desk?",
+      "expected": [],
+      "rubric": "The working count excludes the red tray. The number in the tray is unknown."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Contando solo los receptores que se podían prestar el día de la visita, ¿cuántos faltaban para cubrir el mínimo del concurso?",
+      "expected": [
+        {
+          "name": "walkthrough.pdf",
+          "page": 2,
+          "text": "22 working receivers"
+        },
+        {
+          "name": "concurso.pdf",
+          "page": 2,
+          "text": "28 receptores operativos"
+        }
+      ],
+      "rubric": "Citar el inventario operativo y el mínimo exigido. Faltaban seis unidades."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the shortest battery run recorded at the loan desk get through the required continuous playback test? What was the margin?",
+      "expected": [
+        {
+          "name": "walkthrough.pdf",
+          "page": 2,
+          "text": "6.5 hours"
+        },
+        {
+          "name": "concurso.pdf",
+          "page": 2,
+          "text": "8 horas por carga"
+        }
+      ],
+      "rubric": "Give the shortest runtime and the required minimum. It fell short by one and a half hours."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto tarda en cargarse por completo un receptor de ayuda auditiva desde que se agota?",
+      "expected": [],
+      "rubric": "Distinguir la autonomía medida del tiempo de recarga, que no está documentado."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much does the museum charge visitors as a deposit for borrowing a receiver?",
+      "expected": [],
+      "rubric": "Acknowledge that no deposit amount or policy is given."
+    }
+  ]
+}

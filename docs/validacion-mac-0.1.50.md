@@ -2,7 +2,9 @@
 
 [English](validacion-mac-0.1.50.en.md) · 2026-12-13 · macOS Apple Silicon
 
-La revisión `271207b` incorpora búsqueda multilingüe local en PDF. Pasaron 393 pruebas de Rust y cuatro comprobaciones adicionales con el modelo instalado. La [evaluación de PDF](pdf-retrieval.md) distingue preguntas inéditas, repeticiones y datos ausentes. No se repitió la prueba de generación.
+La revisión `03e9566` pasó 415 pruebas de Rust. La ejecución general omitió 27. Entre ellas, las cinco comprobaciones multilingües y la de firma de actualizaciones pasaron por separado. La [evaluación de PDF en entrevistas](pdf-retrieval.md) incluye primeros intentos, repeticiones, regresiones y tiempos de respuesta de Gemini. Se puntúan por separado la recuperación local y la respuesta completa. La meta de cinco segundos con citas sigue sin acreditarse para el modelo recomendado.
+
+## Evaluación anterior de respuestas sobre código
 
 **La candidata `35482cf` no ha superado la validación.** Las pruebas con Gemini se interrumpieron por límites de uso. La meta exige 24/30 en total y 15/18 en ingeniería. Ninguna batería completa cumplió ambas condiciones.
 

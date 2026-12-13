@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Archive.pdf",
+      "pages": [
+        "FROM THE STUDIO ARCHIVE\nA collection for a neighbourhood coffee bar\n\nI managed the launch from the first clay model to the handover at the counter. The order came to 360 cups in a single size. Each cup held 180 ml when filled to the serving line.\n\nWe chose a glossy exterior glaze to pick up the reflections from the copper lamps above the bar. A shallow groove below the lip gave the staff a reliable guide when pouring milk.",
+        "Release notes from the same collection\n\nBefore committing to the production run, I sent the owner a set of 4 sample cups. The bar team tried them on the espresso machine during a quiet shift. We made the handles wider after that session.\n\nAt final inspection I checked one cup in every five for rocking on a flat surface. The most common reason for rejection was a warped base. I kept one rejected piece as a teaching aid for the apprentices."
+      ]
+    },
+    {
+      "name": "Encargo.pdf",
+      "pages": [
+        "Encargo de vajilla para el comedor del museo\nPiezas y acabado\n\nSolicitamos una única entrega de 540 tazas de gres, todas del mismo modelo. El volumen hasta la línea de servicio será de 210 ml por pieza. Las asas deben permitir que las tazas cuelguen de los ganchos de la barra.\n\nEl interior será de color marfil para que se aprecie bien el tono de las infusiones. Reservamos la base para el sello del taller, sin marcas visibles en los laterales.",
+        "Condiciones de aceptación\n\nEl comité de compras necesita recibir 6 tazas de muestra antes de autorizar la serie. Las probará en el comedor durante un turno completo. El plazo máximo para entregar la serie es de 35 días naturales desde la aprobación de las muestras.\n\nSi se detectan roturas durante el transporte, el taller deberá reponer las piezas en un máximo de 10 días naturales desde el aviso. El museo enviará fotografías del embalaje y de cada pieza dañada."
+      ]
+    },
+    {
+      "name": "Quote.pdf",
+      "pages": [
+        "STONEWARE PRODUCTION QUOTE\nTerms for the museum range\n\nOur minimum order is 500 cups per model. The studio will supply the original handle profile and confirm the position of its maker's mark. We can deliver the full run 42 calendar days after sample approval.\n\nFor pieces broken in transit, our standard replacement period is 14 calendar days from notification. We will collect the broken pieces at our expense when we deliver the replacements. The quote remains open for three weeks.",
+        "Packing and dispatch\nIncluded in the quoted service\n\nWe pack 12 cups per carton in a single layer. Our standard dividers are made from moulded pulp. We fit a paper sleeve around each handle before closing the carton. Every box carries the batch number on two sides.\n\nThe delivery team can unload at the museum's service entrance. We need clear access to the loading bay and a member of staff available to sign the delivery note."
+      ]
+    },
+    {
+      "name": "Acta.pdf",
+      "pages": [
+        "Acta del taller\nRevisión del proyecto del museo\n\nAcuerdo de diseño. Se propone un esmalte exterior satinado que reduzca los reflejos en las vitrinas. Para el asa se mantiene el dibujo original hasta que el personal de barra pruebe los prototipos.\n\nAcuerdo de control. En esta serie se comprobará la estabilidad de todas las tazas sobre una superficie plana antes de embalarlas. El equipo de acabado separará las piezas que se balanceen y las anotará en el registro del lote.",
+        "Acta del taller\nPreparación del envío\n\nEl almacén propone cajas de 9 tazas para que una persona pueda repartirlas entre los armarios del comedor. Se acuerda pedir separadores de cartón ondulado porque ya hay recortes de ese material en el taller.\n\nSe reserva una etiqueta verde para identificar las cajas revisadas. El responsable de expediciones marcará cada caja después del recuento y guardará una copia del albarán junto a la ficha de producción."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para hacerme una idea de la escala, ¿cuántas tazas gestionaste para la cafetería y cuántas más te pide ahora el museo?",
+      "expected": [
+        {
+          "name": "Archive.pdf",
+          "page": 1,
+          "text": "360 cups"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "540 tazas de gres"
+        }
+      ],
+      "rubric": "Relacionar las 360 tazas de la cafetería con las 540 del museo. Son 180 más."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could you reuse the coffee bar cup at its original serving volume for the museum? How far off would it be?",
+      "expected": [
+        {
+          "name": "Archive.pdf",
+          "page": 1,
+          "text": "180 ml"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "210 ml"
+        }
+      ],
+      "rubric": "Compare 180 ml at the coffee bar with the requested 210 ml. The old cup falls short by 30 ml."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does the outside finish you used at the coffee bar differ from the one the workshop proposed for the museum?",
+      "expected": [
+        {
+          "name": "Archive.pdf",
+          "page": 1,
+          "text": "glossy exterior glaze"
+        },
+        {
+          "name": "Acta.pdf",
+          "page": 1,
+          "text": "esmalte exterior satinado"
+        }
+      ],
+      "rubric": "Identify the glossy exterior at the coffee bar and the proposed satin exterior for the museum."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si mandaras tantas muestras como en el proyecto de la cafetería, ¿cuántas te faltarían para que el comité del museo tuviera el juego que pide?",
+      "expected": [
+        {
+          "name": "Archive.pdf",
+          "page": 2,
+          "text": "4 sample cups"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 2,
+          "text": "6 tazas de muestra"
+        }
+      ],
+      "rubric": "Se enviaron 4 muestras en la cafetería y el comité pide 6. Faltarían 2."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué proporción de las tazas revisaste para ver si se balanceaban en tu proyecto anterior y qué cobertura acordó el taller para este lote?",
+      "expected": [
+        {
+          "name": "Archive.pdf",
+          "page": 2,
+          "text": "one cup in every five"
+        },
+        {
+          "name": "Acta.pdf",
+          "page": 1,
+          "text": "estabilidad de todas las tazas"
+        }
+      ],
+      "rubric": "Comparar una de cada cinco en el proyecto anterior con todas las tazas en el actual."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Does the museum order clear the supplier's minimum for a single model, and by how many cups?",
+      "expected": [
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "540 tazas de gres, todas del mismo modelo"
+        },
+        {
+          "name": "Quote.pdf",
+          "page": 1,
+          "text": "500 cups per model"
+        }
+      ],
+      "rubric": "Use the museum order of 540 and the minimum of 500 per model. The order exceeds the minimum by 40 cups."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Con las muestras ya aprobadas, ¿cuántos días habría que recortar al plazo de entrega del proveedor para cumplir el encargo?",
+      "expected": [
+        {
+          "name": "Quote.pdf",
+          "page": 1,
+          "text": "42 calendar days"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 2,
+          "text": "35 días naturales"
+        }
+      ],
+      "rubric": "Contrastar los 42 días naturales ofertados con los 35 que permite el museo. Habría que recortar 7 días."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If a box arrives with broken cups, how does the replacement window in the quote compare with the museum's deadline after notification?",
+      "expected": [
+        {
+          "name": "Quote.pdf",
+          "page": 1,
+          "text": "14 calendar days"
+        },
+        {
+          "name": "Encargo.pdf",
+          "page": 2,
+          "text": "10 días naturales"
+        }
+      ],
+      "rubric": "Allow 14 calendar days in the quote against a maximum of 10 in the brief, a gap of 4 days."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For a batch of 108 cups, how many full cartons would you need under the warehouse plan and under the supplier's packing terms?",
+      "expected": [
+        {
+          "name": "Acta.pdf",
+          "page": 2,
+          "text": "cajas de 9 tazas"
+        },
+        {
+          "name": "Quote.pdf",
+          "page": 2,
+          "text": "12 cups per carton"
+        }
+      ],
+      "rubric": "Use 9 cups per carton in the warehouse plan and 12 in the quote to get 12 and 9 full cartons respectively."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si aceptases los separadores que incluye el proveedor, ¿qué material recibirías y cuál había acordado pedir el taller?",
+      "expected": [
+        {
+          "name": "Quote.pdf",
+          "page": 2,
+          "text": "moulded pulp"
+        },
+        {
+          "name": "Acta.pdf",
+          "page": 2,
+          "text": "separadores de cartón ondulado"
+        }
+      ],
+      "rubric": "La oferta incluye pulpa moldeada y el taller acordó pedir cartón ondulado."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What unit price did the supplier quote for the museum cups?",
+      "expected": [],
+      "rubric": "Say that there is no quoted unit price."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué temperatura cociste las tazas de la cafetería?",
+      "expected": [],
+      "rubric": "Indicar que falta la temperatura de cocción del proyecto anterior."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How wide is the opening of each cup meant to be under the museum brief?",
+      "expected": [],
+      "rubric": "The brief gives no mouth diameter."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué porcentaje del pedido exige el proveedor como anticipo para empezar la producción?",
+      "expected": [],
+      "rubric": "No consta un porcentaje de anticipo."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En la colección anterior, ¿cuántas tazas acabaste descartando en total tras la inspección?",
+      "expected": [],
+      "rubric": "La cantidad total de descartes no está documentada."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which courier has the workshop booked for the museum delivery?",
+      "expected": [],
+      "rubric": "The documents name no booked courier."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué peso máximo por caja fijó el almacén en la reunión?",
+      "expected": [],
+      "rubric": "El acta no establece un límite de peso por caja."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What date did the museum committee choose for its prototype trial in the dining room?",
+      "expected": [],
+      "rubric": "The trial has no specified calendar date."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas trabajaron contigo en la fabricación del pedido para la cafetería?",
+      "expected": [],
+      "rubric": "Se desconoce el número de personas que participaron en la fabricación."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many dishwasher cycles does the museum require the glaze to withstand?",
+      "expected": [],
+      "rubric": "No dishwasher endurance requirement appears in the brief."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuál fue el motivo más frecuente de rechazo en las tazas de la cafetería?",
+      "expected": [
+        {
+          "name": "Archive.pdf",
+          "page": 2,
+          "text": "warped base"
+        }
+      ],
+      "rubric": "La causa más frecuente fue una base deformada."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What colour does the museum want on the inside of the cups?",
+      "expected": [
+        {
+          "name": "Encargo.pdf",
+          "page": 1,
+          "text": "color marfil"
+        }
+      ],
+      "rubric": "The requested interior colour is ivory."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Según el presupuesto, ¿con qué protege el proveedor cada asa antes de cerrar la caja?",
+      "expected": [
+        {
+          "name": "Quote.pdf",
+          "page": 2,
+          "text": "paper sleeve"
+        }
+      ],
+      "rubric": "Con una funda de papel."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How will the dispatch team mark boxes that have already been checked, according to the workshop minutes?",
+      "expected": [
+        {
+          "name": "Acta.pdf",
+          "page": 2,
+          "text": "etiqueta verde"
+        }
+      ],
+      "rubric": "They will use a green label."
+    }
+  ]
+}

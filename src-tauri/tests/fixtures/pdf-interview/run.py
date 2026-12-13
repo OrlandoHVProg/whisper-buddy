@@ -58,7 +58,11 @@ def draw(path, doc, columns, images=None, footer=False):
         pdf.drawRightString(width-34, height-33, f"WHISPERBUDDY   /   QA     {n:02}")
         blocks = [t.strip() for t in text.splitlines() if t.strip()]
         groups = [blocks]
-        if columns:
+        if columns and len(blocks) == 1:
+            # A single paragraph has no explicit column break. Keep
+            # whole sentences together when laying out the same text.
+            blocks = re.split(r"(?<=[.!?])\s+", blocks[0])
+        if columns and len(blocks) > 1:
             cut = min(range(1, len(blocks)), key=lambda k: abs(sum(map(len,blocks[:k]))-sum(map(len,blocks[k:]))))
             groups = [blocks[:cut], blocks[cut:]]
         w = (width-68-26*(len(groups)-1))/len(groups)

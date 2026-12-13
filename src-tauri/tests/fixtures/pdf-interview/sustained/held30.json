@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Route_Card.pdf",
+      "pages": [
+        "MAPLE LOOP MOBILE LIBRARY | Driver's card 14\n\nDepot to first public stop. Allow 55 minutes from vehicle release to opening the counter. This includes the walk around the van and unloading at the square.\n\nRural circuit. The farm settlements receive a visit every three weeks. Carry at most 14 crates of books on this route. Keep the rear bay empty for returns.\n\nDiversion. If the ford is closed, follow signs to Mill Bridge. Call dispatch when you rejoin the regular route.",
+        "MAPLE LOOP | Notes for relief staff\n\nReserve shelf. Hold each reserved title for 12 calendar days from the pickup notice. Move unclaimed copies to the grey bin when the hold expires.\n\nSignal loss. Record each loan on a numbered paper slip. Enter the transactions in the catalogue on return to the depot and keep the slips until the supervisor signs off.\n\nDamaged books. Photograph the damage against the white mat and attach a copy of the image to the item record."
+      ]
+    },
+    {
+      "name": "Guia_Loma_Clara.pdf",
+      "pages": [
+        "Bibliobús de Loma Clara | Preguntas de los pueblos\n\n¿Cuándo viene el autobús? En la ruta rural pasamos por cada pueblo cada dos semanas. El día habitual de visita es el martes. Puedes consultar el calendario completo en el tablón del ayuntamiento.\n\n¿Cabe toda la colección? En esta ruta llevamos un máximo de 18 cajas de libros. El resto de los ejemplares se queda en la biblioteca central y se puede pedir por adelantado.\n\n¿Dónde espero? La parada está señalizada con un banderín verde.",
+        "Loma Clara | Tu cuenta de biblioteca\n\n¿Cuánto tiempo tengo para recoger una reserva? Guardamos el ejemplar durante 10 días naturales a partir del aviso de recogida. Si pasa el plazo, se ofrece a la siguiente persona de la lista.\n\n¿Y si no hay cobertura? El personal registra los préstamos en la aplicación sin conexión y los sincroniza en cuanto recupera la señal.\n\n¿Cómo devuelvo un libro si el autobús ya se ha ido? Puedes dejarlo en el buzón de la cooperativa agrícola."
+      ]
+    },
+    {
+      "name": "Panel_Decision.pdf",
+      "pages": [
+        "Loma Clara Arts Panel | Oral history pilot\n\nMotion carried. The mobile library may run one extra rural circuit on a Saturday for the opening of the school project. Keep the published weekday timetable in force for all regular visits.\n\nWorkshop conditions. Limit each school recording session to 12 pupils. Teachers will work in pairs with library staff. For the interviews the panel has arranged a loan of handheld recorders from the local radio station.\n\nThe transport committee will review the extra circuit after the opening.",
+        "Loma Clara Arts Panel | Conditions for the final payment\n\nThe main measure of success is the number of families returning for a second workshop. Count households only once. The panel rejected total attendance as the main measure because several classes will attend together.\n\nMake the finished interviews available at listening posts in the market hall. The radio station is lending equipment only.\n\nThe project lead must submit a two-page report to the panel before the final payment can be released. Include a short account of the teachers' experience."
+      ]
+    },
+    {
+      "name": "Bitacora.pdf",
+      "pages": [
+        "Maple Loop | Primera salida de la campaña de relatos orales\n\nSalimos del depósito con todo listo. Desde la entrega del vehículo hasta que abrimos el mostrador en la primera parada transcurrieron 63 minutos. El puesto de fruta ocupaba parte de la plaza y tuvimos que cambiar la mesa de sitio.\n\nEn la escuela fijamos un tope de 16 alumnos por sesión de grabación. Usamos las tabletas del colegio para entrevistar a los vecinos. El profesorado había preparado preguntas sobre los oficios del valle.",
+        "Maple Loop | Cierre de la campaña\n\nPara saber si el proyecto había funcionado tomamos como indicador principal el número de entrevistas terminadas. Dejamos fuera de la cuenta los ensayos y las tomas que se quedaron a medias.\n\nEl público pudo escuchar las piezas finales en una exposición en la vieja estación. Las familias dibujaron un mapa de los oficios que acompañó a las grabaciones.\n\nAntes de devolver el material guardé una copia de los audios en el archivo municipal. La escuela se quedó con el mapa."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si trajeras a Loma Clara el máximo de cajas que podías cargar para la ruta rural de Maple Loop, ¿cuántas llevarías y cuántas más te cabrían según nuestro límite?",
+      "expected": [
+        {
+          "name": "Route_Card.pdf",
+          "page": 1,
+          "text": "14 crates of books"
+        },
+        {
+          "name": "Guia_Loma_Clara.pdf",
+          "page": 1,
+          "text": "18 cajas de libros"
+        }
+      ],
+      "rubric": "Indicar los dos máximos y las cuatro cajas adicionales."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Roughly how many extra miles does the Maple Loop driver cover when the ford is closed?",
+      "expected": [],
+      "rubric": "The detour is described, but its extra mileage is unknown."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Suppose I borrowed a book in Loma Clara and missed the bus on my way back. Where could I drop it off locally?",
+      "expected": [
+        {
+          "name": "Guia_Loma_Clara.pdf",
+          "page": 2,
+          "text": "buzón de la cooperativa agrícola"
+        }
+      ],
+      "rubric": "Name the agricultural cooperative's book drop."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Hasta qué edad necesita un menor que le firme un adulto para sacarse el carné en Loma Clara?",
+      "expected": [],
+      "rubric": "Falta la regla de edad para obtener el carné."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If you gave a reader here the same pickup window you used at Maple Loop, how many days would you promise them and how far off would that be?",
+      "expected": [
+        {
+          "name": "Route_Card.pdf",
+          "page": 2,
+          "text": "12 calendar days"
+        },
+        {
+          "name": "Guia_Loma_Clara.pdf",
+          "page": 2,
+          "text": "10 días naturales"
+        }
+      ],
+      "rubric": "Give both windows in calendar days and explain that the promise would be two days too long."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Cuando se pierde la señal en mitad de un préstamo, ¿qué usabas para registrarlo en Maple Loop y qué tendrías que usar aquí?",
+      "expected": [
+        {
+          "name": "Route_Card.pdf",
+          "page": 2,
+          "text": "numbered paper slip"
+        },
+        {
+          "name": "Guia_Loma_Clara.pdf",
+          "page": 2,
+          "text": "aplicación sin conexión"
+        }
+      ],
+      "rubric": "Distinguir la papeleta numerada de Maple Loop de la aplicación sin conexión de Loma Clara."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What percentage of the Loma Clara arts grant is being held back until the report is in?",
+      "expected": [],
+      "rubric": "No percentage of the grant is specified."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Al acabar la campaña de Maple Loop, ¿dónde dejaste la copia de conservación de los audios?",
+      "expected": [
+        {
+          "name": "Bitacora.pdf",
+          "page": 2,
+          "text": "archivo municipal"
+        }
+      ],
+      "rubric": "Identificar el archivo municipal."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "On your first oral history run at Maple Loop, what was the time allowance from getting the van to opening the counter, and did you make it?",
+      "expected": [
+        {
+          "name": "Route_Card.pdf",
+          "page": 1,
+          "text": "55 minutes"
+        },
+        {
+          "name": "Bitacora.pdf",
+          "page": 1,
+          "text": "63 minutos"
+        }
+      ],
+      "rubric": "Compare the planned and actual durations. The counter opened eight minutes late."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué día suelen ver el bibliobús los pueblos de Loma Clara y qué día extra se autorizó para inaugurar el proyecto escolar?",
+      "expected": [
+        {
+          "name": "Guia_Loma_Clara.pdf",
+          "page": 1,
+          "text": "el martes"
+        },
+        {
+          "name": "Panel_Decision.pdf",
+          "page": 1,
+          "text": "a Saturday"
+        }
+      ],
+      "rubric": "Señalar el martes habitual y la salida extraordinaria de un sábado."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En la exposición de Maple Loop, ¿cuántas personas llegaron a escuchar al menos una entrevista?",
+      "expected": [],
+      "rubric": "No consta un recuento de oyentes de la exposición."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For a village on the regular rural run, how often would we come by here compared with Maple Loop?",
+      "expected": [
+        {
+          "name": "Guia_Loma_Clara.pdf",
+          "page": 1,
+          "text": "cada dos semanas"
+        },
+        {
+          "name": "Route_Card.pdf",
+          "page": 1,
+          "text": "every three weeks"
+        }
+      ],
+      "rubric": "State both intervals and identify Loma Clara as the more frequent service."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas renovaciones permiten en Loma Clara si nadie está esperando el ejemplar?",
+      "expected": [],
+      "rubric": "El plazo de recogida de reservas no informa del límite de renovaciones."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which container did staff use for expired holds at Maple Loop?",
+      "expected": [
+        {
+          "name": "Route_Card.pdf",
+          "page": 2,
+          "text": "grey bin"
+        }
+      ],
+      "rubric": "Identify the grey bin."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Ponte en el lugar de quien quiere escuchar las entrevistas una vez editadas. ¿A dónde tenía que ir en Maple Loop y adónde tendrá que ir en Loma Clara?",
+      "expected": [
+        {
+          "name": "Bitacora.pdf",
+          "page": 2,
+          "text": "exposición en la vieja estación"
+        },
+        {
+          "name": "Panel_Decision.pdf",
+          "page": 2,
+          "text": "listening posts in the market hall"
+        }
+      ],
+      "rubric": "Comparar la exposición de la vieja estación con los puestos de escucha del mercado."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many school classes took part in the Maple Loop oral history project altogether?",
+      "expected": [],
+      "rubric": "No count of participating classes is given. The group limit is insufficient to calculate that figure."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If you brought a full school recording group from your old project to one of ours, how many pupils would that be and how many would need a different slot?",
+      "expected": [
+        {
+          "name": "Bitacora.pdf",
+          "page": 1,
+          "text": "16 alumnos por sesión"
+        },
+        {
+          "name": "Panel_Decision.pdf",
+          "page": 1,
+          "text": "12 pupils"
+        }
+      ],
+      "rubric": "Give the old and new session limits. Four pupils would need another slot."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué extensión tiene que tener el informe que desbloquea el último pago de Loma Clara?",
+      "expected": [
+        {
+          "name": "Panel_Decision.pdf",
+          "page": 2,
+          "text": "two-page report"
+        }
+      ],
+      "rubric": "El informe debe ocupar dos páginas."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What file format did you use for the interview recordings you handed over to the Maple Loop archive?",
+      "expected": [],
+      "rubric": "The recording format is unspecified."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para grabar las entrevistas, ¿qué equipo te facilitó el colegio en Maple Loop y qué ha conseguido el consejo de Loma Clara para esta ocasión?",
+      "expected": [
+        {
+          "name": "Bitacora.pdf",
+          "page": 1,
+          "text": "tabletas del colegio"
+        },
+        {
+          "name": "Panel_Decision.pdf",
+          "page": 1,
+          "text": "handheld recorders"
+        }
+      ],
+      "rubric": "Mencionar las tabletas del colegio y las grabadoras de mano prestadas por la radio local."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Quién se encarga de vaciar el buzón de devoluciones de Loma Clara al final del día?",
+      "expected": [],
+      "rubric": "Se identifica la ubicación del buzón, pero no quién lo vacía ni el horario."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which figure did you use to judge the success of the Maple Loop oral history project, and what would the panel here want you to count instead?",
+      "expected": [
+        {
+          "name": "Bitacora.pdf",
+          "page": 2,
+          "text": "número de entrevistas terminadas"
+        },
+        {
+          "name": "Panel_Decision.pdf",
+          "page": 2,
+          "text": "families returning for a second workshop"
+        }
+      ],
+      "rubric": "Distinguish completed interviews from families returning for a second workshop."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long can the Loma Clara loan app keep transactions offline before they expire?",
+      "expected": [],
+      "rubric": "The app can sync later, but no expiry period is given."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué fecha está prevista la revisión del recorrido extraordinario de Loma Clara por la comisión de transporte?",
+      "expected": [],
+      "rubric": "Solo se indica que será después de la inauguración. Falta la fecha concreta."
+    }
+  ]
+}

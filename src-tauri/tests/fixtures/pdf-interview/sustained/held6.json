@@ -1,0 +1,370 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Iris Valegarden | Digital service designer. I work on public services that people start online and finish with another person. My recent work involves housing repairs, equipment loans and the everyday decisions that desk staff make on behalf of residents.\nAt Brindle Quay Housing I led the repairs redesign from 2023 to 2025. I shadowed nine dispatchers across both evening and morning shifts. A tenant could describe a fault online and still spend the first minutes of a call repeating every detail.\nI designed a six-digit reference that let the phone team reopen a saved repair request. We tried paper slips at reception to check how well staff could read the digits back in a noisy room before we committed to changing the website.\nRepeat calls fell from 31% to 19% over eight weeks at Brindle Quay. I agreed on a seven-day window with analysts so we could distinguish a follow-up about a leak from a second job at the same address. I presented the results to the tenants' council.\nFor my portfolio I rebuilt the repairs journey with invented addresses and a dummy work order. The example shows how an agent corrects a missing flat number without asking a tenant to start again. I drew the original screens with the repairs team.",
+        "At Thimble Orchard I designed a lending service for shared workshop tools from 2020 to 2023. I mapped the path of a loan from reservation to return, including the stock checks that took place out of sight of the borrower. This uncovered a gap between the desk and the depot.\nI ran keyboard-only tests with five borrowers on the renewal form. Focus jumped back to the top of the page after an invalid date. I paired with a developer to move it to the relevant field and asked the same group to repeat the task.\nWhen the depot wanted to shorten every loan, I facilitated a workshop using overdue return slips. We agreed to reserve a small pool of spare drills for walk-ins. I documented the trade-off in a decision log and reviewed it with volunteers.\nI coached two junior designers in weekly portfolio reviews at Thimble Orchard. We used one real service decision each week to practise explaining discarded options and responding to a colleague who questioned the evidence.\nI hold a diploma in interaction design from North Wicker College. My final study examined the language of printed return receipts. At the college's annual exhibition, I demonstrated a receipt printer that let visitors edit the instructions before printing."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Noria del Valle busca a una persona sénior de diseño de servicios digitales para su red de puntos de recogida de muebles usados. Los vecinos piden una cita y una cooperativa comprueba si el mueble se puede volver a utilizar. El equipo trabaja con las oficinas de barrio.\nEl primer reto consiste en pasar de la web al teléfono sin que el vecino tenga que repetir su solicitud de recogida. Atención debe poder recuperar una cita a medio hacer y explicar qué dato falta. Hoy se pierden las medidas del mueble cuando cambia el canal.\nDurante el primer mes habrá que observar a seis gestores en el turno de tarde. Interesa entender cómo deciden si hace falta una segunda persona para cargar un mueble. Las visitas se harán con el equipo de operaciones en dos oficinas distintas.\nLa primera entrega será un mapa que conecte los pasos del vecino con las tareas internas de la cooperativa. Debe señalar quién comprueba el estado del mueble y quién puede cambiar la ruta si falla una furgoneta. El equipo de logística validará el mapa.\nPara el estudio de campo buscamos vecinos sin acceso habitual a internet. Valoramos que la persona elegida sepa reclutar participantes fuera del portal de citas. La coordinadora del barrio puede facilitar una sala para las conversaciones.",
+        "Noria del Valle | Forma de trabajo y proceso de selección. La incorporación incluye una semana en atención al público. Después se alternan el trabajo de diseño y las salidas con el personal de recogida. El puesto depende de la dirección de experiencia vecinal.\nAntes de publicar un formulario exigimos pruebas con lector de pantalla en el móvil. Una persona de desarrollo acompañará al equipo de diseño al revisar los errores y documentar las correcciones. Se valorará saber explicar cómo se comprueba cada cambio.\nQuien ocupe la plaza acompañará a tres diseñadores en prácticas cada quince días. Cada aprendiz elegirá un problema de una oficina y explicará su propuesta durante la sesión. Buscamos experiencia dando comentarios concretos en grupos pequeños.\nPara ampliar el piloto de citas pedimos que las recogidas fallidas queden por debajo del 8% durante cuatro semanas seguidas. Se cuentan los viajes en los que la furgoneta llega y vuelve vacía. La jefa de operaciones decide si se abre otro barrio.\nEn la entrevista tendrás doce minutos para presentar un caso con datos ficticios. El panel quiere ver una decisión que afectara a atención al público. Puedes mostrar bocetos impresos o compartir pantalla. Reservaremos el final para preguntas del equipo."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Ensayo de Iris para Noria del Valle. Abrir con la llamada de una inquilina que espera una reparación. Usar una foto de una libreta vacía para situar al panel en la oficina. Conviene explicar por qué llamaba justo al salir del trabajo y qué había probado antes.\nAl hablar de la caída de llamadas en Brindle Quay, mencionar que se amplió el horario del taller en esas mismas semanas. Evitar atribuir toda la mejora al diseño. Si preguntan por los datos, enseñar cómo se agruparon los contactos de una misma vivienda.\nPara presentar el caso de reparaciones, dedicar cuatro minutos a representar la llamada con una compañera. Ella hará de agente y leerá la ficha en voz alta. Dejar una pausa para que se entienda dónde se interrumpe la conversación y qué puede corregir la agente.\nEn el conflicto de los préstamos de Thimble Orchard, explicar que descartamos cobrar una fianza porque dejaba fuera a quienes pagaban en efectivo. Contar primero qué temía el personal del almacén y por qué las personas sin reserva acababan marchándose.\nCerrar con una pregunta sobre la relación entre diseño y operaciones. Llevar una hoja con el recorrido completo por si el proyector de la sala no funciona. Guardar los dibujos por orden de uso para poder saltar al cierre sin buscar entre los papeles.",
+        "Iris | Ideas for the Noria del Valle exercise. These are suggestions to discuss with the panel. Start with a resident giving away a heavy table and a driver who has to decide whether to take it apart. Use one item throughout the discussion.\nFor field recruitment I would invite residents in person at the weekly street market. Bring cards with a free callback option so people can arrange a conversation later. Check whether our sample misses people who cannot leave their homes.\nOn the service map I would mark every change of owner with a coloured thread. Label each thread with the name of the team that takes over. Ask a driver to follow the route backwards and point to any step where a decision has no clear owner.\nI would pause the pickup pilot if two drivers reported unsafe lifting in one shift. That is a proposed warning rule to discuss with operations. Ask who would call the affected residents and how they could keep their original place in the queue.\nFor the closing exercise, build a small paper model of a folding table with one removable leg. Invite the panel to move the model from the flat to the van. Save a minute to ask which parts of the proposed service the neighbourhood offices could test next week."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de selección de Patio de Tinta. Convocatoria cerrada para coordinar el préstamo de material escénico en una red de teatros. El contrato de coordinación cubría una temporada y el equipo trabajaba en la oficina del teatro principal de Loma de Sal.\nLa banda salarial iba de 34.000 a 39.000 euros brutos anuales. La organización abonaba los viajes entre teatros y los gastos de alojamiento de las giras. La coordinadora debía estar disponible los viernes para preparar las devoluciones del fin de semana.\nLas pruebas de la web de reservas se encargaron al estudio Junco Breve. El estudio utilizó el lector de pantalla Eco de Papel en teléfonos de la compañía. Para reproducir las incidencias, se guardaba una copia del formulario con los datos del teatro de ensayo.\nLa red ofrecía un vale de 25 euros a cada participante en las entrevistas de campo. Se invitaba a compañías que reservaran al menos una sala al mes. El personal del teatro anotaba la asistencia al llegar y entregaba los vales al final de la visita.\nLa presentación del caso duraba veinte minutos. La dirección artística pedía ver una ficha de devolución y una fotografía del almacén. El equipo de selección valoraba la claridad con la que cada aspirante justificaba el reparto de turnos entre teatros.",
+        "Patio de Tinta | Theatre equipment loan project, archived handover note. The props team ran a trial with six theatres over the autumn season. Each venue had its own booking desk. The production manager kept a register of missed collections after each performance.\nOur loan desk used the ticketing platform SparrowRack to track missing costumes. The team entered a reference on every return slip. A desk worker could use it to reopen a booking while speaking to a stage manager on the phone.\nThe returns pilot covered 420 bookings. The rate of missed collections dropped from 12% to 7% in four weeks. A scheduling assistant phoned the theatres on Monday mornings to confirm which props were ready to travel back to the warehouse.\nWe spent 6,800 euros on prototype development for the theatre reservation form. A contractor built the first version for desktop use. Workshop staff compared it with a paper copy during a rehearsal and wrote comments on the back of each slip.\nThe theatre appointed a mentor to each trainee and paid for a practical accessibility certificate from Sunlit Loom Institute. Trainees had one afternoon a month for study. The final exercise covered keyboard navigation and the wording of error messages."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "held6_01",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué solución del CV de Iris para las llamadas de reparaciones serviría para el problema de cambio de canal que describe la oferta de Noria del Valle?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "I designed a six-digit reference that let the phone team reopen a saved repair request."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "El primer reto consiste en pasar de la web al teléfono sin que el vecino tenga que repetir su solicitud de recogida."
+        }
+      ],
+      "rubric": "Relacionar la referencia de seis dígitos para recuperar solicitudes con la continuidad entre web y teléfono sin repetir datos."
+    },
+    {
+      "id": "held6_02",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the number of staff Iris shadowed at Brindle Quay and the shift coverage compare with what Noria del Valle expects in the first month?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "I shadowed nine dispatchers across both evening and morning shifts."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Durante el primer mes habrá que observar a seis gestores en el turno de tarde."
+        }
+      ],
+      "rubric": "Contrast nine dispatchers across two shifts with six staff on the afternoon shift."
+    },
+    {
+      "id": "held6_03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Cuánto bajaron las llamadas repetidas según el currículum y qué otra explicación para esa mejora recoge Iris en el ensayo?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Repeat calls fell from 31% to 19% over eight weeks at Brindle Quay."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Al hablar de la caída de llamadas en Brindle Quay, mencionar que se amplió el horario del taller en esas mismas semanas."
+        }
+      ],
+      "rubric": "Citar el paso del 31% al 19% en ocho semanas y la ampliación simultánea del horario del taller."
+    },
+    {
+      "id": "held6_04",
+      "kind": "compare",
+      "lang": "en",
+      "question": "What kind of accessibility testing does Iris document on the loan renewal form, and what specific test does the vacancy require before releasing a form?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I ran keyboard-only tests with five borrowers on the renewal form."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Antes de publicar un formulario exigimos pruebas con lector de pantalla en el móvil."
+        }
+      ],
+      "rubric": "Distinguish keyboard-only testing with five borrowers from the required mobile screen reader test."
+    },
+    {
+      "id": "held6_05",
+      "kind": "compare",
+      "lang": "en",
+      "question": "For the Thimble Orchard workshop story, what solution did the team agree on in the CV, and which alternative do the rehearsal notes say they rejected and why?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "We agreed to reserve a small pool of spare drills for walk-ins."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "descartamos cobrar una fianza porque dejaba fuera a quienes pagaban en efectivo."
+        }
+      ],
+      "rubric": "Mention spare drills held for walk-ins and the rejected deposit that would exclude cash users."
+    },
+    {
+      "id": "held6_06",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Para hablar del primer mapa que pide la oferta, ¿qué recorrido trazó Iris en el servicio de préstamos, qué debe conectar el nuevo mapa y cómo propone marcar los cambios de responsable en el ejercicio?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I mapped the path of a loan from reservation to return, including the stock checks that took place out of sight of the borrower."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "La primera entrega será un mapa que conecte los pasos del vecino con las tareas internas de la cooperativa."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "On the service map I would mark every change of owner with a coloured thread."
+        }
+      ],
+      "rubric": "Unir el recorrido de reserva a devolución y las comprobaciones internas con el mapa de vecino y cooperativa y la propuesta de usar hilos de colores."
+    },
+    {
+      "id": "held6_07",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Which residents does Noria del Valle want to reach in its field study, and where does Iris propose recruiting them in her interview preparation?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Para el estudio de campo buscamos vecinos sin acceso habitual a internet."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "For field recruitment I would invite residents in person at the weekly street market."
+        }
+      ],
+      "rubric": "Identify residents without regular internet access and in-person invitations at the weekly street market."
+    },
+    {
+      "id": "held6_08",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿De cuánto tiempo dispone Iris para el caso según la oferta, cuánto reserva en el ensayo para representar la llamada y qué datos inventó para el ejemplo de reparaciones del portafolio?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "En la entrevista tendrás doce minutos para presentar un caso con datos ficticios."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Para presentar el caso de reparaciones, dedicar cuatro minutos a representar la llamada con una compañera."
+        },
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "For my portfolio I rebuilt the repairs journey with invented addresses and a dummy work order."
+        }
+      ],
+      "rubric": "Distinguir doce minutos totales, cuatro para la llamada y el uso de direcciones y una orden de trabajo ficticias."
+    },
+    {
+      "id": "held6_09",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the published threshold for expanding the pickup pilot differ from the condition Iris would propose for pausing it?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Para ampliar el piloto de citas pedimos que las recogidas fallidas queden por debajo del 8% durante cuatro semanas seguidas."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "I would pause the pickup pilot if two drivers reported unsafe lifting in one shift."
+        }
+      ],
+      "rubric": "Give the expansion requirement of under 8% failed pickups for four consecutive weeks and distinguish the proposed pause after two drivers report unsafe lifting in one shift."
+    },
+    {
+      "id": "held6_10",
+      "kind": "compare",
+      "lang": "es",
+      "question": "En cuanto a la mentoría, ¿a cuántas personas acompañó Iris en Thimble Orchard y con qué frecuencia, frente al grupo y el ritmo previstos en el puesto?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I coached two junior designers in weekly portfolio reviews at Thimble Orchard."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Quien ocupe la plaza acompañará a tres diseñadores en prácticas cada quince días."
+        }
+      ],
+      "rubric": "Contrastar dos diseñadores cada semana con tres en prácticas cada quince días."
+    },
+    {
+      "id": "held6_11",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What gross annual salary range is Noria del Valle offering for the senior service designer position?",
+      "expected": [],
+      "rubric": "Salary for Noria del Valle is unspecified. The archived theatre range belongs to another position."
+    },
+    {
+      "id": "held6_12",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué marca de lector de pantalla usa Noria del Valle para validar sus formularios en el móvil?",
+      "expected": [],
+      "rubric": "La oferta no identifica el lector. El producto del teatro corresponde a otro proceso."
+    },
+    {
+      "id": "held6_13",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué importe ha aprobado Noria del Valle como incentivo por cada entrevista con vecinos sin acceso habitual a internet?",
+      "expected": [],
+      "rubric": "No figura un incentivo para vecinos. Los vales de la convocatoria teatral son ajenos."
+    },
+    {
+      "id": "held6_14",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which ticketing platform did Brindle Quay integrate with the six-digit repair reference?",
+      "expected": [],
+      "rubric": "The housing provider's platform is unnamed. The theatre software is unrelated."
+    },
+    {
+      "id": "held6_15",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many individual repair requests were included in the eight-week repeat-call analysis at Brindle Quay?",
+      "expected": [],
+      "rubric": "The analysis has rates and a duration but no sample size. Theatre bookings are a different sample."
+    },
+    {
+      "id": "held6_16",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué presupuesto de desarrollo aprobó Thimble Orchard para el prototipo del formulario de renovación de préstamos?",
+      "expected": [],
+      "rubric": "No se indica el presupuesto de Thimble Orchard. La cifra del archivo es del teatro."
+    },
+    {
+      "id": "held6_17",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What accessibility certification did Iris personally earn after completing her interaction design diploma?",
+      "expected": [],
+      "rubric": "No personal accessibility certification is documented for Iris. The archived training applied to theatre trainees."
+    },
+    {
+      "id": "held6_18",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos minutos de media ahorraron los agentes de Brindle Quay por llamada después de introducir la referencia?",
+      "expected": [],
+      "rubric": "No hay medida del ahorro por llamada. El porcentaje de llamadas repetidas y los minutos de ensayo no lo miden."
+    },
+    {
+      "id": "held6_19",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What share of the five borrowers completed renewal without help after Iris and the developer fixed the date field?",
+      "expected": [],
+      "rubric": "The follow-up success rate is absent. Five refers to the test group."
+    },
+    {
+      "id": "held6_20",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué día concreto empieza el piloto de recogida de muebles en el primer barrio de Noria del Valle?",
+      "expected": [],
+      "rubric": "No se aporta una fecha de inicio. El plazo para ampliar el piloto no indica cuándo comienza."
+    },
+    {
+      "id": "held6_21",
+      "kind": "positive",
+      "lang": "en",
+      "question": "What went wrong with keyboard focus when a borrower entered an invalid date on the renewal form?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Focus jumped back to the top of the page after an invalid date."
+        }
+      ],
+      "rubric": "Focus returned to the top of the page."
+    },
+    {
+      "id": "held6_22",
+      "kind": "positive",
+      "lang": "es",
+      "question": "Según la oferta de Noria del Valle, ¿quién decide si se abre otro barrio para las recogidas?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "La jefa de operaciones decide si se abre otro barrio."
+        }
+      ],
+      "rubric": "Identificar a la jefa de operaciones."
+    },
+    {
+      "id": "held6_23",
+      "kind": "positive",
+      "lang": "en",
+      "question": "What object does Iris plan to build for the closing exercise with the interview panel?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "For the closing exercise, build a small paper model of a folding table with one removable leg."
+        }
+      ],
+      "rubric": "A paper model of a folding table with one removable leg."
+    },
+    {
+      "id": "held6_24",
+      "kind": "positive",
+      "lang": "es",
+      "question": "En la convocatoria archivada de Patio de Tinta, ¿qué estudio se encargó de probar la web de reservas?",
+      "expected": [
+        {
+          "name": "archive.pdf",
+          "page": 1,
+          "text": "Las pruebas de la web de reservas se encargaron al estudio Junco Breve."
+        }
+      ],
+      "rubric": "Identificar al estudio Junco Breve."
+    }
+  ]
+}

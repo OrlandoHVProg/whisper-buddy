@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Interview.pdf",
+      "pages": [
+        "First round interview | Plant display coordinator\n\nPanel: Tell us about your last garden fair.\n\nCandidate: I ran the nursery stall at the riverside show. Our stand had a frontage of 9 metres. We needed 4 hours to set everything up because the path to the stall was narrow. The tables I brought were 75 cm deep. I put the tall grasses at the back and the herbs near the visitors.\n\nPanel: How did you label the plants?\n\nCandidate: I wrote the common names in chalk on small slate tiles.",
+        "Panel: What would you keep from your old pot return scheme?\n\nCandidate: The collection point beside the exit worked well. Visitors could leave empty pots there on the way out. By the end of the show we had recovered 82% of the pots we issued.\n\nPanel: How did the deposit work?\n\nCandidate: We charged 1 euro per pot. Each customer who brought one back received a paper voucher for the full deposit. They could spend it at any of the stalls in the growers' row."
+      ]
+    },
+    {
+      "name": "PreguntasFeria.pdf",
+      "pages": [
+        "Preguntas de expositores | Feria del Prado\n\n¿Cuánto mide el puesto de viveros?\nCada puesto tiene 6 metros de frente. Hay que respetar el pasillo que conecta la entrada con la plaza central.\n\n¿De cuánto tiempo disponemos para instalarlo?\nLa organización concede 3 horas de montaje antes de abrir las puertas al público. Las cajas vacías se retiran por la entrada de proveedores.\n\n¿Da el sol en esa zona?\nLos puestos de viveros reciben unas 4 horas de sol directo al día. Por la tarde quedan a la sombra del pabellón.",
+        "¿Dónde llenamos las regaderas?\nEl grifo compartido junto al pabellón se abre a las 08:30 todos los días. Hay un banco al lado para dejar las regaderas mientras se espera turno.\n\n¿Qué hacemos con las hojas secas y los restos de poda?\nLlevadlos al contenedor marrón del patio. Reservamos otro contenedor para el cartón de los embalajes.\n\n¿Hay un objetivo de retorno de macetas?\nCada expositor se compromete a recuperar como mínimo el 90 % de las macetas que entregue al público. El recuento se hace al cierre de la feria."
+      ]
+    },
+    {
+      "name": "GrowCard.pdf",
+      "pages": [
+        "Nursery trial card | Balcony lavender\n\nLight. The display crop needs at least 6 hours of direct sun each day to match the flowering seen in our trial. The trial plants were grown on the open terrace beside the greenhouse.\n\nContainer. Each plant arrives in a round pot with an outside diameter of 18 cm at its widest point. Choose a holder that allows the entire pot to pass through the opening. Leave space between the plants so visitors can see the foliage.",
+        "Show week care | Notes from the grower\n\nMorning round. Our team waters the display at 07:00 each day. We use a blue clip on the rim to mark pots that have already been watered. Remove all the clips at the end of the afternoon.\n\nReserve stock. For the planned lavender display, keep 8 spare plants behind the stand. Swap out a plant if a broken stem spoils the outline of the row. The grower will collect any damaged specimens after the show."
+      ]
+    },
+    {
+      "name": "Catalogo.pdf",
+      "pages": [
+        "Catálogo de alquiler | Mobiliario para viveros\n\nMesa de exposición Terra\nTablero de madera de acacia sobre patas plegables. La mesa tiene 60 cm de fondo y se entrega montada. Se pueden unir varias unidades con las pinzas incluidas en el alquiler.\n\nAro portamacetas Nido\nEl aro tiene una abertura interior de 16 cm de diámetro. Se fija al borde del tablero y permite colgar la maceta por debajo de la mesa. Disponible con acabado blanco o verde.",
+        "Suministros de feria | Condiciones de pedido\n\nLavanda de balcón\nVendemos las plantas de reposición en bandejas indivisibles de 12 unidades. Se admiten pedidos de una sola bandeja. La recogida se realiza en el mostrador del vivero con el resguardo de compra.\n\nMacetas retornables\nEl alquiler de macetas lleva una fianza de 2 euros por maceta. Al recibir el material devuelto, el vivero reintegra la fianza por transferencia bancaria. El justificante se envía al correo indicado en el pedido."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where do the fair organisers want us to take the dry leaves and prunings?",
+      "expected": [
+        {
+          "name": "PreguntasFeria.pdf",
+          "page": 2,
+          "text": "contenedor marrón del patio"
+        }
+      ],
+      "rubric": "Identify the brown bin in the courtyard."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto fondo tenían las mesas que llevé a la feria anterior y cuánto tienen las Terra de alquiler?",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 1,
+          "text": "75 cm deep"
+        },
+        {
+          "name": "Catalogo.pdf",
+          "page": 1,
+          "text": "60 cm de fondo"
+        }
+      ],
+      "rubric": "Diferenciar las dos medidas de fondo."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much does the fair charge a nursery to rent a stand for the whole event?",
+      "expected": [],
+      "rubric": "Indicate that the stand rental fee is missing."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si me piden el nombre científico de la variedad de lavanda del ensayo, ¿cuál doy?",
+      "expected": [],
+      "rubric": "Aclarar que falta la denominación científica."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I reuse my riverside layout, how much frontage did I have then and how much will I get at the new fair?",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 1,
+          "text": "9 metres"
+        },
+        {
+          "name": "PreguntasFeria.pdf",
+          "page": 1,
+          "text": "6 metros de frente"
+        }
+      ],
+      "rubric": "Specify the old and new frontage in metres."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Sobre qué escribí los nombres de las plantas en mi puesto anterior?",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 1,
+          "text": "small slate tiles"
+        }
+      ],
+      "rubric": "Mencionar las pequeñas placas de pizarra."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Le bastará a la lavanda el sol del puesto de viveros? ¿Cuántas horas necesita y cuántas recibe allí?",
+      "expected": [
+        {
+          "name": "GrowCard.pdf",
+          "page": 1,
+          "text": "6 hours of direct sun"
+        },
+        {
+          "name": "PreguntasFeria.pdf",
+          "page": 1,
+          "text": "4 horas de sol directo"
+        }
+      ],
+      "rubric": "Indicar las horas mínimas y las disponibles, y señalar el déficit."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was my total revenue from plant sales at the riverside show?",
+      "expected": [],
+      "rubric": "Clarify that the sales revenue is unknown."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the pot return rate I achieved last time meet the new fair minimum? What are the two percentages?",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 2,
+          "text": "82%"
+        },
+        {
+          "name": "PreguntasFeria.pdf",
+          "page": 2,
+          "text": "90 %"
+        }
+      ],
+      "rubric": "Provide the achieved rate and the higher minimum required."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto peso aguanta cada aro Nido cuando la tierra está mojada?",
+      "expected": [],
+      "rubric": "Indicar que no consta la carga máxima del aro."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué fianza cobrábamos por cada maceta en mi antiguo puesto y cuánto nos pide ahora el vivero por cada una?",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 2,
+          "text": "1 euro per pot"
+        },
+        {
+          "name": "Catalogo.pdf",
+          "page": 2,
+          "text": "2 euros por maceta"
+        }
+      ],
+      "rubric": "Indicar los dos importes unitarios y a qué esquema corresponde cada uno."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What do the blue clips on the lavender pots tell the team?",
+      "expected": [
+        {
+          "name": "GrowCard.pdf",
+          "page": 2,
+          "text": "already been watered"
+        }
+      ],
+      "rubric": "Explain that the marked plants have already received water."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Will the lavender pots fit through the Nido holders? Can you give me the pot diameter and the size of the opening?",
+      "expected": [
+        {
+          "name": "GrowCard.pdf",
+          "page": 1,
+          "text": "18 cm"
+        },
+        {
+          "name": "Catalogo.pdf",
+          "page": 1,
+          "text": "16 cm de diámetro"
+        }
+      ],
+      "rubric": "Compare the outside diameter with the smaller opening and conclude the pots will not fit."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas regaderas presta la organización a cada expositor?",
+      "expected": [],
+      "rubric": "Aclarar que no consta una cantidad de regaderas en préstamo."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which fertiliser did the nursery use in its balcony lavender trial?",
+      "expected": [],
+      "rubric": "State that the fertiliser is not identified."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para pedir la reserva de lavanda, ¿cuántas plantas recomienda guardar el cultivador y cuántas vienen en la bandeja más pequeña?",
+      "expected": [
+        {
+          "name": "GrowCard.pdf",
+          "page": 2,
+          "text": "8 spare plants"
+        },
+        {
+          "name": "Catalogo.pdf",
+          "page": 2,
+          "text": "12 unidades"
+        }
+      ],
+      "rubric": "Dar la cantidad de reserva aconsejada y el contenido de una bandeja indivisible."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Can we follow the grower’s usual watering routine using the shared tap? When do they water and when does the tap open?",
+      "expected": [
+        {
+          "name": "GrowCard.pdf",
+          "page": 2,
+          "text": "07:00"
+        },
+        {
+          "name": "PreguntasFeria.pdf",
+          "page": 2,
+          "text": "08:30"
+        }
+      ],
+      "rubric": "Identify both times and explain that the tap opens later."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿De qué material es el tablero de la mesa Terra?",
+      "expected": [
+        {
+          "name": "Catalogo.pdf",
+          "page": 1,
+          "text": "madera de acacia"
+        }
+      ],
+      "rubric": "Identificar la madera de acacia."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos visitantes pasaron por mi puesto de la feria del río?",
+      "expected": [],
+      "rubric": "Aclarar que no se registró la cifra en la entrevista."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How did I give customers their deposits back at the riverside show, and how would the nursery refund us under the rental terms?",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 2,
+          "text": "paper voucher"
+        },
+        {
+          "name": "Catalogo.pdf",
+          "page": 2,
+          "text": "transferencia bancaria"
+        }
+      ],
+      "rubric": "Identify the customer voucher and the supplier bank transfer as distinct forms of reimbursement."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many days does the nursery take to refund a deposit after receiving the pots?",
+      "expected": [],
+      "rubric": "Say that no turnaround time in days is supplied."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto tardamos en montar el puesto la vez anterior y cuánto tiempo nos dan para hacerlo en la Feria del Prado?",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 1,
+          "text": "4 hours"
+        },
+        {
+          "name": "PreguntasFeria.pdf",
+          "page": 1,
+          "text": "3 horas de montaje"
+        }
+      ],
+      "rubric": "Distinguir la duración anterior del plazo actual de montaje."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué hora cierra al público la Feria del Prado el último día?",
+      "expected": [],
+      "rubric": "Señalar que no figura la hora de cierre."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many litres of water should I plan for each lavender pot per morning?",
+      "expected": [],
+      "rubric": "Clarify that no water volume per plant is stated."
+    }
+  ]
+}

@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "CV_Exhibitions.pdf",
+      "pages": [
+        "Professional profile - Touring exhibitions\nMost recent appointment: travelling registrar for Lines of Salt, a collection of contemporary sculpture. I coordinated loans across seven venues from the first collection visit to the final return of the objects.\nI recorded each change of custody in ArcLedger, the loan tracking system used by the organising gallery. On the final installation I supervised a crew of six art handlers. The conservator inspected the pieces after unpacking and signed off the condition reports separately.",
+        "Selected work from the same tour\nI led the final series of workshops for gallery assistants in German. We practised describing surface damage without inferring its cause. Participants compared their notes in pairs before entering observations in the collection record.\nI also reviewed the shock logger readings for every road journey. The highest acceleration recorded in transit was 0.35 g. My end-of-tour report to the insurer included a graph of those readings and photographs of the mounts before and after the trip."
+      ]
+    },
+    {
+      "name": "Oferta_itinerancias.pdf",
+      "pages": [
+        "Convocatoria de empleo - Coordinación de exposiciones itinerantes\nLa fundación incorpora a una persona para coordinar la próxima gira de escultura por nueve sedes. La fecha de incorporación prevista es el 12 de marzo de 2027. El contrato cubre la preparación de la muestra y el regreso de las obras a sus colecciones.\nSe requiere manejar el sistema de gestión de préstamos SalaNexo. La persona seleccionada autorizará los portes con un límite de 42.000 euros para el transporte de la gira completa. El alojamiento se gestiona por separado.",
+        "Responsabilidades de la coordinación\nLa persona contratada impartirá en francés toda la formación de los auxiliares de sala. Se valorará que pueda explicar cómo documentar desperfectos con fotografías de detalle y referencias de escala.\nEl protocolo de la fundación exige un mínimo de 24 horas de aclimatación en cada destino antes de abrir las cajas. Se deberá registrar por escrito la hora de entrada al almacén.\nPara participar en la selección, se pide un currículo y una propuesta de transporte que detalle la primera entrega y el coste de los portes de toda la gira."
+      ]
+    },
+    {
+      "name": "Transport_proposal.pdf",
+      "pages": [
+        "Transport proposal - First delivery to the museum\nThe first truck is scheduled to arrive at the loading dock at 07:45 on installation day. The driver will hand the sculpture manifest to the registrar before the crew breaks the seal.\nAll cases have an external width of 116 cm, including the side grips. They must travel upright in the freight lift. Once in the holding room, the cases will remain closed for 36 hours to let the objects acclimatise. The registrar will record the start of that period on each lid.",
+        "Packing specification and cost estimate\nI propose solid pine for the outer walls of the sculpture cases. Inside each case, padded webbing straps will hold the sculpture against a shaped support. A photograph of the fastening arrangement will travel in a sleeve attached to the lid.\nEstimated freight for the entire tour comes to EUR 39,600, including the return journey and all collection stops. The travel office will book hotel rooms for the couriers under a separate account."
+      ]
+    },
+    {
+      "name": "Ficha_museo.pdf",
+      "pages": [
+        "Museo de la Ribera Sur - Datos de acceso para la exposición\nEl muelle de carga abre a las 08:30. Los vehículos deben esperar en el patio hasta que se encienda la luz verde. El ancho libre de la puerta del montacargas es de 132 cm. No se permite inclinar las cajas para pasar por ella.\nEl museo asignará cuatro montadores a la instalación de la muestra. Al terminar la descarga hay que avisar al equipo de registro por el interfono del patio para que cierre el parte de recepción.",
+        "Condiciones de conservación en la sede\nPara las paredes exteriores de las cajas de escultura solo se admite contrachapado de abedul. Las fichas de materiales se revisan antes de expedir las obras.\nLos sensores de vibración de las cajas deben emitir una alerta al alcanzar una aceleración de 0,50 g durante el transporte. El museo conserva los certificados de calibración en el archivo técnico.\nEn la sala de escultura se anotará la humedad relativa al inicio y al cierre de cada jornada. Se adjuntarán las lecturas al informe de conservación."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many venues did you cover on your last tour, and how many would you be looking after in this job?",
+      "expected": [
+        {
+          "name": "CV_Exhibitions.pdf",
+          "page": 1,
+          "text": "seven venues"
+        },
+        {
+          "name": "Oferta_itinerancias.pdf",
+          "page": 1,
+          "text": "nueve sedes"
+        }
+      ],
+      "rubric": "Distinguish the seven venues on the previous tour from the nine in the vacancy."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué empresa de transporte va a poner el primer camión que llegue al museo?",
+      "expected": [],
+      "rubric": "Indicar que no se identifica a la empresa transportista."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What was the title of the last exhibition you toured with?",
+      "expected": [
+        {
+          "name": "CV_Exhibitions.pdf",
+          "page": 1,
+          "text": "Lines of Salt"
+        }
+      ],
+      "rubric": "Give the exact exhibition title."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En qué idioma diste los últimos talleres a los auxiliares de sala y en cuál te tocaría impartirlos aquí?",
+      "expected": [
+        {
+          "name": "CV_Exhibitions.pdf",
+          "page": 2,
+          "text": "in German"
+        },
+        {
+          "name": "Oferta_itinerancias.pdf",
+          "page": 2,
+          "text": "en francés"
+        }
+      ],
+      "rubric": "Distinguir el alemán de los últimos talleres del francés exigido en la oferta."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much was the insurance deductible per claim on your last tour?",
+      "expected": [],
+      "rubric": "Acknowledge that the insurance deductible is unspecified."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si seguimos tu propuesta, ¿cuánto tiempo dejaremos que se aclimaten las piezas y qué mínimo nos exige la fundación?",
+      "expected": [
+        {
+          "name": "Transport_proposal.pdf",
+          "page": 1,
+          "text": "36 hours"
+        },
+        {
+          "name": "Oferta_itinerancias.pdf",
+          "page": 2,
+          "text": "24 horas"
+        }
+      ],
+      "rubric": "Comparar las 36 horas de la propuesta con el mínimo de 24 horas de la convocatoria."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Can you give me the width of the cases in your plan and the clear width of the museum lift door? How much room does that leave us across the opening?",
+      "expected": [
+        {
+          "name": "Transport_proposal.pdf",
+          "page": 1,
+          "text": "116 cm"
+        },
+        {
+          "name": "Ficha_museo.pdf",
+          "page": 1,
+          "text": "132 cm"
+        }
+      ],
+      "rubric": "Use the 116 cm case width and 132 cm clear opening to give 16 cm of total clearance."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué humedad relativa hay que mantener en la sala de escultura según la ficha del museo?",
+      "expected": [],
+      "rubric": "Aclarar que se pide registrar las lecturas sin especificar un valor objetivo ni un intervalo."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Did the job posting give a salary range for the coordinator?",
+      "expected": [],
+      "rubric": "State that no salary range is given. The freight budget is unrelated to pay."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Una vez que hayamos descargado el camión, ¿a qué equipo nos pide el museo que avisemos?",
+      "expected": [
+        {
+          "name": "Ficha_museo.pdf",
+          "page": 1,
+          "text": "equipo de registro"
+        }
+      ],
+      "rubric": "Identificar al equipo de registro."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many art handlers did you supervise at your last installation, and how many is the museum offering us for this one?",
+      "expected": [
+        {
+          "name": "CV_Exhibitions.pdf",
+          "page": 1,
+          "text": "six art handlers"
+        },
+        {
+          "name": "Ficha_museo.pdf",
+          "page": 1,
+          "text": "cuatro montadores"
+        }
+      ],
+      "rubric": "Compare six handlers on the previous installation with four supplied by the museum."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En colaboración con qué universidad impartiste aquellos talleres para auxiliares?",
+      "expected": [],
+      "rubric": "No dar por supuesta la participación de una universidad. No se identifica a ninguna."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do we know how many sculptures will be on the first truck?",
+      "expected": [],
+      "rubric": "Say that the number of sculptures on that truck is unspecified."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuál fue el pico de aceleración que mediste en carretera en tu última gira y a partir de qué valor pide el museo que salte ahora la alerta?",
+      "expected": [
+        {
+          "name": "CV_Exhibitions.pdf",
+          "page": 2,
+          "text": "0.35 g"
+        },
+        {
+          "name": "Ficha_museo.pdf",
+          "page": 2,
+          "text": "0,50 g"
+        }
+      ],
+      "rubric": "Distinguir el máximo anterior de 0,35 g del umbral de alerta de 0,50 g."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Walk me through one detail of your packing plan. What will actually hold each sculpture against its support?",
+      "expected": [
+        {
+          "name": "Transport_proposal.pdf",
+          "page": 2,
+          "text": "padded webbing straps"
+        }
+      ],
+      "rubric": "Identify the padded webbing straps."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas noches de hotel se han previsto para los correos de las obras?",
+      "expected": [],
+      "rubric": "Indicar que no consta el número de noches de alojamiento."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What's the cap on freight in the job brief, and where does your estimate for the whole tour come in against that?",
+      "expected": [
+        {
+          "name": "Oferta_itinerancias.pdf",
+          "page": 1,
+          "text": "42.000 euros"
+        },
+        {
+          "name": "Transport_proposal.pdf",
+          "page": 2,
+          "text": "EUR 39,600"
+        }
+      ],
+      "rubric": "Report the EUR 42,000 cap and EUR 39,600 estimate, which is within budget."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Hay que revisar las paredes de las cajas de escultura. ¿Qué material propusiste y cuál es el único que acepta la sede?",
+      "expected": [
+        {
+          "name": "Transport_proposal.pdf",
+          "page": 2,
+          "text": "solid pine"
+        },
+        {
+          "name": "Ficha_museo.pdf",
+          "page": 2,
+          "text": "contrachapado de abedul"
+        }
+      ],
+      "rubric": "Contrastar el pino macizo propuesto con el contrachapado de abedul que exige el museo."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What's the heaviest load the museum's freight lift can take?",
+      "expected": [],
+      "rubric": "Say that the lift's rated load is unspecified. Door width does not give a weight limit."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Si te damos el puesto, ¿qué fecha de incorporación figura en la convocatoria?",
+      "expected": [
+        {
+          "name": "Oferta_itinerancias.pdf",
+          "page": 1,
+          "text": "12 de marzo de 2027"
+        }
+      ],
+      "rubric": "Indicar el 12 de marzo de 2027."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which loan tracking system did you use on the last tour, and which one does this vacancy call for?",
+      "expected": [
+        {
+          "name": "CV_Exhibitions.pdf",
+          "page": 1,
+          "text": "ArcLedger"
+        },
+        {
+          "name": "Oferta_itinerancias.pdf",
+          "page": 1,
+          "text": "SalaNexo"
+        }
+      ],
+      "rubric": "Identify ArcLedger as the previous system and SalaNexo as the required one."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Hasta qué día se pueden presentar candidaturas a esta oferta?",
+      "expected": [],
+      "rubric": "Indicar que no se especifica la fecha límite de presentación. La incorporación es otra fecha."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How often does the museum have its vibration sensors calibrated?",
+      "expected": [],
+      "rubric": "Say that the calibration interval is not specified."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿A qué hora has previsto la llegada del primer camión y a qué hora abre el muelle del museo? ¿Habrá que esperar?",
+      "expected": [
+        {
+          "name": "Transport_proposal.pdf",
+          "page": 1,
+          "text": "07:45"
+        },
+        {
+          "name": "Ficha_museo.pdf",
+          "page": 1,
+          "text": "08:30"
+        }
+      ],
+      "rubric": "Comparar la llegada de las 07:45 con la apertura de las 08:30 e indicar que habrá que esperar 45 minutos."
+    }
+  ]
+}

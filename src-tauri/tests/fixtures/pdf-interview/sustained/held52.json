@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Experiencia.pdf",
+      "pages": [
+        "Banco de alimentos del valle\nCoordinación de reparto\n\nDurante la campaña de invierno coordiné 18 rutas semanales de reparto a comedores comunitarios. Cuando una entidad cambiaba su horario, la llamada llegaba al almacén y rara vez se enteraba el conductor.\n\nIntroduje una confirmación telefónica con cada comedor antes de cargar las furgonetas. Al cierre de la campaña, la tasa de entregas fallidas había bajado al 4 %. También incorporé a 26 conductores voluntarios y preparé una guía de acceso a los patios de descarga.",
+        "Cooperativa del muelle\nResponsable de almacén\n\nMi equipo descargaba 32 palés por turno. El mayor atasco se producía al dar de alta las donaciones de varios proveedores que llegaban mezcladas en un mismo vehículo.\n\nSeparé los productos por procedencia en mesas numeradas y trasladé el registro a esas mesas. Con el cambio, el tiempo medio de registro quedó en 11 minutos por lote. Para el relevo de personal dejé una pizarra con las entradas pendientes y el motivo de cada incidencia."
+      ]
+    },
+    {
+      "name": "Vacancy.pdf",
+      "pages": [
+        "Food redistribution centre\nDispatch and warehouse lead\n\nApplicants must have managed at least 15 delivery routes per week. Our partners include community kitchens and neighbourhood pantries. We expect the new lead to keep the missed delivery rate below 3 percent and call each partner after a failed visit.\n\nThe first assignment is to open a new distribution point by the end of week six. The lead will report directly to the operations director and present a short update at each planning meeting.",
+        "Receiving duties and volunteer training\n\nPlan for an average of 40 pallets per shift at the receiving dock. The lead will arrange cover for breaks so that visiting drivers always have a contact when they arrive.\n\nThe centre reserves 90 minutes for each induction session. For the practical exercise on the warehouse floor, the limit is six trainees per coach. Before working independently, each trainee must demonstrate how to separate damaged containers from those ready for reuse."
+      ]
+    },
+    {
+      "name": "Propuesta.pdf",
+      "pages": [
+        "Plan de incorporación\nPrimeras entregas\n\nDedicaría las primeras visitas a recorrer los accesos con los conductores. Antes de anunciar la fecha de apertura, pediría a los comedores una lista de franjas de entrega compatibles con sus cocinas.\n\nPropongo abrir el nuevo punto de reparto en la quinta semana. Para el arranque limitaría el radio de reparto a 22 kilómetros desde el almacén. Mantendría dos furgonetas de reserva para cubrir averías sin cancelar las últimas paradas del día.",
+        "Formación de voluntarios y devolución de cajas\n\nMi propuesta de acogida incluye una demostración y una práctica de descarga. He previsto 75 minutos por sesión y organizaría la práctica en grupos de cuatro personas por tutor.\n\nPara identificar una caja dañada usaría una etiqueta azul en el asa. En cada entrega, el conductor recogería las cajas vacías de la visita anterior. Recomendaría un plazo máximo de devolución de 36 horas para poder lavarlas antes de preparar el siguiente envío."
+      ]
+    },
+    {
+      "name": "Pilot.pdf",
+      "pages": [
+        "Harbour district pilot\nDispatch observations\n\nThe trial served neighbourhood kitchens within a delivery radius of 18 kilometres from the warehouse. We tested the timetable with both regular volunteers and drivers who had never visited the district.\n\nThe most common cause of delay was a locked courtyard gate. Staff began adding the entrance details to the route sheets. Several kitchens later requested a copy of the sheet so that they could brief their own volunteers before the next visit.",
+        "Harbour district pilot\nReceiving and returns\n\nDuring the trial, the average time to register incoming donations was 16 minutes per batch. A second clerk checked the supplier name whenever the paperwork was hard to read.\n\nEach kitchen had a maximum of 60 hours to return empty crates. Drivers marked damaged crates with a red chalk cross on the lid. We kept these crates in a separate bay until the receiving team could inspect them at the end of the shift."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many weekly routes did you manage at the food bank, and what's the minimum in the job posting?",
+      "expected": [
+        {
+          "name": "Experiencia.pdf",
+          "page": 1,
+          "text": "18 rutas semanales"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "at least 15 delivery routes per week"
+        }
+      ],
+      "rubric": "Give 18 per week at the food bank against a minimum of 15."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué presupuesto te asignaron para la campaña de invierno del banco de alimentos?",
+      "expected": [],
+      "rubric": "Indicar que falta el presupuesto de la campaña."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En qué semana propones abrir el nuevo punto y qué plazo te da la oferta?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "en la quinta semana"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "by the end of week six"
+        }
+      ],
+      "rubric": "Situar la apertura propuesta en la quinta semana y el límite de la oferta al final de la sexta."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What was the most common reason for delays during the harbour pilot?",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "a locked courtyard gate"
+        }
+      ],
+      "rubric": "Identify the locked courtyard gate."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What salary range does the vacancy advertise for this role?",
+      "expected": [],
+      "rubric": "Say that the posting gives no salary range."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué radio de reparto planteas para el arranque y hasta dónde llegaba el del piloto?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "22 kilómetros"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "18 kilometres"
+        }
+      ],
+      "rubric": "Comparar los 22 kilómetros propuestos con los 18 kilómetros del piloto."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How did your average time to register a batch at the co-op compare with the pilot's?",
+      "expected": [
+        {
+          "name": "Experiencia.pdf",
+          "page": 2,
+          "text": "11 minutos por lote"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "16 minutes per batch"
+        }
+      ],
+      "rubric": "Compare 11 minutes per batch at the co-op with 16 in the pilot."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué marca de furgoneta has elegido para cubrir las averías en tu plan?",
+      "expected": [],
+      "rubric": "Aclarar que la propuesta no especifica la marca."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántos conductores voluntarios incorporaste en el banco de alimentos?",
+      "expected": [
+        {
+          "name": "Experiencia.pdf",
+          "page": 1,
+          "text": "26 conductores voluntarios"
+        }
+      ],
+      "rubric": "Indicar que se incorporaron 26 conductores voluntarios."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many kitchens took part in the harbour trial?",
+      "expected": [],
+      "rubric": "Acknowledge that the total number of participating kitchens is unknown."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con qué porcentaje de entregas fallidas cerraste la campaña de invierno y qué objetivo fija la vacante?",
+      "expected": [
+        {
+          "name": "Experiencia.pdf",
+          "page": 1,
+          "text": "bajado al 4 %"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "below 3 percent"
+        }
+      ],
+      "rubric": "Distinguir el resultado del 4 % de la meta estrictamente inferior al 3 %."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much time have you allowed for each induction session in your plan, and how much does the role description set aside?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "75 minutos por sesión"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "90 minutes for each induction session"
+        }
+      ],
+      "rubric": "Give 75 minutes in the proposal and 90 minutes in the role description."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué programa de inventario utilizabas para registrar los lotes en la cooperativa?",
+      "expected": [],
+      "rubric": "Señalar que no se identifica ningún programa de inventario."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Who would you report to in this job?",
+      "expected": [
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "the operations director"
+        }
+      ],
+      "rubric": "Name the operations director as the direct supervisor."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si comparamos tu propuesta con el piloto, ¿cuál es el plazo máximo de devolución de cajas vacías en cada caso?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "36 horas"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "60 hours"
+        }
+      ],
+      "rubric": "Señalar el máximo propuesto de 36 horas frente a las 60 horas permitidas en el piloto."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What driving licence category does the job posting require?",
+      "expected": [],
+      "rubric": "State that the vacancy gives no driving licence category."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many pallets did your team unload per shift at the co-op, and what average volume should you plan for according to the vacancy?",
+      "expected": [
+        {
+          "name": "Experiencia.pdf",
+          "page": 2,
+          "text": "32 palés por turno"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "40 pallets per shift"
+        }
+      ],
+      "rubric": "Compare 32 pallets per shift at the co-op with 40 in the vacancy."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto costaba sustituir una caja dañada en la prueba del puerto?",
+      "expected": [],
+      "rubric": "Reconocer que no figura el coste de reposición."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántas furgonetas dejarías de reserva para el arranque?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "dos furgonetas de reserva"
+        }
+      ],
+      "rubric": "Indicar que la propuesta reserva dos furgonetas."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which charity funded the harbour pilot?",
+      "expected": [],
+      "rubric": "Say that no funding charity is identified."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿A cuántas personas atendería cada tutor en la práctica según tu plan y cuántas permite como máximo la oferta?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "cuatro personas por tutor"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "six trainees per coach"
+        }
+      ],
+      "rubric": "Comparar cuatro personas por tutor en la propuesta con el máximo de seis de la oferta."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the annual staff turnover rate at the co-op while you ran the warehouse?",
+      "expected": [],
+      "rubric": "Acknowledge that the annual staff turnover rate is missing."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How would you mark a damaged crate under your proposal, and how did drivers do it in the pilot?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "una etiqueta azul en el asa"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "a red chalk cross on the lid"
+        }
+      ],
+      "rubric": "Contrast the proposed blue label on the handle with the pilot's red chalk cross on the lid."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día de la semana se celebran las reuniones de planificación del puesto?",
+      "expected": [],
+      "rubric": "Indicar que la oferta no concreta el día de la reunión."
+    }
+  ]
+}

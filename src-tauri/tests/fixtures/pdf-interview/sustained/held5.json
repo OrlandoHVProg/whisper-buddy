@@ -1,0 +1,370 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Inés Valbruma, planificadora de transporte urbano. Desde 2022 trabajo en la cooperativa Giro de Sal, en Puerto Olmo. Ajusto la red de autobuses a las llegadas del transbordador y acompaño a los conductores en los primeros días de cada cambio de horario.\nEn la línea Malva retrasé cuatro minutos la última salida del muelle. Los enlaces perdidos bajaron del 14% al 6% en ocho semanas. Para medirlos, contamos a quienes llegaban en barco con billete combinado y encontraban el autobús ya en marcha.\nEn el ramal Prado estudié las salidas adelantadas con el registro de apertura de puertas. Tras añadir un punto de espera junto al vivero, las salidas antes de hora pasaron de 19 a 7 por semana. Acordé con los conductores dónde podían detenerse sin bloquear el carril.\nCuando se inundó la calle Huso, coordiné el desvío durante tres tardes. Coloqué mapas en las paradas anuladas y grabé un aviso para la radio local. Después recogí los comentarios de quienes habían tenido que cruzar el mercado a pie.\nCon la jefa de turno preparé un parte para el relevo de madrugada. Cada viernes contrastábamos la hoja de incidencias con los viajes programados y anotábamos las expediciones de refuerzo por separado.",
+        "En la oficina de movilidad de Montebriz, de 2019 a 2022, coordiné inspecciones a pie. Recorrí 32 paradas con usuarios de silla de ruedas. A partir de sus observaciones propuse trasladar tres marquesinas para dejar libre el giro de acceso a la rampa.\nEn la línea circular descubrí que las coordenadas de las dos aceras estaban intercambiadas. Crucé los puntos GPS con el inventario de postes en QGIS. Corregí las ubicaciones antes de enviar el plano al equipo que mantenía el buscador de rutas.\nDirigí reuniones vecinales en español y redacté en inglés los informes para el consorcio regional. Un compañero se ocupaba de las llamadas de prensa. Mi labor incluía devolver a cada asociación un plano con las propuestas aceptadas y su calendario.\nAntes de rediseñar la plaza del Mimbre, organicé recuentos en los andenes. Formé a nueve auxiliares para distinguir a quienes hacían transbordo de quienes salían de la estación. Repetimos las mediciones al terminar las obras.\nMe gradué en Geografía en el Instituto de Rocafina en 2018. En mi trabajo final comparé el tiempo real de los recorridos escolares con el que estimaban las familias al dibujar el camino sobre un plano."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Tidegate Transit seeks a service planner for the bus network in the city of Dunehaven. You will work with our harbour desk and depot supervisors on the evening timetable. Our first priority is the journey home after the ferry docks.\nBy the end of the first quarter, fewer than 5% of passengers with a through ticket should miss the last bus from the pier. Count people left behind even if a taxi is arranged. The monthly review covers all tides, including winter sailings.\nFor early departures, send depot managers a weekly rate per 1,000 scheduled trips. Report each branch separately and show which timepoints need a longer layover. Bring one issue to the regular meeting with driver representatives.\nDuring a diversion, publish the temporary boarding location in the journey planning app and on signs at closed stops. The duty controller will confirm when the normal route can reopen. You will keep a record of how long the change lasted.\nOur planners join the evening handover at the harbour twice a month. The rest of the team works across two depots and the route information office. You will report to the head of service design and have access to trip logs from all three locations.",
+        "For every stop relocation, run a walk-through with wheelchair users before signing off the new layout. Document the turning space and the distance to the nearest crossing. Take photographs from the approach a passenger would use.\nWe expect you to verify stop coordinates against a field survey in any desktop GIS. Include a short explanation of discrepancies in the handover to the mapping team. They maintain the public feed and handle the final upload.\nThe planner will chair public meetings in English and prepare written summaries in Spanish. We will ask for an example of a disagreement with a residents' group and how you explained the final decision to the people involved.\nFor the panel interview, give a six-minute presentation with a single map. Show how a timetable change affects a particular passenger and describe one reason to revisit your proposal. Leave the last part of the session free for questions.\nThe post is based at Amber Quay. New staff spend their first five working days alongside dispatchers. You will then train twelve survey assistants to count transfers at the bus station. The training team books the site visits and arranges a shared vehicle for surveying distant stops."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Notas de Inés para la entrevista en Tidegate. Abrir con el regreso de una trabajadora de la lonja en el último barco. Explicar cuánto margen le quedaba para llegar al autobús si tardaba un poco más de lo habitual en bajar por la pasarela.\nAclarar una limitación del estudio de Malva. Durante las ocho semanas de seguimiento no hubo mareas de invierno. Antes de prometer el mismo resultado en otra ciudad, pedir los registros de atraque de enero y contrastarlos con la hora de cierre de puertas.\nSi preguntan por Prado, llevar la tabla con el total de viajes previstos de cada semana. Hay que usar el mismo periodo para el numerador y el denominador. Separar las expediciones a demanda para que las cifras se puedan comparar entre ramales.\nPara el ejercicio del desvío, ensayar cómo describir el nuevo punto de subida a alguien que acaba de llegar al barrio. Propondría imprimir la distancia a pie desde cada parada cerrada. Consultar con el mercado si su pasaje queda abierto al anochecer.\nReservar una pregunta sobre la coordinación entre el puerto y las cocheras. Me interesa entender quién avisa al personal de conducción cuando el barco cambia de pantalán y cómo recibe el aviso el equipo que atiende a los viajeros.",
+        "Guion para el panel. Mi ensayo con un solo plano dura siete minutos y medio. Recortar la historia de la cooperativa y conservar el momento en que la pasajera ve salir el autobús. Terminar con la condición que me haría revisar el horario.\nEn el caso de las marquesinas quiero mostrar cómo comprobaría el paso libre después de la obra. Propondría una segunda visita con el mismo grupo al mes de la apertura. Preguntar a los participantes si ha cambiado la cola de espera y documentar sus comentarios.\nAl explicar el error de las coordenadas, llevar una copia del inventario antiguo. Sugerir una foto de cada poste con el código de parada visible. Así el equipo de cartografía podrá distinguir los puntos que están a ambos lados de la calzada.\nPara practicar el cambio de idioma, simular una asamblea en inglés con una vecina que pide otra parada junto al colegio. Escribir luego en español un resumen de dos párrafos y pedirle que señale lo que se haya quedado fuera.\nEntregar a la comisión una ficha de lectura fácil en papel reciclado. Para el turno de preguntas, dejar a mano el croquis del acceso al mercado y la libreta de visitas. Guardar una copia sin nombres de los testimonios."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archived tender for the Brine Loop summer shuttle, issued by the Merewick Tourist Board. This file covers a seasonal service for hotel guests. It remains in the regional transport library as a sample brief for planners considering work on the coast.\nThe successful contractor received 84,000 crowns for the full summer. A completion bonus of 4% was payable after the final passenger survey. The contract covered vehicle hire and the printing of maps at the visitor centre.\nAt the marina the shuttle met a sightseeing boat. The target was to keep missed connections below 9% of ticket holders on the afternoon tour. The contractor issued taxi vouchers worth twelve crowns each when the boat returned after closing time.\nA survey team checked 18 boarding points and moved two shelters away from the cycle lane. The board purchased a mapping licence for the season and hired a photographer to document the ramps. Its report gives a cost per site of 240 crowns.\nFor unplanned closures the hotel desk updated the printed departure list and posted a notice on its website. A temporary stop by the lighthouse could serve both hotels. Guides handed out leaflets at breakfast to warn guests about the longer walk.",
+        "Brine Loop closeout minutes, Merewick Tourist Board. The summer shuttle finished on the last Sunday of August. The board invited the operator, the hotel managers and the passenger advisory group to its final review at the glass pavilion.\nThe operator assigned six drivers to the roster. Anyone working a night shift received a meal allowance of 15 crowns. Two days of remote work per week were available to the office coordinator during the winter planning period.\nA guest speaker presented the results in English using three maps and a ten-minute film. The audience asked about early departures from the beach. The operator recorded five such events for the whole season and promised to add a holding point next year.\nThe survey form was available in four languages. Guides collected 260 replies from hotel guests and delivered them to the visitor centre in sealed envelopes. The board chose a drawing of the dunes for the cover of the public report.\nThe final site visit took place at the lighthouse on 17 September. Inspectors recommended a replacement bench and a second ticket machine. The hotel association agreed to maintain the path to the promenade until the next round of tenders."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "mob01",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué resultado conseguiste en Malva y a qué distancia quedó del objetivo de Tidegate para quienes pierden el último autobús al bajar del barco?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Los enlaces perdidos bajaron del 14% al 6% en ocho semanas."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "fewer than 5% of passengers with a through ticket should miss the last bus from the pier"
+        }
+      ],
+      "rubric": "Distinguir la caída del 14% al 6% en Malva del objetivo de menos del 5%. Queda un punto hasta el 5% y hace falta bajar algo más para cumplir."
+    },
+    {
+      "id": "mob02",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How would you turn the early departure figures you reported for Prado into the weekly measure our depot managers expect, using the table in your interview notes?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "las salidas antes de hora pasaron de 19 a 7 por semana"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "a weekly rate per 1,000 scheduled trips"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "la tabla con el total de viajes previstos de cada semana"
+        }
+      ],
+      "rubric": "Identify 19 and 7 early trips per week, divide each by the scheduled trips in the same week and multiply by 1,000. Do not invent totals."
+    },
+    {
+      "id": "mob03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Durante el desvío de la calle Huso, ¿cómo avisaste a los viajeros y qué canal digital añadirías para cumplir lo que pide la oferta?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Coloqué mapas en las paradas anuladas y grabé un aviso para la radio local."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "publish the temporary boarding location in the journey planning app"
+        }
+      ],
+      "rubric": "Relacionar los mapas en paradas y el anuncio de radio con la obligación de publicar el punto de subida en la aplicación de rutas."
+    },
+    {
+      "id": "mob04",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How many stops did you inspect with wheelchair users in Montebriz, when would Tidegate require their input for a relocation, and when would you invite them back under your proposed follow-up?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Recorrí 32 paradas con usuarios de silla de ruedas."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "run a walk-through with wheelchair users before signing off the new layout"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "una segunda visita con el mismo grupo al mes de la apertura"
+        }
+      ],
+      "rubric": "State 32 stops, the required walk-through before approval and the proposed second visit a month after opening."
+    },
+    {
+      "id": "mob05",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Para comprobar coordenadas de paradas, ¿qué programa y fuentes utilizaste en la circular y qué comprobación exige la nueva vacante?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Crucé los puntos GPS con el inventario de postes en QGIS."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "verify stop coordinates against a field survey in any desktop GIS"
+        }
+      ],
+      "rubric": "Relacionar los puntos GPS y el inventario de postes en QGIS con la exigencia de contrastar las coordenadas con mediciones de campo en cualquier SIG de escritorio."
+    },
+    {
+      "id": "mob06",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How would the languages you used for meetings and written reports in Montebriz change in this role?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Dirigí reuniones vecinales en español y redacté en inglés los informes"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "chair public meetings in English and prepare written summaries in Spanish"
+        }
+      ],
+      "rubric": "The candidate led meetings in Spanish and wrote in English. Tidegate requires public meetings in English and written summaries in Spanish."
+    },
+    {
+      "id": "mob07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Según el ensayo que anotaste, ¿cuánto tiempo tendrías que recortar para la presentación ante el panel y cumple tu material el límite de mapas de la oferta?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Mi ensayo con un solo plano dura siete minutos y medio."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "give a six-minute presentation with a single map"
+        }
+      ],
+      "rubric": "El ensayo dura siete minutos y medio y el panel permite seis. Sobran 90 segundos. El único plano cumple el límite."
+    },
+    {
+      "id": "mob08",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Which seasonal gap in your interview notes would make you cautious about applying the Malva results to the full range of sailings in our monthly review?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Durante las ocho semanas de seguimiento no hubo mareas de invierno."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "The monthly review covers all tides, including winter sailings."
+        }
+      ],
+      "rubric": "Explain that the follow-up missed winter tides while the monthly review includes all tides and winter sailings."
+    },
+    {
+      "id": "mob09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿En qué momento del día se hacía el relevo para el que preparaste un parte y qué turno y frecuencia de relevo te tocarían en el puerto de Tidegate?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "preparé un parte para el relevo de madrugada"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "join the evening handover at the harbour twice a month"
+        }
+      ],
+      "rubric": "Contrastar la madrugada de Giro de Sal con el relevo de tarde en el puerto dos veces al mes."
+    },
+    {
+      "id": "mob10",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How many more people would you train to count transfers here than you trained for the station counts at Mimbre?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Formé a nueve auxiliares para distinguir a quienes hacían transbordo"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "train twelve survey assistants to count transfers at the bus station"
+        }
+      ],
+      "rubric": "Compare the nine assistants trained at Mimbre with the twelve in the new post, an increase of three."
+    },
+    {
+      "id": "mob11",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué sueldo anual ofrece Tidegate para el puesto de planificación de autobuses en Amber Quay?",
+      "expected": [],
+      "rubric": "No consta el sueldo. El importe del contrato de verano corresponde a un proveedor de Merewick."
+    },
+    {
+      "id": "mob12",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What was the average taxi voucher value for passengers who missed your last Malva bus during the eight-week study?",
+      "expected": [],
+      "rubric": "No voucher amount is given for Malva. The afternoon sightseeing shuttle was a different operation."
+    },
+    {
+      "id": "mob13",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos expedientes de traslado de marquesinas aprobó finalmente el ayuntamiento de Montebriz?",
+      "expected": [],
+      "rubric": "Falta la cifra de aprobaciones. Las tres propuestas del currículum y los traslados del servicio turístico son datos distintos."
+    },
+    {
+      "id": "mob14",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many remote working days a week does Tidegate guarantee a new planner after induction?",
+      "expected": [],
+      "rubric": "The vacancy gives no remote work entitlement. The winter provision applies to the Merewick office coordinator."
+    },
+    {
+      "id": "mob15",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿De cuánto era el complemento por turno de noche que cobrabas en Giro de Sal?",
+      "expected": [],
+      "rubric": "El complemento de Giro de Sal no figura. La dieta del personal del servicio turístico pertenece a otro contrato."
+    },
+    {
+      "id": "mob16",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What was the exact number of scheduled trips on the Prado branch in the week with seven early departures?",
+      "expected": [],
+      "rubric": "The notes mention a table to bring, but there is no scheduled trip total. The reporting scale of 1,000 cannot substitute for that total."
+    },
+    {
+      "id": "mob17",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué porcentaje de las personas encuestadas en la plaza del Mimbre se declaró satisfecho tras las obras?",
+      "expected": [],
+      "rubric": "El currículum describe recuentos en andenes sin medir satisfacción. Las encuestas a huéspedes se realizaron en otro lugar."
+    },
+    {
+      "id": "mob18",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which version of QGIS did you use to fix the stop locations on the circular route?",
+      "expected": [],
+      "rubric": "The software is named but its version is missing."
+    },
+    {
+      "id": "mob19",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos minutos más de trayecto supuso el desvío por la inundación de la calle Huso para cada pasajero?",
+      "expected": [],
+      "rubric": "El tiempo adicional por pasajero no está cuantificado. Las tres tardes describen la duración del desvío."
+    },
+    {
+      "id": "mob20",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What date has Tidegate confirmed for your panel presentation at the end of the hiring process?",
+      "expected": [],
+      "rubric": "The vacancy specifies a presentation length but gives no interview date. The September date concerns an inspection elsewhere."
+    },
+    {
+      "id": "mob21",
+      "kind": "positive",
+      "lang": "es",
+      "question": "¿Qué carrera terminaste en el Instituto de Rocafina y en qué año?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Me gradué en Geografía en el Instituto de Rocafina en 2018."
+        }
+      ],
+      "rubric": "Geografía en 2018."
+    },
+    {
+      "id": "mob22",
+      "kind": "positive",
+      "lang": "en",
+      "question": "Who will I report to as service planner at Tidegate?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "You will report to the head of service design"
+        }
+      ],
+      "rubric": "The head of service design."
+    },
+    {
+      "id": "mob23",
+      "kind": "positive",
+      "lang": "es",
+      "question": "¿Qué propones imprimir en los avisos del desvío para orientar a quienes llegan al barrio por primera vez?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Propondría imprimir la distancia a pie desde cada parada cerrada."
+        }
+      ],
+      "rubric": "La distancia a pie desde cada parada cerrada."
+    },
+    {
+      "id": "mob24",
+      "kind": "positive",
+      "lang": "en",
+      "question": "How many survey replies did the guides collect from hotel guests in the Brine Loop example?",
+      "expected": [
+        {
+          "name": "archive.pdf",
+          "page": 2,
+          "text": "Guides collected 260 replies from hotel guests"
+        }
+      ],
+      "rubric": "260 replies."
+    }
+  ]
+}

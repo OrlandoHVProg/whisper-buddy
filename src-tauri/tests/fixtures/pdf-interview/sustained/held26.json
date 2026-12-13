@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "bitacora.pdf",
+      "pages": [
+        "Bitácora de montaje - Museo del Puerto\nLunes. Me encargué de alinear cinco proyectores sobre una pared curva. Desde el centro la imagen parecía continua, pero al acercarme al extremo derecho vi el reflejo del ventanal en la zona donde se juntaban las olas y el cielo. Lo resolví cubriendo el hueco con tela gris.\nMartes. Programé la reproducción en Resolume. Dejé una escena de ensayo con franjas verticales para que el equipo de sala pudiera revisar los bordes antes de abrir al público.",
+        "Bitácora de montaje - Pase con público\nJueves. El bucle del Museo del Puerto duraba nueve minutos. Tuve que acortar el fundido de la última secuencia para que la primera barca entrase justo al apagarse el faro. Desde aquella corrección se podía ver la pieza dos veces seguidas sin percibir el corte.\nViernes. Entregué los subtítulos en gallego y portugués. Los probamos desde la última fila con un grupo de visitantes. Al terminar el pase les pedí que señalaran las líneas difíciles de seguir y dividí las más largas."
+      ]
+    },
+    {
+      "name": "acta.pdf",
+      "pages": [
+        "Acta del ensayo de entrevista - Material de muestra\nAcuerdo de edición. La candidata abrirá la muestra con el sonido de una campana de tranvía. La imagen aparecerá cuando termine de sonar. Se ha descartado la música del primer borrador porque tapaba el murmullo de la calle.\nAcuerdo de entrega. La candidata propone exportar la pieza en ProRes 422 a 50 fotogramas por segundo para conservar la fluidez de las panorámicas. Según el cálculo de montaje, la copia de vídeo ocupará 44 GB sin contar los archivos de trabajo.",
+        "Acta del ensayo de entrevista - Interacción y pruebas\nPara la defensa de la propuesta se ha elegido un botón iluminado que permitirá al visitante cambiar el idioma de los subtítulos con cada pulsación. Se colocará a la entrada de la sala, junto a la maqueta.\nLa candidata propone una prueba continua de 90 minutos con el material definitivo. También se comprometerá a recuperar la imagen en un máximo de 8 segundos tras un cierre inesperado del reproductor. En el ensayo cronometrará la recuperación desde el momento del cierre hasta que aparezca el primer plano en pantalla."
+      ]
+    },
+    {
+      "name": "gallery_commission.pdf",
+      "pages": [
+        "Gallery commission / What visitors will experience\nThe new city gallery will use seven projectors to wrap the film around the audience. We want a continuous street scene that visitors can join at any point in the story. Nobody should have to wait for a scheduled screening.\nPlease supply subtitles in English and Italian. Visitors will select the language using the existing rotary dial at the gallery entrance. The dial is part of the original ticket machine and will remain in place after the refurbishment.",
+        "Gallery commission / Before we accept the installation\nOur media player has 40 GB available for the film itself. Space for the operating system and subtitles has already been deducted. We will supply the successful applicant with a copy of the gallery floor plan and a calibration reel.\nIf the playback application quits unexpectedly, the picture must return within 12 seconds of the crash. We will verify this during handover. Please leave the operator instructions in the projection booth so the opening crew can find them before admitting visitors."
+      ]
+    },
+    {
+      "name": "bench_log.pdf",
+      "pages": [
+        "Bench log / Reference reel\nSource: a slow tracking shot through an empty station. The reference file was encoded in DNxHR HQ at 25 frames per second. It contained no subtitles. A small counter in the corner made it possible to spot a jump without stopping the film.\nPlayback: the technician loaded the file into Millumin and set it to repeat. Each complete loop lasted seven and a half minutes. The test display showed the full width of the image with no cropping.",
+        "Bench log / Endurance run\nRun length: two hours of uninterrupted playback. The technician watched the counter at the start of each pass and logged a single fault. A green flash appeared at the join between the last frame and the first on the third pass. It did not appear again.\nFollow-up: the technician copied the reel to a second drive and replayed the join by hand. Both drives gave the same clean result. The original observation remains open pending another run."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si me preguntan por los proyectores del Museo del Puerto, ¿qué modelo exacto monté allí?",
+      "expected": [],
+      "rubric": "La bitácora da la cantidad de proyectores, pero no identifica el modelo."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many projectors did I line up at the harbour museum, and how many would I be working with at the new gallery?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 1,
+          "text": "cinco proyectores"
+        },
+        {
+          "name": "gallery_commission.pdf",
+          "page": 1,
+          "text": "seven projectors"
+        }
+      ],
+      "rubric": "The museum used five projectors and the new gallery calls for seven."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where does the gallery want me to leave the instructions for the opening crew?",
+      "expected": [
+        {
+          "name": "gallery_commission.pdf",
+          "page": 2,
+          "text": "projection booth"
+        }
+      ],
+      "rubric": "The instructions belong in the projection booth."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué programa de reproducción manejé yo en el museo y cuál usó el técnico en el banco de pruebas?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 1,
+          "text": "Resolume"
+        },
+        {
+          "name": "bench_log.pdf",
+          "page": 1,
+          "text": "Millumin"
+        }
+      ],
+      "rubric": "La candidata usó Resolume en el museo y el técnico usó Millumin en el banco de pruebas."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What fee is the gallery offering the successful applicant for the installation?",
+      "expected": [],
+      "rubric": "The commission does not specify a fee."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué margen me deja el plazo de la galería frente al tiempo de recuperación que voy a prometer en la entrevista?",
+      "expected": [
+        {
+          "name": "gallery_commission.pdf",
+          "page": 2,
+          "text": "12 seconds"
+        },
+        {
+          "name": "acta.pdf",
+          "page": 2,
+          "text": "8 segundos"
+        }
+      ],
+      "rubric": "La galería admite 12 segundos y la candidata promete 8. Quedan 4 segundos de margen."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas participaron en el pase en el que ajusté los subtítulos del museo?",
+      "expected": [],
+      "rubric": "La bitácora menciona un grupo de visitantes sin indicar su tamaño."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If they ask why my export differs from the bench reference, which codec did I propose and which one was actually tested?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 1,
+          "text": "ProRes 422"
+        },
+        {
+          "name": "bench_log.pdf",
+          "page": 1,
+          "text": "DNxHR HQ"
+        }
+      ],
+      "rubric": "The proposed export uses ProRes 422 and the bench reference used DNxHR HQ. No reason for the difference needs to be inferred."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the native resolution of the display in the bench test?",
+      "expected": [],
+      "rubric": "The bench log describes framing but gives no native display resolution."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cómo evité que se reflejara el ventanal en la proyección del museo?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 1,
+          "text": "tela gris"
+        }
+      ],
+      "rubric": "La candidata cubrió el hueco del ventanal con tela gris."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which took longer to watch from start to finish, my museum loop or the reference reel on the bench? How long was each?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 2,
+          "text": "nueve minutos"
+        },
+        {
+          "name": "bench_log.pdf",
+          "page": 1,
+          "text": "seven and a half minutes"
+        }
+      ],
+      "rubric": "The museum loop lasted nine minutes, longer than the seven and a half minutes of the reference reel."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué fecha está prevista la inauguración de la nueva galería?",
+      "expected": [],
+      "rubric": "El encargo no fija la fecha de inauguración."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si hablo de mi experiencia con subtítulos, ¿qué idiomas entregué en el museo y qué combinación pide ahora la galería?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 2,
+          "text": "gallego y portugués"
+        },
+        {
+          "name": "gallery_commission.pdf",
+          "page": 1,
+          "text": "English and Italian"
+        }
+      ],
+      "rubric": "En el museo entregó gallego y portugués. La galería pide inglés e italiano."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which microphone was used to record the street sounds in my interview sample?",
+      "expected": [],
+      "rubric": "The rehearsal notes do not identify a microphone."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Will the video file I described at rehearsal fit on the gallery player? Give me the estimate, the space available and any shortfall.",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 1,
+          "text": "44 GB"
+        },
+        {
+          "name": "gallery_commission.pdf",
+          "page": 2,
+          "text": "40 GB"
+        }
+      ],
+      "rubric": "The estimated 44 GB video exceeds the available 40 GB by 4 GB."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué sonido va a oír el tribunal antes de que aparezca la primera imagen de mi muestra?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 1,
+          "text": "campana de tranvía"
+        }
+      ],
+      "rubric": "Se oirá una campana de tranvía."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué distancia hay entre la última fila del museo y la pared curva?",
+      "expected": [],
+      "rubric": "No se indica la distancia entre la última fila y la pared."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿A cuántos fotogramas por segundo quiero exportar la muestra y a cuántos iba el archivo de referencia del técnico?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 1,
+          "text": "50 fotogramas por segundo"
+        },
+        {
+          "name": "bench_log.pdf",
+          "page": 1,
+          "text": "25 frames per second"
+        }
+      ],
+      "rubric": "La propuesta es de 50 fotogramas por segundo y la referencia se probó a 25."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did the second drive on the test bench cost?",
+      "expected": [],
+      "rubric": "The log mentions the second drive without giving a price."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Is my proposed continuous playback test as long as the one the technician ran? Tell me both durations.",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 2,
+          "text": "90 minutos"
+        },
+        {
+          "name": "bench_log.pdf",
+          "page": 2,
+          "text": "two hours"
+        }
+      ],
+      "rubric": "The proposed test lasts 90 minutes and the technician ran playback for two hours. The proposal is shorter."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué tipografía eligieron al final para los subtítulos del Museo del Puerto?",
+      "expected": [],
+      "rubric": "La bitácora recoge ajustes de lectura sin identificar la tipografía."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What visual glitch did the technician spot at the loop point on the third pass?",
+      "expected": [
+        {
+          "name": "bench_log.pdf",
+          "page": 2,
+          "text": "green flash"
+        }
+      ],
+      "rubric": "A green flash appeared at the join."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En qué se diferencia el mando para cambiar de idioma que propongo en la entrevista del que ya tiene la galería?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 2,
+          "text": "botón iluminado"
+        },
+        {
+          "name": "gallery_commission.pdf",
+          "page": 1,
+          "text": "rotary dial"
+        }
+      ],
+      "rubric": "La candidata plantea un botón iluminado y la galería ya tiene un selector giratorio."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who manufactured the media player that the gallery is supplying?",
+      "expected": [],
+      "rubric": "The gallery gives a storage limit but no manufacturer."
+    }
+  ]
+}

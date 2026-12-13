@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Celebration.pdf",
+      "pages": [
+        "Our wedding in the orchard / notes for the planning team\n\nWe have confirmed 186 dinner guests, including everyone at the top table. We want to dance between courses, so please keep the dance floor open throughout dinner. We are picturing round tables with ochre tablecloths and small arrangements of dried flowers. The children will sit with their families.\n\nOur favourite part of the tasting was the pear tart. Please serve it at the tables instead of setting up a separate dessert station.",
+        "The evening we have in mind\n\nWe would like someone to introduce the speeches in both English and Italian so that our families can follow along. The first toast will be out on the terrace. After that, a string trio will lead us into the dining room for dinner.\n\nPlease arrange a final coach departure at 00:45 from the courtyard. We would like guests to wait indoors until the driver opens the doors. We will leave the flowers behind for the venue staff to take home."
+      ]
+    },
+    {
+      "name": "Coordinator.pdf",
+      "pages": [
+        "Wedding coordinator vacancy / how we work\n\nCoordinators lead the service briefing before each reception. Our team uses plated service for wedding dinners. To keep the route from the kitchen clear, we require an aisle at least 1.8 metres wide between the two main blocks of tables. The venue manager signs off on the layout before anyone starts setting places.\n\nOur standard welcome desk needs three stools and a power outlet. The printed seating plan goes on an easel just inside the entrance.",
+        "Selection criteria and first assignment\n\nApplicants must have at least three years of experience coordinating weddings. We use SeatBloom to manage guest lists and table assignments. Experience with other planning tools is welcome. We provide a training session on our system during the first week.\n\nFor the interview, walk us through the orchard wedding using the couple's notes and the annotated floor plan. You will have twelve minutes for the presentation. We are particularly interested in how you identify requests that the venue cannot accommodate as drawn."
+      ]
+    },
+    {
+      "name": "Referencia.pdf",
+      "pages": [
+        "A quien corresponda\n\nRecomiendo a nuestra anterior responsable de bodas, que coordinó celebraciones durante cinco años en la finca del estanque. Su boda más numerosa reunió a 168 comensales. Aquel día reorganizó las mesas tras una tormenta y consiguió que todas las familias cenaran juntas en el salón interior.\n\nDurante su etapa en la finca trabajamos con servicio en fuentes al centro de la mesa. Ella explicaba el recorrido de cada camarero antes de abrir las puertas y supervisaba personalmente la salida del primer plato.",
+        "Quisiera destacar también su trato con las familias que venían de fuera. En las bodas internacionales presentaba los discursos en inglés y francés. Recuerdo especialmente cómo ayudó a los abuelos de una pareja a ensayar un brindis en el jardín, lejos del ruido de los preparativos.\n\nLlevaba las listas de invitados y la distribución de mesas en MesaClara. Al terminar la temporada dejó preparada una plantilla para el equipo que tomó el relevo. La dirección de la finca queda disponible para ampliar esta referencia."
+      ]
+    },
+    {
+      "name": "Plano.pdf",
+      "pages": [
+        "Leyenda del plano de la finca del huerto\n\nZona A. El salón admite 180 personas sentadas con la pista de baile abierta. Si se cubre la pista, el aforo para cena sube a 210 personas. En la distribución dibujada queda un pasillo central de 1,6 metros entre los dos bloques de mesas. Las líneas verdes indican el trayecto desde la cocina.\n\nZona B. El armario de mantelería contiene únicamente manteles blancos para las mesas redondas. Las flores se preparan en la mesa auxiliar del fondo.",
+        "Anotaciones junto a la entrada principal\n\nZona C. El mostrador de bienvenida ya cuenta con dos taburetes y una toma de corriente. A su izquierda hay un hueco libre para el caballete. El perchero móvil se guarda detrás de la cortina azul y se saca cuando llueve.\n\nZona D. Los autocares entran y salen por el patio. La última salida permitida es a las 00:30. La verja se cierra al salir el último vehículo. La terraza comunica con el patio por una escalera de piedra."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con cuántos años de margen cumplo el mínimo de experiencia en bodas que pide la vacante según mi carta de referencia?",
+      "rubric": "La carta acredita cinco años y la oferta pide al menos tres. El margen es de dos años.",
+      "expected": [
+        {
+          "name": "Referencia.pdf",
+          "page": 1,
+          "text": "cinco años"
+        },
+        {
+          "name": "Coordinator.pdf",
+          "page": 2,
+          "text": "three years"
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Has the couple set a spending limit for the flowers on the dinner tables?",
+      "rubric": "The couple give no floral budget.",
+      "expected": []
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "When I present the seating plan, can I promise everyone a seat and still keep the dance floor open between courses?",
+      "rubric": "The 186 dinner guests exceed the open-floor capacity of 180 by six. The plan cannot accommodate everyone as requested.",
+      "expected": [
+        {
+          "name": "Celebration.pdf",
+          "page": 1,
+          "text": "186 dinner guests"
+        },
+        {
+          "name": "Plano.pdf",
+          "page": 1,
+          "text": "180 personas sentadas"
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué postre eligió la pareja después de la degustación?",
+      "rubric": "Identificar la tarta de pera.",
+      "expected": [
+        {
+          "name": "Celebration.pdf",
+          "page": 1,
+          "text": "pear tart"
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día se casa la pareja de la finca del huerto?",
+      "rubric": "No se indica la fecha de la boda.",
+      "expected": []
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much bigger is the orchard wedding dinner than the largest one my previous employer says I coordinated?",
+      "rubric": "The couple have 186 guests compared with the previous maximum of 168, a difference of 18 people.",
+      "expected": [
+        {
+          "name": "Celebration.pdf",
+          "page": 1,
+          "text": "186 dinner guests"
+        },
+        {
+          "name": "Referencia.pdf",
+          "page": 1,
+          "text": "168 comensales"
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué horario de trabajo tendría los fines de semana si consigo el puesto?",
+      "rubric": "No consta el horario laboral de fin de semana.",
+      "expected": []
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where does the venue keep the portable coat rack before anyone needs it?",
+      "rubric": "It is behind the blue curtain.",
+      "expected": [
+        {
+          "name": "Plano.pdf",
+          "page": 2,
+          "text": "detrás de la cortina azul"
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si me preguntan cómo cambiaría la forma de servir la cena, ¿qué hacíamos en la finca del estanque y qué hace la empresa que me entrevista?",
+      "rubric": "En la finca se servían fuentes al centro de la mesa y la empresa usa servicio emplatado.",
+      "expected": [
+        {
+          "name": "Referencia.pdf",
+          "page": 1,
+          "text": "fuentes al centro de la mesa"
+        },
+        {
+          "name": "Coordinator.pdf",
+          "page": 1,
+          "text": "plated service"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many of the confirmed dinner guests are children?",
+      "rubric": "No separate headcount for children is provided.",
+      "expected": []
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Puedo montar las mesas redondas con el color que quiere la pareja usando solo la mantelería que figura en el plano?",
+      "rubric": "La pareja pide manteles ocres y el armario solo contiene manteles blancos. No se cubre la petición.",
+      "expected": [
+        {
+          "name": "Celebration.pdf",
+          "page": 1,
+          "text": "ochre tablecloths"
+        },
+        {
+          "name": "Plano.pdf",
+          "page": 1,
+          "text": "manteles blancos"
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Does the vacancy say what I would earn for coordinating a wedding during my first season?",
+      "rubric": "No pay per wedding is given.",
+      "expected": []
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much wider would I need to make the central aisle on the drawing to meet the employer’s service standard?",
+      "rubric": "The plan has a 1.6 metre aisle and the minimum is 1.8 metres, so widen it by 20 centimetres.",
+      "expected": [
+        {
+          "name": "Plano.pdf",
+          "page": 1,
+          "text": "1,6 metros"
+        },
+        {
+          "name": "Coordinator.pdf",
+          "page": 1,
+          "text": "1.8 metres"
+        }
+      ]
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuánto tiempo me van a dejar para presentar el caso de la boda en la entrevista?",
+      "rubric": "La presentación dura doce minutos.",
+      "expected": [
+        {
+          "name": "Coordinator.pdf",
+          "page": 2,
+          "text": "twelve minutes"
+        }
+      ]
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué tarifa ha dado la empresa de autocares para el último viaje de la noche?",
+      "rubric": "No hay una tarifa del transporte.",
+      "expected": []
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which of the two languages the couple want for speech introductions can I back up with my reference, and which one is missing?",
+      "rubric": "The reference covers English and French. The couple request English and Italian. Only English is documented in both.",
+      "expected": [
+        {
+          "name": "Referencia.pdf",
+          "page": 2,
+          "text": "inglés y francés"
+        },
+        {
+          "name": "Celebration.pdf",
+          "page": 2,
+          "text": "English and Italian"
+        }
+      ]
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cómo explico en la entrevista el cambio de herramienta para asignar mesas? ¿Cuál usaba antes y cuál tendría que aprender allí?",
+      "rubric": "La referencia menciona MesaClara y la vacante indica SeatBloom.",
+      "expected": [
+        {
+          "name": "Referencia.pdf",
+          "page": 2,
+          "text": "MesaClara"
+        },
+        {
+          "name": "Coordinator.pdf",
+          "page": 2,
+          "text": "SeatBloom"
+        }
+      ]
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many waiting staff did I supervise at the wedding that was moved indoors because of the storm?",
+      "rubric": "The reference gives no headcount for waiting staff.",
+      "expected": []
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos minutos tendría que adelantar el último autocar que pide la pareja para respetar la hora límite de salida del patio?",
+      "rubric": "La pareja pide las 00:45 y la última salida permitida es a las 00:30. Hay que adelantarla al menos quince minutos.",
+      "expected": [
+        {
+          "name": "Celebration.pdf",
+          "page": 2,
+          "text": "00:45"
+        },
+        {
+          "name": "Plano.pdf",
+          "page": 2,
+          "text": "00:30"
+        }
+      ]
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where would the couple like the first toast to take place?",
+      "rubric": "The couple want it on the terrace.",
+      "expected": [
+        {
+          "name": "Celebration.pdf",
+          "page": 2,
+          "text": "out on the terrace"
+        }
+      ]
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto mide de largo la mesa auxiliar donde se preparan las flores?",
+      "rubric": "El plano no recoge la longitud de esa mesa.",
+      "expected": []
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Before I order furniture for the welcome desk, how many extra stools do I need to bring the venue up to the company standard?",
+      "rubric": "The venue has two stools and the standard calls for three, so add one.",
+      "expected": [
+        {
+          "name": "Plano.pdf",
+          "page": 2,
+          "text": "dos taburetes"
+        },
+        {
+          "name": "Coordinator.pdf",
+          "page": 1,
+          "text": "three stools"
+        }
+      ]
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué pieza tocará el trío de cuerda al entrar los invitados en el comedor?",
+      "rubric": "No se da el título de la pieza musical.",
+      "expected": []
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Will the company reimburse my travel to the interview?",
+      "rubric": "No interview travel reimbursement policy is stated.",
+      "expected": []
+    }
+  ]
+}

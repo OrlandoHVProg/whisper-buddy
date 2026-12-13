@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Alameda.pdf",
+      "pages": [
+        "Museo Alameda | Acta de la visita de reconocimiento\n\nSe midió el paso de mercancías con las dos hojas de la puerta abiertas. Quedaron 165 cm de ancho libre entre los topes. El recorrido hasta la galería es recto y no tiene escalones. Los embalajes vacíos se guardarán en el antiguo taller de grabado.\n\nDescontada la zona de paso hacia el jardín, la galería ofrece 380 metros cuadrados útiles para la exposición de cartografía. La dirección descartó ocupar el vestíbulo porque allí se forman las colas de la taquilla.",
+        "Museo Alameda | Acuerdos con el equipo de sala\n\nEl museo cierra al público los lunes. El resto de la semana abre a las diez de la mañana y admite visitantes hasta media hora antes del cierre. Los grupos escolares entrarán por la puerta del jardín.\n\nPara los planos en relieve se acordó reutilizar las mesas de lectura de la colección permanente. Con esas mesas, la superficie de exploración táctil queda a 115 cm del suelo. La responsable de sala pidió comprobar la altura con la ficha de la exposición antes de confirmar el mobiliario."
+      ]
+    },
+    {
+      "name": "Lines.pdf",
+      "pages": [
+        "Lines of Travel | Touring exhibition specifications\n\nAllow at least 340 square metres of usable gallery space for the full exhibition. This figure includes the central island of relief maps and the circulation space between display cases. It excludes the ticket desk and the coat check.\n\nThe widest transport case measures 148 cm across when upright. Keep it upright all the way from the truck to the gallery. The landscape panoramas travel in narrower cases with blue corner guards. Unpack those panoramas last so that the hanging rails can go up first.",
+        "Lines of Travel | Learning materials supplied on tour\n\nSet the touch surface of each relief map at a height of 95 cm above the floor. The folding stands supplied with the exhibition are adjustable. Pack the stands separately from the maps when the show moves on.\n\nThe standard school workshop takes 45 minutes, including the final discussion. Each venue receives ten reusable route cards for the activity. Pupils use them to follow a journey from an old harbor to the inland railway terminus. The cards must travel on to the next venue with the stands."
+      ]
+    },
+    {
+      "name": "Jetty.pdf",
+      "pages": [
+        "Jetty Museum | Welcome letter to the touring team\n\nWe look forward to hosting Lines of Travel in our waterfront gallery. The museum is closed on Tuesdays. On all public days we open at nine in the morning. School parties should gather by the bronze compass in the courtyard so their guides can find them before the doors open.\n\nOur educators take groups of up to 27 pupils on guided visits. Please split larger classes before arrival. There is a covered lunch space beyond the courtyard where the second group can wait.",
+        "Jetty Museum | A note from the events desk\n\nFor your opening lecture we have set aside the chart room. It seats 65 people in the audience, with a separate platform for the speaker. Our volunteers will look after coats in the adjoining corridor and check reservations at the door.\n\nThe last public ferry leaves the museum landing at 18:20 on the evening of the lecture. The walk from the chart room to the landing takes about ten minutes. Please factor that into the running order when you decide when to end questions."
+      ]
+    },
+    {
+      "name": "Itinerario.pdf",
+      "pages": [
+        "Borrador de itinerario | Propuesta de mediación para ambas sedes\n\nUna clase recorre la muestra con un guía. He calculado 30 alumnos por grupo guiado y he dejado 50 minutos para el taller escolar, incluido el coloquio final. Cada pareja recibirá una brújula de cartón para orientarse sobre los mapas.\n\nMi propuesta requiere quince tarjetas de ruta reutilizables por sede para que todas las parejas puedan trabajar a la vez. Al terminar el taller, cada guía contará las tarjetas y las devolverá al mostrador de mediación.",
+        "Borrador de itinerario | Jornada inaugural en Jetty\n\nQuiero ofrecer 75 plazas de público para la conferencia de apertura en la sala de cartas náuticas. El ponente abrirá con una fotografía aérea del puerto. Después proyectaremos dos mapas del mismo lugar para que los asistentes localicen los cambios del litoral.\n\nHe previsto cerrar el turno de preguntas a las 18:15 y acompañar al público hasta el embarcadero para tomar el último ferry. Los voluntarios entregarán a la salida una postal con el trazado de la antigua línea de costa."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "positive",
+      "question": "If I'm looking for the school group at Jetty before the doors open, what landmark should I look for?",
+      "expected": [
+        {
+          "name": "Jetty.pdf",
+          "page": 1,
+          "text": "bronze compass"
+        }
+      ],
+      "rubric": "Identify the bronze compass in the courtyard."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para decidir si llevamos la muestra completa a Alameda, ¿qué superficie útil tenemos allí y cuánta pide como mínimo la exposición?",
+      "expected": [
+        {
+          "name": "Alameda.pdf",
+          "page": 1,
+          "text": "380 metros cuadrados"
+        },
+        {
+          "name": "Lines.pdf",
+          "page": 1,
+          "text": "340 square metres"
+        }
+      ],
+      "rubric": "Dar los 380 metros cuadrados de Alameda y los 340 mínimos de la muestra."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who is the keynote speaker for the opening lecture at Jetty?",
+      "expected": [],
+      "rubric": "Acknowledge that the speaker is not named."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "We could use closed days to work in the galleries. Which day of the week is each museum closed to visitors?",
+      "expected": [
+        {
+          "name": "Alameda.pdf",
+          "page": 2,
+          "text": "los lunes"
+        },
+        {
+          "name": "Jetty.pdf",
+          "page": 1,
+          "text": "on Tuesdays"
+        }
+      ],
+      "rubric": "Identify Monday for Alameda and Tuesday for Jetty."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué empresa se encargará del transporte de las cajas entre los dos museos?",
+      "expected": [],
+      "rubric": "Indicar que no se identifica a la empresa transportista."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos alumnos has contado por grupo en el itinerario y qué tope pone Jetty para las visitas guiadas?",
+      "expected": [
+        {
+          "name": "Itinerario.pdf",
+          "page": 1,
+          "text": "30 alumnos"
+        },
+        {
+          "name": "Jetty.pdf",
+          "page": 1,
+          "text": "27 pupils"
+        }
+      ],
+      "rubric": "Contrastar los 30 alumnos previstos con el máximo de 27 de Jetty."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Will the widest case fit through Alameda's goods entrance upright? Walk me through the two widths.",
+      "expected": [
+        {
+          "name": "Lines.pdf",
+          "page": 1,
+          "text": "148 cm"
+        },
+        {
+          "name": "Alameda.pdf",
+          "page": 1,
+          "text": "165 cm"
+        }
+      ],
+      "rubric": "Give the case width of 148 cm and the opening of 165 cm. It fits on width."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Una vez desembalada la muestra en Alameda, ¿dónde dejaremos las cajas vacías?",
+      "expected": [
+        {
+          "name": "Alameda.pdf",
+          "page": 1,
+          "text": "antiguo taller de grabado"
+        }
+      ],
+      "rubric": "Situarlas en el antiguo taller de grabado."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How heavy is the widest transport case when fully packed?",
+      "expected": [],
+      "rubric": "Say its width is given but the loaded weight is unknown."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué edad mínima tendrán que tener los niños para participar en el taller de mapas?",
+      "expected": [],
+      "rubric": "Señalar que no figura una edad mínima."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the touring kit cover your activity without extra route cards? How many does it supply per venue and how many does your plan call for?",
+      "expected": [
+        {
+          "name": "Lines.pdf",
+          "page": 2,
+          "text": "ten reusable route cards"
+        },
+        {
+          "name": "Itinerario.pdf",
+          "page": 1,
+          "text": "quince tarjetas de ruta"
+        }
+      ],
+      "rubric": "Ten cards are provided and fifteen are needed, so the kit falls short."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Con el coloquio incluido, ¿cuánto dura el taller escolar estándar y cuánto tiempo le has reservado en tu borrador?",
+      "expected": [
+        {
+          "name": "Lines.pdf",
+          "page": 2,
+          "text": "45 minutes"
+        },
+        {
+          "name": "Itinerario.pdf",
+          "page": 1,
+          "text": "50 minutos"
+        }
+      ],
+      "rubric": "Identificar los 45 minutos del taller estándar y los 50 del borrador."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What type of wood did the makers use for the relief maps?",
+      "expected": [],
+      "rubric": "Say the documents do not identify a material or wood species for the maps."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto cuesta la entrada escolar a la exposición en Alameda?",
+      "expected": [],
+      "rubric": "Indicar que no consta el precio de la entrada para escolares."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "During installation, which exhibits are supposed to come out of their cases last?",
+      "expected": [
+        {
+          "name": "Lines.pdf",
+          "page": 1,
+          "text": "landscape panoramas"
+        }
+      ],
+      "rubric": "Identify the landscape panoramas."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Before you release tickets at Jetty, how many audience places were you going to offer and how many does the chart room actually seat?",
+      "expected": [
+        {
+          "name": "Itinerario.pdf",
+          "page": 2,
+          "text": "75 plazas"
+        },
+        {
+          "name": "Jetty.pdf",
+          "page": 2,
+          "text": "65 people"
+        }
+      ],
+      "rubric": "Compare the planned 75 audience places with Jetty's capacity of 65."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si queremos recibir a los colegios en cuanto abran las puertas, ¿a qué hora abre Alameda y a qué hora abre Jetty?",
+      "expected": [
+        {
+          "name": "Alameda.pdf",
+          "page": 2,
+          "text": "diez de la mañana"
+        },
+        {
+          "name": "Jetty.pdf",
+          "page": 1,
+          "text": "nine in the morning"
+        }
+      ],
+      "rubric": "Indicar las diez de la mañana en Alameda y las nueve en Jetty."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué recuerdo has pensado entregar al público al salir de la conferencia inaugural?",
+      "expected": [
+        {
+          "name": "Itinerario.pdf",
+          "page": 2,
+          "text": "postal con el trazado de la antigua línea de costa"
+        }
+      ],
+      "rubric": "Describir la postal con el trazado de la antigua costa."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many folding stands are included in the shipment for the tactile displays?",
+      "expected": [],
+      "rubric": "Acknowledge that the folding stands are mentioned without a quantity."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué año se tomó la fotografía aérea que abrirá la conferencia de Jetty?",
+      "expected": [],
+      "rubric": "Aclarar que el borrador no fecha la fotografía."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If Alameda uses its own reading tables, how high will the tactile surface be, and what height does the exhibition specify?",
+      "expected": [
+        {
+          "name": "Alameda.pdf",
+          "page": 2,
+          "text": "115 cm"
+        },
+        {
+          "name": "Lines.pdf",
+          "page": 2,
+          "text": "95 cm"
+        }
+      ],
+      "rubric": "Give 115 cm with Alameda's tables versus the prescribed 95 cm."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿A qué hora piensas terminar las preguntas en Jetty y a qué hora sale el último ferry esa tarde?",
+      "expected": [
+        {
+          "name": "Itinerario.pdf",
+          "page": 2,
+          "text": "18:15"
+        },
+        {
+          "name": "Jetty.pdf",
+          "page": 2,
+          "text": "18:20"
+        }
+      ],
+      "rubric": "Distinguir el cierre previsto a las 18:15 de la salida del ferry a las 18:20."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos voluntarios tiene asignados Jetty para comprobar las reservas en la puerta?",
+      "expected": [],
+      "rubric": "Indicar que se conoce la tarea de los voluntarios pero no cuántos la harán."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long is the ferry crossing from Jetty to the opposite shore?",
+      "expected": [],
+      "rubric": "Explain that the walking time to the landing does not give the journey time on the water."
+    }
+  ]
+}

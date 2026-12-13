@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Experiencia en registro de colecciones\n\nDurante mi último año en la red municipal coordiné el inventario de 1240 objetos repartidos entre tres sedes. Revisamos las fichas duplicadas con el equipo de documentación y diseñé una plantilla para unificar las descripciones de procedencia.\n\nLa migración del catálogo se hizo con MuseumPlus. Antes de importar los registros vinculé las fotografías con los números de acceso y comprobé una muestra de las fichas en sala. Dejé documentadas las incidencias para que el equipo pudiera resolverlas después del cierre de la campaña.",
+        "Préstamos y transporte\n\nEn la exposición itinerante de cartografía supervisé el embalaje de mapas y atlas. El envío salió en 26 cajas con etiquetas de orientación. El transportista firmó la lista de carga en presencia del equipo de conservación.\n\nLa revisión de cada informe de estado me llevaba 18 minutos de media, incluida la comprobación de los detalles en las fotografías. También formé a seis auxiliares en el manejo de marcos de gran formato. Practicamos el recorrido desde el almacén hasta el muelle con marcos vacíos."
+      ]
+    },
+    {
+      "name": "Registrar_Vacancy.pdf",
+      "pages": [
+        "Collections registrar\n\nThe museum is bringing its teaching collection into the main catalogue. The inventory target for the first year is 1500 objects. The successful candidate will coordinate shelf checks and resolve conflicting accession numbers with the curators. Our collections database is TMS Collections and we provide training on the local configuration.\n\nThe registrar reports to the head of collections. Some documentation work can be done from home by agreement. During probation the department will review progress at regular meetings and arrange extra support if needed.",
+        "Duties during installation\n\nThe loading dock is shared with the theatre. Each delivery can use the dock for a maximum of 90 minutes before the next vehicle needs access. For incoming loans we allow up to 15 minutes per condition report for review, with any disputed entries referred to a conservator.\n\nThe registrar also runs induction sessions in the handling room. Attendance is capped at ten participants per session so everyone has space to work at a bench. The room must be cleared before the public programme begins."
+      ]
+    },
+    {
+      "name": "Propuesta.pdf",
+      "pages": [
+        "Ejercicio para la entrevista\n\nPara recibir la próxima exposición propongo reservar el muelle durante 105 minutos. Así podremos cotejar las etiquetas con la lista de carga y trasladar las piezas al almacén sin bloquear el paso al personal de sala.\n\nDejaría las cajas cerradas durante 16 horas para que el contenido se aclimate. Mientras esperamos, tomaría una lectura de humedad cada 20 minutos y anotaría los cambios en una hoja común. Si detectamos condensación, pediría al equipo de conservación que revise el embalaje antes de abrirlo.",
+        "Taller de incorporación\n\nDividiría al personal nuevo en grupos de ocho personas. Mi propuesta es dedicar 45 minutos a cada sesión, incluido un ejercicio final en el que cada pareja debe identificar señales de daño en una reproducción y redactar una nota para el registro.\n\nHe previsto un gasto de 14 euros por participante en materiales. El cálculo incluye papel de protección, guantes y copias de las fichas de práctica. Aprovecharía las mesas y los soportes del museo para que el taller pueda repetirse sin alquilar equipo."
+      ]
+    },
+    {
+      "name": "Pilot_Report.pdf",
+      "pages": [
+        "Trial shipment\n\nThe ceramics loan arrived in 31 crates. The outer packing was dry except for one corner near the rear door of the van. Staff photographed the marks and sent a copy of the receipt to the insurer.\n\nAll crates remained sealed for 24 hours after delivery. The sensors recorded humidity every 15 minutes. A technician exported the readings to a shared folder and checked them against a handheld meter. The first object unpacked was a porcelain teapot with a repaired handle. No fresh damage was found.",
+        "Training trial\n\nA total of nine trainees attended the practical induction in the handling room. The session ran for 52 minutes because several people wanted to repeat the packing exercise. For the next intake we recommend putting a sample label at each bench and showing the finished package before handing out supplies.\n\nThe actual cost of materials came to 11 euros per person. We reused the foam supports from an earlier display and returned the unused cotton tape to stores. The figure excludes staff time and room hire."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does your last annual inventory compare with our target for the first year?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "1240 objetos"
+        },
+        {
+          "name": "Registrar_Vacancy.pdf",
+          "page": 1,
+          "text": "1500 objects"
+        }
+      ],
+      "rubric": "Compare the municipal total of 1240 with the target of 1500 objects, a gap of 260."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto pagaba la red municipal por la licencia anual del programa de catalogación?",
+      "expected": [],
+      "rubric": "El coste de la licencia municipal no consta."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What was the first object unpacked during the trial shipment?",
+      "expected": [
+        {
+          "name": "Pilot_Report.pdf",
+          "page": 1,
+          "text": "porcelain teapot"
+        }
+      ],
+      "rubric": "Identify the porcelain teapot."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con qué sistema migraste el catálogo municipal y cuál usamos aquí para gestionar la colección?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "MuseumPlus"
+        },
+        {
+          "name": "Registrar_Vacancy.pdf",
+          "page": 1,
+          "text": "TMS Collections"
+        }
+      ],
+      "rubric": "Identificar MuseumPlus en la migración y TMS Collections en el museo contratante."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much insurance cover did the trial shipment carry?",
+      "expected": [],
+      "rubric": "The insured value is unspecified."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si te dieran el turno de muelle más largo que admite la oferta, ¿te bastaría para la descarga que propones?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "105 minutos"
+        },
+        {
+          "name": "Registrar_Vacancy.pdf",
+          "page": 2,
+          "text": "90 minutes"
+        }
+      ],
+      "rubric": "Contrastar los 105 minutos solicitados con el máximo de 90. Faltarían 15 minutos."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much faster would you need to review each condition report to meet the time limit in this job?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "18 minutos"
+        },
+        {
+          "name": "Registrar_Vacancy.pdf",
+          "page": 2,
+          "text": "15 minutes per condition report"
+        }
+      ],
+      "rubric": "Compare the former average of 18 minutes with the limit of 15, requiring a saving of 3 minutes."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué porcentaje de los objetos del inventario municipal eran fotografías?",
+      "expected": [],
+      "rubric": "No se indica la proporción de fotografías."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which day of the week is set aside for working from home in this role?",
+      "expected": [],
+      "rubric": "No particular weekday is specified."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿En cuántas sedes hiciste el inventario de la red municipal?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "tres sedes"
+        }
+      ],
+      "rubric": "Indicar que eran tres sedes."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Entre la itinerante de cartografía que coordinaste y el piloto de cerámica, ¿qué envío llevaba más cajas y por cuántas?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "26 cajas"
+        },
+        {
+          "name": "Pilot_Report.pdf",
+          "page": 1,
+          "text": "31 crates"
+        }
+      ],
+      "rubric": "Comparar las 26 cajas de cartografía y las 31 de cerámica. El piloto llevaba cinco más."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who made the humidity sensors used in the trial?",
+      "expected": [],
+      "rubric": "The manufacturer is not given."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would your proposed induction groups fit our advertised attendance cap, and how many places would be left?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "ocho personas"
+        },
+        {
+          "name": "Registrar_Vacancy.pdf",
+          "page": 2,
+          "text": "ten participants"
+        }
+      ],
+      "rubric": "Compare groups of eight with a cap of ten, leaving two places."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué temperatura exacta propones mantener el almacén durante la aclimatación?",
+      "expected": [],
+      "rubric": "No se especifica una temperatura para el almacén."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Who would I report to as collections registrar?",
+      "expected": [
+        {
+          "name": "Registrar_Vacancy.pdf",
+          "page": 1,
+          "text": "head of collections"
+        }
+      ],
+      "rubric": "Identify the head of collections."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas horas antes abrirías las cajas con tu plan de recepción que en la prueba de transporte?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "16 horas"
+        },
+        {
+          "name": "Pilot_Report.pdf",
+          "page": 1,
+          "text": "24 hours"
+        }
+      ],
+      "rubric": "Comparar las 16 horas propuestas con las 24 del piloto. Se abrirían ocho horas antes."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What's the minimum passing score for the final exercise in your proposed workshop?",
+      "expected": [],
+      "rubric": "The proposal gives no passing score."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many people did you train to handle large frames compared with the turnout at the pilot induction?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "seis auxiliares"
+        },
+        {
+          "name": "Pilot_Report.pdf",
+          "page": 2,
+          "text": "nine trainees"
+        }
+      ],
+      "rubric": "Distinguish the six assistants previously trained from the nine trainees at the pilot."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿De cuántos meses es el periodo de prueba del puesto de registro?",
+      "expected": [],
+      "rubric": "La duración del periodo de prueba no figura en la oferta."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuánto tiempo reservarías para cada sesión del taller que propones?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "45 minutos"
+        }
+      ],
+      "rubric": "Indicar la duración prevista de 45 minutos."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would you check humidity more or less often than the pilot team did, and what are the two intervals?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "cada 20 minutos"
+        },
+        {
+          "name": "Pilot_Report.pdf",
+          "page": 1,
+          "text": "every 15 minutes"
+        }
+      ],
+      "rubric": "The proposed interval is 20 minutes versus 15 in the pilot, so readings would be less frequent."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto pesaba en total la carga de la exposición de cartografía?",
+      "expected": [],
+      "rubric": "No se aporta el peso del envío."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto más por persona has presupuestado para materiales del taller respecto al gasto real de la formación piloto?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "14 euros por participante"
+        },
+        {
+          "name": "Pilot_Report.pdf",
+          "page": 2,
+          "text": "11 euros per person"
+        }
+      ],
+      "rubric": "Frente a los 11 euros por persona del piloto, se proponen 14. La diferencia es de 3 euros."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long does the museum retain the trial humidity records?",
+      "expected": [],
+      "rubric": "No retention period is provided."
+    }
+  ]
+}

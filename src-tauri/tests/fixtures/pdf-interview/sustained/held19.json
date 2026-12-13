@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Historial.pdf",
+      "pages": [
+        "Trayectoria profesional en la red de Cobre\n\nCoordiné el taller municipal de bicicleta pública durante dos temporadas. La flota a mi cargo sumaba 840 bicicletas. Para evitar que los avisos se acumularan hasta el cierre, repartí la revisión de las órdenes entre los turnos de mañana y tarde. Al final de la primera temporada el tiempo medio de reparación de una bicicleta convencional era de 14 horas.\n\nTambién organicé rutas de redistribución cerca de los intercambiadores. Según los recuentos de la segunda temporada, la disponibilidad media de bicicletas en hora punta alcanzó el 94 %.",
+        "Formación y trazabilidad en Cobre\n\nEn la segunda temporada formé a 12 mecánicos de nueva incorporación. Cada uno recibió 18 horas de formación inicial antes de salir a la calle. La evaluación consistía en identificar una avería, justificar la decisión de retirar la bici y cerrar el parte en presencia de un compañero.\n\nEn paralelo cambié el sistema de inventario. Sustituimos las fichas de cartón por etiquetas de tinta térmica en las cajas de repuestos. El almacén siguió usando los mismos estantes y la aplicación municipal de compras."
+      ]
+    },
+    {
+      "name": "Role.pdf",
+      "pages": [
+        "Fleet operations lead at Slate\n\nOur next operations lead will take charge of 1,200 bicycles spread across two districts. We expect average peak-hour bike availability to reach 96% by the end of the first quarter. The target for average repair time on a conventional bike is 10 hours or less. Electric models have a separate service queue.\n\nThe lead will chair a weekly review with district supervisors every Thursday morning. Bring examples of how you have used workshop records to change the way a team works on the street.",
+        "Slate launch conditions\n\nNew mechanics must complete at least 24 hours of initial training before their first field assignment. A shift supervisor will observe each mechanic signing a bike back into service. We encourage candidates to describe how they would coach a new hire who needed more practice.\n\nThe spending limit for the proposed field trial is EUR 35,000, including temporary staffing and outreach. Passenger surveys for this trial must be offered in at least four languages. The city will provide a list of neighborhood groups to contact after the interview."
+      ]
+    },
+    {
+      "name": "Guion.pdf",
+      "pages": [
+        "Guion para defender mi propuesta ante Slate\n\nAbriría con una prueba de campo de seis semanas en el distrito oeste. Empezaría por las estaciones junto al mercado de abastos porque hay movimiento tanto al amanecer como al cierre de los puestos. No cambiaría las rutas del resto del distrito hasta tener una semana completa de observaciones.\n\nPresentaría una estimación de 32.000 euros para toda la prueba, incluidas las contrataciones temporales y la difusión. Reservaría parte de esa partida para cubrir las ausencias de los titulares mientras acompañan a los nuevos mecánicos.",
+        "Preguntas que espero sobre la prueba\n\nSi me piden concretar cómo mediría la experiencia del usuario, propondría recoger 80 encuestas completas entre los dos turnos. Llevaría el cuestionario en tres idiomas y ofrecería una versión impresa para quien prefiera contestar en papel. Haría el recuento al final de cada jornada.\n\nPara cubrir averías inesperadas mantendría 15 bicicletas de reserva en el almacén del distrito. Pediría al equipo que anotara cada sustitución por separado para distinguir las averías de las retiradas por mantenimiento programado."
+      ]
+    },
+    {
+      "name": "Pilot.pdf",
+      "pages": [
+        "Marlin field trial report\n\nThe trial ran for five weeks along the waterfront. Nine mechanics joined the training program as new hires and all of them completed it. A senior technician checked the first job each recruit handled independently. Average repair time for conventional bikes settled at 11 hours.\n\nAverage peak-hour bike availability was 89% across the trial area. A ferry timetable change shifted demand toward the east pier halfway through the trial. The team moved its first redistribution run forward without adding another van to the route.",
+        "Marlin closeout notes\n\nThe warehouse held 22 spare bicycles for immediate substitution throughout the trial. Crews logged each swap on paper during their rounds and entered the records into the fleet system at the end of the shift.\n\nWe collected 65 completed surveys at the waterfront stations. The most common complaint was poor lighting at the docks, especially after the last ferry. Riders also mentioned faded maps. The final report went to the transport committee with a request for a site visit after dark."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How big was the fleet you managed in Cobre, and how many bikes would you take on at Slate?",
+      "expected": [
+        {
+          "name": "Historial.pdf",
+          "page": 1,
+          "text": "840 bicicletas"
+        },
+        {
+          "name": "Role.pdf",
+          "page": 1,
+          "text": "1,200 bicycles"
+        }
+      ],
+      "rubric": "Attribute 840 bikes to Cobre and 1,200 to the Slate role."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué sueldo anual ofrece Slate para este puesto de operaciones?",
+      "expected": [],
+      "rubric": "Indicar que la oferta no especifica el salario. El presupuesto de la prueba es otro concepto."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "When would you chair the weekly review with Slate's district supervisors?",
+      "expected": [
+        {
+          "name": "Role.pdf",
+          "page": 1,
+          "text": "Thursday morning"
+        }
+      ],
+      "rubric": "Give both the weekday and time of day."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas semanas duraría la prueba que propones para Slate y cuántas duró la de Marlin?",
+      "expected": [
+        {
+          "name": "Guion.pdf",
+          "page": 1,
+          "text": "seis semanas"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "five weeks"
+        }
+      ],
+      "rubric": "Distinguir las seis semanas propuestas de las cinco que duró Marlin."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What percentage of the Cobre fleet was electric during your second season?",
+      "expected": [],
+      "rubric": "Say the share of electric bikes in Cobre is unspecified. Availability measures something else."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "En cuanto a formación inicial por mecánico, ¿cuántas horas impartiste en Cobre y qué mínimo exige Slate?",
+      "expected": [
+        {
+          "name": "Historial.pdf",
+          "page": 2,
+          "text": "18 horas"
+        },
+        {
+          "name": "Role.pdf",
+          "page": 2,
+          "text": "24 hours"
+        }
+      ],
+      "rubric": "Dar las 18 horas por persona en Cobre y el mínimo de 24 en Slate."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which company supplied the vans for the Marlin trial?",
+      "expected": [],
+      "rubric": "State that the van supplier is not identified."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many spare bikes did Marlin keep on hand compared with the reserve you're proposing for Slate?",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "22 spare bicycles"
+        },
+        {
+          "name": "Guion.pdf",
+          "page": 2,
+          "text": "15 bicicletas de reserva"
+        }
+      ],
+      "rubric": "Distinguish Marlin's 22 spares from the proposed 15."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué tipo de etiquetas usaste en Cobre para sustituir las fichas de cartón del almacén?",
+      "expected": [
+        {
+          "name": "Historial.pdf",
+          "page": 2,
+          "text": "etiquetas de tinta térmica"
+        }
+      ],
+      "rubric": "Identificar las etiquetas de tinta térmica."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué fecha exacta planteas arrancar la prueba del distrito oeste?",
+      "expected": [],
+      "rubric": "Reconocer que se propone una duración sin fijar una fecha de inicio."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many newly hired mechanics did you train in Cobre, and how many went through training at Marlin?",
+      "expected": [
+        {
+          "name": "Historial.pdf",
+          "page": 2,
+          "text": "12 mecánicos"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "Nine mechanics"
+        }
+      ],
+      "rubric": "Give 12 new mechanics in Cobre and nine at Marlin."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto pagaba el ayuntamiento de Cobre por cada etiqueta nueva del inventario?",
+      "expected": [],
+      "rubric": "Indicar que se desconoce el coste unitario de las etiquetas."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para ver si la prueba cabe en el presupuesto, ¿qué importe estimas en tu guion y qué tope fija Slate?",
+      "expected": [
+        {
+          "name": "Guion.pdf",
+          "page": 1,
+          "text": "32.000 euros"
+        },
+        {
+          "name": "Role.pdf",
+          "page": 2,
+          "text": "EUR 35,000"
+        }
+      ],
+      "rubric": "Citar los 32.000 euros estimados y el límite de 35.000 euros."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the response rate for the survey at Marlin's waterfront stations?",
+      "expected": [],
+      "rubric": "Explain that the completed survey count does not establish a response rate. The number approached is missing."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What did riders complain about most often in the Marlin survey?",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "poor lighting at the docks"
+        }
+      ],
+      "rubric": "Identify poor lighting at the docks as the leading complaint."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For conventional bikes, what average repair time did you achieve in Cobre and what target would you face at Slate?",
+      "expected": [
+        {
+          "name": "Historial.pdf",
+          "page": 1,
+          "text": "14 horas"
+        },
+        {
+          "name": "Role.pdf",
+          "page": 1,
+          "text": "10 hours or less"
+        }
+      ],
+      "rubric": "Give Cobre's 14 hours and Slate's target of 10 hours or less."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué marca de bicicletas eléctricas utiliza la red de Slate?",
+      "expected": [],
+      "rubric": "Decir que se menciona una cola de servicio específica sin identificar la marca."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas encuestas completas quieres conseguir en tu prueba frente a las que recogió el equipo de Marlin?",
+      "expected": [
+        {
+          "name": "Guion.pdf",
+          "page": 2,
+          "text": "80 encuestas completas"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "65 completed surveys"
+        }
+      ],
+      "rubric": "Separar el objetivo de 80 encuestas del resultado de 65 en Marlin."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much of your proposed trial budget would go specifically to covering staff absences?",
+      "expected": [],
+      "rubric": "Say the proposal does not break out an amount for absence cover."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Junto a qué lugar concreto empezarías a observar las estaciones del distrito oeste?",
+      "expected": [
+        {
+          "name": "Guion.pdf",
+          "page": 1,
+          "text": "mercado de abastos"
+        }
+      ],
+      "rubric": "Situar las primeras observaciones junto al mercado de abastos."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many languages would your questionnaire cover, and what's the minimum Slate asks for in the job brief?",
+      "expected": [
+        {
+          "name": "Guion.pdf",
+          "page": 2,
+          "text": "tres idiomas"
+        },
+        {
+          "name": "Role.pdf",
+          "page": 2,
+          "text": "four languages"
+        }
+      ],
+      "rubric": "Give three proposed languages and a required minimum of four."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos minutos adelantó Marlin el primer recorrido de redistribución tras el cambio del ferry?",
+      "expected": [],
+      "rubric": "Aclarar que se adelantó la salida sin precisar cuántos minutos."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si comparamos la disponibilidad media de bicicletas en hora punta, ¿qué porcentaje lograste en Cobre y cuál registró Marlin?",
+      "expected": [
+        {
+          "name": "Historial.pdf",
+          "page": 1,
+          "text": "94 %"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "89%"
+        }
+      ],
+      "rubric": "Atribuir el 94 % a Cobre y el 89 % a Marlin."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What is the exact street address of the warehouse where you would keep the spare bikes for your proposed trial?",
+      "expected": [],
+      "rubric": "Say the proposed warehouse has no specified street address."
+    }
+  ]
+}

@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "WorkSamples.pdf",
+      "pages": [
+        "Candidate portfolio / Swift Kettle Coffee\n\nRoast lead | Production record\n\nI managed the weekday production run at Swift Kettle. Our drum roaster handled 22 kg of green beans per batch. For recurring wholesale orders I scheduled eight batches on a normal shift. I used RoastLedger to record colour readings and link each batch to a green coffee lot.\n\nTraining record\n\nI trained six new starters to weigh green coffee and label cooled beans. Each trainee worked beside me for ten shifts before completing a practical check with the owner.",
+        "Candidate portfolio / North Pier Coffee\n\nQuality bench | Weekly routine\n\nEvery Thursday, I set up blind tastings for 12 sample lots. Our tasting cards used a score out of 100. I sent comments to the buyers the same afternoon. The most requested blend used 65 percent Brazilian beans and the rest came from Peru.\n\nPackaging desk | Special projects\n\nI launched a subscription box with three bags of 200 grams each. With the packing team I assembled a trial order of 90 boxes for local customers, one per household. A neighbourhood workshop printed the sleeves."
+      ]
+    },
+    {
+      "name": "Seleccion.pdf",
+      "pages": [
+        "Casa Umbral / Conversación con selección\n\n¿De qué se ocuparía la persona contratada?\nLlevaría el turno de tueste de la tarde. Trabajamos con cargas de 18 kilos de café verde por tanda. Queremos a alguien capaz de encadenar nueve tandas por turno sin perder de vista la calidad. El seguimiento de los perfiles de tueste se hace en GranoVista.\n\n¿Cómo será la incorporación?\nLa jefa de producción acompañará a la nueva persona en sus primeras cuatro jornadas. Una vez al mes tendrá que preparar una sesión de formación para el personal de barra.",
+        "Casa Umbral / Segunda llamada\n\n¿Qué ejercicio hay en la entrevista?\nEn la prueba a ciegas hay que valorar 8 lotes de muestra y explicar al equipo de compras los dos favoritos. La ronda dura 40 minutos. La sesión termina con un repaso de las fichas de cata.\n\n¿En qué proyecto entraría después?\nQueremos lanzar una caja de suscripción con dos bolsas de 300 gramos cada una. La primera campaña tendrá una tirada de 125 cajas. Nos interesan propuestas para reducir el papel del embalaje y mejorar la legibilidad de las etiquetas."
+      ]
+    },
+    {
+      "name": "Mejoras.pdf",
+      "pages": [
+        "Bitácora de mejoras / Swift Kettle Coffee\n\nIncidencia. Los pedidos de cafeterías pequeñas se quedaban en la mesa una vez llenas las bolsas. Teníamos que esperar al final del turno para imprimir todas las etiquetas de envío.\n\nCambio. Organicé dos rondas de impresión al día y separé las etiquetas por ruta. Medimos el plazo desde el cierre de la bolsa hasta su salida del taller. La media bajó de 70 a 32 minutos. El equipo mantuvo las dos rondas después de la prueba.",
+        "Bitácora de mejoras / North Pier Coffee\n\nProyecto. Durante la primera prueba de suscripción pedimos a los clientes que valoraran la presentación del paquete. Recibimos 54 respuestas, cada una de un hogar distinto. El comentario más frecuente fue que costaba distinguir las variedades una vez fuera de la caja.\n\nSegunda prueba. Diseñé una franja de color para cada origen y eliminé el folleto interior. El consumo de papel por caja pasó de 45 a 28 gramos. Las instrucciones de preparación se imprimieron en el reverso de la tapa."
+      ]
+    },
+    {
+      "name": "ShiftNotes.pdf",
+      "pages": [
+        "Casa Umbral | Notes from the afternoon shadow shift\n\nAt the scales\nThe crew weighs the green beans for the entire shift before lunch. The staging rack holds 170 kg of green coffee. Empty bins go back to the storeroom once the roaster starts.\n\nAt dispatch\nThe team aims for an average of 35 minutes or less from sealing a bag to dispatch. The courier uses a side door beside the label printer. Parcels for the islands travel separately from mainland orders.",
+        "Casa Umbral | Notes from the product meeting\n\nSubscription packaging\nThe pilot has a paper budget of 30 grams per box, including labels and inserts. The group wants a reply from at least 60 customers during the pilot. They plan to ask about legibility and ease of opening.\n\nTasting room\nThe table is marked out for ten sample lots at a time. Each position has its own tray and code card. Buyers normally stand at the far end of the room so they can talk without distracting the panel."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué proporción de café de Brasil llevaba la mezcla más pedida de North Pier?",
+      "expected": [
+        {
+          "name": "WorkSamples.pdf",
+          "page": 2,
+          "text": "65 percent Brazilian beans"
+        }
+      ],
+      "rubric": "Indicar que el café brasileño representaba el 65 por ciento de la mezcla."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which model of grinder will I be using for the blind tasting at Casa Umbral?",
+      "expected": [],
+      "rubric": "The grinder model is unspecified."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would moving from Swift Kettle to Casa Umbral mean putting more or less green coffee in the roaster each time? By how much?",
+      "expected": [
+        {
+          "name": "WorkSamples.pdf",
+          "page": 1,
+          "text": "22 kg"
+        },
+        {
+          "name": "Seleccion.pdf",
+          "page": 1,
+          "text": "18 kilos"
+        }
+      ],
+      "rubric": "Each batch would drop from 22 kg to 18 kg, a reduction of 4 kg."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En la prueba de suscripción de North Pier, ¿cuántas cajas llegaron dañadas?",
+      "expected": [],
+      "rubric": "No hay recuento de daños en el transporte."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Quiero contar lo de las etiquetas en Swift Kettle. ¿Cómo queda la media de salida que logré frente al objetivo de expedición de Casa Umbral?",
+      "expected": [
+        {
+          "name": "Mejoras.pdf",
+          "page": 1,
+          "text": "32 minutos"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 1,
+          "text": "35 minutes"
+        }
+      ],
+      "rubric": "Los 32 minutos tras el cambio mejoran en tres minutos el límite medio de 35 minutos."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What share of households actually replied to the first North Pier box survey? Can you walk me through the numbers?",
+      "expected": [
+        {
+          "name": "WorkSamples.pdf",
+          "page": 2,
+          "text": "90 boxes"
+        },
+        {
+          "name": "Mejoras.pdf",
+          "page": 2,
+          "text": "54 respuestas"
+        }
+      ],
+      "rubric": "There were 54 replies from 90 households sent a box each, a 60 percent response rate."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué proveedor le vendía a North Pier los granos de Perú?",
+      "expected": [],
+      "rubric": "El proveedor peruano no está identificado."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How long do I have for the tasting round in the interview?",
+      "expected": [
+        {
+          "name": "Seleccion.pdf",
+          "page": 2,
+          "text": "40 minutos"
+        }
+      ],
+      "rubric": "The tasting round takes 40 minutes."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si preparo de una vez todo el café verde de las nueve tandas que me piden en Casa Umbral, ¿cabe en la estantería? ¿Qué margen me queda?",
+      "expected": [
+        {
+          "name": "Seleccion.pdf",
+          "page": 1,
+          "text": "18 kilos"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 1,
+          "text": "170 kg"
+        }
+      ],
+      "rubric": "Nueve cargas de 18 kilos suman 162 kilos y dejan 8 kilos de margen en una estantería de 170 kilos."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who won the last blind tasting at North Pier, and what was the winning score?",
+      "expected": [],
+      "rubric": "Neither the winning entry nor the score is recorded."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día de la semana me tocaría dar la formación al personal de barra en Casa Umbral?",
+      "expected": [],
+      "rubric": "Se indica la frecuencia mensual y queda sin especificar el día."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "compare",
+      "question": "When I talk about logging roasts, which tool from Swift Kettle should I mention and what would I need to learn at Casa Umbral?",
+      "expected": [
+        {
+          "name": "WorkSamples.pdf",
+          "page": 1,
+          "text": "RoastLedger"
+        },
+        {
+          "name": "Seleccion.pdf",
+          "page": 1,
+          "text": "GranoVista"
+        }
+      ],
+      "rubric": "Associate RoastLedger with Swift Kettle and GranoVista with Casa Umbral."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos lotes menos me pondrán en la cata de la entrevista que los que preparaba los jueves en North Pier?",
+      "expected": [
+        {
+          "name": "Seleccion.pdf",
+          "page": 2,
+          "text": "8 lotes de muestra"
+        },
+        {
+          "name": "WorkSamples.pdf",
+          "page": 2,
+          "text": "12 sample lots"
+        }
+      ],
+      "rubric": "Son 8 en la entrevista frente a 12 los jueves, cuatro menos."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Did we save enough on paper at North Pier to cover the cost of the new printing setup?",
+      "expected": [],
+      "rubric": "There are no monetary savings or setup costs to establish whether it paid for itself."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I pitch my revised North Pier packaging, where does its paper use per box land against Casa Umbral's allowance?",
+      "expected": [
+        {
+          "name": "Mejoras.pdf",
+          "page": 2,
+          "text": "28 gramos"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 2,
+          "text": "30 grams per box"
+        }
+      ],
+      "rubric": "The redesign used 28 grams per box, 2 grams below the 30-gram allowance."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuánto café verde puedo dejar en la estantería de preparación de Casa Umbral?",
+      "expected": [
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 1,
+          "text": "170 kg"
+        }
+      ],
+      "rubric": "La capacidad es de 170 kilos de café verde."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Por qué decidió Casa Umbral separar los pedidos de las islas de los de la península?",
+      "expected": [],
+      "rubric": "Se explica la separación de envíos pero se desconoce el motivo."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which colour did I assign to the Brazilian coffee on the new North Pier labels?",
+      "expected": [],
+      "rubric": "A colour scheme is mentioned without any link between a particular colour and Brazil."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si en el piloto de Casa Umbral contestara el mismo número de clientes que en el primer envío de North Pier, ¿cuántas respuestas nos faltarían para llegar al mínimo?",
+      "expected": [
+        {
+          "name": "Mejoras.pdf",
+          "page": 2,
+          "text": "54 respuestas"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 2,
+          "text": "60 customers"
+        }
+      ],
+      "rubric": "Las 54 respuestas anteriores quedarían seis por debajo del mínimo de 60."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "positive",
+      "question": "After changing the dispatch routine at Swift Kettle, how often did I print shipping labels?",
+      "expected": [
+        {
+          "name": "Mejoras.pdf",
+          "page": 1,
+          "text": "dos rondas de impresión al día"
+        }
+      ],
+      "rubric": "Labels were printed in two rounds per day."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Can I lay out the entire Casa Umbral interview tasting in one go? How many of the sample positions would I use and how many would stay empty?",
+      "expected": [
+        {
+          "name": "Seleccion.pdf",
+          "page": 2,
+          "text": "8 lotes de muestra"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 2,
+          "text": "ten sample lots"
+        }
+      ],
+      "rubric": "Eight lots fit on a table for ten, leaving two positions unused."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué porcentaje de las nuevas incorporaciones de Swift Kettle superó la prueba práctica a la primera?",
+      "expected": [],
+      "rubric": "No hay resultados de la prueba práctica."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cambia el peso total de café por caja entre mi suscripción de North Pier y la que quieren lanzar en Casa Umbral? ¿Cómo se reparte en bolsas en cada caso?",
+      "expected": [
+        {
+          "name": "WorkSamples.pdf",
+          "page": 2,
+          "text": "three bags of 200 grams"
+        },
+        {
+          "name": "Seleccion.pdf",
+          "page": 2,
+          "text": "dos bolsas de 300 gramos"
+        }
+      ],
+      "rubric": "Ambas suman 600 gramos. North Pier usaba tres bolsas de 200 gramos y Casa Umbral planea dos de 300."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long does the courier normally take to deliver a mainland order once it leaves Casa Umbral?",
+      "expected": [],
+      "rubric": "The post-dispatch transit time is missing. The internal dispatch target does not answer this question."
+    }
+  ]
+}

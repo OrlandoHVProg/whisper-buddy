@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "trayectoria.pdf",
+      "pages": [
+        "Perfil de registro de colecciones\nMuseo del Estuario, 2022-2025\n\nEn 2024 coordiné 46 préstamos internacionales, desde la primera consulta hasta la devolución. Supervisé a tres auxiliares de colecciones y llevé las negociaciones con las entidades prestadoras en inglés y español.\n\nDurante la migración del catálogo a Nimbo definí una muestra de control del 12 % de las fichas. Para detectar cambios de ubicación sin documentar, implanté un inventario rotativo trimestral en los almacenes de pintura.",
+        "Archivo de los Telares, 2019-2022\n\nGestionaba el envío de fotografías y patrones textiles a exposiciones temporales. Había que confirmar los nombres de los correos de arte con 12 días hábiles de antelación a la salida del camión, incluso si viajaban por separado.\n\nPara los negativos de vidrio utilicé sobres de papel de cuatro solapas. Diseñé una mesa de revisión con luz transmitida y formé al personal de sala en la identificación de grietas. La formación incluía una práctica con placas de descarte."
+      ]
+    },
+    {
+      "name": "vacancy.pdf",
+      "pages": [
+        "Rill Gallery\nSenior registrar, touring collections\n\nOur new registrar will coordinate an annual target of 60 international loans and line manage five collections assistants. The team also handles return shipments for our regional partners. We can offer a permanent contract with a probation period of six months.\n\nCandidates should be ready to discuss how they would plan a touring show. Our standard timetable allows ten weeks for installation planning. We welcome examples of working with venues that have shorter lead times.",
+        "Operational responsibilities at Rill\n\nThe registrar must notify the duty director of a missing object within 15 minutes of discovery. The initial call should include the last confirmed location and the name of the person who made the check. A written incident log follows.\n\nWe expect a rolling inventory every two months in the painting stores. The successful candidate will also chair the weekly meeting with conservation staff and maintain a shared register of changes to display cases."
+      ]
+    },
+    {
+      "name": "tour.pdf",
+      "pages": [
+        "Salt Roads\nTour debrief, transport\n\nThe lender required final confirmation of courier names eight working days before truck departure. A change of driver on the last leg did not affect the courier list. We kept both lists in the dispatch folder.\n\nThe vehicle used throughout the tour stood 3.65 metres high with its roof cooling unit fitted. At the final stop a ground marshal guided it into the loading bay. All cases arrived with their seals intact.",
+        "Salt Roads\nConservation and documentation review\n\nThe highest light reading on the paper maps during the tour was 44 lux. We kept the original glass negatives off display and used transparent polyester sleeves for them in the study room. Only digital copies went into the projection booth.\n\nAt closeout the registrar checked a sample covering 18 percent of catalogue records against the signed object lists. The review revealed inconsistent spellings of place names, which the documentation team corrected before archiving the files."
+      ]
+    },
+    {
+      "name": "sede.pdf",
+      "pages": [
+        "Centro de la Dársena\nNotas para preparar la entrevista con la sede invitada\n\nLa Dársena reserva siete semanas para planificar el montaje a partir de la entrega del plano definitivo. El equipo visitante debe presentar el orden de entrada de las cajas en la primera reunión.\n\nEn la galería oeste, el límite de iluminación para mapas de papel es de 50 lux. El personal de conservación toma lecturas al abrir la sala y después de cada ajuste de las persianas.",
+        "Accesos y avisos en la Dársena\n\nLa entrada cubierta del muelle admite vehículos de hasta 3,50 metros de altura. Para descargar desde la calle se necesita una autorización municipal. El único montacargas de la sede tiene una capacidad de 1.800 kg y debe reservarse por escrito.\n\nSi falta una obra, hay que avisar a la dirección de guardia en un máximo de 25 minutos desde la detección. La persona responsable del turno anota la hora del aviso en el libro de sala."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does the number of international loans you handled at Estuario in 2024 compare with the annual target at Rill?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 1,
+          "text": "46 préstamos internacionales"
+        },
+        {
+          "name": "vacancy.pdf",
+          "page": 1,
+          "text": "60 international loans"
+        }
+      ],
+      "rubric": "Give the actual volume and the target, with the target higher by 14."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Para este puesto de registro en Rill, ¿qué banda salarial bruta anual se ha publicado?",
+      "expected": [],
+      "rubric": "Indicar que falta la banda salarial sin estimar un sueldo."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si repetimos la gira Salt Roads, ¿con cuánto margen tendrías que cerrar la lista de correos de arte y cómo cambia respecto a lo que hacías en Telares?",
+      "expected": [
+        {
+          "name": "tour.pdf",
+          "page": 1,
+          "text": "eight working days"
+        },
+        {
+          "name": "trayectoria.pdf",
+          "page": 2,
+          "text": "12 días hábiles"
+        }
+      ],
+      "rubric": "Distinguir los ocho días hábiles de la gira de los doce del archivo, ambos antes de la salida."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What load can the freight lift at the visiting venue in La Dársena take?",
+      "expected": [
+        {
+          "name": "sede.pdf",
+          "page": 2,
+          "text": "1.800 kg"
+        }
+      ],
+      "rubric": "State the lift limit of 1,800 kilograms."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who provided the fine art insurance for the Salt Roads tour?",
+      "expected": [],
+      "rubric": "Acknowledge that the insurer is unspecified."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the peak light level recorded for the paper maps on Salt Roads be acceptable at La Dársena? Give me both figures.",
+      "expected": [
+        {
+          "name": "tour.pdf",
+          "page": 2,
+          "text": "44 lux"
+        },
+        {
+          "name": "sede.pdf",
+          "page": 1,
+          "text": "50 lux"
+        }
+      ],
+      "rubric": "Compare the measured peak with the venue ceiling and conclude it is within the limit."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Imagina que falta una obra durante un préstamo entre Rill y la Dársena. ¿Qué plazo da cada institución para avisar a su dirección de guardia?",
+      "expected": [
+        {
+          "name": "vacancy.pdf",
+          "page": 2,
+          "text": "15 minutes"
+        },
+        {
+          "name": "sede.pdf",
+          "page": 2,
+          "text": "25 minutos"
+        }
+      ],
+      "rubric": "Asignar quince minutos a Rill y veinticinco a la Dársena desde la detección."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En la migración a Nimbo, ¿qué programa de catalogación sustituisteis en el Museo del Estuario?",
+      "expected": [],
+      "rubric": "Reconocer que solo consta el sistema de destino."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do we know the width of the covered loading entrance at La Dársena, measured between the pillars?",
+      "expected": [],
+      "rubric": "The clear width is missing. Do not treat vehicle height as width."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How would the size of your team of collections assistants change if you moved from Estuario to Rill?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 1,
+          "text": "tres auxiliares de colecciones"
+        },
+        {
+          "name": "vacancy.pdf",
+          "page": 1,
+          "text": "five collections assistants"
+        }
+      ],
+      "rubric": "Identify both team sizes and the increase of two assistants."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Si te incorporas a Rill, ¿cuánto duraría el periodo de prueba del contrato?",
+      "expected": [
+        {
+          "name": "vacancy.pdf",
+          "page": 1,
+          "text": "six months"
+        }
+      ],
+      "rubric": "Responder que el periodo de prueba dura seis meses."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué proporción del catálogo revisasteis al migrar los datos del Estuario y qué proporción se comprobó al cerrar Salt Roads?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 1,
+          "text": "12 % de las fichas"
+        },
+        {
+          "name": "tour.pdf",
+          "page": 2,
+          "text": "18 percent of catalogue records"
+        }
+      ],
+      "rubric": "Atribuir el 12 % al Estuario y el 18 % a la gira."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much was the municipal permit for unloading on the street outside La Dársena going to cost us?",
+      "expected": [],
+      "rubric": "Recognize that the permit fee is unknown."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What is the usual installation planning window at Rill, and how much time would La Dársena actually give us?",
+      "expected": [
+        {
+          "name": "vacancy.pdf",
+          "page": 1,
+          "text": "ten weeks"
+        },
+        {
+          "name": "sede.pdf",
+          "page": 1,
+          "text": "siete semanas"
+        }
+      ],
+      "rubric": "Report ten weeks at Rill versus seven at the host venue."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué ciudad terminó la gira Salt Roads cuando el operario guio el camión hasta el muelle?",
+      "expected": [],
+      "rubric": "Señalar que no figura la ciudad de la última parada."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si contratamos el mismo camión de Salt Roads, ¿cabría por el acceso cubierto de la Dársena? Explícame las alturas que has tenido en cuenta.",
+      "expected": [
+        {
+          "name": "tour.pdf",
+          "page": 1,
+          "text": "3.65 metres high"
+        },
+        {
+          "name": "sede.pdf",
+          "page": 2,
+          "text": "3,50 metros de altura"
+        }
+      ],
+      "rubric": "Contrastar la altura de 3,65 m con el máximo de 3,50 m y concluir que no cabe."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "positive",
+      "question": "At Telares, what kind of lighting did you build into the inspection table?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 2,
+          "text": "luz transmitida"
+        }
+      ],
+      "rubric": "Identify transmitted light."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the declared value of the original glass negatives kept in the Salt Roads study room?",
+      "expected": [],
+      "rubric": "State that there is no declared value for those objects."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How did the enclosures you chose for glass negatives at Telares differ from those used on Salt Roads?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 2,
+          "text": "sobres de papel de cuatro solapas"
+        },
+        {
+          "name": "tour.pdf",
+          "page": 2,
+          "text": "transparent polyester sleeves"
+        }
+      ],
+      "rubric": "Distinguish four-flap paper envelopes at the archive from clear polyester sleeves on the tour."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas asistieron al taller sobre detección de grietas que impartiste en el Archivo de los Telares?",
+      "expected": [],
+      "rubric": "Indicar que no consta el número de asistentes."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Al cotejar las listas de obras de Salt Roads con el catálogo, ¿qué problema concreto se detectó?",
+      "expected": [
+        {
+          "name": "tour.pdf",
+          "page": 2,
+          "text": "inconsistent spellings of place names"
+        }
+      ],
+      "rubric": "Identificar discrepancias en la escritura de los topónimos."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which day of the week would I need to keep free for the regular conservation meeting at Rill?",
+      "expected": [],
+      "rubric": "The weekly frequency is known but the weekday is missing."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con qué frecuencia se hacía el inventario rotativo de pintura que implantaste en el Estuario y qué ritmo exige Rill para esa misma tarea?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 1,
+          "text": "inventario rotativo trimestral"
+        },
+        {
+          "name": "vacancy.pdf",
+          "page": 2,
+          "text": "every two months"
+        }
+      ],
+      "rubric": "Comparar cada tres meses en el Estuario con cada dos meses en Rill."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué modelo de luxómetro utiliza el equipo de la Dársena para las lecturas de apertura?",
+      "expected": [],
+      "rubric": "No atribuir una marca o modelo al equipo de medición."
+    }
+  ]
+}

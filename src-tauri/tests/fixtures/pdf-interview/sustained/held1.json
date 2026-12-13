@@ -1,0 +1,375 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Mara Veldín | Machine vision engineer | 2022 to present, Orvelda Glassworks. I look after automatic inspection on two bottle lines. Most of my time is spent on optics, commissioning and helping shift teams distinguish a camera fault from a process change.\nLabels on dark glass used to reflect the overhead lights. I fitted crossed polarizers and tested the same pallets twice. The false reject rate for amber bottles fell from 2.6% to 0.7%. Quality technicians checked every diverted bottle by hand.\nFor the cap station I measured the time from the camera trigger to the verdict at the controller. At full speed the 95th percentile was 34 ms. I kept warmup data in a separate file and repeated the run with both cameras active.\nThe plant network went down during a stock count. My local queue held six hours of inspection records. On reconnection the receiver checked each record against a sequence number before adding it to the central log.\nI helped setters replace manual focus adjustments with indexed lens stops. The median format change took eleven minutes after the retrofit. We timed the interval from the last good bottle of one size to the first good bottle of the next size.",
+        "Earlier work | Pelvoria Closures, automation specialist, 2019 to 2022. I worked with a controls contractor on the first camera inspection cell for lined caps. I read lot IDs over OPC UA and the contractor sent back verdicts.\nI taught fourteen night shift operators to clean the lens and check focus. Each operator diagnosed a staged fault at the end of the session. A pictorial guide stayed beside the cell so that new starters could repeat the exercise.\nOn supplier acceptance tests I assembled a reference tray of 180 caps with known defects. The tray included split liners, bent rims and missing seals. I rotated the tray between stations to check whether the viewing angle affected the verdict.\nFor field commissioning I spent up to four nights a month away from home. I arranged visits around planned shutdowns and gave the remote support team a written handover before each return trip.\nTraining and languages | I completed a diploma in industrial optics at Vistrel Technical College. Spanish is my first language. I wrote service reports in English and led weekly video calls with the lighting supplier. My final diploma project used a rotating prism to inspect jar threads."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Narelva Envases busca especialista en visión artificial para la planta de Puerto Brezo. Fabricamos botellas de vidrio para perfumería. El equipo depende de Ingeniería de Procesos y comparte la puesta en marcha con Automatización y Calidad.\nLa prioridad es reducir el desperdicio de vidrio coloreado sin relajar el control de grietas. En botellas ámbar admitimos un máximo del 0,9% de falsos rechazos. Calidad verifica a mano las unidades apartadas en cada prueba.\nEn la inspección de tapones medimos desde el disparo de la cámara hasta que el controlador recibe el veredicto. A plena velocidad el percentil 95 debe quedar en 30 ms o menos. La prueba se repite al cambiar la iluminación y se adjunta la distribución de tiempos.\nLa integración con el autómata forma parte del puesto. Se exige leer el lote y escribir el resultado mediante OPC UA. Quien se incorpore hará las dos operaciones en un banco de pruebas antes de trabajar en la línea de producción.\nPara aceptar una estación de cierres, el proveedor traerá piezas defectuosas clasificadas por Calidad. El mínimo por prueba es de 240 tapones con defectos conocidos. Cada informe incluirá una fotografía de la bandeja y el recuento por clase.",
+        "Condiciones de trabajo en Narelva Envases. El puesto tiene base en Puerto Brezo y requiere visitas a la planta de Valle Claro. Durante los arranques se prevén hasta seis noches fuera de casa al mes. El resto del año se trabaja en la planta de origen.\nUna interrupción de la red no debe dejar huecos en la trazabilidad. El equipo local debe guardar ocho horas de registros sin conexión. Al volver la red se comprobará que la base central conserva un único registro por envase.\nMedimos el cambio de formato desde la última botella buena hasta la primera válida del tamaño siguiente. La meta es una mediana inferior a quince minutos. Se anotan por separado los retrasos de suministro de envases vacíos.\nLa persona contratada formará a los equipos de mañana y tarde en el uso de la estación. El supervisor comprobará el aprendizaje con una avería simulada. Cada turno conservará una guía impresa en el puesto de inspección.\nEl proveedor de óptica trabaja en inglés. Pedimos que la persona contratada dirija en inglés una revisión técnica mensual con el proveedor. En la entrevista habrá una prueba oral de doce minutos con una persona del equipo de compras."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Ensayo para Narelva | Notas de Mara. Empezaré con una botella que parecía agrietada en la foto y explicaré cómo comprobamos el reflejo. Llevaré dos fotos de la misma unidad, una con luz de techo y otra con los filtros montados.\nSi me preguntan por el retardo en tapones, explicaré cómo separé la captura del envío al controlador. Mi siguiente prueba sería recortar la imagen a la zona del precinto. No tengo todavía una medición de ese recorte en la estación.\nPara la parte de formación recordaré el ejercicio del turno de noche. En la próxima sesión pediría a cada operario que enseñara la comprobación a un compañero. Quiero que se vea la diferencia entre ejecutar una rutina y saber explicarla.\nSobre los viajes, he revisado el calendario familiar. Ahora puedo pasar cinco noches al mes fuera de casa. Preguntaré si las visitas a Valle Claro se pueden repartir entre dos personas cuando coincidan dos arranques.\nPara cerrar la conversación llevaré una muestra de mi trabajo de fin de estudios. En la demostración usaré un frasco con una muesca azul en la rosca. Así podré explicar qué parte del borde ve la cámara en cada giro del prisma.",
+        "Practice interview | Mara's plan for the English round at Narelva. I will rehearse with a colleague from purchasing. She will interrupt me halfway through a supplier review to ask why a lens should be replaced before the next batch.\nFor the format change exercise I will suggest a trial across three bottle sizes. I would use the same pair of setters on each run and ask production to record the first acceptable unit. We can then discuss the spread as well as the median.\nI want to bring a drawing of the test bench to the controls discussion. My proposal is to simulate the return of a verdict with a spare controller. I should be precise about which parts of the old installation belonged to the contractor.\nFor the acceptance test I would borrow a second tray from the tooling team. I would ask Quality to check the defect labels before mixing the samples. I cannot promise how many spare pieces will be available on the day.\nAt the end I will ask about the first weeks on site. I would like to shadow the morning shift for two days before teaching a class. A supervisor could help me adapt the guide to the words operators use for each camera fault."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de selección | Convocatoria cerrada de Tersaluna Etiquetas para su taller de Cañada Gris. Esta ficha corresponde al puesto de responsable de impresión de etiquetas adhesivas. La archivamos al cubrir la vacante hace dos años.\nLa banda salarial era de 34.000 a 39.000 euros brutos anuales, con una prima de 900 euros por campaña. Se ofrecían 26 días laborables de vacaciones y vales de comida de nueve euros por jornada completa en el taller.\nPara el arranque se contemplaban tres noches al mes en otro centro de impresión. El equipo de viajes reembolsaba hasta 72 euros por noche de hotel. La incorporación estaba prevista para el 4 de marzo de 2024, al inicio del turno de mañana.\nLa entrevista oral la dirigía Noa Peldar, responsable de compras de Tersaluna. Para las llamadas con el proveedor de tinta se exigía un certificado B2 de inglés. El ejercicio consistía en comparar dos presupuestos y justificar la compra de un lote de tinta.\nEl taller revisaba etiquetas para frascos de vidrio ámbar antes de entregarlas a sus clientes. Su límite de falsos rechazos era del 0,5% de las etiquetas impresas. La revisión manual se hacía en una mesa iluminada, al margen de la inspección de botellas.",
+        "Tersaluna Labels | Closed equipment trial at Cañada Gris. These notes describe a label press sold when the workshop moved. The inspection camera was a Ferovia L8 fitted with a 25 mm lens. The supplier charged 420 euros for a replacement lens.\nThe press printed a batch code on each roll. A local computer held twelve hours of records during network outages. We kept archived images for ninety days on a server in the dispatch office. Every archived image showed a single label.\nThe test team introduced 320 labels with incomplete batch codes. Two defective labels passed inspection. The fastest press produced 480 labels per minute and the maximum delay from image capture to the warning lamp was 45 ms.\nThe optical supplier sent an instructor to run a refresher course. The fee was 650 euros per group of ten operators. A supervisor took attendance on both shifts and issued a certificate after a practical exercise at the press.\nAn internal review found that switching rolls took a median of nine minutes. The team marked a standard path on the floor for the spare reel trolley. The last production run used silver labels for a range of refillable perfume jars."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "ind01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much room did your final false reject rate on amber bottles leave under Narelva's limit?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "The false reject rate for amber bottles fell from 2.6% to 0.7%."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "un máximo del 0,9% de falsos rechazos"
+        }
+      ],
+      "rubric": "Compare 0.7% achieved with the 0.9% ceiling. The difference is 0.2 percentage points."
+    },
+    {
+      "id": "ind02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Por cuánto se desvía el percentil 95 que mediste en tapones del objetivo de la oferta y qué prueba has pensado para acortar ese tiempo?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "At full speed the 95th percentile was 34 ms."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "el percentil 95 debe quedar en 30 ms o menos"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "recortar la imagen a la zona del precinto"
+        }
+      ],
+      "rubric": "El valor medido de 34 ms supera en 4 ms el límite de 30 ms. El recorte al precinto es una propuesta aún sin medir."
+    },
+    {
+      "id": "ind03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si la red se cae, ¿cuántas horas más de registros tendría que guardar tu solución de Orvelda para cumplir lo que pide Narelva?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "My local queue held six hours of inspection records."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "guardar ocho horas de registros sin conexión"
+        }
+      ],
+      "rubric": "Comparar las seis horas de la cola local con las ocho exigidas. Faltan dos horas."
+    },
+    {
+      "id": "ind04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For the bottle format change exercise, what median time would you aim to beat according to the job posting, and how many sizes are in your proposed trial?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "La meta es una mediana inferior a quince minutos."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "a trial across three bottle sizes"
+        }
+      ],
+      "rubric": "The target is below fifteen minutes and the plan covers three sizes. Distinguish the target from the previous result."
+    },
+    {
+      "id": "ind05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which part of the OPC UA work Narelva expects did you handle yourself at Pelvoria, and which part did the contractor own?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I read lot IDs over OPC UA and the contractor sent back verdicts."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "leer el lote y escribir el resultado mediante OPC UA"
+        }
+      ],
+      "rubric": "The job requires both reading the batch and writing the result. Mara read batch IDs and the contractor handled the return path."
+    },
+    {
+      "id": "ind06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cómo evaluaste a los operarios del turno de noche y qué cambiarías en la siguiente sesión según tus notas?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Each operator diagnosed a staged fault at the end of the session."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "que enseñara la comprobación a un compañero"
+        }
+      ],
+      "rubric": "Cada operario diagnosticó una avería simulada. La propuesta es que enseñe la comprobación a un compañero."
+    },
+    {
+      "id": "ind07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many more defective caps would you need beyond your old reference tray to meet the acceptance minimum, and where would you look for the extras?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "a reference tray of 180 caps with known defects"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "El mínimo por prueba es de 240 tapones con defectos conocidos."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "borrow a second tray from the tooling team"
+        }
+      ],
+      "rubric": "The previous 180 fall 60 short of the required 240. The plan is to borrow another tray from tooling without assuming it contains enough."
+    },
+    {
+      "id": "ind08",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cómo se comparan las noches al mes que pasabas fuera por trabajo, las que puedes asumir ahora y el máximo previsto en los arranques de Narelva?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "up to four nights a month away from home"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Ahora puedo pasar cinco noches al mes fuera de casa."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "hasta seis noches fuera de casa al mes"
+        }
+      ],
+      "rubric": "Antes hasta cuatro, ahora cinco y la oferta prevé hasta seis noches al mes. Queda una noche de diferencia entre la disponibilidad y el máximo."
+    },
+    {
+      "id": "ind09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How often did you lead calls with the lighting supplier compared with the English technical reviews expected in this role?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "led weekly video calls with the lighting supplier"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "una revisión técnica mensual con el proveedor"
+        }
+      ],
+      "rubric": "The candidate led weekly calls. Narelva expects monthly English reviews with the optics supplier."
+    },
+    {
+      "id": "ind10",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué elemento óptico usaste en tu proyecto de fin de estudios y qué muestra has elegido para enseñar su funcionamiento en la entrevista?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "a rotating prism to inspect jar threads"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "un frasco con una muesca azul en la rosca"
+        }
+      ],
+      "rubric": "Un prisma giratorio y un frasco con una muesca azul en la rosca."
+    },
+    {
+      "id": "ind11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué banda salarial bruta anual ofrece Narelva para la vacante de visión artificial?",
+      "expected": [],
+      "rubric": "No consta una banda para Narelva. La cifra del archivo corresponde a Tersaluna."
+    },
+    {
+      "id": "ind12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the exact model of the camera you used on the amber bottle line at Orvelda?",
+      "expected": [],
+      "rubric": "No camera model is given for Orvelda. The model in the archived press trial is unrelated."
+    },
+    {
+      "id": "ind13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál es la fecha exacta de incorporación al puesto de Puerto Brezo?",
+      "expected": [],
+      "rubric": "No hay fecha de incorporación para Puerto Brezo. La del taller de impresión corresponde a otra vacante."
+    },
+    {
+      "id": "ind14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many days does Narelva require the plant to keep archived inspection images after upload?",
+      "expected": [],
+      "rubric": "No image retention period is specified. The offline queue holds records and the archived image policy concerns a different employer."
+    },
+    {
+      "id": "ind15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué certificado de inglés exige presentar Narelva para poder tratar con el proveedor de óptica?",
+      "expected": [],
+      "rubric": "No se especifica ningún certificado para Narelva. La prueba oral y la revisión técnica no permiten deducirlo."
+    },
+    {
+      "id": "ind16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the measured throughput in bottles per minute during your full speed cap timing test?",
+      "expected": [],
+      "rubric": "The timing test gives latency without specifying a production rate. Label press throughput belongs to another plant."
+    },
+    {
+      "id": "ind17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto reembolsa Narelva como máximo por noche de hotel en las visitas a Valle Claro?",
+      "expected": [],
+      "rubric": "La oferta indica noches de viaje, pero no una tarifa de alojamiento. El límite archivado pertenece a otro taller."
+    },
+    {
+      "id": "ind18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many defective caps slipped through undetected during the Pelvoria acceptance tests?",
+      "expected": [],
+      "rubric": "There is a count of the reference samples but no missed defect count for Pelvoria. The archived trial was for labels."
+    },
+    {
+      "id": "ind19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cómo se llama la persona de Compras que me hará la prueba oral de Narelva?",
+      "expected": [],
+      "rubric": "No se identifica por nombre a la persona de Compras de Narelva. La entrevistadora del archivo trabajaba en otra empresa."
+    },
+    {
+      "id": "ind20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did Orvelda pay per replacement lens for the bottle format change project?",
+      "expected": [],
+      "rubric": "There is no unit price for Orvelda. The lens price in the archived trial concerns a label press."
+    },
+    {
+      "id": "ind21",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many people did you train on the night shift at Pelvoria?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I taught fourteen night shift operators"
+        }
+      ],
+      "rubric": "Fourteen night shift operators."
+    },
+    {
+      "id": "ind22",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuánto dura la prueba oral de la entrevista en Narelva?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "una prueba oral de doce minutos"
+        }
+      ],
+      "rubric": "Doce minutos."
+    },
+    {
+      "id": "ind23",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Según tus notas, ¿qué dos fotos de la botella vas a llevar para explicar el reflejo?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "una con luz de techo y otra con los filtros montados"
+        }
+      ],
+      "rubric": "Dos fotos de la misma unidad, con luz de techo y con los filtros montados."
+    },
+    {
+      "id": "ind24",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many days do you plan to shadow the morning shift before teaching at Narelva?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "shadow the morning shift for two days"
+        }
+      ],
+      "rubric": "Two days."
+    }
+  ]
+}

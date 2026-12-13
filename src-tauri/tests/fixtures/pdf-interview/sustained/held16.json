@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Mi primer proyecto como responsable de montaje fue la retrospectiva de obra gráfica en el pabellón del río. Instalé 68 grabados en cuatro jornadas con un equipo de cinco auxiliares. Para evitar reflejos en las piezas oscuras elegí vidrio antirreflectante. El gabinete de conservación revisó los marcos antes de abrir la sala. Preparé una guía de manipulación para los voluntarios del turno de tarde.",
+        "Supervisé la salida de una colección itinerante de mapas antiguos. Para el transporte embalé los mapas en cajas de madera con separadores de cartón neutro. Documenté el estado de cada pieza con una cámara cenital antes de cerrar los embalajes. En mi último inventario depuré 340 fichas del fondo cartográfico y unifiqué la forma de anotar las escalas. Los conservadores validaron los cambios sobre una muestra de los originales."
+      ]
+    },
+    {
+      "name": "Vacancy.pdf",
+      "pages": [
+        "We are recruiting an exhibition technician to join the permanent team at our print gallery. The opening assignment involves hanging 84 engravings for a show on river landscapes. We allow six working days for installation. Light levels on the prints must never exceed 50 lux during public hours. The technician reports to the head curator and coordinates the assistants responsible for changing labels between tours.",
+        "The post includes supporting a travelling exhibition of maps. We specify aluminium cases for transporting the maps between venues. The van is scheduled to arrive at the loading bay at 17:15 on delivery days. The successful applicant will also review 420 catalogue records in the first quarter, working in the AtlasDesk database. Experience with photographic documentation of incoming loans is desirable."
+      ]
+    },
+    {
+      "name": "Acta.pdf",
+      "pages": [
+        "El equipo de mantenimiento inspeccionó la galería de estampas durante el horario de apertura. Con las persianas en su posición habitual, el luxómetro marcó 62 lux sobre el muro de exposición. De las vitrinas instaladas, contamos 11 vitrinas disponibles para exponer obra sobre papel. Otras dos siguen pendientes de reparación. Dejamos las llaves de las vitrinas operativas en la oficina de registro y precintamos los muebles dañados.",
+        "En la visita al muelle de carga comprobamos que el personal de recepción admite entregas hasta las 16:30 entre semana. La placa del montacargas indica una carga máxima de 750 kg. Medimos la puerta con ambas hojas abiertas y anotamos un ancho libre de 140 cm. En el recorrido desde el muelle hasta la galería no encontramos escalones. Las ruedas de los carros dejaron marcas junto al acceso al almacén."
+      ]
+    },
+    {
+      "name": "Practical.pdf",
+      "pages": [
+        "In the first part of the practical test you have 28 minutes to lay out a selection of proofs. The plan calls for 14 display cases, one for each group of related works. For the framing demonstration we will supply matt acrylic to control reflections. Take the condition photographs with the handheld tablet provided. The panel will ask you to explain the order in which you would unpack the proofs.",
+        "For the second exercise, imagine moving a consignment from the loading bay to the gallery. The trolley weighs 610 kg fully loaded and measures 125 cm across at its widest point, including the handles. No part of the consignment extends beyond its sides. Plan the route using the freight lift and explain where you would pause to check the seals. A member of the panel will play the receiving registrar."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many engravings did I hang for the retrospective, and how many would I be installing if I got this job?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "68 grabados"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "84 engravings"
+        }
+      ],
+      "rubric": "Distinguish the 68 previously installed from the 84 in the opening assignment."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué presupuesto manejé para el montaje de la retrospectiva del pabellón del río?",
+      "expected": [],
+      "rubric": "Reconocer que no consta el presupuesto de montaje."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuánto tiempo me dan para la primera parte de la prueba práctica?",
+      "expected": [
+        {
+          "name": "Practical.pdf",
+          "page": 1,
+          "text": "28 minutes"
+        }
+      ],
+      "rubric": "Indicar que la primera parte dura 28 minutos."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Will I need a commercial driving licence for the travelling map exhibition?",
+      "expected": [],
+      "rubric": "Say the documents do not specify a driving licence requirement."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas fichas depuré en mi último inventario y cuántas tendría que revisar el primer trimestre en el puesto?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "340 fichas"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "420 catalogue records"
+        }
+      ],
+      "rubric": "Distinguir las 340 fichas depuradas de los 420 registros que pide revisar la oferta."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What did I use to photograph the maps, and what will I have to use for the condition photos in the test?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "cámara cenital"
+        },
+        {
+          "name": "Practical.pdf",
+          "page": 1,
+          "text": "handheld tablet"
+        }
+      ],
+      "rubric": "Identify the overhead camera used previously and the handheld tablet supplied for the test."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué empresa fabricó las vitrinas que están pendientes de reparación en la galería?",
+      "expected": [],
+      "rubric": "Aclarar que no se identifica al fabricante de las vitrinas."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much insurance cover did we take out on the maps I shipped?",
+      "expected": [],
+      "rubric": "State that no insured amount is given for the shipment."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si me preguntan por los reflejos, ¿qué material elegí para la retrospectiva y cuál me darán para enmarcar en la prueba?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "vidrio antirreflectante"
+        },
+        {
+          "name": "Practical.pdf",
+          "page": 1,
+          "text": "matt acrylic"
+        }
+      ],
+      "rubric": "Contrastar el vidrio antirreflectante de la retrospectiva con el acrílico mate de la prueba."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which database would I be working in if they hire me?",
+      "expected": [
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "AtlasDesk"
+        }
+      ],
+      "rubric": "Name AtlasDesk as the database for the job."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the light reading from the gallery inspection meet the limit in the job posting for prints during opening hours?",
+      "expected": [
+        {
+          "name": "Acta.pdf",
+          "page": 1,
+          "text": "62 lux"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "50 lux"
+        }
+      ],
+      "rubric": "Explain that the measured 62 lux exceeds the permitted 50 lux."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cada cuánto se calibra el luxómetro que usaron en la inspección?",
+      "expected": [],
+      "rubric": "Indicar que no se documenta la frecuencia de calibración."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si la furgoneta de la oferta llega puntual un martes, ¿la recibirán dentro del horario que figura en el acta? ¿Qué horas tendría que comparar?",
+      "expected": [
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "17:15"
+        },
+        {
+          "name": "Acta.pdf",
+          "page": 2,
+          "text": "16:30"
+        }
+      ],
+      "rubric": "Explicar que la llegada prevista a las 17:15 queda fuera del horario de recepción, que termina a las 16:30."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What annual salary are they offering for the exhibition technician position?",
+      "expected": [],
+      "rubric": "Indicate that the vacancy gives no salary figure."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Dónde dejaron las llaves de las vitrinas que sí se podían usar?",
+      "expected": [
+        {
+          "name": "Acta.pdf",
+          "page": 1,
+          "text": "oficina de registro"
+        }
+      ],
+      "rubric": "Situar las llaves en la oficina de registro."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the loaded trolley in the practical be too heavy for the freight lift we inspected? How much weight could I still add?",
+      "expected": [
+        {
+          "name": "Practical.pdf",
+          "page": 2,
+          "text": "610 kg"
+        },
+        {
+          "name": "Acta.pdf",
+          "page": 2,
+          "text": "750 kg"
+        }
+      ],
+      "rubric": "Compare the 610 kg loaded weight with the 750 kg limit and give 140 kg of remaining capacity."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si el montacargas se avería durante el ejercicio, ¿qué recorrido alternativo indican las instrucciones?",
+      "expected": [],
+      "rubric": "Aclarar que no se especifica ningún recorrido alternativo por avería."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para el montaje que me piden en la prueba, ¿me alcanzan las vitrinas que encontraron disponibles en la inspección? ¿Cuántas me sobran o me faltan?",
+      "expected": [
+        {
+          "name": "Practical.pdf",
+          "page": 1,
+          "text": "14 display cases"
+        },
+        {
+          "name": "Acta.pdf",
+          "page": 1,
+          "text": "11 vitrinas disponibles"
+        }
+      ],
+      "rubric": "Indicar que se necesitan 14 y solo hay 11 disponibles, de modo que faltan 3."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do the instructions say how soon the panel will tell me whether I passed the practical?",
+      "expected": [],
+      "rubric": "Acknowledge that the timing of the results is unspecified."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How did I pack the maps for transport last time, and what type of case does the employer specify for the tour?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "cajas de madera"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "aluminium cases"
+        }
+      ],
+      "rubric": "Contrast the wooden cases used in the past with the aluminium cases required by the employer."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas horas semanales tendría que trabajar si me contratan para la galería?",
+      "expected": [],
+      "rubric": "Señalar que no consta la jornada semanal del puesto."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many assistants did I work with on the retrospective?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "cinco auxiliares"
+        }
+      ],
+      "rubric": "Report five assistants on the team."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Contando las asas, ¿cuánto mide de ancho el carro del ejercicio y me cabría por la puerta del montacargas que midieron en la visita?",
+      "expected": [
+        {
+          "name": "Practical.pdf",
+          "page": 2,
+          "text": "125 cm"
+        },
+        {
+          "name": "Acta.pdf",
+          "page": 2,
+          "text": "140 cm"
+        }
+      ],
+      "rubric": "El carro mide 125 cm con las asas y el paso libre es de 140 cm. Cabe con 15 cm de margen total."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What make was the camera I used for the map condition photos?",
+      "expected": [],
+      "rubric": "Explain that the camera brand is absent, even though its position is known."
+    }
+  ]
+}

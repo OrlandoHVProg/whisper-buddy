@@ -2,7 +2,79 @@
 
 [Español](pdf-retrieval.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
-## Cross-language search in `271207b`
+## Interview retrieval with `03e9566`
+
+The installed build scored **118/140 (84.3%)** on seven unseen sets, with 62/70 complete comparisons and 56/70 correct abstentions. Separate direct controls scored 20/28. The first four sets scored 14, 18, 19 and 14 out of 20. The next three met the threshold in a full independent block with the **same executable**.
+
+The final three sets scored **17/20, 16/20, 20/20**, totaling **53/60**, with 27/30 complete comparisons and 26/30 correct abstentions. Spanish questions scored 26/30 and English questions scored 27/30. Direct controls scored 10/12. The median context for a comparison in the entire series grew from three to six passages. The limit is eight excerpts across at least four documents, with a combined budget of 7,200 characters.
+
+An independent author prepared four fictitious interview documents with eight pages and 24 questions per set, evenly split between Spanish and English. Authors had no access to the implementation. The documents and answer keys were frozen before scoring. Development used aggregate counts and separate examples. [Cases, hashes, measurements and reproduction steps](../src-tauri/tests/fixtures/pdf-interview/sustained/README.md).
+
+- Comparisons require **every** reference string in the returned excerpts from the right files, languages and physical pages. Other passages may also appear in context. This measures coverage. It does not assess each extra passage for relevance.
+- A missing fact requires **zero PDF excerpts**. The predeclared threshold was 16 out of 20 in each of three consecutive sets and 24 out of 30 per category across those sets.
+- The primary metric counts only the first run with typed questions on text PDFs. For the last three sets, median retrieval time was 34.1 ms, the 95th percentile was 116.6 ms and the maximum was 1692.3 ms. The debug test executable measures local retrieval. Times exclude import, generation and UI.
+
+### First attempt for every group
+
+Across all attempts and revisions, retrieval scored **786/1040**. Several builds were evaluated until one passed. Stopping once a group passes favors the final group. Its result cannot establish general accuracy.
+
+| Sets | Scores by set | Total | Comparisons | Missing facts | Direct controls |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1–3 | 16/20, 17/20, 13/20 | 46/60 | 26/30 | 20/30 | 8/12 |
+| 4–6 | 13/20, 16/20, 14/20 | 43/60 | 23/30 | 20/30 | 7/12 |
+| 7–9 | 18/20, 14/20, 15/20 | 47/60 | 24/30 | 23/30 | 9/12 |
+| 10–12 | 18/20, 17/20, 15/20 | 50/60 | 26/30 | 24/30 | 10/12 |
+| 13–15 | 18/20, 16/20, 17/20 | 51/60 | 27/30 | 24/30 | 9/12 |
+| 16–18 | 15/20, 16/20, 10/20 | 41/60 | 21/30 | 20/30 | 10/12 |
+| 19–21 | 18/20, 13/20, 13/20 | 44/60 | 28/30 | 16/30 | 5/12 |
+| 22–24 | 12/20, 17/20, 17/20 | 46/60 | 23/30 | 23/30 | 4/12 |
+| 25–27 | 13/20, 16/20, 12/20 | 41/60 | 22/30 | 19/30 | 6/12 |
+| 28–30 | 14/20, 16/20, 15/20 | 45/60 | 24/30 | 21/30 | 5/12 |
+| 31–33 | 15/20, 13/20, 15/20 | 43/60 | 24/30 | 19/30 | 5/12 |
+| 34–36 | 15/20, 16/20, 11/20 | 42/60 | 21/30 | 21/30 | 10/12 |
+| 37–39 | 15/20, 9/20, 18/20 | 42/60 | 21/30 | 21/30 | 6/12 |
+| 40–42 | 15/20, 17/20, 16/20 | 48/60 | 25/30 | 23/30 | 4/12 |
+| 43–45 | 12/20, 13/20, 14/20 | 39/60 | 18/30 | 21/30 | 5/12 |
+| 46–48 | 14/20, 18/20, 19/20 | 51/60 | 27/30 | 24/30 | 7/12 |
+| 49 | 14/20 | 14/20 | 8/10 | 6/10 | 3/4 |
+| 50–52 | 17/20, 16/20, 20/20 | 53/60 | 27/30 | 26/30 | 10/12 |
+
+### Regressions and replays
+
+Retrieval separates sources mentioned in an introductory phrase from the requested property. It distinguishes counts from identifiers and checks whether the action and object occur in the same statement. For translated queries it can check whether both topic and question point to one sentence. The table compares identical cases against `271207b`.
+
+| Test | Baseline | `03e9566` | Recovered | Lost |
+| --- | ---: | ---: | ---: | ---: |
+| Prior mixed set | 125/140 | 130/140 | 12 | 7 |
+| Prior bilingual set | 287/400 | 361/400 | 82 | 8 |
+| All comparison and absence sets | 594/1040 | 821/1040 | 263 | 36 |
+| Additional direct controls | 145/208 | 123/208 | 15 | 37 |
+
+The larger replay scored **78.9%** on the primary metric. In particular, single-document controls dropped from 145 to 123 correct lookups. A stricter rejection rule can miss a real answer. A missing excerpt is not proof that the original file lacks a fact. The final block clears the retrieval threshold, but this build is still a release candidate.
+
+The entire series includes repeated questions. Changing layout or selecting a transcript turn does not add new questions either. Remaining errors include missing one side of a comparison, returning a related passage without the requested fact, and text lost during OCR.
+
+| Layout | Last three sets | Entire series | Comparisons | Missing facts | Direct controls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Text | 53/60 | 821/1040 | 441/520 | 380/520 | 123/208 |
+| Two columns | 54/60 | 821/1040 | 441/520 | 380/520 | 120/208 |
+| Scan | 52/60 | 801/1040 | 419/520 | 382/520 | 121/208 |
+| Scan with digital footer | 53/60 | 780/1040 | 388/520 | 392/520 | 111/208 |
+
+### Answers with citations
+
+On the installed `03e9566` build, `gemini-3.5-flash-lite` returned HTTP 429 due to a usage limit. Retrieval found both passages in 538 ms. A separate synthetic interview used `gemini-3.8-flash` for that session only. It had access to two one-page synthetic PDFs, an English CV and a Spanish job posting. All four calculations were correct with citations to page 1 of both PDFs. One English question received a Spanish answer. **Only one of four responses finished in under five seconds.**
+
+| Question | Verified result | Retrieval | Total |
+| --- | --- | ---: | ---: |
+| Staged rollout | The team's 15% exceeded the required 10% by 5 percentage points. | 24 ms | 20.457 s |
+| Cold start | A 30% reduction from 900 ms sets a ceiling of 630 ms. The result of 540 ms leaves 90 ms of headroom. | 28 ms | 5.189 s |
+| One fewer workshop | Four workshops for six attendees. Three would still meet the minimum. | 73 ms | 22.613 s |
+| Android releases | Eight versus six covers 133.33% of the minimum, two releases above it. | 25 ms | 4.353 s |
+
+The rollout was a repeat of a question for which the previous build found just one PDF. The other three questions requested different calculations from earlier tests. The salary was absent. The app declined to infer it locally in 8 ms without contacting Gemini. This abstention is excluded from the four answers. These UI checks are separate from blind retrieval tests and do not establish Gemini's performance on engineering questions.
+
+## Earlier evaluation of `271207b`
 
 The last two blind sets scored **9/10 and 7/10** on text PDFs, compared with 8/20 combined for `f438384`. All 8/10 successful comparisons had every required excerpt in the correct file and on the correct physical page. Keeping only the first three passages would have passed 5/10. Search returned no PDF passages in 8/10 unanswerable cases. A separate set with ten answerable questions passed 8/10. No Gemini calls were made in this evaluation.
 

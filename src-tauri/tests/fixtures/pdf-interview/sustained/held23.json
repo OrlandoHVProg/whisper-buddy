@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "engineering_cv.pdf",
+      "pages": [
+        "Engineering CV - Dispatch systems\nI rebuilt the pipeline that carries scanner readings to the dispatch board. After we split the busiest queues by depot, the time from scan to display fell to 74 seconds at the 95th percentile. We measured the delay during the evening loading peak.\nI kept raw readings for 16 days so that support could investigate disputed shipments. After that, only daily totals remained. I also built a shift dashboard in Grafana and taught supervisors how to spot late batches.",
+        "Engineering CV - Operations and training\nI carried the pager for one week in six. During a release that broke older handhelds, I restored the previous version in 11 minutes. I then added a compatibility check for every change to our Protobuf message definitions.\nAs part of the handover I trained three operators to handle queue alarms without an engineer. Each person practised isolating a faulty reader and checking the dispatch board against a paper manifest. Their feedback shaped the troubleshooting guide."
+      ]
+    },
+    {
+      "name": "puesto.pdf",
+      "pages": [
+        "Oferta de empleo - Ingeniería de datos logísticos\nLa persona que se incorpore se hará cargo de la red de lectura de paquetes. El primer despliegue deberá cubrir doce centros de distribución. El equipo de producto fija un máximo de 90 segundos para el percentil 95 del tiempo entre el escaneo y la aparición en pantalla.\nLas lecturas originales deberán conservarse durante 21 días para resolver reclamaciones. Los informes consolidados tienen un ciclo de vida independiente. El puesto incluye negociar con operaciones qué métricas se muestran al inicio de cada turno.",
+        "Oferta de empleo - Responsabilidades de guardia\nCada integrante estará de guardia una semana de cada cinco. Cuando una incidencia bloquee las salidas, el primer aviso al responsable de transporte se hará por el teléfono de emergencias. El equipo dejará constancia del diagnóstico en el registro del turno.\nEn la prueba de continuidad se simula un corte de red de dos horas. Una vez recuperada la conexión, hay un plazo máximo de 45 minutos para procesar toda la cola pendiente. Se valora saber explicar las consecuencias de una demora a los jefes de almacén."
+      ]
+    },
+    {
+      "name": "guion.pdf",
+      "pages": [
+        "Guion para la entrevista - Prueba de carga\nEn la demostración quiero simular un cambio de turno. Mi objetivo es mantener una entrada de 300 eventos por segundo mientras se desconecta uno de los lectores. Voy a enseñar cómo se repite el envío al volver la señal y cómo se pueden contar dos veces los mismos paquetes.\nPropondré usar como clave para eliminar duplicados el identificador de lectura que asigna el lector al escanear. El criterio de aceptación que defenderé es un máximo del 0,4 % de registros duplicados al terminar la prueba.",
+        "Guion para la entrevista - Traspaso a operaciones\nAbriré la exposición con un mapa de rutas para que se entienda dónde se pierde la cobertura. Después enseñaré una maqueta del panel de turno que propongo montar en Kibana. Me interesa que se distinga entre una cola que crece y un dispositivo que ha dejado de enviar datos.\nPara el taller de traspaso plantearé formar a cuatro operadores, dos por turno. Llevaré un ejemplo de albarán para que cada pareja pueda comprobar las cifras después de una caída de red."
+      ]
+    },
+    {
+      "name": "pilot_report.pdf",
+      "pages": [
+        "Field pilot report - Traffic and duplicate handling\nThe test team sent a steady stream of 240 events per second into the sorting service. We disconnected a group of handheld readers while the rest kept reporting. When the readers came back online, some packets reached the service by two different paths.\nThe pilot used the device timestamp as its sole key for deduplication. A check against the loading sheets found that 0.6% of the final records were duplicates. Clock drift made it hard to match some of the repeated readings.",
+        "Field pilot report - Recovery observations\nThe field trial covered five distribution centres. At each site the network was down for two hours. An amber banner on the handheld screen told staff that the reader was storing scans locally. Operators could continue loading without switching to paper.\nAfter connectivity returned, the slowest site took 32 minutes to clear its backlog. Local storage peaked at 2.4 GB per reader. The team compared the final shipment totals with the dispatch sheets before releasing the vehicles."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Did the scan-to-screen delay on my CV meet the job's target at the 95th percentile? Give me both figures.",
+      "expected": [
+        {
+          "name": "engineering_cv.pdf",
+          "page": 1,
+          "text": "74 seconds"
+        },
+        {
+          "name": "puesto.pdf",
+          "page": 1,
+          "text": "90 segundos"
+        }
+      ],
+      "rubric": "The recorded delay was 74 seconds against a ceiling of 90 seconds, so it met the target."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿De qué fabricante eran los lectores que se usaron en el piloto?",
+      "expected": [],
+      "rubric": "Indicar que no se identifica al fabricante de los lectores del piloto."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Según la oferta, ¿por qué vía tengo que dar el primer aviso a transporte si se bloquean las salidas?",
+      "expected": [
+        {
+          "name": "puesto.pdf",
+          "page": 2,
+          "text": "teléfono de emergencias"
+        }
+      ],
+      "rubric": "El primer aviso se da por el teléfono de emergencias."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si aplico al piloto el límite de duplicados que quiero defender en la entrevista, ¿pasa la prueba? Dime el resultado y el límite.",
+      "expected": [
+        {
+          "name": "pilot_report.pdf",
+          "page": 1,
+          "text": "0.6%"
+        },
+        {
+          "name": "guion.pdf",
+          "page": 1,
+          "text": "0,4 %"
+        }
+      ],
+      "rubric": "El piloto registró un 0,6 % de duplicados y superó el máximo propuesto del 0,4 %. No pasa."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much has the hiring team budgeted for the first rollout?",
+      "expected": [],
+      "rubric": "The job description gives the rollout scope but no budget."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Am I proposing the same dashboard tool for the interview that I used in my previous role? Which one goes with each?",
+      "expected": [
+        {
+          "name": "guion.pdf",
+          "page": 2,
+          "text": "Kibana"
+        },
+        {
+          "name": "engineering_cv.pdf",
+          "page": 1,
+          "text": "Grafana"
+        }
+      ],
+      "rubric": "The interview proposal uses Kibana. The previous role used Grafana."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué sistema operativo llevaban los terminales de mano de la prueba de campo?",
+      "expected": [],
+      "rubric": "No se especifica el sistema operativo de los terminales."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto tiempo conservaba yo las lecturas originales y cuánto me exigirían conservarlas en este puesto?",
+      "expected": [
+        {
+          "name": "engineering_cv.pdf",
+          "page": 1,
+          "text": "16 days"
+        },
+        {
+          "name": "puesto.pdf",
+          "page": 1,
+          "text": "21 días"
+        }
+      ],
+      "rubric": "En el puesto anterior las conservaba 16 días. La oferta exige 21 días."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which region did we use for off-site backups of the raw scans in my last role?",
+      "expected": [],
+      "rubric": "No location for off-site backups is documented."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "positive",
+      "question": "In the field trial, what did staff see on the handheld when scans were being saved locally?",
+      "expected": [
+        {
+          "name": "pilot_report.pdf",
+          "page": 2,
+          "text": "amber banner"
+        }
+      ],
+      "rubric": "An amber banner appeared on the handheld screen."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué clave se usó en el piloto para detectar duplicados y por cuál planteo sustituirla en mi guion?",
+      "expected": [
+        {
+          "name": "pilot_report.pdf",
+          "page": 1,
+          "text": "device timestamp"
+        },
+        {
+          "name": "guion.pdf",
+          "page": 1,
+          "text": "identificador de lectura"
+        }
+      ],
+      "rubric": "El piloto usó la marca de tiempo del dispositivo. En el guion se propone el identificador de lectura."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many hours of training did each operator get during the handover on my CV?",
+      "expected": [],
+      "rubric": "The CV describes the training but does not state its duration."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "After the two-hour outage, how long did the slowest pilot site take to catch up, and was that inside the time allowed by the job posting?",
+      "expected": [
+        {
+          "name": "pilot_report.pdf",
+          "page": 2,
+          "text": "32 minutes"
+        },
+        {
+          "name": "puesto.pdf",
+          "page": 2,
+          "text": "45 minutos"
+        }
+      ],
+      "rubric": "The slowest site cleared its backlog in 32 minutes, within the posting's 45-minute limit."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto dinero extra paga la empresa por cada semana de guardia?",
+      "expected": [],
+      "rubric": "Se describe la rotación, pero no se indica la compensación económica."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What event rate should I aim for in my interview demo, and how does that compare with the rate actually tested in the field?",
+      "expected": [
+        {
+          "name": "guion.pdf",
+          "page": 1,
+          "text": "300 eventos por segundo"
+        },
+        {
+          "name": "pilot_report.pdf",
+          "page": 1,
+          "text": "240 events per second"
+        }
+      ],
+      "rubric": "The demo target is 300 events per second, higher than the 240 events per second sustained in the pilot."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Con qué apoyo visual pensaba abrir mi explicación sobre las zonas sin cobertura?",
+      "expected": [
+        {
+          "name": "guion.pdf",
+          "page": 2,
+          "text": "mapa de rutas"
+        }
+      ],
+      "rubric": "El guion propone empezar con un mapa de rutas."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What calendar date did the employer set for the first deployment to go live?",
+      "expected": [],
+      "rubric": "No date for the first deployment is given."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para el traspaso, ¿a cuántos operadores propongo formar en la entrevista y a cuántos formé de verdad según mi currículum?",
+      "expected": [
+        {
+          "name": "guion.pdf",
+          "page": 2,
+          "text": "cuatro operadores"
+        },
+        {
+          "name": "engineering_cv.pdf",
+          "page": 2,
+          "text": "three operators"
+        }
+      ],
+      "rubric": "Propone formar a cuatro operadores y en su experiencia anterior formó a tres."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué consultora externa auditó los resultados del piloto de lectores?",
+      "expected": [],
+      "rubric": "No consta ninguna consultora externa que auditara el piloto."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would I be on call more often in this job than in my previous role? Walk me through both rotations.",
+      "expected": [
+        {
+          "name": "puesto.pdf",
+          "page": 2,
+          "text": "una semana de cada cinco"
+        },
+        {
+          "name": "engineering_cv.pdf",
+          "page": 2,
+          "text": "one week in six"
+        }
+      ],
+      "rubric": "Yes. The advertised rotation is one week in five, compared with one week in six on the CV."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos minutos me ha reservado el equipo de selección para hacer la demostración técnica?",
+      "expected": [],
+      "rubric": "No consta cuánto tiempo ha asignado selección a la demostración."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "On my CV, what message format were we checking for compatibility after the release broke older handhelds?",
+      "expected": [
+        {
+          "name": "engineering_cv.pdf",
+          "page": 2,
+          "text": "Protobuf"
+        }
+      ],
+      "rubric": "The compatibility checks covered Protobuf message definitions."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos centros llegó a cubrir la prueba de campo y cuántos tendría que cubrir el primer despliegue de la oferta?",
+      "expected": [
+        {
+          "name": "pilot_report.pdf",
+          "page": 2,
+          "text": "five distribution centres"
+        },
+        {
+          "name": "puesto.pdf",
+          "page": 1,
+          "text": "doce centros de distribución"
+        }
+      ],
+      "rubric": "El piloto cubrió cinco centros y la oferta pide doce en el primer despliegue."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much battery charge did each reader lose during the network outage in the pilot?",
+      "expected": [],
+      "rubric": "Battery consumption during the outage was not recorded in the supplied materials."
+    }
+  ]
+}

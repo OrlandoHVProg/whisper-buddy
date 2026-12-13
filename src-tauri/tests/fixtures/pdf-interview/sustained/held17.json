@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "trayectoria.pdf",
+      "pages": [
+        "En Linar dirigí la migración del motor de reservas ferroviarias. La prueba sostenida con tráfico de temporada alcanzó 840 reservas por segundo. En esas condiciones la latencia del percentil 95 bajó de 290 a 145 milisegundos. Para que un reintento del cliente no duplicase la compra, introduje una clave de idempotencia por operación. Coordiné el cambio de esquema con el equipo de pagos antes de activar la nueva ruta.",
+        "En los últimos meses de Linar coordiné las guardias de la plataforma. Mi turno de disponibilidad se repetía cada seis semanas. Tras una interrupción de las notificaciones, organicé simulacros trimestrales con soporte y operaciones. La mediana de tiempo hasta la detección de fallos cayó a 7 minutos. Preparé una guía de diagnóstico que adoptaron cuatro equipos de producto y acompañé a dos ingenieras en sus primeras guardias."
+      ]
+    },
+    {
+      "name": "opening.pdf",
+      "pages": [
+        "The senior platform engineer will own the reservation service for a regional ferry network. Our summer capacity target is 1,200 bookings per second under sustained load. The service must keep its 95th percentile latency below 180 milliseconds at that volume. We expect candidates to explain how they handle duplicate bookings when a payment gateway retries a request. The main transactional store is PostgreSQL.",
+        "The successful candidate joins a primary on-call rotation once every four weeks. Our operational target is to detect half of all production failures within 5 minutes. The platform lead schedules monthly incident drills with support staff. In the first quarter, the new engineer will help six product teams adopt a common troubleshooting guide. The interview includes a discussion of how to communicate service degradation to nontechnical colleagues."
+      ]
+    },
+    {
+      "name": "ensayo.pdf",
+      "pages": [
+        "Para la entrevista he preparado un ejemplo de despliegue gradual del buscador de rutas. Mi propuesta abre el piloto al 8 % del tráfico y mantiene estable esa cuota durante 45 minutos antes de ampliarla. Elegiría las sesiones mediante un hash del identificador de cuenta. Si se dispara la tasa de errores, volvería a la versión anterior con un interruptor de funcionalidad. Conviene explicar por qué dejaría las búsquedas anónimas fuera del primer grupo.",
+        "En el ejercicio de continuidad tengo que justificar cómo restauraría el catálogo de horarios tras perder una región. Mi diseño admite una pérdida máxima de 12 minutos de cambios y fija un plazo de recuperación de 50 minutos para reabrir el catálogo. Validaría la réplica con sumas de comprobación antes de redirigir las lecturas. Para practicar el diagnóstico, llevaré un diagrama impreso de las dependencias del servicio."
+      ]
+    },
+    {
+      "name": "debrief.pdf",
+      "pages": [
+        "The route search pilot started with 15 percent of traffic. We held that share for 30 minutes before expanding access. Participants were selected by departure port, so every customer leaving from the same port saw the same version. The first release returned stale fares for some overnight journeys. The operator rolled back by switching the load balancer to the old pool. The support desk kept a separate log of customer reports.",
+        "During the regional outage drill we restored the timetable catalog from a standby replica. The last 9 minutes of edits were missing. The catalog was available for reads again after 38 minutes. Before reopening, the operator checked a sample of 60 departures against the dispatch ledger. The observer documented the order of the recovery steps and flagged a confusing label on the dashboard. No live passengers were affected by the exercise."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much more sustained booking traffic would this job require than you handled at Linar?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 1,
+          "text": "840 reservas por segundo"
+        },
+        {
+          "name": "opening.pdf",
+          "page": 1,
+          "text": "1,200 bookings per second"
+        }
+      ],
+      "rubric": "Compare the measured rate with the job target and give the gap of 360 bookings per second."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En la migración de reservas de Linar, ¿qué tamaño tenía la base de datos en disco?",
+      "expected": [],
+      "rubric": "Indicar que falta el tamaño en disco. El volumen de reservas no permite calcularlo."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What did you put in place at Linar to stop retries from creating a second purchase?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 1,
+          "text": "una clave de idempotencia por operación"
+        }
+      ],
+      "rubric": "Identify the per-operation idempotency key."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con qué cuota de tráfico arrancarías tu despliegue del buscador y qué diferencia hay con la del piloto que ya se hizo?",
+      "expected": [
+        {
+          "name": "ensayo.pdf",
+          "page": 1,
+          "text": "8 % del tráfico"
+        },
+        {
+          "name": "debrief.pdf",
+          "page": 1,
+          "text": "15 percent of traffic"
+        }
+      ],
+      "rubric": "Citar ambas cuotas iniciales e indicar que la propuesta empieza siete puntos porcentuales por debajo."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which cloud provider hosted the standby replica in the regional outage exercise?",
+      "expected": [],
+      "rubric": "Acknowledge that the provider is unspecified. A standby replica does not identify a vendor."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si te incorporaras al puesto, ¿te tocaría estar de guardia con más frecuencia que en Linar? ¿Cada cuánto en cada caso?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 2,
+          "text": "cada seis semanas"
+        },
+        {
+          "name": "opening.pdf",
+          "page": 2,
+          "text": "once every four weeks"
+        }
+      ],
+      "rubric": "Comparar los dos intervalos y explicar que el nuevo turno es más frecuente."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What salary range did the ferry company advertise for the senior platform role?",
+      "expected": [],
+      "rubric": "State that the materials give no compensation range."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué base de datos transaccional usa el servicio de reservas de ferris?",
+      "expected": [
+        {
+          "name": "opening.pdf",
+          "page": 1,
+          "text": "PostgreSQL"
+        }
+      ],
+      "rubric": "Identificar el almacén transaccional principal de la oferta."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the timetable drill have met the data loss limit in your interview design, and by how much?",
+      "expected": [
+        {
+          "name": "ensayo.pdf",
+          "page": 2,
+          "text": "12 minutos de cambios"
+        },
+        {
+          "name": "debrief.pdf",
+          "page": 2,
+          "text": "9 minutes of edits"
+        }
+      ],
+      "rubric": "Give the proposed loss limit and observed loss. The drill was within the limit by three minutes."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué porcentaje de las búsquedas del piloto correspondía a viajes nocturnos?",
+      "expected": [],
+      "rubric": "Señalar que no consta el peso de los viajes nocturnos entre las búsquedas del piloto."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How would you select the first group of route search users, and how did the actual pilot team pick theirs?",
+      "expected": [
+        {
+          "name": "ensayo.pdf",
+          "page": 1,
+          "text": "un hash del identificador de cuenta"
+        },
+        {
+          "name": "debrief.pdf",
+          "page": 1,
+          "text": "selected by departure port"
+        }
+      ],
+      "rubric": "Contrast the proposed account identifier hash with the pilot's departure port grouping."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto se pagaba por una semana de guardia en Linar?",
+      "expected": [],
+      "rubric": "Aclarar que se conoce la periodicidad de las guardias, pero falta la compensación."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the 99th percentile latency during the sustained load test at Linar?",
+      "expected": [],
+      "rubric": "Indicate that the 99th percentile is missing. Do not substitute the 95th percentile."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué margen tendría el percentil 95 que lograste en Linar frente al límite de latencia de la oferta de ferris?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 1,
+          "text": "145 milisegundos"
+        },
+        {
+          "name": "opening.pdf",
+          "page": 1,
+          "text": "180 milliseconds"
+        }
+      ],
+      "rubric": "Contrastar la latencia final con el límite. La diferencia es de 35 milisegundos y las cargas son distintas."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What exactly went wrong for customers on overnight journeys in the route search rollout?",
+      "expected": [
+        {
+          "name": "debrief.pdf",
+          "page": 1,
+          "text": "stale fares"
+        }
+      ],
+      "rubric": "Explain that the first release showed out-of-date fares for some overnight journeys."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para reabrir el catálogo de horarios, ¿cuánto tiempo te dabas en el ensayo y cuánto tardaron en el simulacro regional?",
+      "expected": [
+        {
+          "name": "ensayo.pdf",
+          "page": 2,
+          "text": "50 minutos"
+        },
+        {
+          "name": "debrief.pdf",
+          "page": 2,
+          "text": "38 minutes"
+        }
+      ],
+      "rubric": "Distinguir el plazo propuesto del tiempo observado. El simulacro acabó doce minutos antes del límite."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which algorithm did you plan to use to calculate the checksums during catalog recovery?",
+      "expected": [],
+      "rubric": "Explain that the notes mention checksums without specifying an algorithm."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas de soporte participaron en el último simulacro que organizaste en Linar?",
+      "expected": [],
+      "rubric": "Reconocer que no figura el número de asistentes de soporte."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does the reach of your troubleshooting guide at Linar compare with the adoption goal for your first quarter here?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 2,
+          "text": "cuatro equipos de producto"
+        },
+        {
+          "name": "opening.pdf",
+          "page": 2,
+          "text": "six product teams"
+        }
+      ],
+      "rubric": "Compare the team counts. The new goal covers two additional product teams."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "En tu propuesta para el buscador, ¿cómo desharías el cambio si se disparasen los errores?",
+      "expected": [
+        {
+          "name": "ensayo.pdf",
+          "page": 1,
+          "text": "un interruptor de funcionalidad"
+        }
+      ],
+      "rubric": "Explicar que la propuesta usa un interruptor para volver a la versión anterior."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long did it take the operator to finish rolling back the route search release once the rollback began?",
+      "expected": [],
+      "rubric": "State that rollback duration is unspecified. The time before expanding access is a separate interval."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cómo cambia el ritmo de los simulacros de incidentes entre tu anterior equipo de Linar y el puesto al que optas?",
+      "expected": [
+        {
+          "name": "trayectoria.pdf",
+          "page": 2,
+          "text": "simulacros trimestrales"
+        },
+        {
+          "name": "opening.pdf",
+          "page": 2,
+          "text": "monthly incident drills"
+        }
+      ],
+      "rubric": "Identificar ambas frecuencias y señalar que la empresa de ferris organiza simulacros más a menudo."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué versión exacta de PostgreSQL tiene en producción la compañía de ferris?",
+      "expected": [],
+      "rubric": "Aclarar que la oferta identifica el motor y omite la versión."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How long would you keep the initial route search traffic share unchanged compared with what the pilot team actually did?",
+      "expected": [
+        {
+          "name": "ensayo.pdf",
+          "page": 1,
+          "text": "45 minutos"
+        },
+        {
+          "name": "debrief.pdf",
+          "page": 1,
+          "text": "30 minutes"
+        }
+      ],
+      "rubric": "Give both waiting periods and explain that the proposed wait is fifteen minutes longer."
+    }
+  ]
+}

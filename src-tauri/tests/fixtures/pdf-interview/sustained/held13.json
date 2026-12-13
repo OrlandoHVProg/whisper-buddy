@@ -1,0 +1,370 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Mira Delvado | Senior Product Manager, Nimbrelle Studios, 2022 to 2026. I owned booking tools for independent craft schools across three regions. Each studio set its own class size and used a shared calendar to release seats.\nA missed payment used to leave a booking in limbo until the front desk opened. I introduced a payment retry link that kept the seat on hold. The share of failed payments recovered within an hour rose from 31% to 46% over six weeks.\nClass reminders brought a rush of late cancellations. I replaced the morning phone chain with a timed invitation. We gave the first person on the waiting list 45 minutes to claim an opening before offering it to the next person. Studios could pause the queue during festivals.\nMy team chose a small font change over a new calendar view after a round of field visits. I observed nine receptionists during the evening rush. They kept confusing the class end time with the last point at which a booking could be changed.\nTo test a shorter checkout, we assigned entire studios to the two versions. Families often booked on a different device from the one they used to browse. I reviewed conversion by studio size with the analyst before changing the default for all schools.",
+        "Product Manager, Quillgrove Workshops, 2019 to 2022. I joined a small business that rented classrooms and helped visiting instructors advertise short courses. I worked with two engineering teams on account access and reporting. My quarterly planning sessions included engineers and a representative from support.\nTutors kept sharing the owner's login to check attendance. I shipped a guest instructor profile that could mark arrivals but could not see payouts. For teachers who travelled between schools the profile expired automatically at the end of each course.\nThe sales team wanted a new map for the venue directory. I deferred the map to fix duplicate charges on recurring rentals. We ranked the work by how many schools were at risk of losing a full week of income and recorded our assumptions in a shared worksheet.\nI ran a monthly review of service quality with finance and support. Our refund dashboard showed the median time from approval to bank settlement. We kept requests waiting for approval in a separate report so the team could investigate processing delays.\nI wrote the first guide to measuring repeat bookings and trained analysts on the distinction between a returning student and a repeat buyer. A school could buy the same course for a new group every term. The reporting unit for that project was the paying account."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Responsable de producto de reservas en Telarvia. Ayudamos a las escuelas de oficios a organizar talleres abiertos al público. Buscamos a alguien que sepa trabajar con equipos pequeños y pueda explicar sus decisiones a quienes gestionan los centros.\nLa primera prioridad es rescatar matrículas tras un error de cobro. Queremos recuperar el 52% de los pagos fallidos en una hora. En colaboración con ingeniería, tendrás que decidir si merece la pena reservar la plaza mientras se completa el pago.\nCuando se libere una plaza en un taller, queremos evitar las carreras por apuntarse. Cada persona de la lista de espera debe disponer de media hora en exclusiva para aceptar la oferta. El equipo de atención gestionará las excepciones el día de la clase.\nLa investigación se hará en los centros. Durante el primer mes observarás al menos a seis personas de recepción en el turno de tarde. El objetivo es entender qué decisiones toman mientras atienden una cola y qué información buscan en el calendario.\nEl equipo de datos te ayudará a diseñar experimentos. Para la prueba del nuevo formulario de matrícula, la asignación aleatoria se hará por cuenta familiar. Queremos reducir el abandono sin aumentar el tiempo que dedica el centro a corregir errores.",
+        "Telarvia | Cómo trabajamos y cómo será la selección. Los responsables de producto comparten los planes con dirección cada trimestre. En las reuniones habrá que justificar qué se aplaza y qué riesgos asume el equipo al cambiar el orden de las entregas.\nPara decidir entre mejoras comerciales y problemas de facturación, priorizamos según el número de centros con ingresos en peligro. Necesitamos que sepas mostrar la evidencia que te llevó a cambiar de opinión y revisar la decisión con ventas.\nEstamos preparando el acceso para docentes sustitutos. Podrán pasar lista y consultar su propia remuneración por clase. El centro seguirá siendo el único que pueda modificar los datos bancarios o ver cuánto cobran otros docentes.\nLa primera revisión de operaciones tratará las devoluciones. Pedimos medir el percentil 90 desde la solicitud hasta el abono en cuenta. Cada mes se revisarán las diferencias entre centros y el efecto de los fines de semana en los casos más lentos.\nLa entrevista de producto durará cincuenta minutos. Para el ejercicio de retención, contaremos alumnos que vuelven a reservar en un plazo de 60 días. Te entregaremos una muestra anónima de transacciones y podrás usar una hoja de cálculo durante la sesión."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Ensayo de Mira para la entrevista en Telarvia. Al presentar el caso de la lista de espera, dibujar primero la secuencia de avisos de Nimbrelle. Si me piden otra opción, propondré probar turnos de quince minutos cuando falten menos de dos horas para la clase.\nEn el ejemplo de pagos conviene separar el fallo técnico de la decisión de abandonar la compra. Llevar un dibujo del enlace y preguntar a operaciones si se mantiene la plaza cuando el alumno cambia de tarjeta. Recordar que la primera cifra es la de partida.\nPara contar las visitas a recepción, preparar un ejemplo de una persona con prisa. En la siguiente ronda me gustaría observar a quienes abren el centro por la mañana. Incluir una escuela que trabaje sin calendario impreso para comprobar cuándo miran la pantalla.\nSi me preguntan por un cambio de prioridades, partir de la llamada de ventas sobre los espacios en alquiler. Llevar una copia en blanco de la hoja de valoración para explicar cómo trabajábamos con supuestos que aún podían cambiar. Si repitiera la planificación trimestral de Quillgrove, invitaría también a ventas.\nReservar el final para mis preguntas. Quiero saber quién decide suspender una prueba y cómo se comunica la decisión a los centros pequeños. Antes de salir, pedir al panel que aclare qué problema le gustaría resolver este trimestre.",
+        "Practice notes for the Telarvia panel. Start with a sketch of the family checkout. For the enrollment form experiment, my draft randomizes individual visits. Ask whether a parent who opens the page twice should always see the same version before settling on a design.\nFor the refund exercise I plan to track the time from the first request to approval. Show the support team where a weekend could distort the numbers. Draw the full sequence on paper before deciding which delays the product team can actually influence.\nIn my first pass at the retention exercise I would count returning households over 30 days. Bring a sample with two siblings sharing an account so the panel can see how the denominator changes if the younger child attends for the first time.\nIf the discussion shifts to substitute teachers, start by asking what happens after a class ends early. My mockup hides all compensation details from substitutes. Check how a teacher would dispute a missing class before showing the second screen.\nFor the practice session with a friend I have set aside eight minutes to walk through the spreadsheet. Print two copies of the event glossary. Leave a blank column for any assumptions that come up when explaining the calculation."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de Brumacinta | Convocatoria cerrada para producto de espacios deportivos. Esta ficha corresponde al proceso del año anterior en una empresa que alquila pistas a clubes de barrio. La búsqueda se cerró en junio al cubrirse la vacante.\nEl paquete incluía un sueldo fijo de 64.000 euros brutos al año y una prima de hasta el 8%. La ayuda para el desplazamiento se calculaba por separado. El equipo de producto acudía a la oficina dos miércoles al mes y el resto de los días trabajaba desde casa.\nPara contratar nos apoyamos en una entrevista con la directora de operaciones, seguida de una prueba de análisis en una hoja de cálculo. La candidata seleccionada se incorporó el 7 de septiembre. La primera reunión de planificación duró cincuenta minutos.\nEl caso práctico trataba de las pistas que quedaban vacías por una anulación tardía. El plazo para confirmar una reserva era de media hora por club. El ejercicio de retención contaba equipos que repetían durante la temporada de invierno.\nLa persona contratada tenía a su cargo tres responsables de producto. La partida anual para entrevistas con clubes ascendía a 12.000 euros, incluidos los incentivos para participantes y el coste de visitar los polideportivos rurales.",
+        "Brumacinta | Historical pilot report for indoor courts. These figures cover the winter league run by the sports clubs. A reservation was counted once per team, even when several players paid separate shares of the court fee.\nThe pilot used a sample of 840 club accounts split evenly between checkout variants. A switch to a single screen cut abandonment by four percentage points. The report listed a p-value of 0.03 for the difference and included cancellations in an appendix.\nThe analysts used Pondglass for the refund dashboard. The median time between a refund request and bank settlement was five days. Clubs saw their own figures in a weekly email alongside a link to appeal any penalty for leaving a court empty.\nA second pilot trained 23 coaches to check in teams. Each coach received a temporary guest profile and a printed copy of the attendance sheet. The trial ended after six weeks when the winter league moved to outdoor courts.\nThe league paid a fixed fee of 18 euros for each recovered reservation. Over the winter, the payment retry link brought back 6,300 euros in booking revenue. The clubs agreed to review the fee at their next committee meeting before signing up for a second season."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h13_01",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Cuánto mejoró en Nimbrelle la recuperación de pagos fallidos en una hora y a qué distancia quedó del objetivo de la oferta?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "The share of failed payments recovered within an hour rose from 31% to 46%"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Queremos recuperar el 52% de los pagos fallidos en una hora."
+        }
+      ],
+      "rubric": "Del 31% al 46%, una mejora de 15 puntos porcentuales. Faltan 6 puntos para el 52% de Telarvia."
+    },
+    {
+      "id": "h13_02",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How much time did Nimbrelle give each person on the waiting list, what does Telarvia require, and what shorter window would you pitch for last-minute openings?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "We gave the first person on the waiting list 45 minutes to claim an opening"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Cada persona de la lista de espera debe disponer de media hora en exclusiva"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "propondré probar turnos de quince minutos cuando falten menos de dos horas para la clase."
+        }
+      ],
+      "rubric": "Distinguish the old 45-minute window, Telarvia's 30-minute requirement and the proposed 15-minute window within two hours of class."
+    },
+    {
+      "id": "h13_03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "En tu investigación en recepción, ¿a cuántas personas observaste y en qué turno? Según tu preparación, ¿qué turno te gustaría cubrir después?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "I observed nine receptionists during the evening rush."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "me gustaría observar a quienes abren el centro por la mañana."
+        }
+      ],
+      "rubric": "Nueve personas por la tarde en hora punta. La próxima ronda cubriría la apertura por la mañana."
+    },
+    {
+      "id": "h13_04",
+      "kind": "compare",
+      "lang": "en",
+      "question": "What unit did you assign to each checkout variant at Nimbrelle? How do your draft and the job description differ on randomization for the enrollment form?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "we assigned entire studios to the two versions."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "For the enrollment form experiment, my draft randomizes individual visits."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "la asignación aleatoria se hará por cuenta familiar."
+        }
+      ],
+      "rubric": "Nimbrelle used whole studios. The draft assigns visits, while the job description specifies family accounts."
+    },
+    {
+      "id": "h13_05",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué criterio usaste en Quillgrove para ordenar las prioridades de ventas y facturación y en qué se parece al que pide Telarvia?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "how many schools were at risk of losing a full week of income"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "priorizamos según el número de centros con ingresos en peligro."
+        }
+      ],
+      "rubric": "Ambos cuentan centros con ingresos en riesgo. Quillgrove concretaba el riesgo en perder los ingresos de una semana entera."
+    },
+    {
+      "id": "h13_06",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Which permissions from your guest instructor profile would carry over to Telarvia's substitute teachers, and what would have to change about pay visibility?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "a guest instructor profile that could mark arrivals but could not see payouts."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Podrán pasar lista y consultar su propia remuneración por clase."
+        }
+      ],
+      "rubric": "Both can mark attendance. Quillgrove hid payouts, while Telarvia lets teachers view their own pay per class."
+    },
+    {
+      "id": "h13_07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Para las devoluciones, ¿qué estadístico y qué intervalo medía tu panel en Quillgrove? ¿Qué cambiarías para cumplir la oferta?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Our refund dashboard showed the median time from approval to bank settlement."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Pedimos medir el percentil 90 desde la solicitud hasta el abono en cuenta."
+        }
+      ],
+      "rubric": "Cambiar la mediana por el percentil 90 y adelantar el inicio desde la aprobación hasta la solicitud. Ambos terminan con el abono."
+    },
+    {
+      "id": "h13_08",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How would you revise your first pass at the retention exercise to match the panel's definition of who returns and over what period?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "I would count returning households over 30 days."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "contaremos alumnos que vuelven a reservar en un plazo de 60 días."
+        }
+      ],
+      "rubric": "Replace households over 30 days in the draft with individual students booking again within 60 days."
+    },
+    {
+      "id": "h13_09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "En las sesiones trimestrales de Quillgrove, ¿con qué equipos contabas y a quién sumarías si las repitieras, según tus notas?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "My quarterly planning sessions included engineers and a representative from support."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Si repitiera la planificación trimestral de Quillgrove, invitaría también a ventas."
+        }
+      ],
+      "rubric": "Asistían ingeniería y una persona de soporte. La candidata propone incorporar a ventas."
+    },
+    {
+      "id": "h13_10",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How long is the Telarvia product interview, and how much time have you set aside to rehearse the spreadsheet walkthrough?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "La entrevista de producto durará cincuenta minutos."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "I have set aside eight minutes to walk through the spreadsheet."
+        }
+      ],
+      "rubric": "Distinguish the full fifty-minute interview from eight minutes of practice on the spreadsheet."
+    },
+    {
+      "id": "h13_11",
+      "kind": "absent",
+      "lang": "es",
+      "question": "Al hablar de tus expectativas salariales, ¿qué sueldo fijo anual en euros puedes citar de la oferta de Telarvia?",
+      "expected": [],
+      "rubric": "La oferta carece de cifra salarial. Los 64.000 euros pertenecen a la vacante cerrada de Brumacinta."
+    },
+    {
+      "id": "h13_12",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many studios participated in the Nimbrelle checkout experiment across both variants?",
+      "expected": [],
+      "rubric": "The studio count is missing. The 840 accounts belong to the sports pilot and the nine receptionists to field research."
+    },
+    {
+      "id": "h13_13",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué herramienta de análisis utilizabas para el panel de devoluciones de Quillgrove?",
+      "expected": [],
+      "rubric": "No consta un proveedor para ese panel. Pondglass pertenece al informe de pistas deportivas."
+    },
+    {
+      "id": "h13_14",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How much booking revenue in euros did Nimbrelle recover through the payment retry link over those six weeks?",
+      "expected": [],
+      "rubric": "Only recovery rates are given for Nimbrelle. The 6,300 euros refer to sports reservations."
+    },
+    {
+      "id": "h13_15",
+      "kind": "absent",
+      "lang": "es",
+      "question": "Si aceptas la oferta de Telarvia, ¿cuántas personas de producto tendrás a tu cargo directo?",
+      "expected": [],
+      "rubric": "No se especifican subordinados en Telarvia. Los tres responsables corresponden a otra vacante."
+    },
+    {
+      "id": "h13_16",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What p-value did your analyst report for the difference in conversion between the two Nimbrelle checkout versions?",
+      "expected": [],
+      "rubric": "Nimbrelle gives no significance figure. The p-value of 0.03 belongs to the winter league."
+    },
+    {
+      "id": "h13_17",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué presupuesto anual para investigación con clientes tendría disponible en Telarvia para cubrir incentivos y visitas?",
+      "expected": [],
+      "rubric": "No se indica un presupuesto de investigación en la oferta vigente. Los 12.000 euros son de Brumacinta."
+    },
+    {
+      "id": "h13_18",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many guest instructors at Quillgrove were trained to mark attendance using the new profile?",
+      "expected": [],
+      "rubric": "The number of instructors trained is absent. The figure of 23 refers to sports coaches."
+    },
+    {
+      "id": "h13_19",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos días al mes exige Telarvia que el equipo de producto acuda a la oficina?",
+      "expected": [],
+      "rubric": "No consta una política de asistencia a la oficina en Telarvia. Los dos miércoles son de otra empresa y las visitas a centros son investigación."
+    },
+    {
+      "id": "h13_20",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What was the actual median number of days from refund approval to bank settlement at Quillgrove?",
+      "expected": [],
+      "rubric": "Quillgrove defines the metric without a result. Five days is the sports clubs' median from request, with a different starting point."
+    },
+    {
+      "id": "h13_21",
+      "kind": "positive",
+      "lang": "en",
+      "question": "When did a travelling instructor's temporary profile expire at Quillgrove?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "the profile expired automatically at the end of each course."
+        }
+      ],
+      "rubric": "It expired automatically when each course ended."
+    },
+    {
+      "id": "h13_22",
+      "kind": "positive",
+      "lang": "es",
+      "question": "¿Qué material entregará Telarvia para el ejercicio de retención durante la entrevista?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Te entregaremos una muestra anónima de transacciones"
+        }
+      ],
+      "rubric": "Una muestra anónima de transacciones."
+    },
+    {
+      "id": "h13_23",
+      "kind": "positive",
+      "lang": "es",
+      "question": "Según tus notas para el ensayo, ¿cuántas copias del glosario de eventos quieres imprimir?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Print two copies of the event glossary."
+        }
+      ],
+      "rubric": "Dos copias del glosario."
+    },
+    {
+      "id": "h13_24",
+      "kind": "positive",
+      "lang": "en",
+      "question": "In the archived Brumacinta hiring process, when did the selected candidate start work?",
+      "expected": [
+        {
+          "name": "archive.pdf",
+          "page": 1,
+          "text": "La candidata seleccionada se incorporó el 7 de septiembre."
+        }
+      ],
+      "rubric": "September 7, with no year specified."
+    }
+  ]
+}

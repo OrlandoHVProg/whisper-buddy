@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Experiencia profesional - Red de teatros Travesía\nCoordiné la venta de entradas en 6 teatros de la red. Cada sala mantenía su propia caja y compartíamos un plano de localidades entre web y taquilla. En el estreno de la temporada llegamos a vender 2140 entradas en un día.\nAl cambiar la cola única por dos filas según el tipo de gestión, la mediana de espera en taquilla bajó de once minutos a 4 minutos. Medimos solo las funciones de tarde para poder comparar semanas equivalentes.",
+        "Festival Candil - Coordinación de público\nFormé a 32 voluntarios para el control de acceso. Practicamos la lectura de abonos y el traslado de grupos entre salas con una función simulada. Cada turno contaba con una persona de apoyo para resolver incidencias.\nMe encargué también de las consultas por correo. El equipo acordó un plazo de primera respuesta de 12 horas laborables. Para las funciones escolares, abrimos la reserva de grupos con 8 semanas de antelación y mantuvimos una lista de espera independiente."
+      ]
+    },
+    {
+      "name": "JobDescription.pdf",
+      "pages": [
+        "Audience operations manager - Lantern Circuit\nThe new manager will oversee ticket sales across 9 theatres in the circuit. Each house has its own front desk, but the manager will handle shared inventory and reconcile sales after the last performance. Our biggest opening day is forecast to reach 3200 tickets.\nThe role includes planning for school visits. Group bookings for schools must open 10 weeks before the first performance. The manager will brief local teams on how to handle changes to class sizes.",
+        "Service standards and reporting\nThe post holder must arrange a first reply to email enquiries within 6 working hours. A reply should give the customer a named point of contact for any follow-up. Complaints that require a decision go to the duty manager.\nWe require a sales report every Friday, including a separate line for complimentary seats. The board also expects a minimum of 2 full rehearsals of the ticketing system before it goes live. These should cover both online orders and counter sales."
+      ]
+    },
+    {
+      "name": "Ensayo.pdf",
+      "pages": [
+        "Preparación para la entrevista - Puesta en marcha\nSi me piden un plan para probar el sistema de venta, propondré 3 ensayos completos antes del estreno. Dedicaría el último a simular la caída de un terminal durante una venta de grupo.\nQuiero plantear que las entradas de última hora salgan a la venta 45 minutos antes de la función. Así el personal tendría margen para revisar las butacas bloqueadas. En la entrevista debo explicar que esta medida todavía no se ha probado.",
+        "Preguntas para la dirección - Seguimiento\nMi propuesta es enviar el informe de ventas cada miércoles para que las salas puedan ajustar los turnos del fin de semana. Incluiría las ventas web y los cambios de localidad en columnas distintas.\nTambién llevaré una idea para recoger opiniones al salir de la sala. Me gustaría probar una encuesta de 4 preguntas que se pueda contestar en el móvil. Dejaría una versión impresa en el mostrador para quien prefiera usar papel."
+      ]
+    },
+    {
+      "name": "PilotReview.pdf",
+      "pages": [
+        "Harbour Lights pilot - Front of house\nThe trial used a dedicated line for prepaid orders. On evening performances the median wait at the box office was 7 minutes. We excluded the school matinees because most groups arrived together by coach.\nSupervisors trained 24 volunteers to check tickets at the doors. Each volunteer shadowed a supervisor before working independently. The team recorded a total of 17 unreadable barcodes during the trial. All of these customers were admitted after a manual lookup.",
+        "Harbour Lights pilot - Release of seats and audience feedback\nWe put rush tickets on sale 30 minutes before curtain time, once the visiting companies had returned their spare seats. Buyers collected them from the side counter. The trial covered drama and dance performances.\nOur exit survey had 6 questions and was available on paper or by scanning a code in the lobby. Of the responses we received, 73 percent came in on paper. Ushers collected the forms at the end of each evening."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many theatres would you cover here compared with the network you managed at Travesía?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "6 teatros"
+        },
+        {
+          "name": "JobDescription.pdf",
+          "page": 1,
+          "text": "9 theatres"
+        }
+      ],
+      "rubric": "Compare the previous six theatres with the nine in the new role."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En Travesía, ¿qué comisión cobraba la plataforma por cada entrada que vendíais por internet?",
+      "expected": [],
+      "rubric": "No figura la comisión por venta web."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many barcodes did the door team have to look up manually during the Harbour Lights trial?",
+      "expected": [
+        {
+          "name": "PilotReview.pdf",
+          "page": 1,
+          "text": "17 unreadable barcodes"
+        }
+      ],
+      "rubric": "All 17 unreadable barcodes required a manual lookup."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si comparas la espera en taquilla después del cambio en Travesía con la del piloto de Harbour Lights, ¿qué mediana tuvo cada uno?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "4 minutos"
+        },
+        {
+          "name": "PilotReview.pdf",
+          "page": 1,
+          "text": "7 minutes"
+        }
+      ],
+      "rubric": "Distinguir los cuatro minutos de Travesía de los siete del piloto."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What salary range does Lantern Circuit advertise for the manager's job?",
+      "expected": [],
+      "rubric": "The job description gives no pay range."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos ensayos completos del sistema de venta propones y cuál es el mínimo que pide la dirección en la oferta?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "3 ensayos completos"
+        },
+        {
+          "name": "JobDescription.pdf",
+          "page": 2,
+          "text": "2 full rehearsals"
+        }
+      ],
+      "rubric": "Contrastar los tres ensayos propuestos con el mínimo de dos."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How early would you release rush tickets, and how early did they actually go on sale at Harbour Lights?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "45 minutos antes"
+        },
+        {
+          "name": "PilotReview.pdf",
+          "page": 2,
+          "text": "30 minutes before"
+        }
+      ],
+      "rubric": "Give the proposed 45 minutes and the pilot's 30 minutes before the performance."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Cuando organizaste los turnos de acceso de Candil, ¿cuántas horas duraba cada turno?",
+      "expected": [],
+      "rubric": "No se indica la duración de los turnos de acceso."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which ticketing software did the team use to check the Harbour Lights barcodes?",
+      "expected": [],
+      "rubric": "The pilot identifies no software product."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "positive",
+      "question": "En el ensayo de entrevista, ¿qué fallo técnico quieres simular durante una venta de grupo?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "caída de un terminal"
+        }
+      ],
+      "rubric": "Se quiere simular la caída de un terminal."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What was your first response target for emails at Candil, and how much time would you have under our job description?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "12 horas laborables"
+        },
+        {
+          "name": "JobDescription.pdf",
+          "page": 2,
+          "text": "6 working hours"
+        }
+      ],
+      "rubric": "Give 12 working hours at Candil and six for the new role."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué descuento por alumno se ofrece a los colegios que reservan en Lantern Circuit?",
+      "expected": [],
+      "rubric": "No constan descuentos escolares por alumno."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos voluntarios formaste para los accesos en Candil y cuántos se formaron en el piloto de Harbour Lights?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "32 voluntarios"
+        },
+        {
+          "name": "PilotReview.pdf",
+          "page": 1,
+          "text": "24 volunteers"
+        }
+      ],
+      "rubric": "Distinguir los 32 voluntarios de Candil de los 24 del piloto."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did Harbour Lights charge for each rush ticket at the side counter?",
+      "expected": [],
+      "rubric": "There is no rush ticket price."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si te incorporas, ¿con cuánta antelación tendrías que abrir las reservas escolares según la oferta y con cuánta las abrías en Candil?",
+      "expected": [
+        {
+          "name": "JobDescription.pdf",
+          "page": 1,
+          "text": "10 weeks"
+        },
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "8 semanas"
+        }
+      ],
+      "rubric": "La oferta exige diez semanas y en Candil eran ocho."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Who takes over when a complaint needs a decision under Lantern Circuit's service standards?",
+      "expected": [
+        {
+          "name": "JobDescription.pdf",
+          "page": 2,
+          "text": "duty manager"
+        }
+      ],
+      "rubric": "The complaint goes to the duty manager."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Para esa encuesta de salida que quieres probar, ¿qué incentivo ofrecerías a quienes la completen?",
+      "expected": [],
+      "rubric": "No se propone ningún incentivo por responder."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What day would you send the sales report under your proposal, and what day does the job actually require?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "cada miércoles"
+        },
+        {
+          "name": "JobDescription.pdf",
+          "page": 2,
+          "text": "every Friday"
+        }
+      ],
+      "rubric": "The proposal says Wednesday and the job requires Friday."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the seating capacity of the largest theatre you managed at Travesía?",
+      "expected": [],
+      "rubric": "No house capacity figures are given."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Antes de separar las filas en Travesía, ¿cuál era la mediana de espera para las funciones de tarde?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "once minutos"
+        }
+      ],
+      "rubric": "La mediana anterior al cambio era de once minutos."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas preguntas llevaría tu encuesta de salida frente a la que usaron en Harbour Lights?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "4 preguntas"
+        },
+        {
+          "name": "PilotReview.pdf",
+          "page": 2,
+          "text": "6 questions"
+        }
+      ],
+      "rubric": "La propuesta tiene cuatro preguntas y el piloto utilizó seis."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What percentage of school groups on Candil's waiting list ended up getting seats?",
+      "expected": [],
+      "rubric": "There is no waiting list conversion rate."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many tickets did you sell on opening day at Travesía, and how many does Lantern Circuit forecast for its busiest opening day?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "2140 entradas"
+        },
+        {
+          "name": "JobDescription.pdf",
+          "page": 1,
+          "text": "3200 tickets"
+        }
+      ],
+      "rubric": "Distinguish the 2140 sold at Travesía from the 3200 forecast for Lantern Circuit."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto presupuesto se ha previsto para imprimir las encuestas de salida en tu propuesta?",
+      "expected": [],
+      "rubric": "No hay presupuesto para imprimir encuestas."
+    }
+  ]
+}

@@ -1,0 +1,365 @@
+{
+  "documents": [
+    {
+      "name": "Obras.pdf",
+      "pages": [
+        "Catálogo de obra terminada\nReforma de un teatro de barrio\n\nFirmé el acondicionamiento acústico de una sala de 184 butacas. El reto era alternar monólogos y conciertos sin perder la última fila. Para las funciones habladas cubrimos el muro del fondo con cortinas de terciopelo de algodón.\n\nLos paneles laterales tardaron tres semanas en llegar desde el pedido. Aproveché la espera para investigar un zumbido que solo se oía con el escenario a oscuras. El ruido desapareció al sustituir el regulador de luces. Dejé dos posiciones de cortina marcadas en el suelo para facilitar los cambios de programa.",
+        "Catálogo de obra terminada\nSala de conjunto de un conservatorio\n\nEn la sesión de medidas trabajamos cuatro personas en total, contándome a mí. Usé un altavoz dodecaédrico como fuente de prueba. Recogimos las respuestas de la sala desde los asientos del alumnado y desde el podio.\n\nEl pasillo se colaba en todas las grabaciones. Probé una junta de cepillo para cerrar la holgura inferior de la puerta sin tocar el pavimento. El centro conservó esa solución después del ensayo. Mi último trabajo allí fue enseñar al profesorado a repetir las tomas con la misma disposición de atriles."
+      ]
+    },
+    {
+      "name": "Call.pdf",
+      "pages": [
+        "Acoustics consultant selection\nCase for the interview panel\n\nA former reading room will reopen as a chamber hall with 230 seats. We are hiring an engineer to take the project from a listening test through commissioning. Explain how your previous work informs your design.\n\nThe acceptance target for reverberation time in the empty hall at 500 Hz is 1.1 seconds. Keep noise from the ventilation fans at or below 30 dBA at the conductor's position. The fans must be running during the noise test. We welcome proposals that let the room change character between spoken introductions and music.",
+        "Practical round\nInstructions for shortlisted engineers\n\nAccess to the hall during the trial is limited to two people per team, including the candidate. Send the names in advance so the porter can prepare badges. The venue will lend each team a single studio monitor as the test source. Bring your own recorder and stands.\n\nSubmit each measurement plot as a separate SVG file. Label the source position and microphone height on every plot. We will discuss one unexpected result in the interview and ask how you would check it on a second visit."
+      ]
+    },
+    {
+      "name": "Visita.pdf",
+      "pages": [
+        "Acta de visita a la antigua sala de lectura\nRecorrido con mantenimiento\n\nMedimos con la sala vacía antes de abrir las puertas al público. A 500 Hz registramos un tiempo de reverberación de 1,7 segundos. Con los ventiladores en marcha, el ruido de ventilación alcanzó los 38 dBA en el puesto de dirección.\n\nDesde la pasarela contamos 26 anclajes libres sobre el escenario. El resto está reservado para las varas de iluminación. La técnica de sala pidió conservar el acceso a la pasarela durante el montaje para poder revisar los focos.",
+        "Acta de visita a la antigua sala de lectura\nAcuerdos de producción\n\nLa coordinadora confirmó un gasto máximo de 18.000 euros para el suministro y montaje del tratamiento acústico, antes de impuestos. La pintura de la sala se tramita por separado. Cualquier sobrante se reservará para imprevistos.\n\nEl conserje reservó la entrada del patio norte para descargar los equipos. Desde allí hay un recorrido cubierto hasta el escenario. Al salir, el equipo deberá devolver las tarjetas en la recepción principal. El personal del edificio se ocupará de retirar las sillas antes de las mediciones."
+      ]
+    },
+    {
+      "name": "Quote.pdf",
+      "pages": [
+        "Installer quotation\nSchedule of works for the former reading room\n\nOverhead array. Supply and suspend 15 timber reflectors above the stage. Each reflector needs two dedicated anchor points. No two units may share a point.\n\nRear wall. Fit a continuous track with wool serge curtains. Include stops at both ends so the fabric clears the side exits when parked.\n\nEntrance. Fit an automatic drop seal to the bottom of the main hall door. Adjust the mechanism on site and test the door through its full range of movement before handover.",
+        "Installer quotation\nCommercial terms\n\nOur fixed total for supply and installation is EUR 16,450 before tax. This price includes delivery to the hall and the hire of a lifting platform. Electrical work is excluded. We will clear packaging from the stage before the final inspection.\n\nAllow five weeks from order to delivery of the acoustic panels. We can store the curtains at our workshop until the panels arrive and deliver everything together. The site manager will be asked to sign a delivery checklist before installation starts."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día comunicarán el resultado de la selección de la consultora?",
+      "expected": [],
+      "rubric": "Reconocer que las instrucciones de la prueba no dan fecha de resolución."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "They want to know if I've handled an audience this large before. How far apart are my theatre and the proposed hall in seat count?",
+      "expected": [
+        {
+          "name": "Obras.pdf",
+          "page": 1,
+          "text": "184 butacas"
+        },
+        {
+          "name": "Call.pdf",
+          "page": 1,
+          "text": "230 seats"
+        }
+      ],
+      "rubric": "Give 184 seats at the theatre and 230 planned for the hall, a difference of 46 seats."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Con la sala vacía, ¿de qué reverberación partimos a 500 Hz y cuánto tendríamos que recortarla para dar en el objetivo?",
+      "expected": [
+        {
+          "name": "Visita.pdf",
+          "page": 1,
+          "text": "1,7 segundos"
+        },
+        {
+          "name": "Call.pdf",
+          "page": 1,
+          "text": "1.1 seconds"
+        }
+      ],
+      "rubric": "Partir de 1,7 segundos medidos y llegar a 1,1 segundos. Hace falta reducir 0,6 segundos."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What did the conservatory pay me for the ensemble room project?",
+      "expected": [],
+      "rubric": "Say the fee for the conservatory project is unavailable. The new hall has separate financial figures."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿En qué formato quiere el panel que le entregue los gráficos de la prueba?",
+      "expected": [
+        {
+          "name": "Call.pdf",
+          "page": 2,
+          "text": "a separate SVG file"
+        }
+      ],
+      "rubric": "Cada gráfico debe entregarse en un archivo SVG independiente."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Por si me preguntan por el diagnóstico, ¿a qué frecuencia sonaba el zumbido del teatro?",
+      "expected": [],
+      "rubric": "Indicar que falta la frecuencia del zumbido. La frecuencia de la prueba de reverberación pertenece a otro espacio."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Can we keep some money in reserve if we accept the installer's price? Walk me through the two pre-tax figures.",
+      "expected": [
+        {
+          "name": "Visita.pdf",
+          "page": 2,
+          "text": "18.000 euros"
+        },
+        {
+          "name": "Quote.pdf",
+          "page": 2,
+          "text": "EUR 16,450"
+        }
+      ],
+      "rubric": "The agreed cap is EUR 18,000 and the quote is EUR 16,450, leaving EUR 1,550."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What finally got rid of the buzzing at my theatre project?",
+      "expected": [
+        {
+          "name": "Obras.pdf",
+          "page": 1,
+          "text": "sustituir el regulador de luces"
+        }
+      ],
+      "rubric": "Replacing the lighting dimmer eliminated the buzz."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which make and model of sound level meter did the team use on the walkthrough?",
+      "expected": [],
+      "rubric": "State that the instrument make and model were not recorded. A measured sound level does not identify the meter."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Caben todos los reflectores del presupuesto en los anclajes libres que contamos? Enséñame la cuenta para explicársela al panel.",
+      "expected": [
+        {
+          "name": "Quote.pdf",
+          "page": 1,
+          "text": "15 timber reflectors"
+        },
+        {
+          "name": "Quote.pdf",
+          "page": 1,
+          "text": "two dedicated anchor points"
+        },
+        {
+          "name": "Visita.pdf",
+          "page": 1,
+          "text": "26 anclajes libres"
+        }
+      ],
+      "rubric": "Quince reflectores por dos puntos exclusivos requieren treinta anclajes. Hay veintiséis libres y faltan cuatro."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos metros cuadrados de tela nos está presupuestando el instalador para la pared del fondo?",
+      "expected": [],
+      "rubric": "Reconocer que el presupuesto describe la tela sin indicar su superficie."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If they ask why I switched curtain fabrics, what did I use in the theatre and what's in the new quote?",
+      "expected": [
+        {
+          "name": "Obras.pdf",
+          "page": 1,
+          "text": "terciopelo de algodón"
+        },
+        {
+          "name": "Quote.pdf",
+          "page": 1,
+          "text": "wool serge curtains"
+        }
+      ],
+      "rubric": "Identify cotton velvet in the theatre and wool serge in the new quote. A reason for the switch need not be invented."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Me van a prestar el mismo tipo de altavoz que utilicé en el conservatorio? Quiero poder nombrar los dos en la entrevista.",
+      "expected": [
+        {
+          "name": "Obras.pdf",
+          "page": 2,
+          "text": "altavoz dodecaédrico"
+        },
+        {
+          "name": "Call.pdf",
+          "page": 2,
+          "text": "single studio monitor"
+        }
+      ],
+      "rubric": "Distinguir el altavoz dodecaédrico del conservatorio del monitor de estudio que se ofrece para la prueba."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What hourly rate does the installer charge for extra labour beyond the quoted work?",
+      "expected": [],
+      "rubric": "Explain that only a fixed price is supplied. No hourly rate for extra work is stated."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Al explicar el alcance del presupuesto, ¿qué trabajo puedo decir que está expresamente excluido?",
+      "expected": [
+        {
+          "name": "Quote.pdf",
+          "page": 2,
+          "text": "Electrical work is excluded"
+        }
+      ],
+      "rubric": "Quedan fuera los trabajos eléctricos."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Suppose the panel asks how much quieter the fans need to be at the conductor's spot. What's the measured level and how far over the limit is it?",
+      "expected": [
+        {
+          "name": "Visita.pdf",
+          "page": 1,
+          "text": "38 dBA"
+        },
+        {
+          "name": "Call.pdf",
+          "page": 1,
+          "text": "30 dBA"
+        }
+      ],
+      "rubric": "Compare 38 dBA measured with the 30 dBA ceiling. The level is 8 dB too high."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos años de garantía incluye el nuevo cierre inferior de la puerta?",
+      "expected": [],
+      "rubric": "Indicar que el presupuesto no especifica duración de garantía para el cierre."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si calculo el calendario a partir de mi experiencia en el teatro, ¿me quedo corta con la entrega de paneles? Compara ambos plazos desde el pedido.",
+      "expected": [
+        {
+          "name": "Obras.pdf",
+          "page": 1,
+          "text": "tres semanas"
+        },
+        {
+          "name": "Quote.pdf",
+          "page": 2,
+          "text": "five weeks"
+        }
+      ],
+      "rubric": "Los paneles del teatro tardaron tres semanas y la oferta prevé cinco. Faltarían dos semanas."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which entrance did the caretaker reserve for unloading our equipment?",
+      "expected": [
+        {
+          "name": "Visita.pdf",
+          "page": 2,
+          "text": "entrada del patio norte"
+        }
+      ],
+      "rubric": "Use the north courtyard entrance for unloading."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who manufactured the ventilation fans we heard in the old reading room?",
+      "expected": [],
+      "rubric": "State that the manufacturer of the fans is not identified."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I bring the same crew I had at the conservatory, how many of us would have to sit out the practical round? Count me in both totals.",
+      "expected": [
+        {
+          "name": "Obras.pdf",
+          "page": 2,
+          "text": "cuatro personas en total"
+        },
+        {
+          "name": "Call.pdf",
+          "page": 2,
+          "text": "two people per team"
+        }
+      ],
+      "rubric": "Four people worked at the conservatory and two are allowed at the trial, both including the candidate. Two would sit out."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál es la carga máxima del montacargas del edificio para organizar la descarga?",
+      "expected": [],
+      "rubric": "Indicar que no consta la capacidad de un montacargas del edificio. El alquiler de una plataforma no la determina."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Quiero contar cómo sellaría la parte baja de la puerta. ¿Qué probé en el conservatorio y qué mecanismo distinto propone ahora el instalador?",
+      "expected": [
+        {
+          "name": "Obras.pdf",
+          "page": 2,
+          "text": "junta de cepillo"
+        },
+        {
+          "name": "Quote.pdf",
+          "page": 1,
+          "text": "automatic drop seal"
+        }
+      ],
+      "rubric": "Comparar la junta de cepillo del conservatorio con el burlete automático descendente del presupuesto."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What microphone height did I actually use for the measurements at the conservatory podium?",
+      "expected": [],
+      "rubric": "Say the height used at the conservatory is unknown. The plot instructions for the new trial do not supply that value."
+    }
+  ]
+}

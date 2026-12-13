@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Carta.pdf",
+      "pages": [
+        "A la dirección de Petal Row,\n\nDurante tres años llevé el turno de apertura en Lirio Azul. Éramos cinco floristas contando conmigo. En las semanas de más trabajo preparábamos hasta 86 ramos al día. A mí me tocaba traducir los bocetos de los novios a una lista de tallos para el mercado y distribuir el trabajo entre las mesas.\n\nPara mi primera boda como responsable, la de la finca Castaño, preparé un diseño de centro bajo con 16 tallos por mesa. Guardé la ficha de ese encargo para poder explicar cómo calculo las compras.",
+        "Más adelante pasé al obrador de Cesta Nube. Allí desarrollé una colección de ramos secos que vendíamos en cajas de 48 centímetros de largo. La colección se llamaba Brisa y combinaba avena con lavanda.\n\nTambién impartía talleres de iniciación los miércoles, con grupos de 9 personas. En la última temporada preparé una guía ilustrada para que cada alumno pudiera repetir el ramo en casa. Me gustaría seguir dando clases en Petal Row y puedo llevar una copia de la guía a la entrevista.\n\nGracias por considerar mi candidatura."
+      ]
+    },
+    {
+      "name": "Brief.pdf",
+      "pages": [
+        "Petal Row / Hiring brief\n\nWe need a lead florist for our new riverside shop. The opening crew will have seven florists including the lead. On peak days we plan to finish 95 bouquets before closing. Our busiest orders come from hotels and weekly office subscriptions.\n\nThe lead will take over a contract for wedding receptions at Willow Barn. Each low centrepiece must use 12 stems. The lead will visit the barn with the sales coordinator before submitting a sample to the client.",
+        "Skills demonstration\n\nPlease bring an example of a dried collection and propose a reusable box for it. The parcel service accepts boxes up to 50 centimetres long. We will also ask you to teach a 35-minute beginner class to a group of twelve. Start with a short introduction to your materials and finish with time for questions.\n\nThe shop supplies the flowers. Allow six tulips and four sprigs of rosemary per student for the class. Nothing needs to be purchased by the applicant."
+      ]
+    },
+    {
+      "name": "Reference.pdf",
+      "pages": [
+        "To the hiring panel,\n\nI ran Lirio Azul while the applicant led our opening shift. At the Castaño estate wedding, our team supplied 27 tables with one low centrepiece each. Every arrangement followed the applicant's original stem count, and we had no replacements to make.\n\nOn an ordinary weekday we made 42 bouquets. I was especially impressed by the way the applicant rotated workstations on our busiest days. Even our newest florist had a chance to handle the more elaborate designs.",
+        "One more example from Lirio Azul may help. Our delivery driver used to circle the block waiting for the last hotel vases. The applicant introduced numbered crates and brought the average loading time down from 24 minutes to 14 minutes. We tracked this for six weeks.\n\nThat same season the applicant ran a trial with returnable vases. Hotels brought back 88 percent of the vases within a week. I would gladly hire the applicant again for a role that combines design and daily operations."
+      ]
+    },
+    {
+      "name": "Reservas.pdf",
+      "pages": [
+        "Petal Row / Hoja de reservas\n\nBodas en Willow Barn\nLa sala principal tiene 34 mesas de invitados. Para el enlace del sábado están confirmadas 30 mesas y se ha reservado un centro bajo por mesa. La mesa de firmas llevará una guirnalda que se factura aparte.\n\nTaller de selección\nEl aula dispone de 14 taburetes para alumnos. Se han apartado 80 tulipanes amarillos y 60 ramitas de romero para la demostración. La persona que imparte la clase dispone de un ramo terminado como muestra.",
+        "Petal Row / Condiciones del servicio semanal\n\nHoteles\nLas furgonetas tienen asignado un máximo de 18 minutos para cargar en el patio. Para el programa de jarrones retornables nos hemos fijado como objetivo recuperar el 92 por ciento en un plazo de siete días. El personal del hotel entrega los recipientes vacíos al conductor.\n\nOficinas\nLa cuota incluye una entrega los lunes y la recogida al final de la semana. Las oficinas que cierran los viernes pueden adelantar la recogida al jueves sin coste adicional."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Contándome también a mí, ¿cuántas personas abríamos en Lirio Azul y cuántas abriríamos en Petal Row?",
+      "expected": [
+        {
+          "name": "Carta.pdf",
+          "page": 1,
+          "text": "cinco floristas"
+        },
+        {
+          "name": "Brief.pdf",
+          "page": 1,
+          "text": "seven florists"
+        }
+      ],
+      "rubric": "El equipo pasaría de cinco a siete floristas incluyendo a quien dirige el turno."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Con qué presupuesto contaba para comprar flores en la boda de la finca Castaño?",
+      "expected": [],
+      "rubric": "No se facilita el presupuesto de compra de flores."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What did I pair with lavender in the Brisa collection?",
+      "expected": [
+        {
+          "name": "Carta.pdf",
+          "page": 2,
+          "text": "avena con lavanda"
+        }
+      ],
+      "rubric": "Identify oats as the other ingredient."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which flower varieties did the couple at Willow Barn rule out?",
+      "expected": [],
+      "rubric": "The couple's exclusions are unknown."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For my buying example, can you work out how many stems went into all the table arrangements at Castaño and show me the calculation?",
+      "expected": [
+        {
+          "name": "Reference.pdf",
+          "page": 1,
+          "text": "27 tables"
+        },
+        {
+          "name": "Carta.pdf",
+          "page": 1,
+          "text": "16 tallos por mesa"
+        }
+      ],
+      "rubric": "The 27 tables each had a 16-stem centrepiece, giving 432 stems."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Con las cajas numeradas, ¿en cuánto se quedó mi media de carga en Lirio Azul y qué margen dejaría frente al tope del patio de Petal Row?",
+      "expected": [
+        {
+          "name": "Reference.pdf",
+          "page": 2,
+          "text": "14 minutes"
+        },
+        {
+          "name": "Reservas.pdf",
+          "page": 2,
+          "text": "18 minutos"
+        }
+      ],
+      "rubric": "La media final de 14 minutos queda cuatro minutos por debajo del límite de 18 minutos."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What deposit does Petal Row charge hotels for each returnable vase?",
+      "expected": [],
+      "rubric": "The documents give no deposit amount or confirmation that one is charged."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuánto tiempo me dan para impartir la clase de prueba?",
+      "expected": [
+        {
+          "name": "Brief.pdf",
+          "page": 2,
+          "text": "35-minute beginner class"
+        }
+      ],
+      "rubric": "La clase de iniciación dura 35 minutos."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could I reuse the Brisa box dimensions for Petal Row's parcel service? How close would the length be to their limit?",
+      "expected": [
+        {
+          "name": "Carta.pdf",
+          "page": 2,
+          "text": "48 centímetros"
+        },
+        {
+          "name": "Brief.pdf",
+          "page": 2,
+          "text": "50 centimetres"
+        }
+      ],
+      "rubric": "The 48 cm box is 2 cm below the 50 cm length limit."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué tipo de papel usé para imprimir la guía de los talleres de Cesta Nube?",
+      "expected": [],
+      "rubric": "El soporte de impresión de la guía no está documentado."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Puedo decir que en Lirio Azul llegamos a hacer más del doble de ramos que en un día laborable normal? ¿Qué cifras lo respaldan?",
+      "expected": [
+        {
+          "name": "Carta.pdf",
+          "page": 1,
+          "text": "86 ramos"
+        },
+        {
+          "name": "Reference.pdf",
+          "page": 1,
+          "text": "42 bouquets"
+        }
+      ],
+      "rubric": "El máximo de 86 supera el doble de los 42 habituales, que sería 84."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Did I ever get a formal qualification in floral design, and if so, where?",
+      "expected": [],
+      "rubric": "No formal qualification or awarding institution is given."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué distancia máxima de la tienda reparten los arreglos para oficinas?",
+      "expected": [],
+      "rubric": "Falta el radio de reparto."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many percentage points would I need to improve on my hotel vase trial to hit Petal Row's weekly return target?",
+      "expected": [
+        {
+          "name": "Reference.pdf",
+          "page": 2,
+          "text": "88 percent"
+        },
+        {
+          "name": "Reservas.pdf",
+          "page": 2,
+          "text": "92 por ciento"
+        }
+      ],
+      "rubric": "The weekly return rate would need to rise from 88 percent to 92 percent, a four-point gap."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What pickup option does Petal Row offer offices that shut on Fridays?",
+      "expected": [
+        {
+          "name": "Reservas.pdf",
+          "page": 2,
+          "text": "al jueves sin coste adicional"
+        }
+      ],
+      "rubric": "The office can move pickup to Thursday at no extra charge."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para la boda del sábado en Willow Barn, ¿cuántos tallos necesito solo para los centros de las mesas confirmadas? ¿Cómo sale la cuenta?",
+      "expected": [
+        {
+          "name": "Reservas.pdf",
+          "page": 1,
+          "text": "30 mesas"
+        },
+        {
+          "name": "Brief.pdf",
+          "page": 1,
+          "text": "12 stems"
+        }
+      ],
+      "rubric": "Se necesitan 360 tallos al multiplicar 30 mesas confirmadas por 12 tallos por centro."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which florist won the contract for the bridal bouquet at Saturday's wedding?",
+      "expected": [],
+      "rubric": "There is no information about the bridal bouquet contract."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cómo cambiaron las ventas de Lirio Azul después de que empezara a rotar al equipo entre las mesas?",
+      "expected": [],
+      "rubric": "No se aportan ventas anteriores ni posteriores a la rotación."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Will I be teaching more beginners at the interview than I normally did on Wednesdays at Cesta Nube? How many more?",
+      "expected": [
+        {
+          "name": "Brief.pdf",
+          "page": 2,
+          "text": "group of twelve"
+        },
+        {
+          "name": "Carta.pdf",
+          "page": 2,
+          "text": "9 personas"
+        }
+      ],
+      "rubric": "The class increases from nine learners to twelve, three more."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Durante cuántas semanas midieron lo que se tardaba en cargar la furgoneta en Lirio Azul?",
+      "expected": [
+        {
+          "name": "Reference.pdf",
+          "page": 2,
+          "text": "six weeks"
+        }
+      ],
+      "rubric": "El seguimiento duró seis semanas."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the retail price of a dried bouquet from the Brisa range?",
+      "expected": [],
+      "rubric": "No retail price is provided."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si reparto los tulipanes como pide la prueba entre los doce alumnos, ¿me alcanzan los que han apartado y cuántos sobran?",
+      "expected": [
+        {
+          "name": "Brief.pdf",
+          "page": 2,
+          "text": "six tulips"
+        },
+        {
+          "name": "Reservas.pdf",
+          "page": 1,
+          "text": "80 tulipanes"
+        }
+      ],
+      "rubric": "Con seis tulipanes por alumno se necesitan 72. De los 80 reservados sobran ocho."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué penalización se aplica si el conductor ocupa el patio de Petal Row más tiempo del permitido?",
+      "expected": [],
+      "rubric": "El límite de carga está documentado pero las consecuencias de superarlo se desconocen."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I adapted my Castaño design for Willow Barn, how many stems would I have to take out of each centrepiece to meet the brief?",
+      "expected": [
+        {
+          "name": "Carta.pdf",
+          "page": 1,
+          "text": "16 tallos por mesa"
+        },
+        {
+          "name": "Brief.pdf",
+          "page": 1,
+          "text": "12 stems"
+        }
+      ],
+      "rubric": "Reduce the stem count from 16 to 12, removing four stems per arrangement."
+    }
+  ]
+}

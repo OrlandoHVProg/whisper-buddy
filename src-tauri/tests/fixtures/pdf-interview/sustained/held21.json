@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Trayectoria en recepción de hotel\n\nEn mi último puesto coordinaba a 7 recepcionistas en un hotel de costa de 96 habitaciones. Hacía los cuadrantes y cubría la mesa de llegadas cuando coincidían dos grupos. El personal de reservas dependía de otro departamento.\n\nAl separar la entrega de llaves de las consultas turísticas, la espera media para registrarse pasó de 11 minutos a 6 minutos. Medimos el tiempo desde la incorporación a la fila hasta el primer contacto con recepción durante cuatro fines de semana.",
+        "Resolución de incidencias\n\nPodía conceder hasta 45 euros de crédito por estancia sin pedir permiso a dirección. El crédito servía para consumos en el restaurante o en la cafetería. Si la queja se refería a ruido nocturno, antes de ofrecerlo comprobaba si quedaba una habitación tranquila.\n\nOrganicé el registro de objetos perdidos. Conservábamos las prendas olvidadas durante 30 días. Cada bolsa llevaba un código asociado al parte del turno. Para localizar un artículo sin tener que abrir todas las bolsas, incorporé al registro una fotografía del contenido."
+      ]
+    },
+    {
+      "name": "Vacancy.pdf",
+      "pages": [
+        "Front desk supervisor\n\nThe successful applicant will lead 10 receptionists at our city hotel. Weekend cover rotates among supervisors. The regular schedule includes two night shifts per month. A duty manager is always available by phone.\n\nThe aim is to keep the average wait for check-in at or below 4 minutes, measured from joining the queue to first contact with a receptionist. The supervisor will have 5 tablets available for mobile check-in in the lobby. We expect the new hire to coach staff on using them with arriving groups.",
+        "Guest care responsibilities\n\nSupervisors may issue up to 75 euros in hotel credit per stay without management approval. Charges paid directly to an outside tour operator must go back to that operator for review.\n\nOur service promise includes returning stored luggage to guests in the lobby within 8 minutes of a request. Staff record the time of each request on the claim ticket. After a complaint has been resolved, the supervisor must follow up with the guest by email. Attach a copy of the message to the case record."
+      ]
+    },
+    {
+      "name": "Ensayo.pdf",
+      "pages": [
+        "Ensayo de llegadas para la entrevista\n\nEn el ejercicio propuse recibir a los grupos en el vestíbulo con 3 tabletas para hacer el registro. Dejé un mostrador libre para las personas que quisieran pagar en efectivo. La prueba se hizo con 24 reservas ficticias repartidas en dos grupos.\n\nEl guion incluía una pregunta sobre transporte. Programé la primera salida del autobús del hotel al aeropuerto a las 05:40, con recogida junto al acceso principal. El personal de noche dejaría preparada la lista de viajeros antes del relevo.",
+        "Ensayo de salidas y reclamaciones\n\nEn la simulación reservé espacio para 36 maletas en la consigna. Asigné una ficha numerada a cada bulto y organicé las estanterías según la hora prevista de recogida. En el caso más lento tardamos 9 minutos en devolver el equipaje al huésped desde que lo pidió en el vestíbulo.\n\nPara el ejercicio de reclamaciones elegí hacer el seguimiento por llamada telefónica una vez resuelto el problema. Practicamos el cierre de la conversación con una pregunta sobre la solución ofrecida."
+      ]
+    },
+    {
+      "name": "ShiftNotes.pdf",
+      "pages": [
+        "City hotel handover for the incoming supervisor\n\nOur property has 128 rooms across the two wings. The breakfast buffet opens at 06:30 in the courtyard dining room. Early departures can order a breakfast bag at reception the evening before. The kitchen leaves the bags on the service trolley behind the desk.\n\nThe first hotel shuttle to the airport leaves at 05:15 from the main entrance. Give the driver the passenger list before boarding. Travellers with bulky luggage should be directed to the front of the line.",
+        "Storage and lost property\n\nThe luggage room beside reception holds 42 suitcases. Keep the central aisle clear and place the heavier cases on the lowest shelf. For early departures, check that the guest has the matching claim ticket before handing over a bag.\n\nClothing left behind in guest rooms is kept for 60 days in the housekeeping office. Log the room number and the date of discovery. The duty manager handles enquiries about missing valuables separately, using the incident book in the back office."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many receptionists did I manage in my last job, and how many would I lead here?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "7 recepcionistas"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "10 receptionists"
+        }
+      ],
+      "rubric": "Give both team sizes and identify which one belongs to the new job."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si me preguntan por idiomas, ¿qué nivel de inglés exige la vacante?",
+      "expected": [],
+      "rubric": "Indicar que falta el nivel de inglés exigido."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How did I make it easier to find a lost item without opening every bag?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "una fotografía del contenido"
+        }
+      ],
+      "rubric": "Mention the photograph added to the register."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En cuánto dejé la espera media para registrarse y qué límite marca la oferta para esa misma espera?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "6 minutos"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "4 minutes"
+        }
+      ],
+      "rubric": "Distinguir la media final del puesto anterior del máximo fijado en la oferta."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What does the hotel charge a guest for a one-way ride to the airport?",
+      "expected": [],
+      "rubric": "Say that no shuttle fare is given."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto tiempo guardábamos la ropa olvidada en mi antiguo hotel y cuánto la conservan aquí según el relevo?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "30 días"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 2,
+          "text": "60 days"
+        }
+      ],
+      "rubric": "Dar ambos plazos de conservación e identificar los hoteles."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What was my limit for granting credit without approval, and what would it be in this role?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "45 euros"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "75 euros"
+        }
+      ],
+      "rubric": "Identify the previous and proposed credit limits per stay."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántos turnos de noche al mes me tocarían según la oferta?",
+      "expected": [
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "two night shifts per month"
+        }
+      ],
+      "rubric": "Precisar la frecuencia mensual de las noches."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do the notes say which booking software the front desk uses?",
+      "expected": [],
+      "rubric": "State that the reservation system is unnamed."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas caben en cada viaje del autobús al aeropuerto?",
+      "expected": [],
+      "rubric": "Indicar que no consta el aforo del autobús."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "I rehearsed an airport transfer question. What first departure time did I use, and what time should I give according to the handover?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "05:40"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 1,
+          "text": "05:15"
+        }
+      ],
+      "rubric": "Distinguish the rehearsed departure from the actual first departure."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para registrar grupos en el vestíbulo, ¿con cuántas tabletas conté en el ensayo y cuántas ofrece el puesto?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "3 tabletas"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "5 tablets"
+        }
+      ],
+      "rubric": "Identificar el número de tabletas de la prueba y el disponible en la oferta."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What percentage of rooms were occupied at my previous hotel during the weekend study?",
+      "expected": [],
+      "rubric": "Say that the occupancy rate was not reported."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué sueldo bruto anual ofrecen para el puesto de supervisión?",
+      "expected": [],
+      "rubric": "Señalar que no se indica el salario."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How long did our slowest luggage return take in practice, and what is the maximum time in the job description?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "9 minutos"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "8 minutes"
+        }
+      ],
+      "rubric": "Give the slowest rehearsal time and the service limit separately."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Si un huésped madruga, ¿a qué hora le digo que abre el bufé de desayuno?",
+      "expected": [
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 1,
+          "text": "06:30"
+        }
+      ],
+      "rubric": "Dar la hora de apertura del bufé."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who supplies the tablets the new team uses for check-in?",
+      "expected": [],
+      "rubric": "Explain that no supplier is identified."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Para cuántas maletas preparé la consigna en la simulación y cuántas caben en la del hotel según la nota de turno?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "36 maletas"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 2,
+          "text": "42 suitcases"
+        }
+      ],
+      "rubric": "Atribuir cada capacidad a la simulación o al hotel."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many mock bookings did we use in the group arrival exercise?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "24 reservas ficticias"
+        }
+      ],
+      "rubric": "Give the total number of fictional reservations."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas reclamaciones por ruido resolví el último año en mi anterior puesto?",
+      "expected": [],
+      "rubric": "Aclarar que falta la cifra anual de casos resueltos."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If they ask me to compare property sizes, how many rooms did my last hotel have and how many does this one have?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "96 habitaciones"
+        },
+        {
+          "name": "ShiftNotes.pdf",
+          "page": 1,
+          "text": "128 rooms"
+        }
+      ],
+      "rubric": "Give both room counts with the corresponding properties."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Una vez resuelta una reclamación, ¿por qué medio hice el seguimiento en la práctica y qué canal pide la oferta?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "por llamada telefónica"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "by email"
+        }
+      ],
+      "rubric": "Distinguir el contacto telefónico ensayado del correo exigido."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much is a replacement ticket if a guest loses their luggage claim slip?",
+      "expected": [],
+      "rubric": "Say that no replacement charge is specified."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Hasta qué hora sirven el desayuno de bufé en el hotel al que me presento?",
+      "expected": [],
+      "rubric": "Indicar que se desconoce la hora de cierre del bufé."
+    }
+  ]
+}

@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "CV_Eventos.pdf",
+      "pages": [
+        "Experiencia en Patio Cobre. Durante tres temporadas coordiné el servicio de banquetes y congresos. La cena más grande que dirigí reunió a 460 comensales en un único salón. En temporada alta tenía a mi cargo a 18 camareros eventuales por turno, además del equipo fijo. Preparaba el reparto de mesas con los jefes de rango y marcaba los recorridos de los carros de servicio en el plano de montaje.",
+        "En los congresos de Patio Cobre utilizaba pantallas en los cruces de pasillos para guiar al público hasta las salas. Antes de abrir puertas pedía el visto bueno del técnico de sonido de la casa para dar por terminada la prueba de audio. Entregaba a cocina la lista definitiva de restricciones alimentarias con 36 horas de antelación al servicio. Para distinguir los menús especiales colocaba una pinza azul en el borde de cada bandeja."
+      ]
+    },
+    {
+      "name": "Supervisor_Vacancy.pdf",
+      "pages": [
+        "Event operations supervisor at Juniper Rooms. Our largest dining room seats 540 guests for a plated dinner. On a sold-out night the supervisor leads 24 casual servers alongside a permanent team. The duty manager handles supplier calls during service. Between events the supervisor trains new starters and keeps a record of items that clients leave behind. We host a mix of conferences, award ceremonies and private dinners.",
+        "The kitchen needs the final list of dietary restrictions 48 hours before service. The supervisor must get approval for the sound check from the visiting producer before admitting delegates. If a delegate reports a missing conference badge, our target is to issue a replacement within 6 minutes of the report. At closing time the supervisor hands the keys to the night porter and signs the register."
+      ]
+    },
+    {
+      "name": "Balance_Trimestral.pdf",
+      "pages": [
+        "Juniper Rooms. Balance del trimestre de primavera. El cambio de montaje de auditorio a aula nos llevó de media 39 minutos por sala. La espera media para recoger el café durante las pausas fue de 7 minutos. Tras varias peticiones de los asistentes trasladamos la estación de bebidas frías al patio interior. La reposición de acreditaciones extraviadas tardó una media de 9 minutos desde el aviso, incluso con la impresora nueva.",
+        "Juniper Rooms. Resultados de calidad de primavera. Los organizadores puntuaron el servicio de sala con una media de 4,3 sobre 5. Ahora registramos las quejas de los asistentes en un formulario de la intranet y las revisamos antes del relevo. El motivo de queja más frecuente fue el ruido de los carros en el pasillo norte. Ya hemos encargado ruedas de goma para los carros que circulan por esa zona."
+      ]
+    },
+    {
+      "name": "Service_Reference.pdf",
+      "pages": [
+        "As operations director at Patio Cobre I reviewed the timings for our spring conferences. Under this supervisor the crew took an average of 31 minutes per room to switch from theatre seating to classroom layouts. The average wait for coffee during breaks was 4 minutes. When a power cut took out the usual wayfinding system, the supervisor posted ushers with printed arrows at every corridor junction. Delegates reached their sessions on time.",
+        "At Patio Cobre our event organisers gave the floor service an average score of 4.7 out of 5 in the spring survey. The supervisor entered guest complaints in a bound logbook and brought it to the shift handover. I particularly valued the decision to schedule a short briefing with the cleaning crew after the last dinner of each week. We used those meetings to agree on repairs before the next event."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many guests did you serve at your biggest dinner at Patio Cobre, and how many more would you have if we filled our largest dining room at Juniper Rooms?",
+      "expected": [
+        {
+          "name": "CV_Eventos.pdf",
+          "page": 1,
+          "text": "460 comensales"
+        },
+        {
+          "name": "Supervisor_Vacancy.pdf",
+          "page": 1,
+          "text": "540 guests"
+        }
+      ],
+      "rubric": "Give both dinner sizes and the increase of 80 guests."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas formaban parte de la plantilla fija de sala en Patio Cobre?",
+      "expected": [],
+      "rubric": "Debe indicar que falta el tamaño de la plantilla fija. La cifra de eventuales no lo determina."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Who would take calls from suppliers while dinner is being served at Juniper Rooms?",
+      "expected": [
+        {
+          "name": "Supervisor_Vacancy.pdf",
+          "page": 1,
+          "text": "duty manager"
+        }
+      ],
+      "rubric": "Identify the duty manager."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "En los congresos de Patio Cobre, ¿cómo orientabas al público normalmente y qué hiciste el día del apagón?",
+      "expected": [
+        {
+          "name": "CV_Eventos.pdf",
+          "page": 2,
+          "text": "pantallas en los cruces de pasillos"
+        },
+        {
+          "name": "Service_Reference.pdf",
+          "page": 1,
+          "text": "ushers with printed arrows"
+        }
+      ],
+      "rubric": "Contrastar las pantallas habituales con el personal que sostuvo flechas impresas durante el corte."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the seating capacity of the largest room at Patio Cobre when it was set up as a classroom?",
+      "expected": [],
+      "rubric": "State that the classroom capacity is unspecified. Dinner attendance and setup times do not establish it."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto se tardaba de media en pasar de auditorio a aula en cada centro y en cuál se hacía más rápido?",
+      "expected": [
+        {
+          "name": "Balance_Trimestral.pdf",
+          "page": 1,
+          "text": "39 minutos por sala"
+        },
+        {
+          "name": "Service_Reference.pdf",
+          "page": 1,
+          "text": "31 minutes per room"
+        }
+      ],
+      "rubric": "Dar los dos tiempos por sala e identificar Patio Cobre como el más rápido."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What are the two kitchen deadlines for dietary restrictions, and how far off would you be here if you followed your old timetable?",
+      "expected": [
+        {
+          "name": "CV_Eventos.pdf",
+          "page": 2,
+          "text": "36 horas de antelación"
+        },
+        {
+          "name": "Supervisor_Vacancy.pdf",
+          "page": 2,
+          "text": "48 hours before service"
+        }
+      ],
+      "rubric": "Compare the lead times at Patio Cobre and Juniper Rooms and explain that the old schedule would be 12 hours late."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto presupuestaron por carro en Juniper Rooms para ponerle ruedas de goma?",
+      "expected": [],
+      "rubric": "Indicar que falta el presupuesto por carro. El pedido de ruedas no incluye precios."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué señal utilizabas en las bandejas de Patio Cobre para identificar un menú especial?",
+      "expected": [
+        {
+          "name": "CV_Eventos.pdf",
+          "page": 2,
+          "text": "pinza azul"
+        }
+      ],
+      "rubric": "Identificar la pinza azul."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What share of delegates at the Juniper Rooms spring conferences requested a special meal?",
+      "expected": [],
+      "rubric": "Explain that no proportion or count of special meal requests is provided."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Entre tu turno de temporada alta en Patio Cobre y una noche con aforo completo aquí, ¿cómo cambia el número de camareros eventuales a tu cargo?",
+      "expected": [
+        {
+          "name": "CV_Eventos.pdf",
+          "page": 1,
+          "text": "18 camareros eventuales"
+        },
+        {
+          "name": "Supervisor_Vacancy.pdf",
+          "page": 1,
+          "text": "24 casual servers"
+        }
+      ],
+      "rubric": "Dar ambos tamaños de equipo y señalar que en Juniper Rooms son seis eventuales más."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Our spring figures are in. How long did it actually take us on average to replace a lost conference badge at Juniper Rooms, and how does that compare with the target for this role?",
+      "expected": [
+        {
+          "name": "Balance_Trimestral.pdf",
+          "page": 1,
+          "text": "9 minutos desde el aviso"
+        },
+        {
+          "name": "Supervisor_Vacancy.pdf",
+          "page": 2,
+          "text": "6 minutes of the report"
+        }
+      ],
+      "rubric": "Report the actual time and target, with an overrun of three minutes."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué empresa suministró la impresora nueva para las acreditaciones de Juniper Rooms?",
+      "expected": [],
+      "rubric": "Reconocer que no se identifica al proveedor de la impresora."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How often did you sit down with the cleaning crew at Patio Cobre, and at what point in service?",
+      "expected": [
+        {
+          "name": "Service_Reference.pdf",
+          "page": 2,
+          "text": "after the last dinner of each week"
+        }
+      ],
+      "rubric": "The briefing took place after the final dinner each week."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Quién tenía que aprobar la prueba de sonido en tu puesto anterior y quién tendría la última palabra en Juniper Rooms?",
+      "expected": [
+        {
+          "name": "CV_Eventos.pdf",
+          "page": 2,
+          "text": "técnico de sonido de la casa"
+        },
+        {
+          "name": "Supervisor_Vacancy.pdf",
+          "page": 2,
+          "text": "visiting producer"
+        }
+      ],
+      "rubric": "Distinguir al técnico de la casa en Patio Cobre del productor visitante en Juniper Rooms."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Can you remind me how long the power cut at Patio Cobre lasted?",
+      "expected": [],
+      "rubric": "Acknowledge that the outage duration is unknown, even though its effect and the response are described."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Con qué frecuencia se hacía el inventario de objetos perdidos en Juniper Rooms?",
+      "expected": [],
+      "rubric": "Se menciona la obligación de llevar un registro, pero no la periodicidad del inventario."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Thinking back to spring, what did organisers give floor service at each venue out of five, and which team came out ahead?",
+      "expected": [
+        {
+          "name": "Service_Reference.pdf",
+          "page": 2,
+          "text": "4.7 out of 5"
+        },
+        {
+          "name": "Balance_Trimestral.pdf",
+          "page": 2,
+          "text": "4,3 sobre 5"
+        }
+      ],
+      "rubric": "Give both ratings and identify Patio Cobre as the higher-rated venue."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Adónde trasladamos el puesto de bebidas frías en Juniper Rooms a petición de los asistentes?",
+      "expected": [
+        {
+          "name": "Balance_Trimestral.pdf",
+          "page": 1,
+          "text": "patio interior"
+        }
+      ],
+      "rubric": "Identificar el patio interior."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What hourly rate does Juniper Rooms offer casual servers for a sold-out dinner shift?",
+      "expected": [],
+      "rubric": "State that the pay rate is missing. Staffing numbers do not answer the question."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Dónde dejabas anotadas las quejas de los asistentes en Patio Cobre y qué sistema usamos aquí en Juniper Rooms?",
+      "expected": [
+        {
+          "name": "Service_Reference.pdf",
+          "page": 2,
+          "text": "bound logbook"
+        },
+        {
+          "name": "Balance_Trimestral.pdf",
+          "page": 2,
+          "text": "formulario de la intranet"
+        }
+      ],
+      "rubric": "Comparar el libro encuadernado de Patio Cobre con el formulario de la intranet de Juniper Rooms."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many organisers responded to the Patio Cobre spring survey?",
+      "expected": [],
+      "rubric": "Explain that the average rating is given without a respondent count."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "compare",
+      "question": "At spring conferences, how long did people wait for coffee on average at Patio Cobre versus Juniper Rooms? Where was the wait shorter?",
+      "expected": [
+        {
+          "name": "Service_Reference.pdf",
+          "page": 1,
+          "text": "4 minutes"
+        },
+        {
+          "name": "Balance_Trimestral.pdf",
+          "page": 1,
+          "text": "7 minutos"
+        }
+      ],
+      "rubric": "Give both waits and identify Patio Cobre as having the shorter wait."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué distancia había entre la cocina y el salón donde dirigiste tu cena más grande en Patio Cobre?",
+      "expected": [],
+      "rubric": "Reconocer que no se especifica la distancia, aunque se menciona el plano de montaje."
+    }
+  ]
+}

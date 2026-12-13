@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Carta_de_motivacion.pdf",
+      "pages": [
+        "Al equipo de selección de Fern Thread\n\nMe interesa dirigir su taller porque llevo cuatro años organizando los arreglos en Punto Lima. Allí conseguí que pudiéramos prometer la entrega de los bajos de vaqueros en cinco días laborables incluso durante los cambios de temporada.\n\nTambién negocié el convenio de mensajería. Cuando nos llegaba una prenda por correo para un arreglo ordinario, el taller asumía el porte de vuelta. Para las recogidas en tienda reservábamos espacio durante 90 días naturales desde el primer aviso.",
+        "En Punto Lima amplié a 60 días la garantía sobre la mano de obra, contando desde la entrega de la prenda. La clientela podía pedir que repitiéramos sin coste el trabajo defectuoso dentro de ese plazo.\n\nMi objetivo para el último trimestre era mantener la proporción de arreglos que hubo que repetir por debajo del 4 %. En la reunión de los lunes revisábamos los fallos con muestras reales. Para practicar costuras invisibles utilicé retales de forro de satén que nos cedió una modista del barrio."
+      ]
+    },
+    {
+      "name": "Service_Agreement.pdf",
+      "pages": [
+        "Fern Thread | Alterations agreement\n\nThe standard turnaround for hemming jeans is three working days from fitting. The first collection notice is sent by text message when the garment is ready. Please retain the numbered receipt until you have collected your order.\n\nFor ordinary alterations booked by post, the customer pays return postage. Send only the garment described on the order form. We cannot accept parcels containing loose jewellery or other personal items.",
+        "Fern Thread | Storage and workmanship\n\nWe keep finished garments for 120 calendar days from the first collection notice. Another person may collect on your behalf if they present the original receipt and a signed note from you.\n\nOur workmanship guarantee runs for 45 days from delivery. We will correct faults in our work without charge during this period. Normal wear is excluded. We return any unused length of fabric supplied by the customer with the finished garment."
+      ]
+    },
+    {
+      "name": "Floor_Assessment.pdf",
+      "pages": [
+        "Punto Lima | Independent workshop assessment\n\nFinding 01. Last quarter the share of alterations requiring a second attempt was 2.8 percent. The reviewer checked the weekly inspection sheets against the original orders. The standard sample was eight garments per week, selected from completed orders before dispatch.\n\nFinding 02. For each replacement zip the inspector performed three full cycles of opening and closing before approving the repair. All sampled jackets passed the check.\n\nEvidence retained. A carbon copy of each inspection sheet was filed in the stockroom.",
+        "Punto Lima | Materials review\n\nFinding 03. When an exact match for a missing shirt button was unavailable, staff moved a spare from the inside label to the gap. This kept the visible set uniform. Staff recorded each substitution on the repair ticket.\n\nFinding 04. Clean denim offcuts went to a local weaving school for use on practice looms. The school collected the pieces from the workshop. The reviewer confirmed this arrangement from signed collection slips kept with the materials ledger."
+      ]
+    },
+    {
+      "name": "Evaluacion_de_taller.pdf",
+      "pages": [
+        "Fern Thread | Prueba práctica de supervisión\n\nCriterio de aceptación A. La persona responsable debe seleccionar una muestra de doce prendas por semana entre los pedidos terminados y comprobarlas antes de la salida.\n\nCriterio de aceptación B. Al revisar una cremallera recién cambiada, debe completar cinco ciclos de apertura y cierre. Si se atasca, se devuelve la prenda al puesto de costura.\n\nCriterio de aceptación C. Si falla el primer aviso de recogida, hay que llamar al teléfono fijo que figura en la ficha.",
+        "Fern Thread | Ejercicios de aprovechamiento de materiales\n\nEjercicio de camisería. Falta un botón y no existe otro idéntico. Para obtener la puntuación completa hay que proponer al cliente cambiar toda la hilera por un juego a tono y esperar su autorización.\n\nEjercicio de corte. El destino previsto para los recortes limpios de tela vaquera es el equipo que confecciona bolsillos interiores. Separar las piezas por grosor antes de pasarlas al equipo. Los restos con manchas van en el contenedor naranja."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "A shirt comes in with one button missing and there's no exact match. What did your old team do at Punto Lima, and what would you propose to the customer here?",
+      "expected": [
+        {
+          "name": "Floor_Assessment.pdf",
+          "page": 2,
+          "text": "a spare from the inside label"
+        },
+        {
+          "name": "Evaluacion_de_taller.pdf",
+          "page": 2,
+          "text": "cambiar toda la hilera"
+        }
+      ],
+      "rubric": "Distinguish the old use of a spare from the label from the new proposal to replace the whole row with the customer's approval."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto cobraba Punto Lima por hacer los bajos de unos vaqueros sin conservar el remate original?",
+      "expected": [],
+      "rubric": "El plazo del arreglo no permite determinar su tarifa."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para hacer los bajos de unos vaqueros, ¿qué plazo dabas en Punto Lima y cuántos días laborables tendrías que recortar para cumplir aquí?",
+      "expected": [
+        {
+          "name": "Carta_de_motivacion.pdf",
+          "page": 1,
+          "text": "cinco días laborables"
+        },
+        {
+          "name": "Service_Agreement.pdf",
+          "page": 1,
+          "text": "three working days"
+        }
+      ],
+      "rubric": "Indicar los dos plazos y una reducción de dos días laborables."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "positive",
+      "question": "At Fern Thread, what does a friend collecting my order need to bring along with the original receipt?",
+      "expected": [
+        {
+          "name": "Service_Agreement.pdf",
+          "page": 2,
+          "text": "a signed note from you"
+        }
+      ],
+      "rubric": "The customer must provide a signed note."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which courier did you end up signing with at Punto Lima?",
+      "expected": [],
+      "rubric": "The former workshop's courier is unnamed."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si al final del día te quedan recortes limpios de tela vaquera, ¿a quién se los habrías entregado antes y a qué equipo se los pasarías en Fern Thread?",
+      "expected": [
+        {
+          "name": "Floor_Assessment.pdf",
+          "page": 2,
+          "text": "local weaving school"
+        },
+        {
+          "name": "Evaluacion_de_taller.pdf",
+          "page": 2,
+          "text": "confecciona bolsillos interiores"
+        }
+      ],
+      "rubric": "Identificar la escuela de tejido de Punto Lima y el equipo de bolsillos interiores de Fern Thread."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Someone posts us a coat for a routine alteration. How does paying for the return trip work here compared with the arrangement you negotiated at Punto Lima?",
+      "expected": [
+        {
+          "name": "Service_Agreement.pdf",
+          "page": 1,
+          "text": "the customer pays return postage"
+        },
+        {
+          "name": "Carta_de_motivacion.pdf",
+          "page": 1,
+          "text": "el taller asumía el porte de vuelta"
+        }
+      ],
+      "rubric": "The customer pays at Fern Thread and the workshop covered it at Punto Lima."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "En la prueba de corte de Fern Thread, ¿en qué contenedor echarías los retales manchados?",
+      "expected": [
+        {
+          "name": "Evaluacion_de_taller.pdf",
+          "page": 2,
+          "text": "contenedor naranja"
+        }
+      ],
+      "rubric": "Identificar el contenedor naranja."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "At Punto Lima, how many jackets did the assessor see pass the replacement zip check?",
+      "expected": [],
+      "rubric": "All sampled jackets passed, but the number of jackets is unspecified. The weekly sample covers multiple garment types."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué margen de tiempo hay en Fern Thread para llamar si falla el primer aviso de recogida?",
+      "expected": [],
+      "rubric": "Indicar que falta el plazo para hacer la llamada."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "When you plan a week of quality checks here, how many finished items will you sample and how many more is that than you used to check?",
+      "expected": [
+        {
+          "name": "Evaluacion_de_taller.pdf",
+          "page": 1,
+          "text": "doce prendas por semana"
+        },
+        {
+          "name": "Floor_Assessment.pdf",
+          "page": 1,
+          "text": "eight garments per week"
+        }
+      ],
+      "rubric": "Give both weekly sample sizes and an increase of four garments."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Al cerrar el último trimestre en Punto Lima, ¿qué límite te habías marcado para los arreglos repetidos y qué resultado encontró la revisión independiente?",
+      "expected": [
+        {
+          "name": "Carta_de_motivacion.pdf",
+          "page": 2,
+          "text": "por debajo del 4 %"
+        },
+        {
+          "name": "Floor_Assessment.pdf",
+          "page": 1,
+          "text": "2.8 percent"
+        }
+      ],
+      "rubric": "Dar el objetivo de estar por debajo del cuatro por ciento y el resultado del 2,8 por ciento. Se cumplió el objetivo."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What percentage of Fern Thread's orders come in by post?",
+      "expected": [],
+      "rubric": "No breakdown by ordering channel is given."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué tejido usabas en Punto Lima para enseñar al equipo a hacer costuras invisibles?",
+      "expected": [
+        {
+          "name": "Carta_de_motivacion.pdf",
+          "page": 2,
+          "text": "forro de satén"
+        }
+      ],
+      "rubric": "Mencionar los retales de forro de satén."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Suppose a customer spots faulty stitching 50 days after delivery. Would the free correction still be covered at each shop, and what are the two cutoffs?",
+      "expected": [
+        {
+          "name": "Carta_de_motivacion.pdf",
+          "page": 2,
+          "text": "60 días"
+        },
+        {
+          "name": "Service_Agreement.pdf",
+          "page": 2,
+          "text": "45 days from delivery"
+        }
+      ],
+      "rubric": "Compare both workmanship periods. The fault is within the Punto Lima period and beyond the Fern Thread period."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cada cuánto venían a Punto Lima a recoger los restos de vaquero para los telares?",
+      "expected": [],
+      "rubric": "El destinatario y el uso constan, pero la frecuencia de recogida no."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Acabas de cambiar una cremallera. ¿Cuántas veces habrías probado el recorrido completo en Punto Lima y cuántas te pedimos en nuestra prueba práctica?",
+      "expected": [
+        {
+          "name": "Floor_Assessment.pdf",
+          "page": 1,
+          "text": "three full cycles"
+        },
+        {
+          "name": "Evaluacion_de_taller.pdf",
+          "page": 1,
+          "text": "cinco ciclos de apertura y cierre"
+        }
+      ],
+      "rubric": "Comparar los tres ciclos completos de Punto Lima con los cinco de Fern Thread."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What is the maximum parcel weight Fern Thread will accept for a mail order?",
+      "expected": [],
+      "rubric": "Parcel contents are restricted, but there is no stated weight limit."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Aquí en Fern Thread, ¿por qué medio sale el primer aviso de recogida y qué harías si no llega?",
+      "expected": [
+        {
+          "name": "Service_Agreement.pdf",
+          "page": 1,
+          "text": "text message"
+        },
+        {
+          "name": "Evaluacion_de_taller.pdf",
+          "page": 1,
+          "text": "llamar al teléfono fijo"
+        }
+      ],
+      "rubric": "El aviso inicial se envía por mensaje de texto y, si falla, se llama al fijo de la ficha."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where would I have found the duplicate inspection sheets if I'd visited Punto Lima?",
+      "expected": [
+        {
+          "name": "Floor_Assessment.pdf",
+          "page": 1,
+          "text": "filed in the stockroom"
+        }
+      ],
+      "rubric": "Locate the copies in the stockroom."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué marca de máquina de coser utilizabais en las prácticas de los lunes en Punto Lima?",
+      "expected": [],
+      "rubric": "No figura la marca de ninguna máquina."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "compare",
+      "question": "When sizing the collection racks, what holding period did you have to plan for at Punto Lima and how much longer do we keep finished orders here?",
+      "expected": [
+        {
+          "name": "Carta_de_motivacion.pdf",
+          "page": 1,
+          "text": "90 días naturales"
+        },
+        {
+          "name": "Service_Agreement.pdf",
+          "page": 2,
+          "text": "120 calendar days"
+        }
+      ],
+      "rubric": "Compare both periods from first notice and give the 30 additional calendar days at Fern Thread."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál es la nota mínima para aprobar la prueba de supervisión de Fern Thread?",
+      "expected": [],
+      "rubric": "Los criterios no establecen una nota de corte."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many people reported directly to you when you were organising alterations at Punto Lima?",
+      "expected": [],
+      "rubric": "The size of the reporting team is absent."
+    }
+  ]
+}

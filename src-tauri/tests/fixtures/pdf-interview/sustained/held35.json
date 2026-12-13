@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "mill_reference.pdf",
+      "pages": [
+        "To the selection panel\nI supervised the applicant in the weaving room during our last collection of upholstery fabrics. She set up the looms for a herringbone weave and delivered a usable width of 146 cm across the collection. We excluded the selvedges when measuring the cloth.\nHer most useful contribution was a set of transparent templates for checking the alignment of the pattern. The night shift adopted them after she demonstrated how to spot a sideways drift before cutting the fabric.",
+        "Reference continued / Production duties\nThe applicant took an average of 35 minutes to change from one pattern to another, measured from the last good pick to the first approved piece of the new design. She recorded each change in the loom book.\nUnder our sampling plan she inspected every sixth roll in full. She marked faults on the selvedge with yellow chalk so that the cutters could find the affected sections. I would gladly recommend her for another technical post in weaving."
+      ]
+    },
+    {
+      "name": "pedido.pdf",
+      "pages": [
+        "Pedido de tejido para fundas de asiento\nArtículo solicitado. Tejido de tapicería con ligamento de tafetán y acabado mate. Se admiten variaciones leves de tono entre partidas siempre que se identifiquen por separado en el albarán. La muestra de color aprobada por el cliente se devolverá con la primera entrega.\nMedidas de referencia. El ancho útil mínimo será de 150 cm, sin contar los orillos. El gramaje nominal de la tela acabada será de 265 g/m². El taller de corte recibirá las piezas enrolladas y sin dobleces.",
+        "Condiciones de recepción de la mercancía\nControl. Se revisará a fondo uno de cada cinco rollos de la partida. El encogimiento longitudinal después del primer lavado no podrá superar el 3,0 %. Las piezas con defectos visibles se apartarán para que el cliente decida si las acepta.\nPresentación. Cada pieza se enrollará sobre un tubo de cartón reciclado. La etiqueta de lote irá en el interior del tubo para que se pueda leer sin quitar la envoltura exterior. Las piezas de distinto tono viajarán en paquetes separados."
+      ]
+    },
+    {
+      "name": "simulacro.pdf",
+      "pages": [
+        "Simulacro de entrevista / Desarrollo de producto\n¿Qué llevarías al telar para enseñar tu forma de trabajar?\nPrepararía una mezcla de lino y algodón. Me interesa cómo cambia la textura de la superficie cuando la luz entra de lado. Usaría una hoja de olivo como motivo central y la repetiría en diagonal para que se aprecie desde lejos.\n¿Cuánta tela harías en esa primera tirada?\nTejería una pieza de 40 metros. Así podría cortar varias fundas completas y reservar un tramo para probar distintas costuras en el taller.",
+        "Simulacro de entrevista / Organización del trabajo\n¿Qué compromiso asumirías para el cambio de dibujo?\nMi meta sería dejarlo en 25 minutos desde la última pasada buena hasta la aprobación de la primera pieza nueva. Prepararía las fichas del siguiente dibujo mientras el telar sigue trabajando con el anterior.\n¿Cómo avisarías al equipo de corte de un fallo en la tela?\nPondría una cinta azul en el orillo a la altura de cada defecto. Durante la entrevista enseñaría cómo queda visible la punta de la cinta incluso después de enrollar la pieza."
+      ]
+    },
+    {
+      "name": "fabric_assessment.pdf",
+      "pages": [
+        "Fabric assessment / Sample as received\nThe laboratory received a single roll of uncut upholstery material wound around a wooden core. The sample measured 25 metres in length. Its outer wrap was intact and the delivery slip matched the roll label.\nFibre analysis identified the material as 100% cotton. The average mass per unit area was 273 g/m², measured on specimens from the middle and both ends of the piece. No decorative threads were removed before weighing.",
+        "Fabric assessment / Dimensional change\nThe technician marked a rectangle on each specimen before the first wash. After washing, the specimens rested flat for 24 hours before the marks were measured again. The same metal ruler was used throughout.\nThe mean lengthwise shrinkage was 3.6% after that first wash. The horizontal guide marks remained parallel on all specimens. The laboratory returned the washed pieces and the unused fabric to the workshop in separate envelopes."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the usable width I achieved at my last mill clear the minimum on this order? How far off am I?",
+      "expected": [
+        {
+          "name": "mill_reference.pdf",
+          "page": 1,
+          "text": "146 cm"
+        },
+        {
+          "name": "pedido.pdf",
+          "page": 1,
+          "text": "150 cm"
+        }
+      ],
+      "rubric": "The previous width of 146 cm falls 4 cm short of the 150 cm minimum."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas trabajaban conmigo en la sección de tejeduría de mi anterior fábrica?",
+      "expected": [],
+      "rubric": "La referencia menciona la sección y los turnos, pero no da el tamaño del equipo."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué motivo pensaba repetir en diagonal en la pieza que quiero enseñar en la entrevista?",
+      "expected": [
+        {
+          "name": "simulacro.pdf",
+          "page": 1,
+          "text": "hoja de olivo"
+        }
+      ],
+      "rubric": "La candidata propone una hoja de olivo."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What price per metre did the customer agree to pay for the upholstery fabric?",
+      "expected": [],
+      "rubric": "There is no agreed unit price in the order."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si aplicamos las condiciones del pedido al primer lavado del laboratorio, ¿qué encogimiento se admite y qué resultado dio la muestra?",
+      "expected": [
+        {
+          "name": "pedido.pdf",
+          "page": 2,
+          "text": "3,0 %"
+        },
+        {
+          "name": "fabric_assessment.pdf",
+          "page": 2,
+          "text": "3.6%"
+        }
+      ],
+      "rubric": "El máximo longitudinal es del 3,0 % y la muestra encogió un 3,6 %. Supera el límite."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos minutos tendría que recortar en cada cambio de dibujo para pasar de mi media anterior a la meta que doy en el simulacro?",
+      "expected": [
+        {
+          "name": "mill_reference.pdf",
+          "page": 2,
+          "text": "35 minutes"
+        },
+        {
+          "name": "simulacro.pdf",
+          "page": 2,
+          "text": "25 minutos"
+        }
+      ],
+      "rubric": "Pasar de una media de 35 minutos a la meta de 25 exige recortar 10 minutos."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many abrasion cycles did the lab sample withstand before showing wear?",
+      "expected": [],
+      "rubric": "No abrasion test result is provided."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Is the fibre mix I plan to pitch the same as the material the lab identified? Tell me what each one contains.",
+      "expected": [
+        {
+          "name": "simulacro.pdf",
+          "page": 1,
+          "text": "mezcla de lino y algodón"
+        },
+        {
+          "name": "fabric_assessment.pdf",
+          "page": 1,
+          "text": "100% cotton"
+        }
+      ],
+      "rubric": "The pitch uses linen and cotton. The lab sample was pure cotton."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué marca de telar utilizaba yo para producir la colección de tapicería anterior?",
+      "expected": [],
+      "rubric": "La carta de referencia no identifica la marca de los telares."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "positive",
+      "question": "According to my referee, what did I make to help the night shift check pattern alignment?",
+      "expected": [
+        {
+          "name": "mill_reference.pdf",
+          "page": 1,
+          "text": "transparent templates"
+        }
+      ],
+      "rubric": "The applicant made transparent templates."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would I have to inspect rolls more often for this order than I did in my previous job? Give me both sampling intervals.",
+      "expected": [
+        {
+          "name": "pedido.pdf",
+          "page": 2,
+          "text": "uno de cada cinco rollos"
+        },
+        {
+          "name": "mill_reference.pdf",
+          "page": 2,
+          "text": "every sixth roll"
+        }
+      ],
+      "rubric": "The order requires one in five rolls versus one in six previously, so inspection is more frequent."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué temperatura lavó el laboratorio las probetas antes de volver a medirlas?",
+      "expected": [],
+      "rubric": "Se indica el reposo tras el lavado, pero no la temperatura del agua."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué diferencia de gramaje hay entre la tela que pesó el laboratorio y el valor nominal del pedido?",
+      "expected": [
+        {
+          "name": "fabric_assessment.pdf",
+          "page": 1,
+          "text": "273 g/m²"
+        },
+        {
+          "name": "pedido.pdf",
+          "page": 1,
+          "text": "265 g/m²"
+        }
+      ],
+      "rubric": "El laboratorio midió 273 g/m² frente a los 265 g/m² nominales. Son 8 g/m² más."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What thread count did I settle on for the piece I want to weave for the interview?",
+      "expected": [],
+      "rubric": "The proposal specifies a design and fibre blend but no thread count."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Dónde pide el cliente que coloquemos la etiqueta de lote para poder leerla sin desenvolver la pieza?",
+      "expected": [
+        {
+          "name": "pedido.pdf",
+          "page": 2,
+          "text": "en el interior del tubo"
+        }
+      ],
+      "rubric": "La etiqueta debe colocarse dentro del tubo."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si me preguntan cómo señalo los defectos en el orillo, ¿qué usaba antes y qué material digo en el simulacro que usaría ahora?",
+      "expected": [
+        {
+          "name": "mill_reference.pdf",
+          "page": 2,
+          "text": "yellow chalk"
+        },
+        {
+          "name": "simulacro.pdf",
+          "page": 2,
+          "text": "cinta azul"
+        }
+      ],
+      "rubric": "Antes usaba tiza amarilla y ahora propone una cinta azul."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much fabric did my old mill scrap each month because of alignment problems?",
+      "expected": [],
+      "rubric": "The reference describes alignment checks but gives no monthly scrap figure."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much longer is the first piece I proposed at the mock interview than the roll the lab received? Include both lengths.",
+      "expected": [
+        {
+          "name": "simulacro.pdf",
+          "page": 1,
+          "text": "40 metros"
+        },
+        {
+          "name": "fabric_assessment.pdf",
+          "page": 1,
+          "text": "25 metres"
+        }
+      ],
+      "rubric": "The proposed 40-metre piece is 15 metres longer than the 25-metre laboratory roll."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas fundas terminadas necesita en total el cliente que hizo el pedido?",
+      "expected": [],
+      "rubric": "El pedido describe la tela para las fundas, sin indicar cuántas fundas acabadas se necesitan."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How long did the lab let the washed specimens rest before measuring them again?",
+      "expected": [
+        {
+          "name": "fabric_assessment.pdf",
+          "page": 2,
+          "text": "24 hours"
+        }
+      ],
+      "rubric": "The specimens rested for 24 hours."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could we reuse the type of core the lab roll came on for this order? What material did it come on and what does the customer specify?",
+      "expected": [
+        {
+          "name": "fabric_assessment.pdf",
+          "page": 1,
+          "text": "wooden core"
+        },
+        {
+          "name": "pedido.pdf",
+          "page": 2,
+          "text": "tubo de cartón reciclado"
+        }
+      ],
+      "rubric": "The sample came on a wooden core. The customer requires a recycled cardboard tube, so the same type would not meet the order."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué proporción exacta de lino llevaría la mezcla que quiero presentar en la entrevista?",
+      "expected": [],
+      "rubric": "El simulacro indica las fibras de la mezcla sin fijar sus porcentajes."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cómo explico el cambio de ligamento entre la colección que produje en la fábrica y las fundas que pide este cliente?",
+      "expected": [
+        {
+          "name": "mill_reference.pdf",
+          "page": 1,
+          "text": "herringbone weave"
+        },
+        {
+          "name": "pedido.pdf",
+          "page": 1,
+          "text": "ligamento de tafetán"
+        }
+      ],
+      "rubric": "En la fábrica produjo espiga y el pedido exige tafetán."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which carrier brought the roll to the laboratory for assessment?",
+      "expected": [],
+      "rubric": "The delivery slip is mentioned, but no carrier is named."
+    }
+  ]
+}

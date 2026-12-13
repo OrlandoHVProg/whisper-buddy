@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Trayectoria profesional\n\nResponsable de sala, Palacio del Olmo\n\nDurante cuatro temporadas coordiné un equipo de 14 auxiliares de sala en congresos de medicina y ferias de edición. La mayor jornada de acreditaciones reunió a 1850 asistentes. Organicé los turnos de recepción, el control de colas y la entrega de acreditaciones de prensa.\n\nMi cometido también incluía contratar el mobiliario para las zonas de exposición. Disponía de un presupuesto trimestral de 8700 euros para alquileres y justificaba cada gasto ante la dirección del palacio.",
+        "Experiencia anterior y formación\n\nEn el Centro Arce preparé los espacios para encuentros profesionales. El auditorio principal tenía 620 butacas. En las cenas de clausura coordinaba el servicio de hasta 280 cubiertos con la empresa de catering, sin intervenir en la elaboración de los menús.\n\nCompleté un curso de 36 horas de accesibilidad en eventos. Para la distribución de estands trabajaba con PlanoFeria. Entregaba los planos al equipo de montaje con cinco días de antelación y recogía las solicitudes de cambios en recepción."
+      ]
+    },
+    {
+      "name": "DutyManager.pdf",
+      "pages": [
+        "Event duty manager\nBrindle Forum\n\nThe new manager will lead 18 floor stewards on convention days and supervise guest check-in. We expect up to 2100 delegates on the busiest registration day of the season. Most meetings are for the publishing and travel industries.\n\nThe manager is responsible for booking furniture from approved suppliers within a quarterly rental allowance of 9500 euros. Our finance team processes invoices once the manager has checked the items against a signed delivery slip.",
+        "Working arrangements\n\nThe duty manager must be available for two Saturdays per month. A deputy handles all evening receptions. The morning team starts at 06:45 and opens the loading bay for exhibition contractors.\n\nCandidates should have completed at least 24 hours of training in event accessibility. We use StandSketch to plan booth locations and require the final layout one week before installation. During the first month, the manager will shadow the technical director for three shifts before taking charge of a convention."
+      ]
+    },
+    {
+      "name": "EventStories.pdf",
+      "pages": [
+        "Interview notes - opening rush at Palacio del Olmo\n\nOne morning the queues at the badge desks stretched across the foyer. I moved four stewards from the cloakroom to the badge desks and gave them a list of common spelling errors to check before calling a supervisor.\n\nThe longest wait fell from 26 minutes to 11 minutes. We kept both entrances clear and sent press guests to a separate table near the main doors. Remember to explain how I checked the waiting times with the reception crew.",
+        "Interview notes - dinner at Centro Arce\n\nA plumbing problem ruled out our usual dining room just as a keynote was ending. I moved the whole dinner to the gallery. We served 235 diners there after the catering crew rearranged the tables. Service started only 15 minutes late.\n\nA separate example for the venue tour concerns the auditorium. We once moved a lecture online after a lighting fault. The stream reached 480 viewers. I asked the speaker to repeat audience questions for the remote listeners."
+      ]
+    },
+    {
+      "name": "Visita.pdf",
+      "pages": [
+        "Visita al recinto Brindle Forum\n\nEl auditorio de congresos cuenta con 760 butacas fijas y una cabina de traducción. La galería admite cenas sentadas para 260 comensales. Las recepciones de pie suelen celebrarse en la terraza, donde se puede servir un cóctel para 390 invitados.\n\nEn la zona de acreditaciones hay seis mostradores. El objetivo del recinto es que la espera en la fila más lenta no supere los 12 minutos. El personal de guardarropa recibe formación para apoyar a recepción en las horas punta.",
+        "Logística y servicios del Brindle Forum\n\nEl muelle admite la entrada del primer camión a las 07:15. Hay una zona de espera para transportistas en la calle lateral. El contratista habitual descarga los materiales de los estands antes de que llegue el equipo de iluminación.\n\nLa empresa de mobiliario exige recibir la lista definitiva de piezas cuatro días antes del montaje. En las cenas de empresa, el proveedor de cocina admite un retraso máximo de 20 minutos en el inicio del servicio sin aplicar recargo.\n\nEl personal de la sala vecina, el Pabellón del Río, comparte la zona de descanso con el equipo del foro."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much larger would my team be on a convention day at Brindle than it was at Palacio del Olmo? Can you give me both headcounts?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "14 auxiliares de sala"
+        },
+        {
+          "name": "DutyManager.pdf",
+          "page": 1,
+          "text": "18 floor stewards"
+        }
+      ],
+      "rubric": "The team would grow from 14 at the Olmo to 18 at Brindle, an increase of four."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué salario bruto anual ofrecen para el puesto en el foro?",
+      "expected": [],
+      "rubric": "Debe indicar que falta el salario y evitar atribuir al puesto un presupuesto de alquiler."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si en Brindle se repitiera el atasco de acreditaciones del Olmo, ¿el tiempo de espera que conseguí al final cumpliría el objetivo del foro? ¿Por cuánto?",
+      "expected": [
+        {
+          "name": "EventStories.pdf",
+          "page": 1,
+          "text": "11 minutes"
+        },
+        {
+          "name": "Visita.pdf",
+          "page": 1,
+          "text": "12 minutos"
+        }
+      ],
+      "rubric": "La espera final de 11 minutos queda un minuto por debajo del límite de 12 minutos."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many people could sit in the main auditorium at my earlier job at Centro Arce?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "620 butacas"
+        }
+      ],
+      "rubric": "Identify the 620 seats at Arce."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the exact date of the plumbing incident at Centro Arce?",
+      "expected": [],
+      "rubric": "Acknowledge that the incident is undated."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para hablar de dinero en la entrevista, ¿cuánto manejaba yo al trimestre en el Olmo para alquilar muebles y cuánto tendría en Brindle?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "8700 euros"
+        },
+        {
+          "name": "DutyManager.pdf",
+          "page": 1,
+          "text": "9500 euros"
+        }
+      ],
+      "rubric": "Distinguir los 8700 euros por trimestre del Olmo de los 9500 de Brindle."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué comisión se cobraba por la venta de cada estand en el Olmo, si la había?",
+      "expected": [],
+      "rubric": "Indicar que se desconoce si existía comisión y su cuantía."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would everyone I moved to the gallery for dinner at Arce have fit in Brindle's gallery for a seated meal? How many seats would be left?",
+      "expected": [
+        {
+          "name": "EventStories.pdf",
+          "page": 2,
+          "text": "235 diners"
+        },
+        {
+          "name": "Visita.pdf",
+          "page": 1,
+          "text": "260 comensales"
+        }
+      ],
+      "rubric": "The 235 diners would fit in the 260-seat gallery with 25 seats to spare."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many of the check-in desks at Brindle have a lowered counter for wheelchair users?",
+      "expected": [],
+      "rubric": "State that the number with lowered counters is unknown, even though the total is given."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Al explicar el traslado de la cena del Arce, ¿a cuántos atendimos esa noche y cuál era el máximo que yo coordinaba allí según el currículum?",
+      "expected": [
+        {
+          "name": "EventStories.pdf",
+          "page": 2,
+          "text": "235 diners"
+        },
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "280 cubiertos"
+        }
+      ],
+      "rubric": "Separar los 235 asistentes de esa cena del máximo de 280 cubiertos."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántos sábados al mes tendría que estar disponible en Brindle?",
+      "expected": [
+        {
+          "name": "DutyManager.pdf",
+          "page": 2,
+          "text": "two Saturdays per month"
+        }
+      ],
+      "rubric": "Responder que se piden dos sábados al mes."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What's the name of the supplier I should contact to rent exhibition furniture for Brindle?",
+      "expected": [],
+      "rubric": "Say the supplier is unnamed and do not invent a company."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much time do I get between starting the morning shift and the earliest permitted truck arrival at Brindle? What are the two times?",
+      "expected": [
+        {
+          "name": "DutyManager.pdf",
+          "page": 2,
+          "text": "06:45"
+        },
+        {
+          "name": "Visita.pdf",
+          "page": 2,
+          "text": "07:15"
+        }
+      ],
+      "rubric": "From 06:45 to 07:15 there are 30 minutes."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos idiomas se pueden interpretar a la vez en la cabina del foro?",
+      "expected": [],
+      "rubric": "Señalar que no consta el número de idiomas simultáneos."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Me alcanza el curso de accesibilidad del currículum para lo que exigen en la oferta? ¿Cuántas horas tengo de margen?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "36 horas"
+        },
+        {
+          "name": "DutyManager.pdf",
+          "page": 2,
+          "text": "24 hours"
+        }
+      ],
+      "rubric": "El curso de 36 horas supera en 12 horas el mínimo de 24."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué plataforma emitimos la conferencia cuando falló la iluminación en el Arce?",
+      "expected": [],
+      "rubric": "Reconocer que los documentos omiten la plataforma."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many people did I move from the cloakroom to help with badge collection at Palacio del Olmo?",
+      "expected": [
+        {
+          "name": "EventStories.pdf",
+          "page": 1,
+          "text": "four stewards"
+        }
+      ],
+      "rubric": "Answer that four stewards were reassigned."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If they ask about software for booth layouts, which program can I say I used at Arce and which one does Brindle use?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "PlanoFeria"
+        },
+        {
+          "name": "DutyManager.pdf",
+          "page": 2,
+          "text": "StandSketch"
+        }
+      ],
+      "rubric": "Match PlanoFeria to Arce and StandSketch to Brindle."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Is the deputy at Brindle hired on a permanent contract or just for the convention season?",
+      "expected": [],
+      "rubric": "Say that the contract type is unspecified."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para el montaje en Brindle, ¿qué vence antes, el plano que exige la oferta o la lista de muebles que mencionaron en la visita? ¿Cuáles son los dos plazos?",
+      "expected": [
+        {
+          "name": "DutyManager.pdf",
+          "page": 2,
+          "text": "one week before installation"
+        },
+        {
+          "name": "Visita.pdf",
+          "page": 2,
+          "text": "cuatro días antes del montaje"
+        }
+      ],
+      "rubric": "Primero va el plano una semana antes del montaje y luego la lista de muebles cuatro días antes."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué descuento ofrece la empresa de cocina por reservar varias cenas en Brindle?",
+      "expected": [],
+      "rubric": "Explicar que no consta ningún dato sobre descuentos por volumen."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the delay in my Arce dinner example trigger Brindle's catering surcharge? How does the actual delay compare with the grace period?",
+      "expected": [
+        {
+          "name": "EventStories.pdf",
+          "page": 2,
+          "text": "15 minutes late"
+        },
+        {
+          "name": "Visita.pdf",
+          "page": 2,
+          "text": "20 minutos"
+        }
+      ],
+      "rubric": "No surcharge would apply because the 15-minute delay was within the 20-minute limit."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What score did I get on the final assessment of my accessibility course?",
+      "expected": [],
+      "rubric": "Say the record gives no assessment score."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Para cuántos invitados de pie da la terraza de Brindle si hacemos un cóctel?",
+      "expected": [
+        {
+          "name": "Visita.pdf",
+          "page": 1,
+          "text": "390 invitados"
+        }
+      ],
+      "rubric": "Indicar 390 invitados para un cóctel."
+    }
+  ]
+}

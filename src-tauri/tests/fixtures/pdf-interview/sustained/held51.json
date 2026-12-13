@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Currículum profesional\nCoordinación de exposiciones\nSala del Estuario | Carteles del puerto\nEn la antigua lonja dirigí un equipo de 6 montadores para la instalación de una muestra sobre el comercio marítimo. El montaje completo nos llevó 34 horas desde la entrega de las llaves hasta la apertura al público.\nDurante el primer mes registramos una media de 420 visitas diarias. Para evitar que se formaran colas en la entrada, trasladé la mesa de audioguías al patio cubierto y señalicé un recorrido alternativo para los grupos escolares.",
+        "Archivo del Tranvía | Colección de billetes y planos\nCoordiné el inventario de los fondos antes del traslado al nuevo depósito. Con el lector portátil y una segunda persona al teclado llegamos a revisar 240 fichas por turno. Las discrepancias se anotaban en una hoja de incidencias de color naranja.\nEn la exposición posterior, la caja más pesada que movimos por la rampa pesaba 74 kg. Comprobé con el conservador que la iluminación de los planos originales se mantuviera en 60 lux. Usamos cortinas opacas para controlar la luz de la calle."
+      ]
+    },
+    {
+      "name": "Exhibition_Lead.pdf",
+      "pages": [
+        "Exhibition lead | Lantern Arcade\nThe incoming lead will oversee the opening of a new exhibition of illustrated travel guides. We have booked 8 installers for the build. The entire installation must be finished within 30 hours of getting the keys, including the final walk through with our access adviser.\nA public talk will take place on opening night. The lecture room has 42 seats available for guests. Our visitor team will handle reservations and meet the speaker at the east entrance.",
+        "Collections and communications\nThe exhibition lead will supervise the intake desk. Our target for inventory checks is 270 records per shift. The registrar will provide loan lists in a spreadsheet and resolve conflicting object numbers.\nThe maximum light level for original works on paper is 50 lux. Take a reading before opening each morning and enter it in the gallery log.\nFor the press launch, supply 9 cleared photographs to the communications team. Each image needs a credit line matching the lender's preferred wording."
+      ]
+    },
+    {
+      "name": "Notas_entrevista.pdf",
+      "pages": [
+        "Preparación de la entrevista | Propuesta para la apertura\nQuiero enseñar un ejemplo de cartela de lectura fácil. Mi propuesta es fijar un máximo de 55 palabras por cartela y reservar una línea para indicar de qué colección procede la pieza.\nPara la charla inaugural he previsto 35 asistentes en mi borrador. Llevaré un plano con una zona libre junto al escenario para la intérprete. Me interesa preguntar si se puede cerrar la puerta que comunica con la cafetería mientras dure la charla.",
+        "Material para la conversación sobre logística\nMi propuesta para la gira es llevar 3 cajas de repuesto por si alguna llega con la tapa deformada. Llevaré una muestra de espuma de polietileno para explicar cómo ajustaría el interior a piezas de varios tamaños.\nEn la prueba de selección quiero presentar un paquete de prensa con 12 fotografías autorizadas. Prepararé las imágenes en dos carpetas, una para impresión y otra para redes sociales. Incluiré los créditos en una tabla aparte para que el equipo pueda revisarlos."
+      ]
+    },
+    {
+      "name": "Tour_Report.pdf",
+      "pages": [
+        "River Alphabet | Touring exhibition report\nAt the final venue, the print display drew an average of 560 visits per day during its first month. A volunteer counted entries at the main door. Families tended to spend the most time around the map of the old canals.\nOur longest object label ran to 64 words. Readers found the small type hard to follow, so we put large print copies in a blue binder beside the gallery benches. Teachers borrowed the binder for their group discussions.",
+        "River Alphabet | Return transport\nThe heaviest case on the tour weighed 88 kg, including the frame and the padding. The delivery crew used the goods lift to take it down to the loading bay. We took 5 spare crates on the tour and used one when a lid warped.\nWe marked every empty case with a green triangle so the crew could spot it from across the room. Our last delivery went back to the lender by rail after the road bridge closed for repairs."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would I be managing a bigger installation crew at Lantern Arcade than I did at the old fish market? Give me both headcounts.",
+      "expected": [
+        {
+          "name": "Exhibition_Lead.pdf",
+          "page": 1,
+          "text": "8 installers"
+        },
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "6 montadores"
+        }
+      ],
+      "rubric": "Identify 8 booked installers versus 6 in the previous crew, an increase of 2."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué sueldo anual ofrece la sala para el puesto de coordinación?",
+      "expected": [],
+      "rubric": "Indicar que falta la remuneración anual."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What symbol did the River Alphabet crew use to identify empty cases?",
+      "expected": [
+        {
+          "name": "Tour_Report.pdf",
+          "page": 2,
+          "text": "green triangle"
+        }
+      ],
+      "rubric": "Give both the shape and the colour."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si repitiera el montaje de Carteles del puerto al mismo ritmo, ¿me daría tiempo a cumplir el plazo de Lantern Arcade? Dime las dos duraciones.",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "34 horas"
+        },
+        {
+          "name": "Exhibition_Lead.pdf",
+          "page": 1,
+          "text": "30 hours"
+        }
+      ],
+      "rubric": "El montaje duró 34 horas frente a las 30 permitidas. Se pasaría en 4 horas."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do we know what the lender charged for the last rail shipment on the tour?",
+      "expected": [],
+      "rubric": "Say the rail shipment cost is unspecified."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para hablar de público en la entrevista, ¿qué muestra tuvo más visitas diarias de media el primer mes, la de la lonja o River Alphabet? ¿Qué cifras puedo citar?",
+      "expected": [
+        {
+          "name": "Tour_Report.pdf",
+          "page": 1,
+          "text": "560 visits per day"
+        },
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "420 visitas diarias"
+        }
+      ],
+      "rubric": "Comparar las 560 visitas diarias de River Alphabet con las 420 de la lonja."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many more inventory records would I need to check each shift to go from my tram archive pace to the new job's target? Include both rates.",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "240 fichas por turno"
+        },
+        {
+          "name": "Exhibition_Lead.pdf",
+          "page": 2,
+          "text": "270 records per shift"
+        }
+      ],
+      "rubric": "Compare 240 records per shift at the archive with the target of 270, a gap of 30."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué material pensaba llevar a la entrevista para enseñar el acolchado interior de las cajas?",
+      "expected": [
+        {
+          "name": "Notas_entrevista.pdf",
+          "page": 2,
+          "text": "espuma de polietileno"
+        }
+      ],
+      "rubric": "Identificar la espuma de polietileno."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which company supplied the handheld scanner I used at the tram archive?",
+      "expected": [],
+      "rubric": "State that the scanner supplier is unnamed."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto costaba alquilar una audioguía en Carteles del puerto?",
+      "expected": [],
+      "rubric": "Indicar que no consta la tarifa de las audioguías."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For a question on moving heavy objects, how does the heaviest case I handled at the tram archive compare with the heaviest one on the River Alphabet tour?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "74 kg"
+        },
+        {
+          "name": "Tour_Report.pdf",
+          "page": 2,
+          "text": "88 kg"
+        }
+      ],
+      "rubric": "State both weights, 74 kg at the archive and 88 kg on tour, with the tour case heavier."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Podría usar en Lantern Arcade el mismo nivel de luz que usé para los planos del tranvía? Compara mi lectura con el límite para originales en papel.",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "60 lux"
+        },
+        {
+          "name": "Exhibition_Lead.pdf",
+          "page": 2,
+          "text": "50 lux"
+        }
+      ],
+      "rubric": "La lectura de 60 lux supera en 10 lux el límite de 50 lux."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How long is the probation period for the exhibition lead role?",
+      "expected": [],
+      "rubric": "Explain that no probation period is given."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿De cuánto era la franquicia del seguro de transporte de River Alphabet por cada caja dañada?",
+      "expected": [],
+      "rubric": "Señalar que no figura la franquicia del seguro."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I applied the word limit in my interview notes to the longest River Alphabet label, how much would I have to cut? What are the two word counts?",
+      "expected": [
+        {
+          "name": "Notas_entrevista.pdf",
+          "page": 1,
+          "text": "55 palabras"
+        },
+        {
+          "name": "Tour_Report.pdf",
+          "page": 1,
+          "text": "64 words"
+        }
+      ],
+      "rubric": "Shorten 64 words to the proposed maximum of 55 by cutting 9 words."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para la charla inaugural, ¿cuántas plazas me sobran si va la gente que calculé en mi borrador? Recuérdame el aforo disponible y mi previsión.",
+      "expected": [
+        {
+          "name": "Exhibition_Lead.pdf",
+          "page": 1,
+          "text": "42 seats"
+        },
+        {
+          "name": "Notas_entrevista.pdf",
+          "page": 1,
+          "text": "35 asistentes"
+        }
+      ],
+      "rubric": "Hay 42 plazas para invitados y 35 asistentes previstos. Quedan 7 plazas."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿De qué color era la hoja donde apuntábamos los errores de inventario del Archivo del Tranvía?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "color naranja"
+        }
+      ],
+      "rubric": "La hoja era naranja."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What's the exact date of the opening talk at Lantern Arcade?",
+      "expected": [],
+      "rubric": "The calendar date of the talk is missing."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué idioma de signos utilizará la intérprete en la charla inaugural?",
+      "expected": [],
+      "rubric": "Indicar que no se identifica la lengua de signos."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Am I proposing to bring as many spare crates as the River Alphabet team packed for their tour? Give me the two quantities before any were used.",
+      "expected": [
+        {
+          "name": "Notas_entrevista.pdf",
+          "page": 2,
+          "text": "3 cajas de repuesto"
+        },
+        {
+          "name": "Tour_Report.pdf",
+          "page": 2,
+          "text": "5 spare crates"
+        }
+      ],
+      "rubric": "Distinguish 3 proposed spares from the 5 taken on tour. The proposal has 2 fewer."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where should the visitor team meet the speaker on opening night?",
+      "expected": [
+        {
+          "name": "Exhibition_Lead.pdf",
+          "page": 1,
+          "text": "east entrance"
+        }
+      ],
+      "rubric": "Identify the east entrance."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas fotos autorizadas quiero presentar en la prueba y cuántas pide el puesto para prensa? ¿Me quedo corto?",
+      "expected": [
+        {
+          "name": "Notas_entrevista.pdf",
+          "page": 2,
+          "text": "12 fotografías autorizadas"
+        },
+        {
+          "name": "Exhibition_Lead.pdf",
+          "page": 2,
+          "text": "9 cleared photographs"
+        }
+      ],
+      "rubric": "La propuesta incluye 12 fotografías y se piden 9. Sobran 3."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué grosor en milímetros tiene la espuma que iba a enseñar en la entrevista?",
+      "expected": [],
+      "rubric": "Indicar que falta el grosor de la espuma."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What percentage of the first month's visitors to River Alphabet came in school groups?",
+      "expected": [],
+      "rubric": "Explain that no share of school group visitors is reported."
+    }
+  ]
+}

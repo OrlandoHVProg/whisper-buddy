@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "MemoriaSonora.pdf",
+      "pages": [
+        "Memoria de trabajo | Radio del Puerto\n\nEl reto. La emisora me confió su colección de reportajes de pesca en cinta abierta. Las cajas conservaban las fechas de emisión, pero el orden de las estanterías había cambiado varias veces.\n\nMi aportación. Usé la fecha de emisión al principio de cada nombre de archivo. A continuación escribí el título del reportaje. Digitalicé el sonido a 48 kHz y mantuve los dos canales originales. Al terminar el proyecto había alcanzado una media de 18 cintas por semana.",
+        "Extracto de mi cuaderno de producción\n\nDetecté un zumbido en las primeras transferencias. Al escuchar la señal directamente en el magnetófono comprobé que ya estaba en las grabaciones. Dejé el sonido intacto en las copias de conservación y reduje el zumbido en las de consulta.\n\nElegí al azar el 10 % de las cintas para escucharlas de principio a fin tras la captura. Revisé el inicio y el final de las demás. Entregué los másteres en discos duros externos que el archivo de la emisora recogió en el estudio."
+      ]
+    },
+    {
+      "name": "LabAudit.pdf",
+      "pages": [
+        "Recruiting studio | Internal production audit\n\nScope. The review covers the open reel laboratory where the new archive technician will work. Four tape decks are in service. The monitor speakers share a single source selector.\n\nFinding 1. The team completes an average of 24 tapes per week. There are 310 tapes awaiting transfer on the shelves, excluding prospective commissions.\n\nFinding 2. A file name begins with the inventory code printed on the box. Operators add the programme title after that code. This convention is applied consistently across the laboratory.",
+        "Audit observations | Quality and storage\n\nFinding 3. Staff listen from start to finish to a random sample of 15% of transferred tapes. For the remainder they inspect the waveform and play short excerpts. The most frequent comment in the review log concerns sudden changes in level between interviews.\n\nFinding 4. The studio currently keeps a recovery copy for 45 days after the client accepts delivery. A weekly report lists the copies due for removal. The list is checked against the acceptance register by the production coordinator."
+      ]
+    },
+    {
+      "name": "Pliego.pdf",
+      "pages": [
+        "Pliego de la colección Voces de Barrio\n\nObjeto del encargo. El estudio adjudicatario recibirá 270 cintas abiertas de testimonios vecinales. El primer lote recoge las entrevistas sobre el cierre del mercado. La entrega de originales se hará en cajas numeradas por distrito.\n\nSoportes y derivados. La bobina de mayor diámetro mide 10 pulgadas. Se respetará el orden de las dos caras cuando proceda. El estudio facilitará una copia de consulta en formato MP3 por entrevista para el portal de la colección. Se mantendrá la división por distritos en el portal.",
+        "Condiciones de aceptación\n\nCada entrevista irá acompañada de una ficha de catálogo en formato JSON. Se consignarán el distrito, la signatura y los temas tratados. Cuando una conversación abarque varias cintas, la ficha enumerará todas las signaturas en el orden de reproducción.\n\nEl cliente escuchará una selección de entrevistas antes de firmar el acta de conformidad. El estudio deberá conservar una copia de recuperación durante 90 días a partir de la aceptación de la entrega. Las sustituciones solicitadas dentro de ese plazo llevarán la misma signatura que el original."
+      ]
+    },
+    {
+      "name": "VendorTerms.pdf",
+      "pages": [
+        "Overflow partner | Standard transfer service\n\nBooking. Allow 6 business days between confirmation of a booking and the start of transfers. Use the supplied cartons for all incoming shipments. Our receiving desk checks each carton against the packing list on arrival.\n\nEquipment. The largest reel we can mount measures 7 inches in diameter. We accept mono and stereo recordings. The highest sampling rate available for archival capture is 192 kHz. Choose the rate on the booking form before sending the collection.",
+        "Included in the basic package\n\nMaster delivery. We send preservation masters through a secure download portal. A separate message to the production contact confirms that the files are ready.\n\nListening copies. The only preview format included is AAC. Each preview carries the same identifier as its master so that the two versions can be matched in a media player.\n\nCatalogue export. Our standard service produces one XML file per interview. The export includes subject headings and a free text field for production notes."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si me preguntan por la humedad del almacén, ¿qué porcentaje registró la auditoría?",
+      "expected": [],
+      "rubric": "Aclarar que no hay una medición de humedad."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does my weekly output on the radio project compare with the average for the lab I am interviewing with?",
+      "expected": [
+        {
+          "name": "MemoriaSonora.pdf",
+          "page": 1,
+          "text": "18 cintas por semana"
+        },
+        {
+          "name": "LabAudit.pdf",
+          "page": 1,
+          "text": "24 tapes per week"
+        }
+      ],
+      "rubric": "Give both throughput figures and distinguish the individual project from the lab average."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántos magnetófonos tiene en servicio el laboratorio donde trabajaría?",
+      "expected": [
+        {
+          "name": "LabAudit.pdf",
+          "page": 1,
+          "text": "Four tape decks"
+        }
+      ],
+      "rubric": "Identificar el número de equipos operativos."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What editing software did I use to clean up the radio recordings?",
+      "expected": [],
+      "rubric": "State that the editing application is unspecified."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué frecuencia de muestreo usé en la radio y hasta cuánto llega el proveedor externo?",
+      "expected": [
+        {
+          "name": "MemoriaSonora.pdf",
+          "page": 1,
+          "text": "48 kHz"
+        },
+        {
+          "name": "VendorTerms.pdf",
+          "page": 1,
+          "text": "192 kHz"
+        }
+      ],
+      "rubric": "Diferenciar la frecuencia utilizada del máximo que admite el proveedor."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would our usual recovery period cover the neighbourhood collection, and how long are the current and required retention periods?",
+      "expected": [
+        {
+          "name": "LabAudit.pdf",
+          "page": 2,
+          "text": "45 days"
+        },
+        {
+          "name": "Pliego.pdf",
+          "page": 2,
+          "text": "90 días"
+        }
+      ],
+      "rubric": "Identify the current and required retention periods after acceptance and note the shortfall."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Why did I leave the hum in the preservation copies of the radio material?",
+      "expected": [
+        {
+          "name": "MemoriaSonora.pdf",
+          "page": 2,
+          "text": "ya estaba en las grabaciones"
+        }
+      ],
+      "rubric": "Explain that the hum was present in the source recordings."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Para calcular horas de trabajo, ¿cuánto dura la entrevista más larga de Voces de Barrio?",
+      "expected": [],
+      "rubric": "Señalar que no se indica la duración máxima de las entrevistas."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si subcontratamos las copias de consulta, ¿qué formato incluye el paquete básico y cuál exige el portal de Voces de Barrio?",
+      "expected": [
+        {
+          "name": "VendorTerms.pdf",
+          "page": 2,
+          "text": "AAC"
+        },
+        {
+          "name": "Pliego.pdf",
+          "page": 1,
+          "text": "MP3"
+        }
+      ],
+      "rubric": "Identificar los dos formatos y advertir que son distintos."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many technicians worked together to achieve the weekly average in the studio audit?",
+      "expected": [],
+      "rubric": "Say that the size of the production team is unknown."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "When I explain how I name files, what did I put first at the radio station and what goes first in this lab?",
+      "expected": [
+        {
+          "name": "MemoriaSonora.pdf",
+          "page": 1,
+          "text": "fecha de emisión"
+        },
+        {
+          "name": "LabAudit.pdf",
+          "page": 1,
+          "text": "inventory code"
+        }
+      ],
+      "rubric": "Specify the leading field for each naming convention."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué año se emitió el reportaje de pesca más antiguo de mi proyecto de radio?",
+      "expected": [],
+      "rubric": "Indicar que no se facilita el año de la primera emisión."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "De cada cien cintas, ¿cuántas escuchaba yo enteras en la radio y cuántas revisan así en el laboratorio?",
+      "expected": [
+        {
+          "name": "MemoriaSonora.pdf",
+          "page": 2,
+          "text": "10 %"
+        },
+        {
+          "name": "LabAudit.pdf",
+          "page": 2,
+          "text": "15%"
+        }
+      ],
+      "rubric": "Dar la proporción de escuchas completas de cada equipo."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which carrier does the overflow partner require us to use when shipping reels?",
+      "expected": [],
+      "rubric": "Say that there is no named shipping carrier."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could the outside supplier mount the largest reel in the neighbourhood collection? What are the two diameters?",
+      "expected": [
+        {
+          "name": "Pliego.pdf",
+          "page": 1,
+          "text": "10 pulgadas"
+        },
+        {
+          "name": "VendorTerms.pdf",
+          "page": 1,
+          "text": "7 inches"
+        }
+      ],
+      "rubric": "Give the largest client reel and the supplier limit in inches and conclude that the reel is too large."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Con qué margen tengo que reservar al proveedor para que empiece las transferencias?",
+      "expected": [
+        {
+          "name": "VendorTerms.pdf",
+          "page": 1,
+          "text": "6 business days"
+        }
+      ],
+      "rubric": "Dar el plazo en días laborables desde la confirmación."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué tipo de archivo exporta el proveedor para el catálogo y cuál pide el pliego?",
+      "expected": [
+        {
+          "name": "VendorTerms.pdf",
+          "page": 2,
+          "text": "XML file"
+        },
+        {
+          "name": "Pliego.pdf",
+          "page": 2,
+          "text": "formato JSON"
+        }
+      ],
+      "rubric": "Distinguir la exportación estándar y el formato de ficha solicitado."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What brand of monitor speakers would I be using in the lab?",
+      "expected": [],
+      "rubric": "Explain that no speaker brand is listed."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What are the interviews in the first neighbourhood batch about?",
+      "expected": [
+        {
+          "name": "Pliego.pdf",
+          "page": 1,
+          "text": "el cierre del mercado"
+        }
+      ],
+      "rubric": "Identify the closure of the market."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué importe cubre el seguro de transporte de las cintas que mandemos al proveedor?",
+      "expected": [],
+      "rubric": "Aclarar que no se especifica ninguna cantidad asegurada."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How did I get the masters to the radio archive, and how would the overflow partner deliver theirs?",
+      "expected": [
+        {
+          "name": "MemoriaSonora.pdf",
+          "page": 2,
+          "text": "discos duros externos"
+        },
+        {
+          "name": "VendorTerms.pdf",
+          "page": 2,
+          "text": "secure download portal"
+        }
+      ],
+      "rubric": "Contrast the physical drives used for the archive with the supplier download portal."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para hablar de carga de trabajo, ¿cuántas cintas había ya pendientes en el estudio y cuántas se sumarían con el encargo de Voces de Barrio?",
+      "expected": [
+        {
+          "name": "LabAudit.pdf",
+          "page": 1,
+          "text": "310 tapes"
+        },
+        {
+          "name": "Pliego.pdf",
+          "page": 1,
+          "text": "270 cintas"
+        }
+      ],
+      "rubric": "Separar el volumen acumulado y el volumen adicional del encargo."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many different people were interviewed for the neighbourhood collection?",
+      "expected": [],
+      "rubric": "Clarify that the number of people interviewed is not supplied."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto cobra el proveedor por cada hora de audio digitalizada con el paquete básico?",
+      "expected": [],
+      "rubric": "Indicar que falta la tarifa por hora de audio."
+    }
+  ]
+}

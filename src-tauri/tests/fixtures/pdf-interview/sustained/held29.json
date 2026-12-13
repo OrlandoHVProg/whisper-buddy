@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "bitacora.pdf",
+      "pages": [
+        "Turno de mañana. Primera tintura de la sarga Cobalto en planta.\n\nRecibí las piezas de algodón ya descrudadas. Programé la fijación a 64 grados y anoté la hora de entrada de cada carro. Al salir del baño vi unas franjas claras en la primera pieza. Separé esa pieza y avisé a mantenimiento.\n\nEl resto del lote dio una diferencia de color media de 1,4 unidades frente a la muestra patrón. Hice la comparación en cabina con el iluminante D65 y guardé un retal de cada extremo para la reunión de calidad.",
+        "Cierre de campaña. Apuntes para explicar mis cambios en la línea de acabado.\n\nInstalé un contador en la entrada de agua limpia y ajusté el lavado a contracorriente. Al cerrar el mes, el consumo medio de la línea había pasado de 23 a 16 litros por kilo de tejido. El recuento incluye las limpiezas entre colores.\n\nProbé también una pauta de corte para el pedido de uniformes. Todos los rollos de prueba quedaron con 46 metros útiles. Reservé los recortes para las prácticas del taller de costura."
+      ]
+    },
+    {
+      "name": "supply-terms.pdf",
+      "pages": [
+        "Uniform fabric purchase agreement. Annex on shade and dimensions.\n\nThe buyer will provide a sealed master swatch of the Cobalt twill. The mean colour difference from that swatch must not exceed 1.2 units. All comparisons for acceptance must use illuminant TL84 in a viewing cabinet. Both parties will retain a signed duplicate of the master.\n\nEach roll must have a usable width of at least 150 centimetres, excluding the selvedges. The inspector shall measure the width at the start, middle and end of the roll. A narrow section may be cut out before resubmission.",
+        "Conditions for release of the uniform order.\n\nThe mill shall report monthly fresh water consumption for the finishing line, including cleaning between shades. The agreed ceiling is 18 litres per kilogram of fabric. The buyer may request copies of meter readings.\n\nA finished roll must contain at least 50 usable metres. The permitted rate of visible weaving defects is 8 per 100 metres at most. Each outer wrapper must carry the batch number in a linear barcode. The packing list must follow the sequence in which the rolls are loaded."
+      ]
+    },
+    {
+      "name": "lab-cards.pdf",
+      "pages": [
+        "Bench card Cobalt. Cotton twill, blue shade. Purpose of trial.\n\nReproduce the pale bands observed on the first piece from the dye house. Two strips came from the same undyed remnant. The technician set the fixation bath to 68 degrees Celsius for both strips. One strip stayed folded lengthwise during immersion while the other was kept flat.\n\nResult and disposition.\n\nOnly the folded strip showed a pale band. The technician mounted both strips on grey card and sent them to the mill for discussion. This trial did not establish the cause of the original marks.",
+        "Bench card Willow. Dimensional stability of the lining fabric.\n\nTest conditions. The laboratory cut four square specimens away from the edges. Each specimen went through one wash at 40 degrees Celsius with the same neutral detergent. After washing, the specimens were dried flat on mesh racks before the second measurement.\n\nReadout. Mean shrinkage along the warp was 2.4 percent. The technician circled the warp arrow on each specimen in green pencil and filed the original measurement sheets with the retained samples."
+      ]
+    },
+    {
+      "name": "acta.pdf",
+      "pages": [
+        "Acta de recepción en el almacén de confección. Pedido de uniformes, sarga Cobalto.\n\nLa comisión dejó constancia de que el menor ancho útil medido sin orillos fue de 153 centímetros. Para medirlo se extendieron las piezas sin tensión sobre la mesa de corte. El recuento de defectos visibles de tejeduría arrojó 6 por cada 100 metros.\n\nLa encargada de recepción pidió repetir la revisión de las envolturas con luz natural. Se acordó conservar los embalajes originales hasta cerrar la inspección y reunir las fotografías en una carpeta compartida.",
+        "Acuerdos de la comisión sobre el forro Willow.\n\nEl taller presentó los resultados de su propia prueba. Se lavaron cinco probetas a 30 grados en un solo ciclo y se dejaron secar colgadas de una barra. La media de encogimiento en la dirección de la urdimbre fue del 2,8 por ciento. El taller empleó detergente neutro.\n\nAntes de encargar otra serie, la comisión solicitó unificar el procedimiento con el laboratorio. El equipo de patronaje se hará cargo de custodiar las probetas del taller. La decisión sobre el corte del forro queda pendiente."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "kind": "positive",
+      "lang": "es",
+      "question": "¿Qué hiciste con la primera pieza de Cobalto cuando viste las franjas claras?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 1,
+          "text": "Separé esa pieza y avisé a mantenimiento"
+        }
+      ],
+      "rubric": "Indicar que apartó la pieza y avisó a mantenimiento."
+    },
+    {
+      "id": "q02",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Can you tell us the fibre weight per square metre of the Cobalt twill you worked on?",
+      "expected": [],
+      "rubric": "State that the fabric weight per unit area is missing."
+    },
+    {
+      "id": "q03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Si tuvieras que repetir la evaluación de color para el comprador, ¿qué iluminante cambiarías y por cuál?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 1,
+          "text": "iluminante D65"
+        },
+        {
+          "name": "supply-terms.pdf",
+          "page": 1,
+          "text": "illuminant TL84"
+        }
+      ],
+      "rubric": "Identificar el iluminante usado en planta y el que exige el contrato."
+    },
+    {
+      "id": "q04",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Did the lab reproduce your dye house fixation temperature for Cobalt? How far apart were the two settings?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 1,
+          "text": "64 grados"
+        },
+        {
+          "name": "lab-cards.pdf",
+          "page": 1,
+          "text": "68 degrees Celsius"
+        }
+      ],
+      "rubric": "Give both temperatures and explain that the bench setting was four degrees higher."
+    },
+    {
+      "id": "q05",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué concentración de colorante por litro preparaste para el baño de Cobalto?",
+      "expected": [],
+      "rubric": "Explicar que falta la concentración del colorante en el baño."
+    },
+    {
+      "id": "q06",
+      "kind": "positive",
+      "lang": "en",
+      "question": "When the lab tried to recreate the pale bands, which of the two strips actually showed the problem?",
+      "expected": [
+        {
+          "name": "lab-cards.pdf",
+          "page": 1,
+          "text": "Only the folded strip"
+        }
+      ],
+      "rubric": "Only the strip folded during immersion developed a pale band."
+    },
+    {
+      "id": "q07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Tomando solo las cifras, ¿en cuánto se aparta la diferencia de color que mediste en planta del máximo pactado para Cobalto?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 1,
+          "text": "1,4 unidades"
+        },
+        {
+          "name": "supply-terms.pdf",
+          "page": 1,
+          "text": "1.2 units"
+        }
+      ],
+      "rubric": "Dar la media y el máximo. La media supera el máximo en 0,2 unidades. Las condiciones de iluminación difieren."
+    },
+    {
+      "id": "q08",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What rebate did the buyer negotiate for accepting a roll with a shade mismatch?",
+      "expected": [],
+      "rubric": "Explain that the documents give no rebate for a shade mismatch."
+    },
+    {
+      "id": "q09",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos rollos llegaron en la primera entrega del pedido de uniformes?",
+      "expected": [],
+      "rubric": "Indicar que la cantidad de rollos de la primera entrega no figura en el acta ni en el contrato."
+    },
+    {
+      "id": "q10",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Would the narrowest usable section that receiving measured clear the buyer's width requirement, and by how much?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 1,
+          "text": "153 centímetros"
+        },
+        {
+          "name": "supply-terms.pdf",
+          "page": 1,
+          "text": "150 centimetres"
+        }
+      ],
+      "rubric": "Give both widths. The narrowest measured width is three centimetres above the minimum."
+    },
+    {
+      "id": "q11",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Con el recuento de tejeduría que se hizo en el almacén, ¿cuántos defectos más por cien metros habría permitido el contrato?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 1,
+          "text": "6 por cada 100 metros"
+        },
+        {
+          "name": "supply-terms.pdf",
+          "page": 2,
+          "text": "8 per 100 metres"
+        }
+      ],
+      "rubric": "Indicar la tasa observada y el máximo contratado. El margen era de dos defectos por cien metros."
+    },
+    {
+      "id": "q12",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which company supplied the fresh water meter you installed on the finishing line?",
+      "expected": [],
+      "rubric": "Acknowledge that the meter supplier is unspecified."
+    },
+    {
+      "id": "q13",
+      "kind": "positive",
+      "lang": "es",
+      "question": "¿Qué pide el comprador que figure en la envoltura exterior de cada rollo y en qué formato?",
+      "expected": [
+        {
+          "name": "supply-terms.pdf",
+          "page": 2,
+          "text": "batch number in a linear barcode"
+        }
+      ],
+      "rubric": "Identificar el número de lote y el formato de código de barras lineal."
+    },
+    {
+      "id": "q14",
+      "kind": "compare",
+      "lang": "en",
+      "question": "After your changes to the finishing line, where did monthly water use land relative to the contractual ceiling?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 2,
+          "text": "16 litros por kilo"
+        },
+        {
+          "name": "supply-terms.pdf",
+          "page": 2,
+          "text": "18 litres per kilogram"
+        }
+      ],
+      "rubric": "Give the final consumption and the cap. The line finished two litres per kilogram below the ceiling."
+    },
+    {
+      "id": "q15",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuánto dinero ahorró la fábrica en la factura mensual de agua después del ajuste?",
+      "expected": [],
+      "rubric": "No hay importe de ahorro ni datos suficientes para calcularlo a partir del consumo por kilo."
+    },
+    {
+      "id": "q16",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Suppose we sent your trial rolls straight to the uniform buyer. Would their usable length qualify, and what would the gap be per roll?",
+      "expected": [
+        {
+          "name": "bitacora.pdf",
+          "page": 2,
+          "text": "46 metros útiles"
+        },
+        {
+          "name": "supply-terms.pdf",
+          "page": 2,
+          "text": "50 usable metres"
+        }
+      ],
+      "rubric": "Quote the trial length and the required minimum. Each roll would be four metres short."
+    },
+    {
+      "id": "q17",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How long did the Willow specimens spend in the wash, in minutes?",
+      "expected": [],
+      "rubric": "Explain that a cycle count and a temperature do not give the wash duration."
+    },
+    {
+      "id": "q18",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Para unificar los ensayos de Willow, ¿qué diferencia de temperatura de lavado tendrías que resolver entre el taller y el laboratorio?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 2,
+          "text": "30 grados"
+        },
+        {
+          "name": "lab-cards.pdf",
+          "page": 2,
+          "text": "40 degrees Celsius"
+        }
+      ],
+      "rubric": "Especificar las dos temperaturas. El taller lavó diez grados por debajo del laboratorio."
+    },
+    {
+      "id": "q19",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué marca de detergente neutro usó el taller para lavar el forro?",
+      "expected": [],
+      "rubric": "Reconocer que solo consta el tipo de detergente. La marca queda sin especificar."
+    },
+    {
+      "id": "q20",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Before comparing the Willow results, could you walk me through how the workshop and the lab each dried their samples?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 2,
+          "text": "colgadas de una barra"
+        },
+        {
+          "name": "lab-cards.pdf",
+          "page": 2,
+          "text": "dried flat on mesh racks"
+        }
+      ],
+      "rubric": "Contrast the workshop's hanging method with the laboratory's flat drying on mesh racks."
+    },
+    {
+      "id": "q21",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Quién midió más encogimiento de urdimbre en Willow, el laboratorio o el taller, y por cuántos puntos porcentuales?",
+      "expected": [
+        {
+          "name": "lab-cards.pdf",
+          "page": 2,
+          "text": "2.4 percent"
+        },
+        {
+          "name": "acta.pdf",
+          "page": 2,
+          "text": "2,8 por ciento"
+        }
+      ],
+      "rubric": "Dar ambas medias y señalar que la del taller supera a la del laboratorio en 0,4 puntos porcentuales."
+    },
+    {
+      "id": "q22",
+      "kind": "positive",
+      "lang": "en",
+      "question": "Who was put in charge of keeping the workshop's Willow specimens after the committee meeting?",
+      "expected": [
+        {
+          "name": "acta.pdf",
+          "page": 2,
+          "text": "equipo de patronaje"
+        }
+      ],
+      "rubric": "Identify the pattern-making team as the designated custodian."
+    },
+    {
+      "id": "q23",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué tolerancia de encogimiento fijó el cliente para aceptar el forro Willow?",
+      "expected": [],
+      "rubric": "Indicar que las medias de ensayo no establecen una tolerancia de aceptación del cliente."
+    },
+    {
+      "id": "q24",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What date did the committee set for the next joint Willow test?",
+      "expected": [],
+      "rubric": "State that the materials give no scheduled date for a joint test."
+    }
+  ]
+}

@@ -1,0 +1,370 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Quality engineer at Tessel Quay, a ticketing platform for touring exhibitions, since March 2023. I own the booking checks in Playwright and TypeScript. Our team ships small changes throughout the week and keeps a separate suite for venue imports.\nI split the browser suite by historical run time and gave each worker an isolated seat map. Median time to a pre-merge verdict fell from 21 to 8 minutes. The nightly import tests stayed on their own schedule.\nI replaced arbitrary pauses with checks on the final seat state. Flaky failures fell from 6% to 1.5% of first runs. We kept the original failure trace even when a second attempt passed, so developers could reproduce timing issues locally.\nI led a review of defects reported after release. A weekly meeting with customer support cut median triage time to 14 hours. We identified the ticket type in each report and assigned one engineer to follow the issue through to closure.\nFor translated receipts I automated checks in English and Italian. I used fixed purchase dates and test venues with accented names to detect truncated labels. I also wrote a guide to reproducing receipt errors in a browser with a fresh profile.",
+        "Earlier experience at Copper Thimble Freight, July 2020 to February 2023. I worked on parcel collection software for shared lockers. My first project was a simulator that let support staff practice marking a parcel as damaged.\nI wrote consumer contract tests with Pact for parcel status events. The checks caught a change in the type of the pickup code before the producer shipped. We maintained examples of both completed and abandoned collections.\nI tested the locker dashboard with a screen reader and documented a focus trap in the damage dialog. The fix restored keyboard access to the cancel button. I paired with a designer to add the same check to the component review.\nFor load tests I generated batches with different parcel sizes and measured the search service in isolation. At 180 requests per second, the 95th percentile for parcel lookup was 340 milliseconds. I shared the raw timing data with the service owner.\nI coached three junior testers through fortnightly pairing sessions. Each tester took ownership of a small regression suite and presented a change at our engineering demo. I also ran a short workshop on writing useful failure messages for test reports."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Bruma Pasaje busca una persona de ingeniería de calidad para su plataforma de reservas de ferris. Trabajarás con el equipo de venta y embarque. Nuestro reto inmediato consiste en probar cambios de tarifa sin interrumpir la venta de billetes.\nCuidarás el tiempo de respuesta de la integración continua. La mediana de las pruebas previas a la fusión debe ser inferior a diez minutos. Cada propuesta de cambio incluirá la duración de las pruebas y un enlace al informe de fallos.\nLas terminales del puerto pueden quedarse sin red durante el embarque. La prueba sin conexión debe cubrir la lectura de billetes y su posterior sincronización. Una persona de operaciones revisará el resultado con el equipo de desarrollo.\nValoramos experiencia en accesibilidad para la venta asistida. Pedimos comprobar con teclado y lector de pantalla el formulario de pasajeros. La persona responsable de diseño participará en la definición de los criterios de aceptación.\nAntes de cada campaña revisamos los recibos de compra que reciben los viajeros. Exigimos pruebas de recibos en español, inglés e italiano. También verificamos que se vea el nombre completo del trayecto cuando el puerto de origen tiene un nombre compuesto.",
+        "El equipo de integraciones gestiona avisos para las agencias que venden nuestros billetes. Buscamos experiencia en pruebas de contrato de eventos de cancelación. Las agencias deben poder interpretar los avisos aunque se añadan campos opcionales.\nCada mañana se priorizan los defectos que llegan de producción. El objetivo es una mediana de clasificación inicial de doce horas como máximo. Atención al cliente indicará si el fallo impide embarcar o afecta al cobro de la reserva.\nEl puesto incluye acompañar a dos personas en formación cada semana. Queremos que ganen autonomía al diseñar regresiones y aprendan a proponer casos a partir de consultas reales de los viajeros. El equipo reserva horas de trabajo para estas sesiones.\nLa fase técnica incluye una demostración de pruebas de veinte minutos. Después dedicaremos diez minutos a preguntas del panel. Se puede compartir pantalla con datos inventados o presentar una grabación comentada de un proyecto personal.\nTrabajamos a distancia y nos reunimos en la oficina dos jueves al trimestre. Contamos con un entorno de ensayo que reproduce los horarios de los puertos. Para reservarlo hay que indicar qué ruta y qué tipo de embarcación se quieren simular."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Notas para la entrevista en Bruma Pasaje. En la historia de las pruebas intermitentes, abrir con el resultado y explicar el cálculo en la pizarra. Usar como ejemplo ficticio 15 fallos sobre 1000 primeras ejecuciones. Aclarar que los reintentos se cuentan aparte.\nPara hablar de accesibilidad, llevar un vídeo corto con el recorrido del foco al cerrar una ventana. Mostrar primero el error y después la corrección. Evitar que el cursor del ratón tape el contorno del botón activo durante la reproducción.\nPreparar una gráfica de latencia con una línea horizontal. La referencia elegida para el ensayo es de 400 milisegundos en el percentil 95 de búsqueda de paquetes. Explicar por qué una media podría ocultar la espera de los usuarios más lentos.\nSi surge la cuestión de los datos de prueba, describir la creación de pasajeros ficticios. El generador de ejemplo usa la semilla 731 para repetir los mismos apellidos. Llevar un formulario cumplimentado por si el panel pide ver un resultado.\nReservar el cierre para preguntas sobre el equipo. Preguntar cómo eligen los itinerarios más delicados cuando se acerca una festividad y quién revisa los informes de las terminales antes de un fin de semana largo.",
+        "Rehearsal plan for the technical round. My timed demo takes 17 minutes, including the introduction. Keep the recording on the laptop in case the video call drops. Leave the last slide on screen while the panel asks questions.\nFor the offline boarding exercise I will scan two tickets in airplane mode, reconnect and check for duplicate entries. I want to show the local count before the connection returns and then compare it with the list at the gate.\nTo extend the receipt tests, I will start with a Spanish fixture for a return trip. Choose a route where the two ports have long names. Bring a mock receipt with the fare and the passenger name highlighted so the panel can see which labels are under review.\nIn the discussion about release risk, use a small table of journeys affected by a fare change. Explain which tests could run overnight and which ones need to finish before anyone can approve the change. Ask who signs off on unusual routes.\nI will bring a spare copy of the demo as a sequence of six screenshots. A teammate acting as the interviewer suggested pausing after the first failed check to let the panel describe what they would investigate next."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archived workshop brief from the fictional Lantern Jet railway academy. This exercise was for a training cohort that has since finished. All figures below refer to the academy sandbox and the sample vacancy used in the classroom.\nThe instructor offered a sample salary of 48000 euros for a rail automation role. Trainees could add a mock qualification in test design to the profile supplied with the exercise. The hiring panel was played by two volunteer tutors.\nOne exercise asked trainees to configure Playwright 1.42 for a train timetable app. The workshop kept failure traces for seven days and exported screenshots to a shared folder. Each pair had to submit its report before the end of the lesson.\nTrainees filed passenger complaints in a practice instance of Jira. The supervisor assigned them a priority and asked the class to distinguish the time taken to classify each defect from the time spent fixing it. The sample backlog had 26 tickets.\nThe final exercise tested printed receipts in French and English. The mock printer stopped after forty tickets. The group traced the fault to an empty paper tray and wrote a short checklist for the next class to follow during setup.",
+        "Anexo del antiguo taller ferroviario de Lantern Jet. El grupo practicó con trenes simulados y estaciones inventadas. La academia compartió estos apuntes con los tutores para que pudieran corregir los informes del último ejercicio.\nEl grupo de carga alquiló cuatro máquinas virtuales para simular la consulta de horarios. El informe indica un coste de 90 euros por jornada de prácticas. La gráfica de resultados separaba el tiempo de consulta del tiempo necesario para imprimir el billete.\nEl simulador de andenes guardaba hasta 250 validaciones sin conexión. Después de recuperar la red se comparaba el total local con el registro central. Un tutor preparó billetes repetidos para que el alumnado ensayara la conciliación manual.\nLa evaluación de accesibilidad se hizo con el lector de pantalla NVDA y un teclado de sobremesa. El formulario del ejercicio pedía los datos de una tarjeta de transporte. La corrección valoraba especialmente la secuencia de navegación entre campos.\nLa academia pagaba los viajes a su sede y ofrecía nueve plazas por edición. Los tutores compartieron una plantilla para justificar gastos de tren. También propusieron dedicar la última tarde a ensayar una breve exposición sobre defectos en producción."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "quality01",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does your pre-merge test time at Tessel Quay compare with the median Bruma Pasaje expects?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Median time to a pre-merge verdict fell from 21 to 8 minutes."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "La mediana de las pruebas previas a la fusión debe ser inferior a diez minutos."
+        }
+      ],
+      "rubric": "Compare the drop from 21 to 8 minutes with a target below 10. The new median meets it."
+    },
+    {
+      "id": "quality02",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿El ejemplo de fallos intermitentes que preparaste para la pizarra reproduce la tasa final del currículum?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Flaky failures fell from 6% to 1.5% of first runs."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Usar como ejemplo ficticio 15 fallos sobre 1000 primeras ejecuciones."
+        }
+      ],
+      "rubric": "Calcular que 15 de 1000 primeras ejecuciones equivalen al 1,5 % final del CV. Son cifras de ensayo."
+    },
+    {
+      "id": "quality03",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Which contract testing tool and event type from your freight job would be relevant here, and what kind of event would you cover for our agencies?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I wrote consumer contract tests with Pact for parcel status events."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Buscamos experiencia en pruebas de contrato de eventos de cancelación."
+        }
+      ],
+      "rubric": "Identify Pact for parcel status events and relate that experience to cancellation events for the agencies."
+    },
+    {
+      "id": "quality04",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué pide la oferta para el embarque sin red y cómo piensas demostrar cada paso durante el ejercicio?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "La prueba sin conexión debe cubrir la lectura de billetes y su posterior sincronización."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "scan two tickets in airplane mode, reconnect and check for duplicate entries"
+        }
+      ],
+      "rubric": "Relacionar lectura y sincronización con el plan de escanear dos billetes en modo avión, reconectar y comprobar duplicados."
+    },
+    {
+      "id": "quality05",
+      "kind": "compare",
+      "lang": "en",
+      "question": "What accessibility issue did you find in the locker dashboard, which passenger form checks does our vacancy call for, and what did you plan to show the panel?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I tested the locker dashboard with a screen reader and documented a focus trap in the damage dialog."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Pedimos comprobar con teclado y lector de pantalla el formulario de pasajeros."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "llevar un vídeo corto con el recorrido del foco al cerrar una ventana"
+        }
+      ],
+      "rubric": "Relate the focus trap to keyboard and screen reader checks on the passenger form. Mention the planned video of focus movement."
+    },
+    {
+      "id": "quality06",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿En cuánto tendrías que mejorar la mediana de triaje de incidencias de producción que lograste con soporte para cumplir el objetivo de Bruma Pasaje?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "A weekly meeting with customer support cut median triage time to 14 hours."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "El objetivo es una mediana de clasificación inicial de doce horas como máximo."
+        }
+      ],
+      "rubric": "Comparar las 14 horas de mediana del CV con el máximo de 12 horas y deducir una reducción mínima de dos horas."
+    },
+    {
+      "id": "quality07",
+      "kind": "compare",
+      "lang": "en",
+      "question": "At your stated parcel lookup load, how far was the measured 95th percentile from the reference line you chose for the interview chart?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "At 180 requests per second, the 95th percentile for parcel lookup was 340 milliseconds."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "La referencia elegida para el ensayo es de 400 milisegundos en el percentil 95"
+        }
+      ],
+      "rubric": "State 340 ms at 180 requests per second, 60 ms below the 400 ms rehearsal reference."
+    },
+    {
+      "id": "quality08",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué cambiaría en el número de personas y la frecuencia de las mentorías al pasar de Copper Thimble Freight a este puesto?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I coached three junior testers through fortnightly pairing sessions."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "El puesto incluye acompañar a dos personas en formación cada semana."
+        }
+      ],
+      "rubric": "Contrastar tres personas cada dos semanas con dos personas cada semana."
+    },
+    {
+      "id": "quality09",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How much of the technical demo slot would you have left after your timed rehearsal, excluding panel questions?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "La fase técnica incluye una demostración de pruebas de veinte minutos."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "My timed demo takes 17 minutes, including the introduction."
+        }
+      ],
+      "rubric": "Subtract the 17-minute rehearsal from the 20-minute demo slot, leaving three minutes."
+    },
+    {
+      "id": "quality10",
+      "kind": "compare",
+      "lang": "es",
+      "question": "De los idiomas que exigimos para las pruebas de recibos, ¿cuáles cubrías ya en Tessel Quay y qué ejemplo has preparado para el que falta?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "For translated receipts I automated checks in English and Italian."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Exigimos pruebas de recibos en español, inglés e italiano."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "I will start with a Spanish fixture for a return trip."
+        }
+      ],
+      "rubric": "Citar los tres idiomas exigidos, la experiencia en inglés e italiano y el ejemplo previsto en español para un viaje de ida y vuelta."
+    },
+    {
+      "id": "quality11",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué sueldo anual ofrece Bruma Pasaje para el puesto de ingeniería de calidad?",
+      "expected": [],
+      "rubric": "La oferta carece de importe salarial. El sueldo del ejercicio ferroviario corresponde a otra vacante."
+    },
+    {
+      "id": "quality12",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which Playwright version did you run for the seat map tests at Tessel Quay?",
+      "expected": [],
+      "rubric": "The CV names Playwright without a version. The version in the railway workshop is unrelated."
+    },
+    {
+      "id": "quality13",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos días conservabais las trazas de los primeros fallos en Tessel Quay?",
+      "expected": [],
+      "rubric": "El CV habla de conservar la traza sin indicar un plazo. El plazo del taller no se puede atribuir a Tessel Quay."
+    },
+    {
+      "id": "quality14",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which issue tracker did Bruma Pasaje choose for prioritizing production defects?",
+      "expected": [],
+      "rubric": "The vacancy does not identify a tracker. Jira is mentioned only in the academy exercise."
+    },
+    {
+      "id": "quality15",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántas máquinas virtuales usaste para generar la carga en el servicio de búsqueda de paquetes?",
+      "expected": [],
+      "rubric": "La prueba de paquetes especifica la carga, pero se desconoce el número de máquinas. Las del taller simulaban horarios."
+    },
+    {
+      "id": "quality16",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many offline ticket scans can a Bruma Pasaje terminal store before it needs to reconnect?",
+      "expected": [],
+      "rubric": "The terminal capacity is unspecified. The rail simulator limit and the planned number of trial scans do not establish it."
+    },
+    {
+      "id": "quality17",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué lector de pantalla concreto usaste para encontrar el problema de foco del panel de taquillas?",
+      "expected": [],
+      "rubric": "No consta la marca del lector empleado en el panel. NVDA aparece en el ejercicio ferroviario."
+    },
+    {
+      "id": "quality18",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Does Bruma Pasaje reimburse travel to the quarterly office meetups?",
+      "expected": [],
+      "rubric": "The posting describes office attendance without a reimbursement policy. The academy has its own travel arrangements."
+    },
+    {
+      "id": "quality19",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué certificación profesional de diseño de pruebas obtuvo la persona candidata y en qué año?",
+      "expected": [],
+      "rubric": "El CV no menciona una certificación ni su fecha. La credencial ficticia del perfil de prácticas es ajena a la candidatura."
+    },
+    {
+      "id": "quality20",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many defects did customer support actually report in the first week of your Tessel Quay review?",
+      "expected": [],
+      "rubric": "The CV gives a triage time without a first-week count. The practice backlog at the academy is unrelated."
+    },
+    {
+      "id": "quality21",
+      "kind": "positive",
+      "lang": "en",
+      "question": "What did the simulator you built at Copper Thimble Freight help support staff practice?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "a simulator that let support staff practice marking a parcel as damaged"
+        }
+      ],
+      "rubric": "It let staff practice marking a parcel as damaged."
+    },
+    {
+      "id": "quality22",
+      "kind": "positive",
+      "lang": "es",
+      "question": "Según la oferta de Bruma Pasaje, ¿qué dos datos hay que dar para reservar el entorno de ensayo?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Para reservarlo hay que indicar qué ruta y qué tipo de embarcación se quieren simular."
+        }
+      ],
+      "rubric": "Indicar la ruta y el tipo de embarcación."
+    },
+    {
+      "id": "quality23",
+      "kind": "positive",
+      "lang": "en",
+      "question": "Which seed did you put in the interview notes to reproduce the same fictional passenger surnames?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "El generador de ejemplo usa la semilla 731 para repetir los mismos apellidos."
+        }
+      ],
+      "rubric": "The planned generator uses seed 731."
+    },
+    {
+      "id": "quality24",
+      "kind": "positive",
+      "lang": "es",
+      "question": "En la práctica ferroviaria de Lantern Jet, ¿por qué dejó de imprimir billetes la impresora simulada?",
+      "expected": [
+        {
+          "name": "archive.pdf",
+          "page": 1,
+          "text": "The group traced the fault to an empty paper tray"
+        }
+      ],
+      "rubric": "El grupo detectó que la bandeja de papel estaba vacía."
+    }
+  ]
+}

@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Turno.pdf",
+      "pages": [
+        "Turno de mañana. Abrimos un saco de café descafeinado con agua para la primera tanda. El encargado dejó una muestra de grano verde en el cajón de control y reservó el resto para las prácticas del jueves.\n\nEl cronómetro del tostador marcó 11 minutos y 20 segundos desde la carga hasta la descarga. Tras enfriar y moler la muestra obtuvimos una lectura de 72 Agtron. El tambor quedó limpio para el relevo. No hubo que repetir la medición de color.",
+        "Cierre de la línea de envasado. La bobina de etiquetas blancas se agotó a mitad de turno. Seguimos con las de fondo crema una vez que compras confirmó que pertenecían a la misma serie. Imprimimos un código QR en cada bolsa para rastrear el lote.\n\nEn la última bolsa de control medimos un 2,1 % de oxígeno residual. La soldadura parecía uniforme y no vimos restos de café entre los bordes. Dejamos la partida en la mesa amarilla a la espera de la decisión de calidad."
+      ]
+    },
+    {
+      "name": "Scorecard.pdf",
+      "pages": [
+        "Panel scorecard for the production roaster interview. Ask the applicant to evaluate the morning roast against a target duration of 12 minutes from charge to drop. Award full credit for a correct explanation of the time difference, even if they use different terminology for the end of the roast.\n\nThe acceptable colour band for the ground sample is 68 to 74 Agtron. In the sensory round, use orange peel as the reference for the citrus note. Let the applicant taste the reference before scoring the coffee.",
+        "Packing station assessment. Give the candidate a set of empty 250 g pouches and a roll of blank labels. Ask for a release decision based on the shift log. The maximum permitted residual oxygen level for this exercise is 1.5%. Reject any batch above that limit regardless of seal appearance.\n\nOn Friday the final packing check ends at 13:40. Leave the dispatch area clear for the afternoon collection. Record the candidate's decision on the back of the scorecard and return it to the panel chair."
+      ]
+    },
+    {
+      "name": "Pedido.pdf",
+      "pages": [
+        "Buenos días, os confirmamos el pedido para la barra de filtrados del café del teatro. Esta vez queremos un origen único de la región de Niebla Alta. Nos interesa que la taza recuerde a piel de limón y que el dulzor aparezca al enfriarse. No nos funciona un perfil demasiado tostado para el menú de primavera.\n\nNecesitamos bolsas de 500 g con la fecha de tueste bien visible. Reservad una para que el equipo de sala pueda ajustar la receta antes de la primera función.",
+        "En cuanto a la recogida, nuestra furgoneta pasará por vuestro almacén el viernes a las 15:10. La puerta de la cafetería es estrecha y nos viene mejor descargar los bultos de uno en uno. Para el transporte pedimos cajas plegables de plástico que podamos devolver vacías en la siguiente visita.\n\nMandad el albarán por correo electrónico al terminar la carga. Si falta alguna bolsa, preferimos una entrega parcial a que nos cambiéis el origen sin avisar. Hablaremos del siguiente pedido después del estreno."
+      ]
+    },
+    {
+      "name": "Interview.pdf",
+      "pages": [
+        "How did you choose the house coffee at your previous job?\n\nWe built the whole filter menu around a single origin from the Copper Vale region. It had a mellow finish and sold well by the cup. I ran the weekly tasting and wrote the recipe cards for the counter staff.\n\nDid you handle decaf too?\n\nYes, our decaf went through the sugarcane process. We kept it on a separate shelf and used a blue scoop so that nobody mixed the two coffees during a rush.",
+        "What did traceability look like at the old roastery?\n\nWe stamped a six-digit number on each bag. I could look it up in the dispatch book and find the roast date, the operator and the customer. At the end of each week I checked the book against the remaining stock.\n\nHow did you manage reusable packaging for deliveries?\n\nWe sent the bags out in rigid metal crates. Drivers brought the empty ones back on the next run. I kept a running total on a chalkboard beside the loading door."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué diría en la entrevista sobre el color del café molido del turno de mañana? ¿Entra en la banda que admite el tribunal?",
+      "rubric": "Comparar la lectura de 72 Agtron con el intervalo admitido de 68 a 74. Está dentro.",
+      "expected": [
+        {
+          "name": "Turno.pdf",
+          "page": 1,
+          "text": "72 Agtron"
+        },
+        {
+          "name": "Scorecard.pdf",
+          "page": 1,
+          "text": "68 to 74 Agtron"
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much is the theatre café paying us per kilo for this order?",
+      "rubric": "No price per kilo is provided.",
+      "expected": []
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿De qué color era la pala que usábamos en mi antiguo trabajo para distinguir el descafeinado?",
+      "rubric": "La pala era azul.",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 1,
+          "text": "blue scoop"
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If the panel asks me to sign off on the batch, does the oxygen reading in the shift log pass their rule, even with a good seal?",
+      "rubric": "Reject the batch because the measured 2.1 percent exceeds the 1.5 percent maximum.",
+      "expected": [
+        {
+          "name": "Turno.pdf",
+          "page": 2,
+          "text": "2,1 % de oxígeno"
+        },
+        {
+          "name": "Scorecard.pdf",
+          "page": 2,
+          "text": "1.5%"
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué temperatura estaba el tambor cuando cargaron el primer café de la mañana?",
+      "rubric": "Indicar que falta la temperatura de carga.",
+      "expected": []
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does the decaffeination method used for the morning roast differ from the one I worked with at my old job?",
+      "rubric": "Distinguish water processing in the morning batch from the sugarcane process in the previous role.",
+      "expected": [
+        {
+          "name": "Turno.pdf",
+          "page": 1,
+          "text": "descafeinado con agua"
+        },
+        {
+          "name": "Interview.pdf",
+          "page": 1,
+          "text": "sugarcane process"
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué empresa se encargaba de recoger los envases vacíos en mi empleo anterior?",
+      "rubric": "No figura el nombre de la empresa de recogida.",
+      "expected": []
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where did the morning crew leave the batch while they waited for a quality decision?",
+      "rubric": "They left the batch on the yellow table.",
+      "expected": [
+        {
+          "name": "Turno.pdf",
+          "page": 2,
+          "text": "mesa amarilla"
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para contar cómo se rastrea una bolsa, ¿qué identificador puedo citar de mi antigua tostadora y qué imprime el equipo de este turno?",
+      "rubric": "Contrastar la numeración de seis cifras del trabajo anterior con el código QR actual.",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 2,
+          "text": "six-digit number"
+        },
+        {
+          "name": "Turno.pdf",
+          "page": 2,
+          "text": "código QR"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many points is the sensory round worth on the interview scorecard?",
+      "rubric": "The scoring weight of the sensory round is unspecified.",
+      "expected": []
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué matiz cítrico busca la cafetería del teatro y cuál usa el tribunal como referencia para la cata?",
+      "rubric": "La cafetería pide piel de limón y el tribunal utiliza piel de naranja.",
+      "expected": [
+        {
+          "name": "Pedido.pdf",
+          "page": 1,
+          "text": "piel de limón"
+        },
+        {
+          "name": "Scorecard.pdf",
+          "page": 1,
+          "text": "orange peel"
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which farm grew the single origin we used for the filter menu at my last job?",
+      "rubric": "The region is known but the farm is not identified.",
+      "expected": []
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much time do I have on Friday between the end of the panel’s packing check and the café van turning up?",
+      "rubric": "Use 13:40 and 15:10 to calculate a gap of 90 minutes.",
+      "expected": [
+        {
+          "name": "Scorecard.pdf",
+          "page": 2,
+          "text": "13:40"
+        },
+        {
+          "name": "Pedido.pdf",
+          "page": 2,
+          "text": "15:10"
+        }
+      ]
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué modelo de medidor de oxígeno utilizaron para comprobar la última bolsa?",
+      "rubric": "No consta el modelo del medidor.",
+      "expected": []
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si me piden comparar orígenes, ¿de qué región venía el café de filtrado de mi anterior empleo y de cuál lo quiere ahora el cliente del teatro?",
+      "rubric": "Distinguir Copper Vale en el empleo anterior y Niebla Alta en el pedido.",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 1,
+          "text": "Copper Vale"
+        },
+        {
+          "name": "Pedido.pdf",
+          "page": 1,
+          "text": "Niebla Alta"
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do we know how long I worked at the roastery where I managed the dispatch book?",
+      "rubric": "No duration of employment is given.",
+      "expected": []
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿A quién tengo que devolverle la ficha de evaluación cuando termine el ejercicio de envasado?",
+      "rubric": "Entregarla a quien preside el tribunal.",
+      "expected": [
+        {
+          "name": "Scorecard.pdf",
+          "page": 2,
+          "text": "panel chair"
+        }
+      ]
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could I reuse the same type of delivery crates we had at my last job for the theatre order and still meet their packaging request?",
+      "rubric": "No. The previous crates were rigid metal and the café wants folding plastic crates.",
+      "expected": [
+        {
+          "name": "Interview.pdf",
+          "page": 2,
+          "text": "rigid metal crates"
+        },
+        {
+          "name": "Pedido.pdf",
+          "page": 2,
+          "text": "cajas plegables de plástico"
+        }
+      ]
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál es la fecha exacta del estreno para el que han pedido el café de filtrado?",
+      "rubric": "No consta la fecha del estreno.",
+      "expected": []
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En cuántos gramos se diferencian las bolsas que me dan en la prueba de las que pide la cafetería?",
+      "rubric": "Las bolsas de la prueba son de 250 g y las del pedido de 500 g. La diferencia es de 250 g por bolsa.",
+      "expected": [
+        {
+          "name": "Scorecard.pdf",
+          "page": 2,
+          "text": "250 g pouches"
+        },
+        {
+          "name": "Pedido.pdf",
+          "page": 1,
+          "text": "bolsas de 500 g"
+        }
+      ]
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What does the café want us to do if we are a few bags short and cannot supply the entire order?",
+      "rubric": "Make a partial delivery in preference to an unannounced substitution.",
+      "expected": [
+        {
+          "name": "Pedido.pdf",
+          "page": 2,
+          "text": "entrega parcial"
+        }
+      ]
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas personas van a formar el tribunal que me evalúa en la cata?",
+      "rubric": "No figura el número de miembros del tribunal.",
+      "expected": []
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Did the morning roast finish early or late compared with the interview target, and by how many seconds?",
+      "rubric": "Compare the recorded 11 minutes 20 seconds to the 12 minute target and conclude it ended 40 seconds early.",
+      "expected": [
+        {
+          "name": "Turno.pdf",
+          "page": 1,
+          "text": "11 minutos y 20 segundos"
+        },
+        {
+          "name": "Scorecard.pdf",
+          "page": 1,
+          "text": "12 minutes"
+        }
+      ]
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many bags can the roastery seal per hour when the packing line is running normally?",
+      "rubric": "No hourly sealing capacity is specified.",
+      "expected": []
+    }
+  ]
+}

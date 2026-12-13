@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "PilotLog.pdf",
+      "pages": [
+        "Playback log / Night Tram / pilot episode\n\n00:00 - Cold open. The conductor whistles twice before the narrator comes in. The short instrumental theme plays under the voice. At 08:45 the sponsor break marker lands between two sentences, just after the mention of the old depot.\n\n44:18 - End of programme, including the credits. No additional silence follows. Integrated loudness for the full pilot is -19 LUFS. The last line of narration sits a little lower than the rest but remains clear over headphones.",
+        "Export history / Night Tram / pilot episode\n\nThe copy in the outgoing folder is a stereo MP3 file. Its cover shows an empty station platform with a green clock. The embedded title matches the one on the running order. I checked the first and last minute of the export on the studio monitors.\n\nThe transcript attached to this export is revision 3. It includes the corrected station names and the conductor's second answer. Two comments about ambient sounds are still visible in the margin. The chapter list is in a separate document."
+      ]
+    },
+    {
+      "name": "Parrilla.pdf",
+      "pages": [
+        "Parrilla de la emisora para la temporada de invierno\n\nLa franja de relatos urbanos admite un máximo de 42 minutos por episodio, con la cabecera y los créditos incluidos. La referencia de sonoridad integrada para todos los programas de esta franja es de -16 LUFS. Al final de cada emisión entra el boletín local en directo.\n\nEl nuevo puesto de producción se encargará de entregar 6 episodios al mes. Las reposiciones de madrugada se programan aparte y no cuentan para ese cupo.",
+        "Anexo de entregas a continuidad\n\nEl archivo de audio que se envía a la emisora debe ser un WAV estéreo. La transcripción sincronizada se entrega en formato WebVTT, con cada intervención atribuida a su hablante. Guardamos el guion de locución aparte para facilitar las correcciones editoriales.\n\nPor compatibilidad con los estudios asociados, las sesiones de edición se preparan en Pro Tools. La persona responsable de producción sube los materiales al portal de continuidad. La portada debe incluir el logotipo de la emisora en la esquina inferior derecha."
+      ]
+    },
+    {
+      "name": "Credits.pdf",
+      "pages": [
+        "Selected production credits / Small Hours\n\nSeries producer and dialogue editor. I delivered 4 episodes per month during the final season, including field recordings and studio discussions. My largest roundtable brought together seven speakers in one room. I cut every episode in Reaper and sent a consolidated session to the mix engineer.\n\nThe series explored the people who keep the city moving at night. For the closing episode I recorded a bakery crew as they prepared the first deliveries of the morning.",
+        "Selected production credits / Harbour Voices\n\nAccessibility editor. I produced the timed transcripts in SRT format for the online archive. I also prepared a separate set of listening guides in Portuguese for partner schools. Each guide included a map and a few prompts for the group discussion after playback.\n\nAn editorial assistant checked the spelling of the boat names. For the archive launch I demonstrated how to navigate the recordings by chapter and how to switch on the timed text in the player."
+      ]
+    },
+    {
+      "name": "Audicion.pdf",
+      "pages": [
+        "Voz del jurado, primera parte de la audición\n\nVas a recibir una mesa redonda de cinco participantes grabados por separado. Prepara una mezcla en la que se distinga cada intervención. Conserva las risas del principio y elimina el golpe de silla que se escucha al cerrar la segunda ronda de preguntas.\n\nDespués abre el piloto del tranvía. Coloca el marcador de la pausa publicitaria en el minuto 09:15 del programa. La música tiene que seguir sonando hasta el final de la frase anterior al corte.",
+        "Voz del jurado, segunda parte de la audición\n\nPara el ejercicio de accesibilidad del piloto del tranvía, usa la revisión 5 de la transcripción. Con esa base escribe una guía de escucha en italiano para el taller escolar. Elige dos sonidos del trayecto y explica qué pistas dan sobre el lugar donde se grabaron.\n\nEntrega el borrador de la guía en la carpeta compartida del aula. Al volver a la cabina tendrás ocho minutos para defender tus decisiones de edición ante el jurado. Puedes consultar el guion durante esa conversación."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What microphone did I use to record the bakery crew for the series finale?",
+      "rubric": "No microphone model or type is given for that recording.",
+      "expected": []
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Con los créditos incluidos, ¿cuánto tendría que recortar del piloto para que quepa en la franja de relatos urbanos?",
+      "rubric": "El piloto dura 44 minutos y 18 segundos. El máximo es de 42 minutos y hay que recortar al menos 2 minutos y 18 segundos.",
+      "expected": [
+        {
+          "name": "PilotLog.pdf",
+          "page": 1,
+          "text": "44:18"
+        },
+        {
+          "name": "Parrilla.pdf",
+          "page": 1,
+          "text": "42 minutos"
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where does the station want its logo on the cover art?",
+      "rubric": "Place the logo in the lower right corner.",
+      "expected": [
+        {
+          "name": "Parrilla.pdf",
+          "page": 2,
+          "text": "esquina inferior derecha"
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué audiencia media tuvo la última temporada de mi serie sobre la gente que trabaja de noche?",
+      "rubric": "No constan cifras de audiencia de la temporada.",
+      "expected": []
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How far off is the pilot from the network’s integrated loudness target, and which way should I adjust it?",
+      "rubric": "The pilot measures -19 LUFS against a target of -16 LUFS. Raise integrated loudness by 3 LU.",
+      "expected": [
+        {
+          "name": "PilotLog.pdf",
+          "page": 1,
+          "text": "-19 LUFS"
+        },
+        {
+          "name": "Parrilla.pdf",
+          "page": 1,
+          "text": "-16 LUFS"
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué formato usé para las transcripciones sincronizadas del archivo del puerto y en cuál las tendría que entregar a la emisora?",
+      "rubric": "Diferenciar el SRT usado en el archivo del WebVTT exigido por la emisora.",
+      "expected": [
+        {
+          "name": "Credits.pdf",
+          "page": 2,
+          "text": "SRT format"
+        },
+        {
+          "name": "Parrilla.pdf",
+          "page": 2,
+          "text": "formato WebVTT"
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did the sponsor pay for the break in the tram pilot?",
+      "rubric": "The sponsorship fee is absent.",
+      "expected": []
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué se ve en la portada que lleva la copia exportada del piloto?",
+      "rubric": "Identificar un andén vacío con un reloj verde.",
+      "expected": [
+        {
+          "name": "PilotLog.pdf",
+          "page": 2,
+          "text": "empty station platform with a green clock"
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I kept up my final season pace on Small Hours, how many episodes short of the new monthly quota would I be?",
+      "rubric": "Compare the previous 4 per month with the new 6 per month, leaving a shortfall of 2 episodes.",
+      "expected": [
+        {
+          "name": "Credits.pdf",
+          "page": 1,
+          "text": "4 episodes per month"
+        },
+        {
+          "name": "Parrilla.pdf",
+          "page": 1,
+          "text": "6 episodios al mes"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿De cuántos segundos tiene que ser la cuña que va en la pausa publicitaria de la audición?",
+      "rubric": "El punto de inserción está indicado pero se desconoce la duración de la cuña.",
+      "expected": []
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si me preguntan por mi experiencia con guías de escucha, ¿en qué idioma las escribí para los colegios y en cuál me piden la de la audición?",
+      "rubric": "Señalar el portugués de las guías anteriores y el italiano del ejercicio.",
+      "expected": [
+        {
+          "name": "Credits.pdf",
+          "page": 2,
+          "text": "in Portuguese"
+        },
+        {
+          "name": "Audicion.pdf",
+          "page": 2,
+          "text": "en italiano"
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which software version is installed in the station’s editing suites?",
+      "rubric": "No version number is given for the editing software.",
+      "expected": []
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does the number of people I have to mix for the audition compare with the biggest roundtable I edited?",
+      "rubric": "The audition involves five participants compared with seven speakers in the largest past roundtable, two fewer.",
+      "expected": [
+        {
+          "name": "Audicion.pdf",
+          "page": 1,
+          "text": "cinco participantes"
+        },
+        {
+          "name": "Credits.pdf",
+          "page": 1,
+          "text": "seven speakers"
+        }
+      ]
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día de la semana se estrena cada episodio de la franja de relatos urbanos?",
+      "rubric": "La documentación no precisa el día de estreno.",
+      "expected": []
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How much time will the panel give me to explain my editing choices back in the booth?",
+      "rubric": "The defence lasts eight minutes.",
+      "expected": [
+        {
+          "name": "Audicion.pdf",
+          "page": 2,
+          "text": "ocho minutos"
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Me vale la transcripción que acompaña a la exportación del tranvía para hacer la guía de la prueba o me piden una revisión distinta?",
+      "rubric": "La exportación lleva la revisión 3 y la prueba requiere la revisión 5.",
+      "expected": [
+        {
+          "name": "PilotLog.pdf",
+          "page": 2,
+          "text": "revision 3"
+        },
+        {
+          "name": "Audicion.pdf",
+          "page": 2,
+          "text": "revisión 5"
+        }
+      ]
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who composed the instrumental theme under the narrator in the opening of the pilot?",
+      "rubric": "The composer is not identified.",
+      "expected": []
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Where is the sponsor marker now, and by how many seconds do I have to move it to follow the audition instructions?",
+      "rubric": "Move the marker from 08:45 to 09:15, which is 30 seconds later.",
+      "expected": [
+        {
+          "name": "PilotLog.pdf",
+          "page": 1,
+          "text": "08:45"
+        },
+        {
+          "name": "Audicion.pdf",
+          "page": 1,
+          "text": "09:15"
+        }
+      ]
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto tiempo conservará la emisora los archivos que suba al portal de continuidad?",
+      "rubric": "No hay un plazo de conservación de los archivos.",
+      "expected": []
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué programa de edición tendría que aprender para preparar las sesiones de la emisora si hasta ahora solo he usado el que figura en mis créditos de Small Hours?",
+      "rubric": "Indicar que en Small Hours se usaba Reaper y que la emisora exige Pro Tools.",
+      "expected": [
+        {
+          "name": "Credits.pdf",
+          "page": 1,
+          "text": "Reaper"
+        },
+        {
+          "name": "Parrilla.pdf",
+          "page": 2,
+          "text": "Pro Tools"
+        }
+      ]
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many schools received my listening guides for Harbour Voices?",
+      "rubric": "The number of partner schools is unspecified.",
+      "expected": []
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿A qué equipo grabé para cerrar la serie Small Hours?",
+      "rubric": "Identificar al equipo de una panadería.",
+      "expected": [
+        {
+          "name": "Credits.pdf",
+          "page": 1,
+          "text": "bakery crew"
+        }
+      ]
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Could I send the audio file in the pilot’s outgoing folder straight to the station, or would I have to change the file format?",
+      "rubric": "The pilot is stereo MP3 and the station requires stereo WAV, so the file format must change.",
+      "expected": [
+        {
+          "name": "PilotLog.pdf",
+          "page": 2,
+          "text": "stereo MP3"
+        },
+        {
+          "name": "Parrilla.pdf",
+          "page": 2,
+          "text": "WAV estéreo"
+        }
+      ]
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué frecuencia de muestreo se grabaron las pistas separadas de la mesa redonda de la audición?",
+      "rubric": "No se especifica la frecuencia de muestreo de esas pistas.",
+      "expected": []
+    }
+  ]
+}

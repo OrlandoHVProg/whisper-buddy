@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "CV.pdf",
+      "pages": [
+        "Data platform engineer\nParcel cooperative\n\nI took over the ingestion service that turns barcode scans into parcel histories. I introduced a stable event key so a second upload would no longer create a second delivery. The duplicate rate fell from 3.1% to 0.6% over one quarter.\n\nDuring the holiday peak we sustained 7,200 scans per second for an entire shift. I set up an on-call rotation of six engineers and wrote the handover checklist. Each shift ended with a review of parcels still missing their final scan.",
+        "Previous experience\nFood wholesaler\n\nI moved 64 scheduled jobs from individual warehouse servers to Apache Airflow. I kept the old scheduler running in parallel until both systems agreed on the inventory totals for every depot.\n\nThe night batch used to block the purchasing team at opening time. I replaced in-place table updates with atomic partition swaps to eliminate the lock contention. The batch then finished in 47 minutes.\n\nBefore handing over the platform, I trained three analysts to rerun failed imports and validate the resulting stock levels without engineering support."
+      ]
+    },
+    {
+      "name": "Vacante.pdf",
+      "pages": [
+        "Ingeniera de datos para la red de reparto\n\nBuscamos a una persona que se haga cargo del registro de paquetes desde la recogida hasta la entrega. El servicio debe mantener una carga sostenida de 9.000 lecturas por segundo. El límite de lecturas duplicadas es del 0,8 % por jornada.\n\nLa guardia se reparte entre ocho integrantes del equipo. Si se pierde la trazabilidad de una ruta, hay un máximo de doce minutos desde la primera alerta para escalar el incidente a la responsable de operaciones. Cada relevo incluye una revisión de las rutas abiertas.",
+        "Entrevista de diseño\n\nEl panel reserva dieciocho minutos para la exposición inicial. Después planteará cambios en las condiciones del ejercicio. Se permite dibujar el sistema en una pizarra o compartir una presentación. La candidata deberá explicar cómo detectaría eventos que llegan fuera de orden.\n\nPara preparar el caso, ten en cuenta dos condiciones del servicio. Los registros en bruto deben conservarse al menos 75 días para resolver reclamaciones. Con un lector conectado, la latencia entre lectura y confirmación en el percentil 95 no puede superar los 850 milisegundos."
+      ]
+    },
+    {
+      "name": "Ensayo.pdf",
+      "pages": [
+        "Notas del simulacro de entrevista\n\nAbrir la explicación dibujando el recorrido de una devolución. Enseñar después dónde se podría duplicar una lectura. En el ensayo dediqué demasiado tiempo a explicar el formato del código de barras.\n\nAl hablar del mayorista dije que la migración a Airflow abarcó 46 tareas programadas. Revisar la cifra antes de pasar las diapositivas al inglés. También conté que formé a cinco analistas para que pudieran repetir una importación fallida sin llamarme. Comprobar si incluí por error a quienes solo asistieron a la demostración.",
+        "Cómo conté la prueba de campo\n\nEn el simulacro afirmé que los lectores aguantaron 24 horas sin conexión y sin perder lecturas. Comprobar que esa duración corresponde a la prueba real y no a una previsión del fabricante.\n\nCuando me preguntaron por la autonomía, respondí que la mediana de batería restante al final de la prueba fue del 35 %. Repasar el informe antes de repetir ese dato. Para cerrar la respuesta, distinguir entre una lectura guardada en el dispositivo y una entrega que ya aparece en el sistema central."
+      ]
+    },
+    {
+      "name": "Pilot.pdf",
+      "pages": [
+        "Handheld pilot\nField measurements\n\nDrivers took the scanners through a route with no mobile coverage. The devices recorded scans locally for 18 hours offline without losing an event. We counted the saved entries against a paper manifest before restoring the connection. At the end of the trial the median remaining battery charge was 28%.\n\nOn a separate run with the scanners connected, we measured the time from barcode capture to server acknowledgement. The 95th percentile was 790 milliseconds. These measurements exclude the upload of buffered events after a disconnection.",
+        "Handheld pilot\nIncident review and records policy\n\nDuring the rollout, one route disappeared from the tracking dashboard. We escalated to operations 16 minutes after the first alert. A stale routing table had sent the events to a retired queue. The team changed the deployment checklist to include a test delivery on each route.\n\nThe pilot keeps raw scan records for 45 days before deletion. Only daily counts by route survive that cutoff. A claims specialist can request the original sequence of events while the records are still available."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does the sustained scan rate on my CV stack up against the target for this job?",
+      "expected": [
+        {
+          "name": "CV.pdf",
+          "page": 1,
+          "text": "7,200 scans per second"
+        },
+        {
+          "name": "Vacante.pdf",
+          "page": 1,
+          "text": "9.000 lecturas por segundo"
+        }
+      ],
+      "rubric": "Compare 7,200 scans per second at the cooperative with the required 9,000. The demonstrated rate falls short by 1,800 per second."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si me preguntan por el equipo de la prueba de campo, ¿qué modelo de lector usábamos?",
+      "expected": [],
+      "rubric": "Indicar que falta el modelo de lector. No deducirlo de la autonomía."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "positive",
+      "question": "According to my rehearsal notes, what should I draw first in the design interview?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "el recorrido de una devolución"
+        }
+      ],
+      "rubric": "Start with the path of a returned parcel."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En cuánto dejé los duplicados según mi currículum y cumpliría con el límite de la vacante?",
+      "expected": [
+        {
+          "name": "CV.pdf",
+          "page": 1,
+          "text": "from 3.1% to 0.6%"
+        },
+        {
+          "name": "Vacante.pdf",
+          "page": 1,
+          "text": "0,8 % por jornada"
+        }
+      ],
+      "rubric": "Contrastar el 0,6 % final con el máximo del 0,8 %. La cifra final cumple el límite."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which version of Airflow did I deploy at the wholesaler?",
+      "expected": [],
+      "rubric": "Say the version is unspecified. Naming Airflow alone does not establish a release."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Did I get the size of the Airflow migration right in rehearsal? Check the job count against my CV.",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "46 tareas programadas"
+        },
+        {
+          "name": "CV.pdf",
+          "page": 2,
+          "text": "64 scheduled jobs"
+        }
+      ],
+      "rubric": "Identify the rehearsal figure of 46 scheduled jobs and correct it to the 64 recorded on the CV."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánta gente va a evaluar mi ejercicio de diseño?",
+      "expected": [],
+      "rubric": "Señalar que no consta el tamaño del panel. La rotación de guardias es un dato distinto."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué cambio técnico eliminó los bloqueos del proceso nocturno en el mayorista?",
+      "expected": [
+        {
+          "name": "CV.pdf",
+          "page": 2,
+          "text": "atomic partition swaps"
+        }
+      ],
+      "rubric": "Identificar el intercambio atómico de particiones que sustituyó a las actualizaciones in situ."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Cuando ensayé la parte de formación, ¿a cuántos analistas dije que había formado y cuántos figuran en mi CV?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "cinco analistas"
+        },
+        {
+          "name": "CV.pdf",
+          "page": 2,
+          "text": "three analysts"
+        }
+      ],
+      "rubric": "Distinguir los cinco analistas mencionados en el ensayo de los tres que recoge el currículum."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much extra pay does the vacancy offer for covering a weekend on call?",
+      "expected": [],
+      "rubric": "State that no weekend on-call rate is given. Do not infer either a payment or unpaid duty."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would the pilot keep raw scans long enough for the claims process in the job brief? Give me both retention periods.",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "45 days"
+        },
+        {
+          "name": "Vacante.pdf",
+          "page": 2,
+          "text": "75 días"
+        }
+      ],
+      "rubric": "Contrast the pilot's 45 days with the required minimum of 75 days. Keeping daily totals does not cover the gap."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto tiempo pasó desde que se escaló el incidente del piloto hasta que se recuperó el servicio?",
+      "expected": [],
+      "rubric": "Explicar que falta el tiempo de recuperación. La demora hasta el escalado no lo determina."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si aplico la regla de la oferta al incidente del piloto, ¿escalamos a tiempo? Recuérdame el plazo y cuánto tardamos.",
+      "expected": [
+        {
+          "name": "Vacante.pdf",
+          "page": 1,
+          "text": "doce minutos"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "16 minutes after the first alert"
+        }
+      ],
+      "rubric": "La oferta permite doce minutos desde la alerta y el piloto tardó dieciséis. El escalado llegó cuatro minutos tarde."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What sent the pilot's tracking events to the retired queue?",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "stale routing table"
+        }
+      ],
+      "rubric": "Identify the stale routing table as the cause."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did the cooperative spend per day storing scan events after I cut the duplicate rate?",
+      "expected": [],
+      "rubric": "Acknowledge that daily storage costs are absent. Do not estimate them from throughput."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Did I overstate how long the scanners worked offline in my mock interview? What did I say and what did we actually test?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "24 horas sin conexión"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "18 hours offline"
+        }
+      ],
+      "rubric": "Compare the stated 24 hours with the 18 hours observed in the pilot. The claim exceeds the test by six hours."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué nota me pusieron en el simulacro de entrevista?",
+      "expected": [],
+      "rubric": "Indicar que los comentarios del simulacro no incluyen una calificación."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Me preocupa haber citado mal la batería restante. ¿Qué mediana di en el ensayo y cuál midieron en campo al terminar?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "35 %"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "28%"
+        }
+      ],
+      "rubric": "Contrastar el 35 % del ensayo con el 28 % de la medición final."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What encryption algorithm did the pilot use for scans stored on disconnected handhelds?",
+      "expected": [],
+      "rubric": "Say that no algorithm is documented. Avoid making a claim about whether encryption was enabled."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿De cuánto tiempo dispongo para la exposición inicial ante el panel de diseño?",
+      "expected": [
+        {
+          "name": "Vacante.pdf",
+          "page": 2,
+          "text": "dieciocho minutos"
+        }
+      ],
+      "rubric": "La exposición inicial dura dieciocho minutos."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How would the size of my on-call rotation change if I went from the parcel cooperative to this role?",
+      "expected": [
+        {
+          "name": "CV.pdf",
+          "page": 1,
+          "text": "six engineers"
+        },
+        {
+          "name": "Vacante.pdf",
+          "page": 1,
+          "text": "ocho integrantes"
+        }
+      ],
+      "rubric": "Compare six engineers at the cooperative with eight team members in the vacancy, an increase of two people."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Con qué proveedor de nube trabajaba el mayorista para ejecutar el lote nocturno?",
+      "expected": [],
+      "rubric": "Aclarar que no se identifica proveedor de nube. El orquestador no indica dónde se ejecuta."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para defender el piloto con los lectores conectados, ¿qué latencia del percentil 95 puedo citar y cómo queda frente al máximo que pide la oferta?",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "790 milliseconds"
+        },
+        {
+          "name": "Vacante.pdf",
+          "page": 2,
+          "text": "850 milisegundos"
+        }
+      ],
+      "rubric": "Citar los 790 milisegundos del piloto y compararlos con el tope de 850 milisegundos. La medición queda 60 milisegundos por debajo."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the median size in bytes of a single scan record in the handheld trial?",
+      "expected": [],
+      "rubric": "State that the per-record size in bytes is unavailable. Latency and battery figures do not answer the question."
+    }
+  ]
+}

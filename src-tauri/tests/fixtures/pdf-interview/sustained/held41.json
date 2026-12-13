@@ -1,0 +1,365 @@
+{
+  "documents": [
+    {
+      "name": "Registro.pdf",
+      "pages": [
+        "Registro de trabajos de cartografía histórica\n\nColección Tranvías | Responsable de digitalización\nInventario de cierre firmado por la responsable técnica\n\nEntregué 128 planos de líneas urbanas. Para cada plano guardé el original digital en TIFF sin compresión y una copia ligera para consulta. El nombre del fichero maestro coincide con la signatura del plano en papel.\n\nUsé nueve puntos de control por plano para situar las vías sobre el callejero actual. Descarté las paradas como referencia porque varias habían cambiado de acera. Las esquinas de los mercados cubiertos resultaron mucho más estables.",
+        "Colección Canales | Responsable de cartografía web\nExtracto de la memoria de entrega\n\nPubliqué las capas del visor en EPSG:25829. Preparé las etiquetas en castellano y gallego a partir de las fichas del museo. Al seleccionar una esclusa, el visor muestra su nombre histórico junto a la grafía actual.\n\nLa limpieza manual de cada hoja llevó una media de 46 minutos. Casi todo ese tiempo se fue en separar las líneas de nivel de las anotaciones a lápiz. Guardé los trazos dudosos en una capa aparte para que el museo pudiera revisarlos sin repetir la captura."
+      ]
+    },
+    {
+      "name": "Exercise.pdf",
+      "pages": [
+        "Historical mapping specialist\nTake-home exercise for the final interview\n\nImagine the city has just acquired a street atlas of 320 sheets. Outline your approach to digitising the collection and aligning each sheet with the modern street grid. Bring an example from your own work to illustrate the scale of the assignment.\n\nOur acceptance checks require a minimum capture resolution of 600 pixels per inch at original size. The root mean square error on independent check points must be no greater than 4 metres. Explain how you would keep the check points separate from the points used for alignment.",
+        "What the panel will review\n\nThe first delivery is a sample of 105 sheets. Provide a production estimate for that sample only. State any assumptions about how many full working days the imaging bench will be available.\n\nPublish the web overlay in EPSG:3857 and supply place labels in Spanish, English and Portuguese. Keep the spelling used on the historical sheet as a separate field. For an undated sheet enter the code UNDATED in the catalogue. Do not assign a year based on the appearance of the street grid."
+      ]
+    },
+    {
+      "name": "Banco.pdf",
+      "pages": [
+        "Cuaderno del banco de pruebas\nAtlas urbano | Captura y ajuste\n\nAl encuadrar una hoja entera obtuvimos 540 píxeles por pulgada a tamaño original. La luz del techo dejaba reflejos sobre el borde plastificado. Con la iluminación lateral desaparecieron los reflejos y pudimos leer la numeración de las esquinas.\n\nReservamos varios cruces para comprobar el ajuste sin usarlos en el cálculo de la transformación. En esos puntos independientes medimos un error cuadrático medio de 6,5 metros. El mayor desplazamiento apareció junto a la estación antigua, en el extremo de la hoja.",
+        "Cuaderno del banco de pruebas\nAtlas urbano | Producción y lectura automática\n\nCon una sola mesa de captura y sin horas extra completamos 12 hojas por jornada. El recuento incluye la revisión visual y la carga de los ficheros en el catálogo. Las hojas que necesitaron una segunda toma también están incluidas en esa media.\n\nPara evaluar el reconocimiento óptico cotejamos los nombres de calles con una transcripción manual. El OCR recuperó correctamente el 93 % de los nombres de referencia. Los errores se concentraron en las calles rotuladas sobre el río, donde el fondo rayado se confundía con letras."
+      ]
+    },
+    {
+      "name": "Transcript.pdf",
+      "pages": [
+        "Practice interview | Edited transcript\nRound one, previous collections\n\nInterviewer - Walk me through your tram maps. What did you keep as the digital master?\nCandidate - I kept the original capture as a PNG file and made a smaller copy for the reading room. I used twelve control points per map to line up the old tracks with today's streets.\n\nInterviewer - Where did you lose time on the canal project?\nCandidate - Cleaning each sheet by hand took 37 minutes on average. The pencil marks were easy to confuse with the contour lines.",
+        "Practice interview | Edited transcript\nRound two, the new street atlas\n\nInterviewer - How much bench time have you allowed for the first delivery?\nCandidate - I have booked one imaging bench for eight working days. My estimate assumes no overtime and the same pace we saw in the trial.\n\nInterviewer - How well did text recognition work on the street names?\nCandidate - I remember the OCR finding 97% of the reference names correctly. To show the panel what went wrong, I would bring a crop of the riverbank beside the manual transcription."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What did I end up using as a stable landmark for aligning the tram maps?",
+      "expected": [
+        {
+          "name": "Registro.pdf",
+          "page": 1,
+          "text": "esquinas de los mercados cubiertos"
+        }
+      ],
+      "rubric": "Identify the corners of covered markets."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Do we know the physical dimensions of a full sheet in the city's new atlas?",
+      "expected": [],
+      "rubric": "Acknowledge that neither the sheet width nor its height is supplied. Resolution does not determine the dimensions."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si uso la colección de tranvías para hablar de escala, ¿cuántas piezas entregué entonces y cuántas veces ese volumen tiene el atlas completo?",
+      "expected": [
+        {
+          "name": "Registro.pdf",
+          "page": 1,
+          "text": "128 planos"
+        },
+        {
+          "name": "Exercise.pdf",
+          "page": 1,
+          "text": "320 sheets"
+        }
+      ],
+      "rubric": "Comparar los 128 planos entregados con las 320 hojas del atlas. El atlas completo equivale a 2,5 veces aquel volumen."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿De qué año es el plano de tranvías más antiguo que digitalicé?",
+      "expected": [],
+      "rubric": "Indicar que falta la fecha del plano más antiguo de la colección de tranvías."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Can I tell the panel our full-sheet test cleared their resolution check? Give me the reading and the minimum at original size.",
+      "expected": [
+        {
+          "name": "Banco.pdf",
+          "page": 1,
+          "text": "540 píxeles por pulgada"
+        },
+        {
+          "name": "Exercise.pdf",
+          "page": 1,
+          "text": "600 pixels per inch"
+        }
+      ],
+      "rubric": "The test measured 540 pixels per inch against a minimum of 600. It missed the requirement by 60 pixels per inch."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Al ensayar dije de memoria en qué formato guardé el maestro de los tranvías. ¿Qué dije exactamente y qué debería contestar según el registro?",
+      "expected": [
+        {
+          "name": "Transcript.pdf",
+          "page": 1,
+          "text": "PNG file"
+        },
+        {
+          "name": "Registro.pdf",
+          "page": 1,
+          "text": "TIFF sin compresión"
+        }
+      ],
+      "rubric": "Distinguir el PNG de la respuesta ensayada del TIFF sin compresión registrado como maestro."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which release of the OCR software did we use on the atlas trial?",
+      "expected": [],
+      "rubric": "The OCR result is recorded, but the software version is unknown."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Si al catalogar una hoja no encuentro la fecha, ¿qué código concreto quiere el panel que introduzca?",
+      "expected": [
+        {
+          "name": "Exercise.pdf",
+          "page": 2,
+          "text": "code UNDATED"
+        }
+      ],
+      "rubric": "Usar el código UNDATED."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "I think I mixed up my control point count on the tram project. What number did I give in practice and what does the handover record say per map?",
+      "expected": [
+        {
+          "name": "Transcript.pdf",
+          "page": 1,
+          "text": "twelve control points per map"
+        },
+        {
+          "name": "Registro.pdf",
+          "page": 1,
+          "text": "nueve puntos de control por plano"
+        }
+      ],
+      "rubric": "Contrast twelve control points per map in the rehearsal with nine in the project record."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto espacio en disco ocuparon en total los ficheros maestros de los tranvías?",
+      "expected": [],
+      "rubric": "Explicar que faltan los tamaños de archivo. El formato y el número de planos no bastan para calcular el total."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para hablar del OCR en la entrevista, ¿cuántos puntos porcentuales separan lo que dije en el ensayo del resultado real con los nombres de calles?",
+      "expected": [
+        {
+          "name": "Transcript.pdf",
+          "page": 2,
+          "text": "97% of the reference names"
+        },
+        {
+          "name": "Banco.pdf",
+          "page": 2,
+          "text": "93 % de los nombres"
+        }
+      ],
+      "rubric": "En el ensayo se dijo 97 % y en el banco se midió 93 %. La respuesta ensayada exagera el resultado en cuatro puntos porcentuales."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which typeface did I choose for place labels in the canal museum's viewer?",
+      "expected": [],
+      "rubric": "State that the typeface is not specified. The label languages do not identify the font."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How did the team get rid of the glare along the laminated edge during the atlas trial?",
+      "expected": [
+        {
+          "name": "Banco.pdf",
+          "page": 1,
+          "text": "iluminación lateral"
+        }
+      ],
+      "rubric": "They used side lighting."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I stick to the bench booking I mentioned in rehearsal, can I finish the first delivery at our measured pace? Show me how the days and daily output compare with the sample size.",
+      "expected": [
+        {
+          "name": "Transcript.pdf",
+          "page": 2,
+          "text": "eight working days"
+        },
+        {
+          "name": "Banco.pdf",
+          "page": 2,
+          "text": "12 hojas por jornada"
+        },
+        {
+          "name": "Exercise.pdf",
+          "page": 2,
+          "text": "105 sheets"
+        }
+      ],
+      "rubric": "Eight days at twelve sheets a day yield 96 sheets. The first delivery needs 105, so the booking leaves nine sheets unfinished."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué modelo de cámara teníamos montado en la mesa durante las pruebas del atlas?",
+      "expected": [],
+      "rubric": "Aclarar que se aporta una resolución de captura sin identificar el modelo de cámara."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Me van a pedir que defienda el ajuste del atlas. ¿Qué error cuadrático medio nos salió en los puntos independientes y por cuánto pasa o se queda corto frente al límite?",
+      "expected": [
+        {
+          "name": "Banco.pdf",
+          "page": 1,
+          "text": "6,5 metros"
+        },
+        {
+          "name": "Exercise.pdf",
+          "page": 1,
+          "text": "4 metres"
+        }
+      ],
+      "rubric": "El error medido fue de 6,5 metros frente al máximo de 4 metros. Lo supera en 2,5 metros y no cumple."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many street names were in the manual reference list for the OCR check?",
+      "expected": [],
+      "rubric": "Report that the total number of names is unknown. A recognition percentage alone cannot establish the count."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If I reuse my canal viewer's label set, which languages would carry over, which would I need to add and which would be extra for this exercise?",
+      "expected": [
+        {
+          "name": "Registro.pdf",
+          "page": 2,
+          "text": "castellano y gallego"
+        },
+        {
+          "name": "Exercise.pdf",
+          "page": 2,
+          "text": "Spanish, English and Portuguese"
+        }
+      ],
+      "rubric": "The canal labels were Spanish and Galician. The exercise requires Spanish, English and Portuguese. Retain Spanish, add English and Portuguese, and identify Galician as extra."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día del calendario vence la primera entrega del atlas urbano?",
+      "expected": [],
+      "rubric": "Distinguir los días de uso de la mesa de una fecha de entrega que no consta."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué ejemplo visual propuse llevar al panel para ilustrar los fallos de lectura automática?",
+      "expected": [
+        {
+          "name": "Transcript.pdf",
+          "page": 2,
+          "text": "a crop of the riverbank beside the manual transcription"
+        }
+      ],
+      "rubric": "Llevar un recorte de la ribera junto a la transcripción manual."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Podría publicar la capa del atlas con el mismo sistema de referencia que usé en el visor de canales? Recuérdame los dos códigos.",
+      "expected": [
+        {
+          "name": "Registro.pdf",
+          "page": 2,
+          "text": "EPSG:25829"
+        },
+        {
+          "name": "Exercise.pdf",
+          "page": 2,
+          "text": "EPSG:3857"
+        }
+      ],
+      "rubric": "La capa de canales se publicó en EPSG:25829 y el ejercicio exige EPSG:3857. Son códigos distintos."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the hourly rental price for the imaging bench I booked?",
+      "expected": [],
+      "rubric": "Say no rental rate is specified. The duration of the booking is not a price."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Was I too optimistic in the mock interview about cleaning the canal sheets by hand? Check my estimate in minutes per sheet against the completed project.",
+      "expected": [
+        {
+          "name": "Transcript.pdf",
+          "page": 1,
+          "text": "37 minutes on average"
+        },
+        {
+          "name": "Registro.pdf",
+          "page": 2,
+          "text": "46 minutos"
+        }
+      ],
+      "rubric": "The rehearsal gave 37 minutes per sheet, while the actual project averaged 46. The answer understated the time by nine minutes."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "absent",
+      "question": "En el visor del museo, ¿qué nivel máximo de zoom dejé configurado para consultar las esclusas?",
+      "expected": [],
+      "rubric": "Reconocer que no se documenta el nivel máximo de ampliación del visor."
+    }
+  ]
+}

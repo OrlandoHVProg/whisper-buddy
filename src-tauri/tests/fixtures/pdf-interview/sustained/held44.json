@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "candidatura.pdf",
+      "pages": [
+        "A la comisión de selección de Rueda Clara\n\nMe presento al puesto de analista de operaciones tras coordinar el reparto de bicicletas en Puerto Niebla. Allí me encargaba de que las estaciones junto al tren tuvieran bicicletas disponibles a las siete de la mañana. Cerramos el trimestre con un 93 % de estaciones abastecidas a esa hora.\n\nPara anticipar las salidas de cada estación usé exclusivamente el historial de alquileres de las cuatro semanas anteriores. En días de lluvia el equipo tenía que rehacer parte del reparto. Esa experiencia me llevó a replantearme qué datos conviene recoger antes de confeccionar las rutas.",
+        "Quisiera destacar también un cambio que impulsé en el taller de Puerto Niebla.\n\nAntes, las bicicletas llegaban al taller central por orden de aviso. Organicé una prueba en la que enviábamos al lugar de la incidencia a una mecánica en bicicleta de carga. Así pudimos resolver allí mismo los fallos de lectura del candado y reservar los traslados para las averías complejas.\n\nDurante la prueba, la mediana desde el aviso hasta la vuelta al servicio fue de 31 horas para el conjunto de averías. Adjunto como ejemplo el parte de una jornada de mercado y quedo a disposición de la comisión."
+      ]
+    },
+    {
+      "name": "resolutions.pdf",
+      "pages": [
+        "Rueda Clara board ballot. Motion on station coverage, adopted unanimously.\n\nFor the next quarter, the operator shall have bicycles available at 97 percent of railway stations in the network at seven in the morning. The demand forecast must incorporate the local rain forecast alongside recent rental history. The planning team will report the result for each rail corridor separately.\n\nThe board also voted to fund an attended bicycle collection point at the riverside market on Saturdays. It will open at 8:30 a.m. on market days. Staffing will come from the existing customer service rota.",
+        "Rueda Clara board ballot. Fleet motion, carried by a majority.\n\nThe quarterly service goal is a median of 24 hours from fault report to return to use across all repair types. For the initial lock reader trial, the board approved a mobile workshop van to visit the affected stations. The central depot will keep the spare readers.\n\nA separate amendment sets aside funding for six adaptive tricycles at the riverside branch. The operator must publish a monthly count of refused bookings to help the board decide whether to expand the fleet."
+      ]
+    },
+    {
+      "name": "foro.pdf",
+      "pages": [
+        "Voces del foro vecinal de Rueda Clara. Sábado de mercado.\n\nQuienes montamos puestos de fruta necesitamos recoger la bici en el punto atendido de la ribera a las 7:00 de la mañana. Cuando se abre el mercado ya tenemos que estar detrás del mostrador.\n\nDesde la asociación de comerciantes pedimos que el tramo incluido en el pase diario dure 75 minutos por viaje. Nos vendría bien poder devolver la bicicleta en cualquier estación de la red con ese pase. Así podríamos entrar por el paseo y volver andando con la compra por el otro lado del río.",
+        "Voces del foro vecinal de Rueda Clara. Mesa de movilidad adaptada.\n\nPara las salidas del club harían falta nueve triciclos adaptados a la vez en la sede de la ribera. Nos gustaría poder reservarlos con solo 3 horas de antelación porque hasta el mismo día no sabemos cuántas personas vendrán.\n\nTambién pedimos una vía de reserva por mensaje de texto. En el local del club se oye muy mal cuando hay gente ensayando en la sala contigua. Nos encargaríamos de preparar un plano de los itinerarios que pasan por calles sin escalones."
+      ]
+    },
+    {
+      "name": "rider-guide.pdf",
+      "pages": [
+        "Rueda Clara rider guide. Getting the most from a day pass.\n\nYour pass covers the first 45 minutes of each ride. The clock stops when the dock confirms the return with a green light. On a day pass you must return the bicycle to the original station. This restriction does not apply to annual members.\n\nIf the station is full, select Extra time on the kiosk before looking for a vacant dock there. Keep your printed receipt until the end of the day in case the ride stays open on your account.",
+        "Rueda Clara rider guide. Booking an adaptive tricycle.\n\nAt the riverside branch we currently accept adaptive tricycle reservations by phone only. Please contact the branch at least 12 hours before collection. Have your membership number ready when you call. A member of staff will read back your booking details before ending the call.\n\nOn arrival, show your membership card at the blue counter inside the boathouse. You can leave a folding walking aid in a locker at the counter for the duration of the ride."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si trajeras a Rueda Clara tu resultado de Puerto Niebla en las estaciones de tren a las siete, ¿a cuántos puntos te quedarías de nuestra meta?",
+      "expected": [
+        {
+          "name": "candidatura.pdf",
+          "page": 1,
+          "text": "93 % de estaciones abastecidas"
+        },
+        {
+          "name": "resolutions.pdf",
+          "page": 1,
+          "text": "97 percent"
+        }
+      ],
+      "rubric": "Citar el porcentaje logrado y la meta. La diferencia es de cuatro puntos porcentuales."
+    },
+    {
+      "id": "q02",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many railway stations did you personally cover in Puerto Niebla?",
+      "expected": [],
+      "rubric": "Explain that the coverage percentage does not establish a station count."
+    },
+    {
+      "id": "q03",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Para calcular cuántas bicis saldrían de cada estación en tu trabajo anterior, ¿hasta dónde mirabas hacia atrás?",
+      "expected": [
+        {
+          "name": "candidatura.pdf",
+          "page": 1,
+          "text": "cuatro semanas anteriores"
+        }
+      ],
+      "rubric": "Indicar que se utilizaban las cuatro semanas previas de alquileres."
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If you reused your old demand forecast here, what input would you keep and what would you have to add under the board decision?",
+      "expected": [
+        {
+          "name": "candidatura.pdf",
+          "page": 1,
+          "text": "historial de alquileres"
+        },
+        {
+          "name": "resolutions.pdf",
+          "page": 1,
+          "text": "local rain forecast"
+        }
+      ],
+      "rubric": "Identify the rental history used in Puerto Niebla and the newly required local forecast for rain."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué error medio de predicción tuviste los días que llovió en Puerto Niebla?",
+      "expected": [],
+      "rubric": "Se menciona que había que rehacer rutas, pero falta una medida del error."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which routing software did your team use to plan the morning bike deliveries?",
+      "expected": [],
+      "rubric": "No routing software is named in the application or other materials."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "For lock reader faults, how does the way you got a mechanic to the station differ from the vehicle our board approved?",
+      "expected": [
+        {
+          "name": "candidatura.pdf",
+          "page": 2,
+          "text": "bicicleta de carga"
+        },
+        {
+          "name": "resolutions.pdf",
+          "page": 2,
+          "text": "mobile workshop van"
+        }
+      ],
+      "rubric": "Contrast the cargo bicycle in the applicant's trial with the mobile workshop van."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para cumplir nuestro objetivo de reparaciones, ¿cuántas horas tendrías que recortar a la mediana que conseguiste en tu prueba?",
+      "expected": [
+        {
+          "name": "candidatura.pdf",
+          "page": 2,
+          "text": "31 horas"
+        },
+        {
+          "name": "resolutions.pdf",
+          "page": 2,
+          "text": "24 hours"
+        }
+      ],
+      "rubric": "Usar la mediana del ensayo y el objetivo de Rueda Clara. Habría que recortar siete horas."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué porcentaje de las averías del ensayo quedó resuelto sin llevar la bici al taller central?",
+      "expected": [],
+      "rubric": "Se conoce un tipo de avería resuelto en la calle. Falta la proporción del total."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where would you tell a new colleague to pick up spare lock readers for our trial?",
+      "expected": [
+        {
+          "name": "resolutions.pdf",
+          "page": 2,
+          "text": "central depot"
+        }
+      ],
+      "rubric": "Identify the central depot as the storage location."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto presupuesto aprobó el consejo para comprar la furgoneta taller?",
+      "expected": [],
+      "rubric": "El acta recoge la aprobación del vehículo sin importe de compra."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would our approved Saturday opening let the fruit sellers collect their bikes when they say they need them? How far off are we?",
+      "expected": [
+        {
+          "name": "foro.pdf",
+          "page": 1,
+          "text": "7:00 de la mañana"
+        },
+        {
+          "name": "resolutions.pdf",
+          "page": 1,
+          "text": "8:30 a.m."
+        }
+      ],
+      "rubric": "Give the requested and approved times. Opening is ninety minutes too late."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿A qué hora termina el turno de atención del punto de la ribera los sábados?",
+      "expected": [],
+      "rubric": "Se indica la apertura y se desconoce la hora de cierre."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If we gave the traders the ride allowance they asked for, how many extra minutes would each day pass trip include?",
+      "expected": [
+        {
+          "name": "foro.pdf",
+          "page": 1,
+          "text": "75 minutos por viaje"
+        },
+        {
+          "name": "rider-guide.pdf",
+          "page": 1,
+          "text": "45 minutes"
+        }
+      ],
+      "rubric": "Compare the requested allowance with the current one and calculate thirty extra minutes per trip."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué norma de devolución del pase diario tendrías que cambiar para que los comerciantes hiciesen el recorrido que plantearon en el foro?",
+      "expected": [
+        {
+          "name": "rider-guide.pdf",
+          "page": 1,
+          "text": "the original station"
+        },
+        {
+          "name": "foro.pdf",
+          "page": 1,
+          "text": "cualquier estación de la red"
+        }
+      ],
+      "rubric": "Contrastar la devolución obligatoria en origen con la petición de devolver en cualquier estación de la red."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What would a day pass holder pay for ten minutes beyond the included ride time?",
+      "expected": [],
+      "rubric": "The guide gives an allowance but no overage price."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Si un usuario llega con el pase diario y no encuentra un anclaje libre, ¿qué opción le indicarías que pulse en el quiosco?",
+      "expected": [
+        {
+          "name": "rider-guide.pdf",
+          "page": 1,
+          "text": "Extra time"
+        }
+      ],
+      "rubric": "Identificar el nombre de la opción del quiosco."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many extra minutes does the kiosk actually grant when all the docks are full?",
+      "expected": [],
+      "rubric": "The extra time option is named but its duration is unspecified."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si solo contases con los triciclos adaptados financiados en la enmienda, ¿podrías cubrir una salida del club tal como la pidieron en el foro?",
+      "expected": [
+        {
+          "name": "resolutions.pdf",
+          "page": 2,
+          "text": "six adaptive tricycles"
+        },
+        {
+          "name": "foro.pdf",
+          "page": 2,
+          "text": "nueve triciclos adaptados"
+        }
+      ],
+      "rubric": "Comparar los triciclos financiados con la demanda simultánea. Faltarían tres para esa salida."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What did the mobility group volunteer to prepare for people planning a step-free trip?",
+      "expected": [
+        {
+          "name": "foro.pdf",
+          "page": 2,
+          "text": "un plano de los itinerarios"
+        }
+      ],
+      "rubric": "Identify the proposed map of routes along streets without steps."
+    },
+    {
+      "id": "q21",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿En cuántas horas tendríamos que reducir el preaviso de reserva de triciclos para atender la petición del club?",
+      "expected": [
+        {
+          "name": "rider-guide.pdf",
+          "page": 2,
+          "text": "12 hours"
+        },
+        {
+          "name": "foro.pdf",
+          "page": 2,
+          "text": "3 horas de antelación"
+        }
+      ],
+      "rubric": "Citar el preaviso mínimo vigente y el solicitado. La reducción sería de nueve horas."
+    },
+    {
+      "id": "q22",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Thinking about the noise at the club, what booking channel do tricycle users have today and what alternative did they ask for?",
+      "expected": [
+        {
+          "name": "rider-guide.pdf",
+          "page": 2,
+          "text": "by phone only"
+        },
+        {
+          "name": "foro.pdf",
+          "page": 2,
+          "text": "mensaje de texto"
+        }
+      ],
+      "rubric": "Identify the current phone-only process and the request to book by text message."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas reservas de triciclos se rechazaron el último mes en la ribera?",
+      "expected": [],
+      "rubric": "Se exige comunicar una cifra mensual, pero no se proporciona ningún resultado previo."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What size are the lockers that tricycle users can leave their walking aids in?",
+      "expected": [],
+      "rubric": "The guide mentions locker availability without giving dimensions."
+    }
+  ]
+}

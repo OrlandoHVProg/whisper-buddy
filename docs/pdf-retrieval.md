@@ -2,7 +2,79 @@
 
 [English](pdf-retrieval.en.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
-## Búsqueda entre idiomas en `271207b`
+## Recuperación en entrevistas con `03e9566`
+
+La versión instalada acertó **118/140 (84,3 %)** en siete tandas inéditas. Recuperó las dos partes de 62/70 comparaciones y se abstuvo correctamente en 56/70 ausencias. Los controles directos dieron 20/28. Las cuatro primeras tandas obtuvieron 14, 18, 19 y 14 sobre 20. Las tres siguientes superaron el criterio en un bloque independiente con el **mismo ejecutable**.
+
+Las tres últimas tandas dieron **17/20, 16/20, 20/20**, en total **53/60**, con 27/30 comparaciones completas y 26/30 abstenciones correctas. En las preguntas en español obtuvo 26/30 y en inglés 27/30. Los controles directos dieron 10/12. En la serie completa, la mediana de pasajes por comparación pasó de tres a seis. El máximo es de ocho extractos cuando hay al menos cuatro archivos, con un límite conjunto de 7.200 caracteres.
+
+En cada tanda, un autor independiente preparó cuatro documentos de entrevista ficticios con ocho páginas y 24 preguntas repartidas por igual entre español e inglés. El autor no examinó el código. Los PDF y la clave de corrección quedaron fijados antes de puntuar el ejecutable. Para decidir cambios se usaron recuentos agregados y ejemplos de desarrollo separados. [Casos, huellas, resultados y pasos para repetir la prueba](../src-tauri/tests/fixtures/pdf-interview/sustained/README.md).
+
+- Cada comparación exige **todos** los fragmentos de referencia en los documentos e idiomas correspondientes, con su página física correcta. Puede haber otros pasajes en el contexto. Este criterio mide cobertura, sin puntuar la relevancia de cada pasaje adicional.
+- Ante un dato ausente se exige **cero pasajes** de PDF. El umbral fijado fue 16 de 20 en cada una de tres tandas consecutivas y 24 de 30 por categoría en el bloque.
+- Solo cuentan las consultas escritas en PDF de texto en su primera ejecución. La mediana de la última serie fue de 34,1 ms, el percentil 95 de 116,6 ms y el máximo de 1692,3 ms. El ejecutable de prueba incluye la recuperación local en modo de desarrollo. Se excluyen importación, generación e interfaz.
+
+### Primer intento de cada bloque
+
+En el conjunto de los primeros intentos hubo **786/1040** aciertos con distintas revisiones. Se probaron varias versiones hasta superar el umbral. Detener la prueba al superar el umbral favorece a la última serie. Su resultado no estima la precisión general de la aplicación.
+
+| Tandas | Aciertos por tanda | Total | Comparaciones | Ausencias | Controles |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1–3 | 16/20, 17/20, 13/20 | 46/60 | 26/30 | 20/30 | 8/12 |
+| 4–6 | 13/20, 16/20, 14/20 | 43/60 | 23/30 | 20/30 | 7/12 |
+| 7–9 | 18/20, 14/20, 15/20 | 47/60 | 24/30 | 23/30 | 9/12 |
+| 10–12 | 18/20, 17/20, 15/20 | 50/60 | 26/30 | 24/30 | 10/12 |
+| 13–15 | 18/20, 16/20, 17/20 | 51/60 | 27/30 | 24/30 | 9/12 |
+| 16–18 | 15/20, 16/20, 10/20 | 41/60 | 21/30 | 20/30 | 10/12 |
+| 19–21 | 18/20, 13/20, 13/20 | 44/60 | 28/30 | 16/30 | 5/12 |
+| 22–24 | 12/20, 17/20, 17/20 | 46/60 | 23/30 | 23/30 | 4/12 |
+| 25–27 | 13/20, 16/20, 12/20 | 41/60 | 22/30 | 19/30 | 6/12 |
+| 28–30 | 14/20, 16/20, 15/20 | 45/60 | 24/30 | 21/30 | 5/12 |
+| 31–33 | 15/20, 13/20, 15/20 | 43/60 | 24/30 | 19/30 | 5/12 |
+| 34–36 | 15/20, 16/20, 11/20 | 42/60 | 21/30 | 21/30 | 10/12 |
+| 37–39 | 15/20, 9/20, 18/20 | 42/60 | 21/30 | 21/30 | 6/12 |
+| 40–42 | 15/20, 17/20, 16/20 | 48/60 | 25/30 | 23/30 | 4/12 |
+| 43–45 | 12/20, 13/20, 14/20 | 39/60 | 18/30 | 21/30 | 5/12 |
+| 46–48 | 14/20, 18/20, 19/20 | 51/60 | 27/30 | 24/30 | 7/12 |
+| 49 | 14/20 | 14/20 | 8/10 | 6/10 | 3/4 |
+| 50–52 | 17/20, 16/20, 20/20 | 53/60 | 27/30 | 26/30 | 10/12 |
+
+### Regresiones y repeticiones
+
+Los cambios separan las fuentes mencionadas en la introducción del dato solicitado. También distinguen una cantidad de un identificador y comprueban si la acción y su objeto aparecen en la misma frase. La búsqueda de una traducción puede comprobar si el tema y la pregunta completa coinciden en una misma oración. Los cambios se comparan con `271207b` sobre los mismos casos.
+
+| Prueba | Inicial | `03e9566` | Recuperados | Perdidos |
+| --- | ---: | ---: | ---: | ---: |
+| Histórico mixto | 125/140 | 130/140 | 12 | 7 |
+| Histórico bilingüe | 287/400 | 361/400 | 82 | 8 |
+| Todas las comparaciones y ausencias de esta serie | 594/1040 | 821/1040 | 263 | 36 |
+| Controles directos de la serie | 145/208 | 123/208 | 15 | 37 |
+
+Al repetir la serie completa, la métrica principal quedó en **78,9 %**. Los controles de un solo documento bajaron de 145 a 123 aciertos. Una regla más estricta puede descartar una respuesta válida. Que la app no recupere un fragmento no demuestra que falte el dato en el original. El último bloque supera el umbral de recuperación y esta compilación sigue siendo candidata.
+
+La serie completa reutiliza preguntas. Los formatos y el turno seleccionado tampoco añaden preguntas inéditas. Algunos fallos son omisiones de una fuente, coincidencias sobre el mismo tema sin el dato y pérdida de texto por OCR.
+
+| Formato | Últimas tres tandas | Serie completa | Comparaciones | Ausencias | Controles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Texto | 53/60 | 821/1040 | 441/520 | 380/520 | 123/208 |
+| Dos columnas | 54/60 | 821/1040 | 441/520 | 380/520 | 120/208 |
+| Imagen | 52/60 | 801/1040 | 419/520 | 382/520 | 121/208 |
+| Imagen con pie digital | 53/60 | 780/1040 | 388/520 | 392/520 | 111/208 |
+
+### Respuestas con citas
+
+En la instalación local de `03e9566`, `gemini-3.5-flash-lite` devolvió HTTP 429 por límite de uso. La app recuperó los dos pasajes en 538 ms. Para comprobar las citas se eligió `gemini-3.8-flash` solo en una entrevista ficticia. Se autorizaron un CV en inglés y una oferta en español, ambos de una página, sin otras fuentes. Las cuatro respuestas dieron las cifras correctas con referencias a la página 1 de ambos archivos. Una pregunta en inglés recibió respuesta en español. **Solo una de cuatro respuestas terminó en menos de cinco segundos.**
+
+| Pregunta | Resultado verificado | Recuperación | Total |
+| --- | --- | ---: | ---: |
+| Despliegue gradual | El 15 % del equipo supera el 10 % exigido en 5 puntos. | 24 ms | 20,457 s |
+| Arranque en frío | Reducir 900 ms un 30 % fija un máximo de 630 ms. Con 540 ms quedan 90 ms de margen. | 28 ms | 5,189 s |
+| Un taller menos | Cuatro talleres para seis personas. Con tres aún se cumple el mínimo. | 73 ms | 22,613 s |
+| Entregas de Android | Ocho frente a seis cubren el 133,33 % del mínimo, con dos entregas de margen. | 25 ms | 4,353 s |
+
+El despliegue fue una repetición de una pregunta que antes solo recuperaba un PDF. Las otras tres preguntas cambiaron el cálculo con respecto a la prueba anterior. El salario no constaba y la app se abstuvo en 8 ms, sin consultar a Gemini. Esa abstención se excluye de las cuatro respuestas. Esta comprobación de la interfaz es independiente de las tandas ciegas y no acredita el rendimiento de Gemini en preguntas de ingeniería.
+
+## Evaluación anterior de `271207b`
 
 En los dos últimos exámenes ciegos con PDF de texto, la búsqueda acertó **9/10 y 7/10**. Con `f438384` se obtuvieron 8/20 en los mismos casos. En 8/10 comparaciones se recuperaron todos los fragmentos exigidos, cada uno en su archivo y página física. Con los tres primeros pasajes habrían sido 5/10. En 8/10 consultas sin respuesta no se devolvió ningún pasaje. Otro control con diez preguntas que sí tenían respuesta dio 8/10. Esta prueba local no usó Gemini.
 

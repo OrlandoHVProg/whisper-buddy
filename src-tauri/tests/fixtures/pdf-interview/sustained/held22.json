@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Trayectoria profesional\nCoordinación de visitas escolares\n\nEn mi último puesto llevaba la programación de un planetario municipal. La cúpula tenía 86 butacas fijas y una entrada independiente para los grupos escolares. En temporada lectiva coordinaba una media de 14 pases escolares por semana.\n\nDiseñé un recorrido sobre las fases de la Luna para alumnado de 9 a 11 años. Antes de cada visita enviaba al profesorado un mapa celeste para localizar en el patio los objetos de la proyección.",
+        "Operación de sala y formación\n\nCon una plantilla de estrellas de referencia reduje a 17 minutos la comprobación de la alineación de los proyectores antes de abrir. Dejé una hoja de incidencias junto a la consola. El equipo de mantenimiento sustituyó los filtros cada seis meses a partir de mis registros.\n\nMe encargué también de la acogida del voluntariado. Formaba grupos de 6 personas por taller y cada participante practicaba una explicación del movimiento aparente del cielo con el simulador."
+      ]
+    },
+    {
+      "name": "Vacancy.pdf",
+      "pages": [
+        "Planetarium programme coordinator\nSchool visits\n\nOur new dome has 124 fixed seats. The coordinator will schedule a minimum of 18 school shows per week during term time, working with the bookings team to keep visiting classes together.\n\nThe main projection for a school visit must run for exactly 32 minutes. The welcome and the discussion with the class fall outside that allowance. Teachers can request a session on the Moon or on the changing seasons.",
+        "Staff development and programme planning\n\nThe coordinator will deliver induction workshops for volunteers in groups of 10 participants. Each workshop should include a practical demonstration at the console and a chance to rehearse with a colleague.\n\nFor events with a guest astronomer, the coordinator must confirm the speaker at least 5 weeks before the event. The centre provides a rehearsal room for visiting speakers. Staff planning meetings take place on Wednesday afternoons in the education wing."
+      ]
+    },
+    {
+      "name": "Ensayo.pdf",
+      "pages": [
+        "Ensayo de entrevista\nMi propuesta para una visita escolar accesible\n\nAbriría con una bienvenida de 5 minutos para que la clase pudiera reconocer las salidas y conocer la voz de quien guía la sesión. Durante la primera escena dejaría las luces de sala al 20 % de su intensidad para facilitar la adaptación.\n\nMi guion reserva 28 minutos para la proyección principal. Después encendería las luces poco a poco y pediría a los alumnos que dibujaran de memoria la posición de la Luna.",
+        "Preguntas previsibles sobre la programación\n\n¿Qué haría para preparar una charla con una astrónoma invitada? Cerraría su participación con 7 semanas de antelación para que pudiera revisar las preguntas de las clases y ensayar en la cúpula.\n\nPara recoger las dudas del profesorado antes de la visita propondría un formulario web. Al terminar la actividad, cada clase se llevaría una rueda de constelaciones de cartón para practicar en el aula. Me interesa que el material funcione sin conexión a internet."
+      ]
+    },
+    {
+      "name": "Pilot.pdf",
+      "pages": [
+        "School pilot report\nAudience and arrival\n\nThe trial was designed for pupils aged 7 to 9. Two visiting classes attended the same presentation on the seasons, with their teachers seated near the exit.\n\nThe welcome lasted 8 minutes as the guide walked the pupils through the seating plan. House lights stayed at 35 percent of full brightness during the opening scene. Teachers said the children could still see the guide's hands as she pointed towards the horizon.",
+        "Pilot operations log\n\nThe projectionist spent 23 minutes checking projector alignment before the doors opened. The spare console was available throughout the show. The front desk team issued 12 headsets for audio description and collected them all at the exit.\n\nTeachers sent their questions about the visit in advance through a dedicated email address. A member of the education team read the messages aloud at the morning briefing so the guide could adjust the examples."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many more fixed seats would you be managing in our dome than in your last one?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "86 butacas fijas"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "124 fixed seats"
+        }
+      ],
+      "rubric": "Give both capacities, 86 previously and 124 here, and the increase of 38 seats."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Con el ritmo de visitas escolares que llevabas en tu último puesto, ¿llegarías al mínimo semanal de la oferta? ¿Por cuánto?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "14 pases escolares por semana"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "18 school shows per week"
+        }
+      ],
+      "rubric": "Contrastar los 14 pases semanales de media con el mínimo de 18. Faltarían 4."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which ages did your lunar programme cater for, and where does that overlap with the age range in our school pilot?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "9 a 11 años"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "aged 7 to 9"
+        }
+      ],
+      "rubric": "Identify ages 9 to 11 for the Moon programme and 7 to 9 for the pilot, with age 9 in common."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "En los talleres de acogida del voluntariado, ¿qué tamaño tenían tus grupos y qué tamaño pide la vacante?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "6 personas por taller"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "groups of 10 participants"
+        }
+      ],
+      "rubric": "Indicar 6 personas por taller en el puesto anterior y 10 en la oferta."
+    },
+    {
+      "id": "q05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto tardabas en revisar la alineación de los proyectores y qué diferencia hay con lo que tardó el técnico en la prueba piloto?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "17 minutos"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "23 minutes"
+        }
+      ],
+      "rubric": "Comparar los 17 minutos anteriores con los 23 del piloto. La revisión anterior era 6 minutos más rápida."
+    },
+    {
+      "id": "q06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "If we used the school script you prepared for this interview, how much would you need to adjust the main projection to meet the job brief?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "28 minutos"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "32 minutes"
+        }
+      ],
+      "rubric": "State the proposed 28 minutes and the required 32 minutes. Extend the main projection by 4 minutes."
+    },
+    {
+      "id": "q07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿A qué intensidad dejarías las luces en la escena inicial según tu propuesta y a cuánto estuvieron en el piloto?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "20 % de su intensidad"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "35 percent of full brightness"
+        }
+      ],
+      "rubric": "Mencionar el 20 % previsto frente al 35 % del piloto."
+    },
+    {
+      "id": "q08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would your proposed welcome give the class more or less time to settle in than we allowed in the pilot? By how much?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 1,
+          "text": "5 minutos"
+        },
+        {
+          "name": "Pilot.pdf",
+          "page": 1,
+          "text": "8 minutes"
+        }
+      ],
+      "rubric": "Compare the proposed 5 minutes with 8 in the pilot. The proposed welcome is 3 minutes shorter."
+    },
+    {
+      "id": "q09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si siguieras tu plan para confirmar a la astrónoma invitada, ¿qué margen tendrías sobre el plazo mínimo de la oferta?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "7 semanas de antelación"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "5 weeks before the event"
+        }
+      ],
+      "rubric": "Dar las 7 semanas del plan y las 5 exigidas como mínimo. Quedarían 2 semanas de margen."
+    },
+    {
+      "id": "q10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How would the way teachers send in questions before a visit change from the pilot to the plan you prepared for us?",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "dedicated email address"
+        },
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "formulario web"
+        }
+      ],
+      "rubric": "Distinguish the dedicated email address in the pilot from the proposed web form."
+    },
+    {
+      "id": "q11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué marca de proyectores usabas en tu anterior planetario?",
+      "expected": [],
+      "rubric": "Reconocer que no se identifica la marca de los proyectores."
+    },
+    {
+      "id": "q12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did each pupil pay to attend the pilot show?",
+      "expected": [],
+      "rubric": "State that the pilot admission price is unspecified."
+    },
+    {
+      "id": "q13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas horas semanales de contrato figuran en la oferta de coordinación?",
+      "expected": [],
+      "rubric": "Señalar que no consta la jornada contractual."
+    },
+    {
+      "id": "q14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What formal qualification does the centre require volunteers to hold before they join an induction workshop?",
+      "expected": [],
+      "rubric": "Explain that the documents give no formal entry qualification for volunteers."
+    },
+    {
+      "id": "q15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál fue la tasa de cancelaciones de visitas escolares en tu último puesto?",
+      "expected": [],
+      "rubric": "Indicar que falta la tasa de cancelaciones."
+    },
+    {
+      "id": "q16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What budget did you set aside in your interview plan for making the classroom materials?",
+      "expected": [],
+      "rubric": "Say that the preparation notes specify no materials budget."
+    },
+    {
+      "id": "q17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué empresa suministró los auriculares de audiodescripción del piloto?",
+      "expected": [],
+      "rubric": "Aclarar que no se identifica al proveedor de los auriculares."
+    },
+    {
+      "id": "q18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who would you report to in this coordinator role, according to the vacancy?",
+      "expected": [],
+      "rubric": "Acknowledge that the vacancy does not identify a line manager."
+    },
+    {
+      "id": "q19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué mes pensabas celebrar la charla con la astrónoma que propones para la entrevista?",
+      "expected": [],
+      "rubric": "No atribuir una fecha a la charla. El mes no está indicado."
+    },
+    {
+      "id": "q20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the seating capacity of the rehearsal room offered to guest speakers in the job description?",
+      "expected": [],
+      "rubric": "Say that the rehearsal room capacity is missing. The dome capacity is a separate figure."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How often did the maintenance team replace the filters at your last venue?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "cada seis meses"
+        }
+      ],
+      "rubric": "Give the replacement interval of six months."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "positive",
+      "question": "Según la oferta, ¿qué día y en qué momento del día se reúne el equipo para planificar?",
+      "expected": [
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "Wednesday afternoons"
+        }
+      ],
+      "rubric": "Los miércoles por la tarde."
+    },
+    {
+      "id": "q23",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What would each class take back to school under the proposal you prepared for the interview?",
+      "expected": [
+        {
+          "name": "Ensayo.pdf",
+          "page": 2,
+          "text": "rueda de constelaciones de cartón"
+        }
+      ],
+      "rubric": "Identify a cardboard constellation wheel."
+    },
+    {
+      "id": "q24",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántos auriculares se entregaron para la audiodescripción durante el piloto?",
+      "expected": [
+        {
+          "name": "Pilot.pdf",
+          "page": 2,
+          "text": "12 headsets"
+        }
+      ],
+      "rubric": "Se entregaron 12 auriculares."
+    }
+  ]
+}

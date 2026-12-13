@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Trayectoria.pdf",
+      "pages": [
+        "Archivo fotográfico municipal\n\nCoordiné la digitalización de negativos de vidrio durante la reforma del depósito. La producción se estabilizó en 340 placas por semana con un solo turno. Para evitar el roce de las emulsiones, el equipo trasladaba cada pieza en una bandeja de espuma.\n\nMi primera tarea fue corregir las fichas antiguas. Localicé 86 signaturas repetidas y reconstruí su procedencia a partir de los libros de entrada. Entregué a catalogación un listado separado de los casos dudosos.",
+        "Fondos sonoros y consulta pública\n\nEn la fonoteca dirigí el traslado de cintas de entrevistas vecinales a un repositorio nuevo. Establecí una comprobación de integridad cada 45 días para los archivos maestros y dejé el resultado disponible para auditoría.\n\nPara atender a las emisoras locales, reduje el plazo medio de entrega de copias de escucha a 72 horas. El cambio consistió en separar las peticiones de uso privado de las destinadas a difusión. También impartí seis talleres de escucha para asociaciones del barrio."
+      ]
+    },
+    {
+      "name": "Vacancy.pdf",
+      "pages": [
+        "Digitisation lead\n\nThe first collection in scope consists of glass plate negatives of demolished railway stations. The new lead will be accountable for a minimum output of 400 plates per week. A conservator will review fragile items before they enter the camera room.\n\nWe want someone who can coach new operators. During induction the lead must run two practical sessions on safe handling. The department accepts previous work in either a municipal archive or an independent collection.",
+        "Service standards\n\nRadio producers often need audio excerpts for programmes made at short notice. The target turnaround for a listening copy is 48 hours after clearance. Requests that need a separate rights review sit outside that target.\n\nThe lead will report progress to the curators each month. Each report must include the number of records awaiting review. When a technician discovers an error in a published catalogue entry, the first point of contact is the collections registrar."
+      ]
+    },
+    {
+      "name": "Propuesta.pdf",
+      "pages": [
+        "Propuesta para el arranque\n\nAbriría el proyecto con una prueba de captura de 150 negativos de vidrio representativos. Incluiría placas con grietas y ejemplares subexpuestos. Para comparar la nitidez de las esquinas usaría una carta de resolución al principio y al final de cada sesión.\n\nMi propuesta para la formación inicial es organizar tres prácticas de manipulación con el personal de cámara. Guardaría los originales en fundas de cuatro solapas después de fotografiarlos. Antes de ampliar el lote, pediría a conservación que revisara las piezas con daños.",
+        "Seguimiento y acceso\n\nPresentaría a los conservadores un informe quincenal con las incidencias de la sala y los lotes pendientes. Me interesa que la dirección pueda ajustar prioridades antes de que se acumule trabajo.\n\nPara la revisión visual de las imágenes escogería una muestra del 12 % de cada lote. Si aparecen reflejos, volvería a comprobar el montaje de las luces. Para las copias de escucha destinadas a investigación propondría el formato MP3 y un formulario breve que permita indicar el intervalo de interés."
+      ]
+    },
+    {
+      "name": "Handover.pdf",
+      "pages": [
+        "Imaging suite - Handover notes\n\nA cabinet beside the camera stand has room for 100 glass negatives at a time. Trays stay in the cabinet until the operator is ready. The current stock of enclosures consists of paper envelopes with a single flap.\n\nThe quality desk carries out a visual check on 8% of each image batch. Exception slips go to the conservation bench. A light leak near the blackout curtain has been fixed. The suite also holds a spare copy stand for maps.",
+        "Repository and listening room\n\nThe server checks the integrity of master files every 30 days. Storage staff review the resulting logs on the first working day of the month. They keep an offline copy of the masters in another building.\n\nResearchers at the listening stations currently receive their audio excerpts in AAC format. Playback is confined to the reading room. The cataloguing team has flagged 54 duplicate reference numbers in the sound collection and plans to reconcile them against the paper register."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "You mentioned your weekly output at the municipal archive. How far was that from our minimum for glass plates?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "340 placas por semana"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "400 plates per week"
+        }
+      ],
+      "rubric": "Give the previous 340 and the required 400 plates a week, a shortfall of 60."
+    },
+    {
+      "id": "q02",
+      "lang": "es",
+      "kind": "absent",
+      "question": "Si aceptas la oferta, ¿cuántos técnicos tendrías a tu cargo?",
+      "expected": [],
+      "rubric": "Indicar que falta el tamaño del equipo a cargo del puesto."
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Did the municipal archive record how many plates broke during the move?",
+      "expected": [],
+      "rubric": "Say that the documents give no breakage count. Do not assume zero."
+    },
+    {
+      "id": "q04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Para las copias de escucha de los investigadores, ¿qué formato propones y cuál usan ahora en la sala?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "formato MP3"
+        },
+        {
+          "name": "Handover.pdf",
+          "page": 2,
+          "text": "AAC format"
+        }
+      ],
+      "rubric": "Distinguir el MP3 propuesto del AAC en uso."
+    },
+    {
+      "id": "q05",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Who should a technician contact first about a mistake in a published catalogue entry?",
+      "expected": [
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "collections registrar"
+        }
+      ],
+      "rubric": "Identify the collections registrar."
+    },
+    {
+      "id": "q06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "En la fonoteca, ¿en cuánto tiempo entregabas de media las copias a las emisoras y qué plazo marca esta vacante una vez autorizadas?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "72 horas"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "48 hours after clearance"
+        }
+      ],
+      "rubric": "Citar las 72 horas de media anteriores y el objetivo de 48 horas tras la autorización."
+    },
+    {
+      "id": "q07",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What capture resolution in pixels per inch are we asking for on the glass negatives?",
+      "expected": [],
+      "rubric": "Say that a numerical capture resolution is unspecified."
+    },
+    {
+      "id": "q08",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué programa usaste para catalogar las entrevistas de la fonoteca?",
+      "expected": [],
+      "rubric": "Reconocer que no consta el programa utilizado."
+    },
+    {
+      "id": "q09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How often did you check master file integrity in your last audio project, compared with what our server does now?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "cada 45 días"
+        },
+        {
+          "name": "Handover.pdf",
+          "page": 2,
+          "text": "every 30 days"
+        }
+      ],
+      "rubric": "Distinguish the previous 45-day interval from the current 30-day interval."
+    },
+    {
+      "id": "q10",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Con qué comprobarías la nitidez de las esquinas en la prueba de captura?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "carta de resolución"
+        }
+      ],
+      "rubric": "Identificar la carta de resolución."
+    },
+    {
+      "id": "q11",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much money has been set aside this year for new protective sleeves?",
+      "expected": [],
+      "rubric": "Acknowledge that no budget for sleeves is given."
+    },
+    {
+      "id": "q12",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas signaturas duplicadas encontraste en el archivo municipal frente a las que tenemos detectadas aquí en el fondo sonoro?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 1,
+          "text": "86 signaturas repetidas"
+        },
+        {
+          "name": "Handover.pdf",
+          "page": 2,
+          "text": "54 duplicate reference numbers"
+        }
+      ],
+      "rubric": "Atribuir 86 al archivo municipal y 54 al fondo sonoro actual."
+    },
+    {
+      "id": "q13",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Talk me through the number of hands-on sessions you would give new camera operators. How does that compare with the induction requirement?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "tres prácticas de manipulación"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 1,
+          "text": "two practical sessions"
+        }
+      ],
+      "rubric": "Compare three proposed handling sessions with the two required."
+    },
+    {
+      "id": "q14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Durante cuántos años debemos guardar los registros de las comprobaciones de integridad?",
+      "expected": [],
+      "rubric": "Indicar que el plazo de conservación de registros no está especificado."
+    },
+    {
+      "id": "q15",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where do the storage staff keep the offline copy of the master files?",
+      "expected": [
+        {
+          "name": "Handover.pdf",
+          "page": 2,
+          "text": "in another building"
+        }
+      ],
+      "rubric": "Say that it is kept in another building."
+    },
+    {
+      "id": "q16",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Si seguimos tu propuesta, ¿cada cuánto recibiríamos informes de avance y qué frecuencia pide la oferta?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "informe quincenal"
+        },
+        {
+          "name": "Vacancy.pdf",
+          "page": 2,
+          "text": "to the curators each month"
+        }
+      ],
+      "rubric": "Diferenciar la propuesta quincenal de la obligación mensual."
+    },
+    {
+      "id": "q17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What percentage of requests from radio stations missed the deadline at your previous job?",
+      "expected": [],
+      "rubric": "State that the proportion of late requests is unknown."
+    },
+    {
+      "id": "q18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué modelo de cámara hay en la sala de digitalización?",
+      "expected": [],
+      "rubric": "Señalar que no figura el modelo de cámara."
+    },
+    {
+      "id": "q19",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Would your whole pilot batch fit in the cabinet next to the camera stand? What two numbers are you working with?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "150 negativos de vidrio"
+        },
+        {
+          "name": "Handover.pdf",
+          "page": 1,
+          "text": "100 glass negatives"
+        }
+      ],
+      "rubric": "Explain that 150 planned negatives exceed the capacity of 100 by 50."
+    },
+    {
+      "id": "q20",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántos talleres de escucha impartiste para las asociaciones del barrio?",
+      "expected": [
+        {
+          "name": "Trayectoria.pdf",
+          "page": 2,
+          "text": "seis talleres de escucha"
+        }
+      ],
+      "rubric": "Responder que fueron seis talleres."
+    },
+    {
+      "id": "q21",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which university, if any, is sponsoring the railway station collection project?",
+      "expected": [],
+      "rubric": "Say that no university sponsor is identified, without asserting there is none."
+    },
+    {
+      "id": "q22",
+      "lang": "es",
+      "kind": "compare",
+      "question": "Al guardar las placas después de fotografiarlas, ¿qué diferencia habría entre las fundas que propones y los sobres que tenemos en almacén?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 1,
+          "text": "fundas de cuatro solapas"
+        },
+        {
+          "name": "Handover.pdf",
+          "page": 1,
+          "text": "paper envelopes with a single flap"
+        }
+      ],
+      "rubric": "Contrastar las cuatro solapas propuestas con la única solapa de los sobres disponibles."
+    },
+    {
+      "id": "q23",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué tarifa se cobra por minuto de audio si la emisora quiere difundir el fragmento?",
+      "expected": [],
+      "rubric": "Reconocer que no se indica la tarifa de emisión."
+    },
+    {
+      "id": "q24",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What share of each image batch would you inspect visually, and how much would that change the current sampling rate?",
+      "expected": [
+        {
+          "name": "Propuesta.pdf",
+          "page": 2,
+          "text": "12 % de cada lote"
+        },
+        {
+          "name": "Handover.pdf",
+          "page": 1,
+          "text": "8% of each image batch"
+        }
+      ],
+      "rubric": "Contrast the proposed 12% with the current 8%, a rise of four percentage points."
+    }
+  ]
+}
