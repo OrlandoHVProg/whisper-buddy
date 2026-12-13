@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Caption } from "./api";
-import { AutoAnswer, isQuestion } from "./autoAnswer";
+import { AutoAnswer, autoAnswerClock, isQuestion } from "./autoAnswer";
 
 const caption = (id: string, text: string, startMs = 0, speaker = "Entrevistadora"): Caption => ({
   id, text, startMs, endMs: startMs + 1_000, channel: "system", speaker,
@@ -137,15 +137,36 @@ describe("Automatic answer turn handling", () => {
     return { auto, ask, remote, origin };
   }
 
-  it("credits observed remote silence for an explicit Live question but waits for fresh quiet and cancellation", () => {
+  it.each(["gemini_live", "gemini_flash"] as const)("credits observed quiet and keeps a cancellation window for %s", (provider) => {
     const { auto, ask, remote, origin } = liveQuestion();
-    auto.feed(remote, true, origin);
+    auto.feed(remote, true, autoAnswerClock(provider, origin));
     vi.advanceTimersByTime(150);
     auto.liveLevel(16);
     vi.advanceTimersByTime(69);
     expect(ask).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(ask).toHaveBeenCalledExactlyOnceWith(remote.text, remote.id);
+  });
+
+  it.each(["demo", "ollama"] as const)("keeps the existing local delay on %s", (provider) => {
+    const { auto, ask, remote, origin } = liveQuestion();
+    auto.feed(remote, true, autoAnswerClock(provider, origin));
+    vi.advanceTimersByTime(150);
+    auto.liveLevel(16);
+    vi.advanceTimersByTime(849);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(remote.text, remote.id);
+  });
+
+  it("withdraws a Flash question when the speaker starts correcting it during grace", () => {
+    const { auto, ask, remote, origin } = liveQuestion();
+    auto.feed(remote, true, autoAnswerClock("gemini_flash", origin));
+    vi.advanceTimersByTime(150);
+    auto.liveLevel(12);
+    auto.feed(caption("correction", "Actually, wait", 2_300), false);
+    vi.advanceTimersByTime(1_200);
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it("only credits the measured quiet interval after the end of the turn", () => {

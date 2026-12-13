@@ -7,7 +7,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { ExportSnapshot, Screenshot, ReminderReference } from "./api";
 import { ArrowLeft, Bookmark, CalendarDays, CalendarPlus, ChevronRight, Circle, Clipboard, ExternalLink, FileText, FolderDown, FolderOpen, ListChecks, Maximize2, MessageSquare, MessageSquareReply, Play, Plus, Search, Send, Settings2, Shield, Square, SquarePen, Trash2, X } from "lucide-react";
 import { commands, on, type Answer, type CalendarEvent, type Caption, type CaptionEvent, type CaptureOptions, type CaptureStatus, type Device, type Download, type Exports, type GeminiAccess, type LocalGeminiStatus, type LocalSourceKind, type Meeting, type MeetingOptions, type MeetingRecord, type Provider, type ResolvedCitation, type ResponseLength, type Review, type Segment, type Source, type ScreenshotInfo } from "./api";
-import { AutoAnswer } from "./autoAnswer";
+import { AutoAnswer, autoAnswerClock } from "./autoAnswer";
 import { assistanceRoute, holdQuestion, replyTarget, turnInstruction, type DeferredTurn, type TurnAction, type Unattended } from "./liveAssistance";
 import { AnswerText } from "./AnswerText";
 import { PinAnswer } from "./PinnedAnswers";
@@ -317,7 +317,7 @@ export function Workspace() {
   const stopping = useRef(false);
   const currentId = useRef("");
   const currentAuto = useRef(false);
-  const liveAutoStartedMs = useRef<number>();
+  const autoCaptureStartedMs = useRef<number>();
   const request = useRef<{ id: string; automatic: boolean; focusSegmentId?: string; text: string }>();
   const askRef = useRef<(text: string, automatic: boolean, focusSegmentId?: string) => void>(() => {});
   const loadingTurns = useRef<{ meetingId: string; confirmed: Map<string, Segment> }>();
@@ -370,8 +370,8 @@ export function Workspace() {
     : active && provider.startsWith("gemini_") && !providerKeyReady ? t("Comprobando clave", "Checking key")
     : savingOptions ? t("Guardando ajustes", "Saving settings") : undefined;
   currentAuto.current = auto && !muted && !blockedReason && Boolean(selected && selected === activeMeeting.current);
-  liveAutoStartedMs.current = currentAuto.current && provider === "gemini_live" && !reconnectSource
-    ? record?.meeting.captureStartedMs : undefined;
+  autoCaptureStartedMs.current = currentAuto.current && !reconnectSource
+    ? autoAnswerClock(provider, record?.meeting.captureStartedMs) : undefined;
   const report = useCallback((error: unknown) => setFailure(errorText(error)), []);
   const requestLatestReply = useCallback((meetingId: string) => {
     answerLatest.current?.(meetingId);
@@ -463,7 +463,7 @@ export function Workspace() {
       on<CaptureStatus>("wb-capture", (status) => {
         if (status.meetingId !== currentId.current) return;
         if (status.channel === "system") {
-          automaton.current?.liveLevel(liveAutoStartedMs.current && status.state === "live" && !status.transcription
+          automaton.current?.liveLevel(autoCaptureStartedMs.current && status.state === "live" && !status.transcription
             ? status.level : undefined);
         }
         const interrupted = status.transcription?.state === "failed"
@@ -507,7 +507,7 @@ export function Workspace() {
         }
         if (currentAuto.current && !optionsWrite.current && meetingId === activeMeeting.current && segment.text.trim()) {
           const recorded = confirmed?.id === segment.id && confirmed.endMs === segment.endMs;
-          automaton.current?.feed(segment, isFinal, recorded ? liveAutoStartedMs.current : undefined);
+          automaton.current?.feed(segment, isFinal, recorded ? autoCaptureStartedMs.current : undefined);
         }
       }),
       on<{ meetingId: string; message: string }>("wb-capture-error", ({ meetingId, message }) => { if (meetingId === currentId.current) report(message); }),

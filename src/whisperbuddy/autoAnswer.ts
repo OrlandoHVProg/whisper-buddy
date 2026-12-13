@@ -1,4 +1,9 @@
-import type { Caption } from "./api";
+import type { Caption, Provider } from "./api";
+
+/** Reuse the local meter for Gemini text and audio without changing what is sent. */
+export function autoAnswerClock(provider: Provider, captureStartedMs?: number) {
+  return provider === "gemini_flash" || provider === "gemini_live" ? captureStartedMs : undefined;
+}
 
 const continuationMs = 2_400;
 const contextMs = 6_000;

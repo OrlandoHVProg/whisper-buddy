@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 const TURN_PAUSE_MS: u64 = 1_000;
+const PREPARE_FINAL_MS: u64 = 820;
 const MAX_TURN_MS: u64 = 20_000;
 const LONG_TURN_PAUSE_MS: u64 = 450;
 const PREVIEW_INTERVAL_MS: u64 = 750;
@@ -188,6 +189,17 @@ fn recognize(
     Ok(decode_tokens(&tokens, vocab))
 }
 
+struct PreparedFinal {
+    samples: zeroize::Zeroizing<Vec<f32>>,
+    text: Option<String>,
+}
+
+impl PreparedFinal {
+    fn reuse(self, samples: &[f32]) -> Option<String> {
+        if self.samples.as_slice() == samples { self.text } else { None }
+    }
+}
+
 pub(super) fn run(
     encoder: &mut Session, decoder: &mut Session, joiner: &mut Session,
     vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
@@ -213,12 +225,15 @@ pub(super) fn run(
     let mut previous_preview = 0;
     let mut preview_interval_ms = PREVIEW_INTERVAL_MS;
     let mut preview_emitted = false;
-    let mut emit = |audio: Utterance, is_final: bool, segment: u64| {
-        let text = if verifier.contains_speech(&audio.samples)? {
-            recognize(encoder, decoder, joiner, &features, &audio.samples, vocab, blank)?
+    let mut prepared: Option<PreparedFinal> = None;
+    let mut decode = |samples: &[f32]| {
+        if verifier.contains_speech(samples)? {
+            recognize(encoder, decoder, joiner, &features, samples, vocab, blank)
         } else {
-            String::new()
-        };
+            Ok(String::new())
+        }
+    };
+    let mut emit = |audio: Utterance, text: String, is_final: bool, segment: u64| {
         if !text.is_empty() || (is_final && preview_emitted) {
             result_tx.blocking_send(TranscriptResult {
                 text, is_final, confidence: 0.9,
@@ -233,11 +248,11 @@ pub(super) fn run(
     };
     loop {
         let mut finished = false;
+        let mut finals = Vec::new();
         let flush;
         match audio_rx.recv_timeout(Duration::from_millis(100)) {
             Ok(AudioMessage::Samples(chunk)) => {
                 received = Instant::now();
-                let mut finals = Vec::new();
                 if chunk.reopened {
                     finals.extend(speech.take());
                     speech = Speech::default();
@@ -251,12 +266,6 @@ pub(super) fn run(
                         }
                     }
                 });
-                for audio in finals {
-                    emit(audio, true, segment)?;
-                    segment += 1;
-                    previous_preview = 0;
-                    preview_interval_ms = PREVIEW_INTERVAL_MS;
-                }
                 flush = false;
             }
             Ok(AudioMessage::Stop) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
@@ -268,18 +277,38 @@ pub(super) fn run(
                 flush = finished || received.elapsed() >= Duration::from_millis(TURN_PAUSE_MS);
             }
         }
-        if flush {
-            if let Some(audio) = speech.take() {
-                emit(audio, true, segment)?;
-                segment += 1;
-                previous_preview = 0;
-                preview_interval_ms = PREVIEW_INTERVAL_MS;
+        if flush { finals.extend(speech.take()); }
+        for audio in finals {
+            let text = match prepared.take().and_then(|draft| draft.reuse(&audio.samples)) {
+                Some(text) => text,
+                None => decode(&audio.samples)?,
+            };
+            emit(audio, text, true, segment)?;
+            segment += 1;
+            previous_preview = 0;
+            preview_interval_ms = PREVIEW_INTERVAL_MS;
+        }
+        // Start local inference during the last part of the pause. Nothing is
+        // published until the normal endpoint. Resume or failure falls back
+        // to decoding the complete turn, including any correction.
+        if let Some(samples) = speech.pending_final(PREPARE_FINAL_MS) {
+            if prepared.is_none() {
+                // Remember an unsuccessful attempt too. Retry it just once
+                // at the real endpoint, not for each intervening audio block.
+                prepared = Some(PreparedFinal {
+                    samples: zeroize::Zeroizing::new(samples.to_vec()),
+                    text: decode(samples).ok(),
+                });
             }
-        } else if speech.partial_ready(previous_preview, preview_interval_ms) {
+        } else {
+            prepared = None;
+        }
+        if !flush && speech.partial_ready(previous_preview, preview_interval_ms) {
             let audio = speech.partial();
             previous_preview = speech.voiced_samples();
             let decode_start = Instant::now();
-            emit(audio, false, segment)?;
+            let text = decode(&audio.samples)?;
+            emit(audio, text, false, segment)?;
             // Re-decoding the full prefix takes longer as a turn grows. Leave the
             // worker enough time to consume audio between provisional results.
             let decode_ms = decode_start
@@ -296,6 +325,17 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prepared_result_requires_the_exact_final_audio() {
+        let draft = || PreparedFinal {
+            samples: zeroize::Zeroizing::new(vec![0.1, 0.2]), text: Some("two".into()),
+        };
+        assert_eq!(draft().reuse(&[0.1, 0.2]).as_deref(), Some("two"));
+        assert_eq!(draft().reuse(&[0.1, 0.2, 0.3]), None);
+        assert_eq!(draft().reuse(&[0.1, 0.3]), None);
+        assert_eq!(PreparedFinal { text: None, ..draft() }.reuse(&[0.1, 0.2]), None);
+    }
 
     #[test]
     fn encoder_channels_are_gathered_at_one_time_step() {

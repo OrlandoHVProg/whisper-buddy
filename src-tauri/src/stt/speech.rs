@@ -228,6 +228,15 @@ impl Speech {
         }
     }
 
+    /// Once the tail has arrived, these are the exact samples take() would
+    /// return. Keep listening so speech after a short hesitation stays joined.
+    pub(super) fn pending_final(&self, pause_ms: u64) -> Option<&[f32]> {
+        if self.speech_frames < MIN_SPEECH_FRAMES || self.silence as u64 * FRAME_MS < pause_ms {
+            return None;
+        }
+        self.active.get(..self.voiced_samples + TAIL_SAMPLES)
+    }
+
     pub(super) fn take(&mut self) -> Option<Utterance> {
         if self.active.is_empty() {
             return None;
@@ -293,6 +302,25 @@ mod tests {
         let turn = speech.take().unwrap();
         assert!(turn.samples.len() <= 8 * SAMPLE_RATE - 20 * FRAME_SAMPLES + TAIL_SAMPLES);
         assert!(!speech.continued);
+    }
+
+    #[test]
+    fn pending_final_keeps_the_tail_and_does_not_close_a_hesitation() {
+        let mut speech = Speech {
+            speech_frames: 100,
+            voiced_samples: SAMPLE_RATE,
+            active: vec![0.1; SAMPLE_RATE],
+            ..Speech::default()
+        };
+        for _ in 0..81 { speech.push(&[0; FRAME_SAMPLES], 0); }
+        assert!(speech.pending_final(820).is_none());
+        speech.push(&[0; FRAME_SAMPLES], 0);
+        let candidate = speech.pending_final(820).unwrap().to_vec();
+        assert_eq!(candidate.len(), SAMPLE_RATE + TAIL_SAMPLES);
+        assert!(!speech.endpoint(1_000, 20_000, 450));
+        for _ in 0..18 { speech.push(&[0; FRAME_SAMPLES], 0); }
+        assert!(speech.endpoint(1_000, 20_000, 450));
+        assert_eq!(speech.take().unwrap().samples, candidate);
     }
 
     #[test]
