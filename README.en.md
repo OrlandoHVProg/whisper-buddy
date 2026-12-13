@@ -6,7 +6,7 @@ WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and S
 
 [Download for Mac](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Detailed user guide](docs/whisperbuddy.en.md) · [Español](README.md) · [WhisperDev](https://whisperdev.es/)
 
-[What's new in 0.1.48](docs/validacion-mac-0.1.48.en.md#before-upgrading) · [Tests and known limitations](docs/validacion-mac-0.1.48.en.md#release-results)
+[0.1.50 release candidate](docs/validacion-mac-0.1.50.en.md) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
 
 From 0.1.49, **Settings → Updates** lets you check GitHub for a new release or turn off startup checks. If you have 0.1.48 or earlier, install the new DMG once. [How to update](docs/whisperbuddy.en.md#update-whisperbuddy).
 

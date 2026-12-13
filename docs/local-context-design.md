@@ -12,6 +12,8 @@ La ventana **Fuentes locales** muestra el estado del índice y permite actualiza
 
 ## Qué se recupera
 
+En la 0.1.50, `semantic.rs` complementa FTS5 con una representación dispersa de operaciones en español e inglés. El cálculo es local y no se envía el índice a un servicio de vectores. Una consulta manual estándar de Flash dispone de hasta ocho fuentes en total, compartidas con la reunión. Si queda espacio, pueden entrar fragmentos breves de una función auxiliar o un acuerdo relacionado. Las preguntas sobre una intervención mantienen un máximo de tres extractos locales. Cada fragmento conserva su permiso, revisión y rango de líneas. La búsqueda aún puede omitir una función o un acuerdo. [Límites observados](validacion-mac-0.1.50.md).
+
 | Fuente | Unidad | Cita |
 | --- | --- | --- |
 | Transcripción | Intervención guardada y turnos cercanos | Minuto y hablante disponible |
@@ -19,7 +21,7 @@ La ventana **Fuentes locales** muestra el estado del índice y permite actualiza
 | Markdown | Nota dividida por encabezados, con enlaces y alias | Nota y apartado |
 | Git | Fragmento de código o documentación, con ruta y símbolos cuando están disponibles | Archivo, intervalo de líneas y revisión |
 
-SQLite FTS5 busca pasajes por términos y familias bilingües. Al responder desde un turno, ese turno conserva la primera cita y aporta el tema de búsqueda. Un índice pequeño por tipo se puede consultar en memoria. Git prueba términos exactos antes de ampliar con prefijos. Notas y código comparten un plazo de 400 ms. Si vence, el asistente conserva los pasajes ya comprobados. **Detalles** muestra el contexto enviado por tipo y las citas abren la evidencia que el proveedor usó.
+SQLite FTS5 busca pasajes por términos y familias bilingües. Al responder desde un turno, ese turno conserva la primera cita y aporta el tema de búsqueda. Un índice pequeño por tipo se puede consultar en memoria. Git prueba términos exactos antes de ampliar con prefijos. Notas y código comparten un plazo de 400 ms. Si vence, el asistente conserva los pasajes ya comprobados. **Detalles** muestra el contexto enviado por tipo y las citas abren el fragmento recuperado. Flash recibe hasta 1.600 caracteres de texto por referencia. El rango de líneas puede abarcar más texto.
 
 En 0.1.49 actualiza los repositorios antiguos para indexar las palabras de identificadores compuestos y la función que contiene cada declaración. En consultas descriptivas el índice considera hasta 128 candidatos por tipo de fuente. Para ordenarlos, valora los conceptos distintos, su proximidad y las declaraciones cercanas. Para las preguntas sobre comportamiento, reconoce filtros SQL y da más peso a una condición que completa lo descrito en el fragmento inmediatamente anterior del mismo archivo. Primero ordena los identificadores permitidos y sus puntuaciones. Solo carga el texto y los metadatos de los candidatos seleccionados. Las dos citas se mantienen separadas y se verifican por sus líneas originales. Puede devolver un tercer pasaje de un mismo archivo de implementación si coincide estrechamente con la pregunta. Las notas y los archivos de prueba mantienen el límite de dos pasajes. Solo los pasajes comprobados pueden llegar al proveedor. Una fuente pertinente puede quedar sin citar. **Contrastar** avisa si faltan citas de alguno de los grupos enviados. Comprueba en cada pasaje la condición que determina el comportamiento.
 

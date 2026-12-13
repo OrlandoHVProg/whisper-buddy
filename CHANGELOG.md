@@ -1,6 +1,18 @@
 # Cambios de WhisperBuddy
 
-## 0.1.49 · En validación local
+## 0.1.50 · Candidata
+
+[Pruebas, resultados y límites](docs/validacion-mac-0.1.50.md) · [English notes and results](docs/validacion-mac-0.1.50.en.md)
+
+Esta candidata incluye los cambios locales de la 0.1.49. Para actualizar desde la 0.1.48 hay que instalar el DMG una vez. Las siguientes versiones comunitarias se pueden consultar desde **Ajustes → Actualizaciones**.
+
+- La búsqueda local reconoce operaciones en español e inglés y puede recuperar la función auxiliar que explica un cálculo.
+- Cuando hay código y pistas relevantes, Gemini Flash recibe una guía basada en las referencias autorizadas. Para proponer una solución, se le pide explicar el resultado actual, concretar el cambio y comprobarlo con los datos de la pregunta.
+- Las preguntas independientes se separan de los seguimientos. El idioma de la pregunta tiene prioridad sobre el de los archivos.
+- Flash-Lite separa las citas de código de las de decisiones y borradores en preguntas técnicas independientes. Se aplica a consultas manuales estándar con Git y notas opcionales, sin contexto inicial ni otras fuentes. Los números llevan a las líneas originales. Los índices de una expresión como `items[1]` dentro de código se conservan.
+- El repositorio incluye [casos sintéticos reproducibles](src-tauri/tests/fixtures/technical-qa/README.es.md) con código, acuerdos, propuestas y criterios de corrección.
+
+## 0.1.49 · Validación local
 
 [Resultados y límites](docs/validacion-mac-0.1.49.md) · [English notes and results](docs/validacion-mac-0.1.49.en.md)
 

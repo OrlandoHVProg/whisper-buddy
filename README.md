@@ -18,7 +18,7 @@ WhisperBuddy transcribe el micrófono y el audio de la llamada por separado. Mie
 
 *En esta reunión ficticia, la respuesta cita el acuerdo de 30 días y la propuesta pendiente de 90.*
 
-[Novedades de 0.1.48](CHANGELOG.md#0148) · [Pruebas y límites conocidos](docs/validacion-mac-0.1.48.md)
+[Candidata 0.1.50 y resultados](docs/validacion-mac-0.1.50.md) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
 
 ## Instalar
 

@@ -12,6 +12,8 @@ In **Local sources**, you can check indexing status and refresh the index. You c
 
 ## Retrieval
 
+In 0.1.50, `semantic.rs` supplements FTS5 with a sparse representation of operations in Spanish and English. It runs locally. No embedding service receives the index. A standard manual Flash request can use up to eight sources in total, shared with the meeting. Short excerpts from a helper or a matching decision can fill spare slots. Searches anchored to a turn still use at most three local excerpts. Each excerpt retains its own authorization, revision and line range. An incomplete match can still miss a helper or a policy. [Measured limitations](validacion-mac-0.1.50.en.md).
+
 | Source | Unit | Citation |
 | --- | --- | --- |
 | Transcript | Confirmed turn and nearby turns | Timestamp and speaker if available |
@@ -19,7 +21,7 @@ In **Local sources**, you can check indexing status and refresh the index. You c
 | Markdown | Note split by headings, with links and aliases | Note and section |
 | Git | Code or documentation excerpt, with path and symbols when available | File, line range, and revision |
 
-SQLite FTS5 searches passages by term and uses related terms in both languages. When you request a reply to a turn, that turn provides the search topic and keeps the first citation. Each source type can use a small in-memory index. Git tries exact terms before widening the search to prefixes. Notes and code share a 400 ms search deadline. If it expires, the assistant keeps passages it has already checked. **Details** shows how much context the provider received from each source type. Open the citations to see the evidence the provider used.
+SQLite FTS5 searches passages by term and uses related terms in both languages. When you request a reply to a turn, that turn provides the search topic and keeps the first citation. Each source type can use a small in-memory index. Git tries exact terms before widening the search to prefixes. Notes and code share a 400 ms search deadline. If it expires, the assistant keeps passages it has already checked. **Details** shows how much context the provider received from each source type. Open a citation to see the retrieved passage. Flash receives up to 1,600 characters of text per reference. The cited line range can include more text.
 
 In 0.1.49 refresh older repositories to index the words in compound identifiers and the enclosing routine. For descriptive questions the index considers up to 128 candidates per source type. It weighs distinct concepts, proximity and nearby declarations. These signals order the results. For behavior questions, the search recognizes SQL filters and gives more weight to a condition that complements the immediately preceding passage in the same file. It ranks authorized IDs first, then loads text and metadata only for the selected candidates. Both passages retain their original line ranges and are checked separately. It can return a third passage from one implementation file when it matches the question closely. Notes and test files keep the two-passage limit. Only verified passages can reach the provider. A source may be relevant even if the answer omits it. **Compare** flags missing citations by source type. Check each passage for the condition that actually governs the behavior.
 
