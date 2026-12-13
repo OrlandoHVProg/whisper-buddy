@@ -311,6 +311,52 @@ fn open_query_finds_words_inside_a_call_even_when_the_heading_is_unrelated() {
 }
 
 #[test]
+fn interval_lookup_prefers_the_duration_over_repeated_ui_mentions() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/renewal.ts", "export const renewalIntervalMs = 45_000;\n");
+    fixture.write("repo/src/control.ts", "export function setRenewal() { return enableRenewal(); }\n");
+    fixture.write("repo/tests/renewal.ts", "export const renewalIntervalMs = 20;\n");
+    git(&root, &["add", "src/renewal.ts", "src/control.ts", "tests/renewal.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("frequency");
+    let source = add(&index, Kind::Git, root, Scope::Meeting("frequency".into()), true);
+    for query in ["How often does the renewal run?", "¿Cada cuánto se ejecuta la renovación?"] {
+        let hits = index.search(scope, query, true, 5).unwrap();
+        assert!(hits[0].text.contains("45_000"), "{query}: {}", hits[0].text);
+        assert_eq!(hits[0].start_line, 1);
+        assert!(!index.resolve(scope, &hits[0].id).unwrap().changed);
+    }
+    index.configure(&source.id, false).unwrap();
+    assert!(index.search(scope, "How often does the renewal run?", true, 5).unwrap().is_empty());
+}
+
+#[test]
+fn behavior_lookup_resolves_related_code_but_preserves_note_diversity() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/shipment.ts", concat!(
+        "export function shipmentStart() { return shipment.active; }\n",
+        "export function shipmentCheck() { if (shipment.expired) return false; }\n",
+        "export function shipmentDefault() { return shipment.current; }\n",
+        "export function shipmentEnd() { return shipment.closed; }\n",
+    ));
+    git(&root, &["add", "src/shipment.ts"]);
+    commit_graph_fixture(&root);
+    let note = fixture.write("vault/help.md", "# Shipment\nShipment start.\n## Check\nShipment check.\n## End\nShipment closed.\n");
+    let index = fixture.index();
+    for (name, kind, path, limit) in [("repo", Kind::Git, root, 3), ("note", Kind::Obsidian, note, 2)] {
+        let scope = meeting(name);
+        add(&index, kind, path, Scope::Meeting(name.into()), false);
+        let hits = index.search(scope, "What happens if the shipment is closed?", false, 5).unwrap();
+        assert_eq!(hits.len(), limit, "{name}");
+        for hit in hits {
+            assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
+        }
+    }
+    assert!(index.search(meeting("elsewhere"), "What happens if the shipment is closed?", false, 5).unwrap().is_empty());
+}
+
+#[test]
 fn shortcut_questions_seek_the_binding_next_to_the_action() {
     let (fixture, root, _) = graph_repo();
     fixture.write("repo/src/keys.ts",

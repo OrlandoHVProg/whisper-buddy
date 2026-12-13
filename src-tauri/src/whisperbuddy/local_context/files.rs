@@ -1,3 +1,4 @@
+use super::content_policy::sensitive_content;
 use crate::whisperbuddy::localization::tr;
 use super::{hexadecimal, Kind, LocalSource, RepoHint, Result};
 use sha2::{Digest, Sha256};
@@ -543,48 +544,6 @@ fn read_text(path: &Path) -> Result<String> {
         return Err(tr("El archivo local no es texto o supera el límite de tamaño", "The local file is not text or exceeds the size limit").into());
     }
     String::from_utf8(buffer).map_err(|_| tr("El archivo local no está en UTF-8", "The local file is not UTF-8 encoded").into())
-}
-
-// Detect known credential formats and encrypted containers before persistence.
-// Source authorization still matters because arbitrary passwords lack a marker.
-fn sensitive_content(text: &str) -> bool {
-    const PREFIXES: &[&str] = &[
-        "ghp_",
-        "gho_",
-        "ghs_",
-        "github_pat_",
-        "sk-live-",
-        "sk_live_",
-        "sk-proj-",
-        "xoxb-",
-        "xoxp-",
-        "AIza",
-    ];
-    let trimmed = text.trim_start_matches('\u{feff}').trim_start();
-    if trimmed.starts_with("$ANSIBLE_VAULT;")
-        || trimmed.starts_with("-----BEGIN PGP MESSAGE-----")
-        || trimmed.starts_with("age-encryption.org/")
-        || trimmed.starts_with("-----BEGIN AGE ENCRYPTED FILE-----")
-        || trimmed.starts_with("%%MELD_ENCRYPT%%")
-        || trimmed.starts_with("```meld-encrypt")
-    {
-        return true;
-    }
-    text.lines().any(|line| {
-        let line = line.trim();
-        line.contains("-----BEGIN ")
-            && (line.contains("PRIVATE KEY-----") || line.contains("ENCRYPTED FILE-----"))
-            || line.starts_with("encrypted: true")
-            || line.contains("%%MELD_ENCRYPT%%")
-            || ["🔐γ ", "🔐β ", "🔐α ", "%%🔐 "]
-                .iter()
-                .any(|prefix| line.contains(prefix))
-            || line
-                .split(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-')))
-                .any(|word| {
-                    word.len() >= 25 && PREFIXES.iter().any(|prefix| word.starts_with(prefix))
-                })
-    })
 }
 
 fn git_command(root: &Path) -> Command {
@@ -1204,6 +1163,8 @@ pub(super) struct SearchTerms {
     named_symbols: Vec<String>,
     implementation: bool,
     behavior: bool,
+    conditional: bool,
+    duration: bool,
     shortcut_lookup: bool,
     pub(super) descriptive: bool,
     exact: Vec<String>,
@@ -1336,6 +1297,13 @@ impl SearchTerms {
         let behavior = descriptive && !documentation && (implementation || query.contains('?')
             || literal_words.iter().any(|word| matches!(word.as_str(),
                 "when" | "if" | "why" | "does" | "can" | "si" | "cuando" | "cuándo" | "puede" | "puedo")));
+        let duration = ["how long", "how often", "cuánto tiempo", "cuanto tiempo", "cada cuánto",
+            "cada cuanto", "cuántos segundos", "how many seconds", "timeout", "duration", "intervalo"]
+            .iter().any(|phrase| lower.contains(phrase));
+        let conditional = literal_words.iter().any(|w| matches!(w.as_str(),
+            "if" | "when" | "unless" | "why" | "si" | "cuando" | "cuándo" | "cómo" | "como" |
+            "happens" | "pasa" | "ocurre" | "which" | "cuál" | "cual"))
+            || lower.contains("how does");
         let shortcut_lookup = descriptive && !implementation && code_intent.is_none()
             && literal_words.iter().any(|w| matches!(w.as_str(),
                 "atajo" | "atajos" | "hotkey" | "shortcut" | "keybind" | "keybinding"))
@@ -1407,6 +1375,12 @@ impl SearchTerms {
             &["inicio", "inici", "empiez", "empez", "start", "begin"],
             &["solap", "superpon", "overlap"],
             &["calendari", "calendar"],
+            &["evento", "event", "occurrence", "ocurrencia"],
+            &["diálogo", "dialog", "modal"],
+            &["privaci", "privacy", "privad", "private"],
+            &["protecci", "proteg", "protect"],
+            &["interfaz", "interface"],
+            &["párrafo", "parrafo", "paragraph"],
             &["horario", "schedule"],
             &["prefer", "favou", "favori"],
             &["admitid", "soport", "support", "compatib"],
@@ -1414,7 +1388,7 @@ impl SearchTerms {
             &["permit", "autoriz", "authoriz", "allow"],
             &["automáti", "automati", "auto"],
             &["repet", "repit", "repeat", "duplic", "dedup"],
-            &["nube", "cloud"],
+            &["nube", "cloud", "remot"],
             &["contenid", "content", "payload"],
             &["mism", "same", "identic", "idéntic"],
             &["nombre", "name"],
@@ -1439,6 +1413,8 @@ impl SearchTerms {
             &["frase", "utterance", "sentence", "phrase"],
             &["reabr", "reopen"],
             &["enlac", "link"],
+            &["añad", "agreg", "add", "insert", "attach"],
+            &["omit", "ausent", "missing", "unplaced"],
             &["carpet", "folder", "director"],
             &["nota", "note"],
             &["contrat", "contract"],
@@ -1489,11 +1465,33 @@ impl SearchTerms {
             &["producción", "produccion", "production"],
         ];
         let mut seen_roots = HashSet::new();
+        let calendar = words.iter().any(|w| w.starts_with("calendar"));
+        let consent = words.iter().any(|w| matches!(w.as_str(),
+            "consent" | "permission" | "allow" | "without" | "autorizar" | "permiso" | "consentimiento"));
         let groups: Vec<Vec<String>> = words
             .iter()
             .filter_map(|word| {
                 if identifiers.iter().any(|name| name.to_lowercase() == *word) {
                     return Some(vec![word.clone()]);
+                }
+                if descriptive {
+                    // Avoid expanding short conversational words into unrelated
+                    // identifiers such as load, handle and version.
+                    if matches!(word.as_str(), "lo" | "yo" | "han" | "hay" | "ya" | "va" | "pero"
+                        | "estoy" | "dos" | "más" | "todavía" | "than" | "none") {
+                        return None;
+                    }
+                    if calendar && (word.starts_with("meeting") || word.starts_with("reuni")) {
+                        return seen_roots.insert("event").then(|| vec![
+                            "meeting".into(), "reuni".into(), "event".into(), "occurrence".into()]);
+                    }
+                    if consent && (word.starts_with("agree") || word.starts_with("consent")) {
+                        return seen_roots.insert("consent").then(|| vec![
+                            "consent".into(), "autoriz".into(), "allow".into(), "authoriz".into(), "permission".into()]);
+                    }
+                    if lower.contains("fall back") && matches!(word.as_str(), "fall" | "back") {
+                        return seen_roots.insert("fallback").then(|| vec!["fallback".into(), "default".into()]);
+                    }
                 }
                 // Only expand the complete word, never an unrelated "economy".
                 if descriptive && matches!(word.as_str(), "eco" | "echo") {
@@ -1529,6 +1527,7 @@ impl SearchTerms {
             .collect::<Vec<_>>()
             .join(" OR ");
         let group_count = groups.len();
+        if group_count == 0 { return None; }
         let mut prefixes = std::array::from_fn(|_| Vec::new());
         for (index, group) in groups.into_iter().enumerate() {
             for term in group {
@@ -1572,6 +1571,8 @@ impl SearchTerms {
             named_symbols,
             implementation,
             behavior: behavior && !shortcut_lookup,
+            conditional,
+            duration,
             shortcut_lookup,
             descriptive,
             exact,
@@ -1638,6 +1639,18 @@ impl SearchTerms {
         self.coverage(&hit.text).0.count_ones() as i32
     }
 
+    // A definition, its guard and its fallback may be separate passages.
+    // Keep the normal diversity limit for notes, tests and generic matches.
+    pub fn supporting_code(&self, hit: &super::ContextHit) -> bool {
+        if !self.behavior || hit.kind != Kind::Git || !is_code(&hit.relative_path)
+            || super::graphify::is_test_path(&hit.relative_path) {
+            return false;
+        }
+        let matches = self.body_score(hit);
+        matches >= 4 || (matches > 0 && (self.coverage(&hit.title).0 != 0
+            || hit.heading.as_deref().is_some_and(|s| self.coverage(s).0 != 0)))
+    }
+
     pub fn qualifies_for_precise_search(&self, hit: &super::ContextHit) -> bool {
         self.exact_score(hit) >= 5 || self.body_score(hit) >= self.group_count.min(2) as i32
     }
@@ -1659,7 +1672,10 @@ impl SearchTerms {
         {
             return -12;
         }
-        if !is_code(&hit.relative_path) || super::graphify::is_test_path(&hit.relative_path) {
+        if super::graphify::is_test_path(&hit.relative_path) {
+            return if self.code_intent.is_none() { -12 } else { 0 };
+        }
+        if !is_code(&hit.relative_path) {
             return 0;
         }
         // A label repeating the question is weaker than a condition or
@@ -1668,6 +1684,10 @@ impl SearchTerms {
         // separately without counting labels as identifiers.
         let mut executable = String::new();
         let mut branch = false;
+        let mut guards = 0;
+        let mut tested = 0u32;
+        let mut interval = false;
+        let mut predicate = false;
         for line in hit.text.lines().map(str::trim_start) {
             if line.starts_with(['/', '#', '*', '<', '"', '\'', '`'])
                 || line.starts_with("import ") || line.starts_with("use ")
@@ -1675,6 +1695,22 @@ impl SearchTerms {
                 continue;
             }
             let prefix = line.split(['"', '\'', '`']).next().unwrap_or_default();
+            if self.duration && line.bytes().any(|b| b.is_ascii_digit()) {
+                let lower = prefix.to_ascii_lowercase();
+                interval |= ["ms", "duration", "second", "interval", "timeout", "millis"]
+                    .iter().any(|unit| lower.contains(unit));
+            } else if self.conditional && (prefix.starts_with("if ") || prefix.starts_with("match ")
+                || prefix.contains("else if ")
+                || ["==", "!=", " => ", " > ", " < ", " >= ", " <= ", " ? ", "&&", "||"]
+                    .iter().any(|op| prefix.contains(op))) {
+                guards += 1;
+                let covered = self.coverage(prefix).0;
+                tested |= covered;
+                // A comparison that computes a result is often the answer to
+                // the question; callers and labels can mention the same terms.
+                predicate |= covered != 0 && (prefix.contains(" = ") || prefix.contains(": ")
+                    || prefix.contains("else if ") || prefix.starts_with("return "));
+            }
             branch |= prefix.starts_with("if ") || prefix.starts_with("match ")
                 || prefix.contains("return ") || prefix.contains(" ? ")
                 || prefix.contains("throw ") || prefix.contains("await ");
@@ -1684,7 +1720,12 @@ impl SearchTerms {
         let (names, nearby, compound) = self.coverage(&executable);
         if names == 0 { return -5; }
         let relation = (compound > 1 || nearby > 1) && branch;
-        if relation { 6 } else if nearby > 1 { 2 } else { 0 }
+        let relationship = if relation { 6 } else if nearby > 1 { 2 } else { 0 };
+        if self.duration {
+            return relationship + if interval { 20 } else { 0 };
+        }
+        let decision = 5 * guards.min(3) + 5 * tested.count_ones().min(2) as i32;
+        relationship + decision + if predicate { 8 } else { 0 }
     }
 
     fn evidence(&self, hit: &super::ContextHit) -> (u32, i32) {
@@ -1724,7 +1765,12 @@ impl SearchTerms {
             // Its parent title applies to every sibling, including old ones.
             score += 4 * (heading & body).count_ones() as i32;
         }
-        if code && !test_path && !self.shortcut_lookup && matches >= 2 {
+        let named = code && !test_path && self.behavior && anchors != 0;
+        if named {
+            score += 5 * title.count_ones().min(2) as i32 + 3 * heading.count_ones().min(2) as i32;
+            if heading & title != 0 { score += 8; }
+        }
+        if code && !test_path && !self.shortcut_lookup && (matches >= 2 || named) {
             score += if self.implementation { 12 } else { 5 };
             score += 6 * (compound - 1);
             let imports = hit.text.lines().all(|line| {
@@ -1741,6 +1787,23 @@ impl SearchTerms {
             }
             if hit.text.contains("Err(") || hit.text.contains("throw new ") {
                 score += 3;
+            }
+            if self.behavior && hit.text.contains("SELECT ")
+                && (hit.text.contains(" WHERE ") || hit.text.contains(" IS NULL")) {
+                score += 10;
+            }
+            if self.behavior && self.conditional && hit.text.contains("=>")
+                && hit.text.contains("Err(") && hit.text.contains("Ok(") {
+                score += 18;
+            }
+            if self.behavior && self.duration && hit.text.len() < 200
+                && hit.text.chars().any(|c| c.is_ascii_digit()) && heading & body != 0
+                && (hit.text.contains('=') || hit.text.contains(':')) {
+                score += 12;
+            }
+            if self.behavior && hit.text.len() < 240 && heading & body != 0 &&
+                (hit.text.contains(".replace(") || hit.text.contains(".normalize(")) {
+                score += 10;
             }
             if !self.prefers_tests() && (hit.text.contains("assert!(") || hit.text.contains("assert_eq!(")) {
                 score -= 6;
@@ -1765,7 +1828,7 @@ impl SearchTerms {
         if hit.text.trim_end().ends_with('?') || hit.text.starts_with("TODO") {
             score -= 4;
         }
-        (body, score + self.behavior_signal(hit))
+        (if named { body | anchors } else { body }, score + self.behavior_signal(hit))
     }
 
     /// Reward distinctions present in just a few *permitted* passages. Using
