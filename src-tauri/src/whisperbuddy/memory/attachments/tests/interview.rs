@@ -746,3 +746,35 @@ fn the_employer_and_role_do_not_identify_the_recruiter() {
     );
     assert_eq!(ask(&mut db, &m, query).len(), 1);
 }
+
+#[test]
+fn a_shared_exact_field_still_needs_a_value_in_the_returned_material() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let query = "What is the exact salary for the night shift in both offers?";
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &["Night shift starts at 22:00. Salary review after onboarding."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "offer.pdf",
+        &["The night shift begins at 23:00. Annual salary review."],
+        true,
+    );
+    assert!(ask(&mut db, &m, query).is_empty());
+    attach(
+        &mut db,
+        &m,
+        "role.pdf",
+        &["Salario del turno de noche: 24000 euros anuales."],
+        true,
+    );
+    assert!(ask(&mut db, &m, query)
+        .iter()
+        .any(|r| r.text.contains("24000")));
+}

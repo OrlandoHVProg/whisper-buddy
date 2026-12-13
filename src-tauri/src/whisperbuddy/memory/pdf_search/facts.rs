@@ -124,6 +124,8 @@ const LOOKUPS: &[&[&str]] = &[
     ],
     &["codigo postal", "postal code", "postcode"],
     &["severance", "indemnizacion por despido"],
+];
+const SPECIFIC_LOOKUPS: &[&[&str]] = &[
     &["notice period", "preaviso"],
     &[
         "signing bonus",
@@ -289,12 +291,22 @@ impl Facts {
                 ],
             )
         {
+            // Secondary descriptors should not turn a recognized
+            // lookup into a looser disjunction (e.g. salary OR shift).
             fields.extend(
                 LOOKUPS
                     .iter()
                     .copied()
                     .filter(|group| contains_field(q, group)),
             );
+            if fields.is_empty() && Value::requested(q).is_none() {
+                fields.extend(
+                    SPECIFIC_LOOKUPS
+                        .iter()
+                        .copied()
+                        .filter(|group| contains_field(q, group)),
+                );
+            }
         }
         if !compare && asks_for_money(q) {
             fields.push(TRANSACTIONS);

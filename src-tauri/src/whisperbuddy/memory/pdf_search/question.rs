@@ -527,7 +527,54 @@ impl Question {
                     "much", "many", "que",
                 ],
             );
-        let lookup = asks_for_value && !comparative && !synthesis && !multiple && !separate_clauses;
+        // "Both" can mark the scope of a lookup, not a difference.
+        // Preserve the actual numeric constraint unless the question
+        // is asking us to compute a value from the two sides.
+        let arithmetic = any(
+            &q,
+            &[
+                "gap",
+                "diferenc",
+                "differ",
+                "more",
+                "fewer",
+                "less",
+                "than",
+                "extra",
+                "additional",
+                "mas",
+                "menos",
+                "margen",
+                "sobr",
+                "falt",
+                "short",
+                "enough",
+                "alcanz",
+                "cumpl",
+                "exceed",
+                "reduc",
+                "aument",
+                "increase",
+                "remain",
+                "recort",
+                "cambio",
+                "change",
+            ],
+        );
+        let shared_field = !arithmetic
+            && direct.constrained()
+            && (intent.literal
+                || intent.person.is_some()
+                || any(
+                    &q,
+                    &[
+                        "when", "cuando", "fecha", "date", "cuant", "many", "much", "percent",
+                        "porcent",
+                    ],
+                ));
+        let lookup = asks_for_value
+            && !separate_clauses
+            && (shared_field || !comparative && !synthesis && !multiple);
         let facts = if multi && !lookup {
             Facts::new(&q, true)
         } else {
