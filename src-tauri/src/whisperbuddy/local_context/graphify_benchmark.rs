@@ -9,6 +9,10 @@ use std::time::Instant;
 #[derive(Deserialize)]
 struct Manifest {
     repetitions: usize,
+    /// Also exercise the parallel worker path used by a meeting, without
+    /// loading any provider or committing these private inputs to the repo.
+    #[serde(default)]
+    meeting_workers: bool,
     repos: Vec<Repository>,
 }
 
@@ -64,13 +68,23 @@ fn stats(mut times: Vec<f64>) -> Value {
     json!({"median": median, "p95": quantile(0.95), "max": times[times.len() - 1]})
 }
 
-fn timed_search(index: &Index, query: &str) -> (f64, Vec<ContextHit>) {
-    let start = Instant::now();
-    let result = index.search(meeting("benchmark"), query, false, 5).unwrap();
-    (start.elapsed().as_secs_f64() * 1000.0, result)
-}
-
-fn repository_report(repo: Repository, repetitions: usize) -> Value {
+fn repository_report(repo: Repository, repetitions: usize, meeting_workers: bool) -> Value {
+    let runtime = meeting_workers.then(|| {
+        tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap()
+    });
+    let search = |index: &Index, query: &str, cloud: bool| {
+        let scope = meeting("benchmark");
+        if let Some(rt) = &runtime {
+            rt.block_on(super::memory::pilot_meeting_hits(index, scope, query, cloud, 5))
+        } else {
+            index.search(scope, query, cloud, 5).unwrap()
+        }
+    };
+    let timed_search = |index: &Index, query: &str| {
+        let start = Instant::now();
+        let result = search(index, query, false);
+        (start.elapsed().as_secs_f64() * 1000.0, result)
+    };
     let root = repo.root.canonicalize().unwrap();
     let head = git(&root, &["rev-parse", "HEAD"]);
     let graph: Value =
@@ -115,10 +129,7 @@ fn repository_report(repo: Repository, repetitions: usize) -> Value {
                 .resolve(meeting("benchmark"), &hit.id)
                 .is_ok_and(|resolved| !resolved.changed && resolved.hit.revision == hit.revision)
         });
-        let cloud_skipped = enabled
-            .search(meeting("benchmark"), &case.query, true, 5)
-            .unwrap()
-            .is_empty();
+        let cloud_skipped = search(&enabled, &case.query, true).is_empty();
         assert!(citations_current && cloud_skipped);
         let mut baseline_ms = Vec::with_capacity(repetitions);
         let mut graph_ms = Vec::with_capacity(repetitions);
@@ -169,7 +180,8 @@ fn graphify_real_repositories() {
     assert!((1..=100).contains(&manifest.repetitions));
     let report = json!({
         "repetitions_per_search_path": manifest.repetitions,
-        "repositories": manifest.repos.into_iter().map(|repo| repository_report(repo, manifest.repetitions)).collect::<Vec<_>>(),
+        "meeting_workers": manifest.meeting_workers,
+        "repositories": manifest.repos.into_iter().map(|repo| repository_report(repo, manifest.repetitions, manifest.meeting_workers)).collect::<Vec<_>>(),
     });
     fs::write(output, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
 }

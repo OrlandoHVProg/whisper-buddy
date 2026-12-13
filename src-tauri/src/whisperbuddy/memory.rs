@@ -23,12 +23,14 @@ mod exports;
 mod lifecycle;
 mod review_state;
 pub(crate) mod screenshots;
+mod technical;
 pub use answers::SavedAnswer;
 pub(super) use answers::{save_answer, unanswered_retry_origin};
 pub use exports::Exports;
 pub use lifecycle::resume_pending_deletions;
 pub(super) use review_state::conflicting_figures;
 pub(super) use screenshots::capture_context;
+pub(super) use technical::technical_context;
 pub(super) use lifecycle::{authorized_previous_meeting, with_meeting_write};
 use exports::{render, save_snapshot};
 
@@ -2470,31 +2472,25 @@ pub(super) fn blend_context(
     previous: Vec<Source>,
     focused: bool,
 ) -> Vec<Source> {
+    if local.is_empty() && previous.is_empty() {
+        return meeting;
+    }
     let priority = if focused { 1 + FOCUS_PRECEDING_TURNS } else { 3 };
-    if !previous.is_empty() {
-        let meeting_tail = meeting.split_off(meeting.len().min(priority));
-        // A full focused conversation leaves three slots. Keep both the
-        // requested behaviour in notes and its implementation in Git.
-        let alternate = local.first().and_then(|best| {
-            local.iter().position(|source| source.kind != best.kind)
-        });
-        let available = 8 - meeting.len();
-        let previous_limit = if local.is_empty() { 4 } else { 2 };
-        let reserve = if alternate.is_some() { 2 } else { 0 };
-        meeting.extend(previous.into_iter().take(previous_limit.min(available.saturating_sub(reserve))));
-        let slots = 8 - meeting.len();
-        if let Some(index) = alternate.filter(|&index| slots >= 2 && index >= slots) {
-            local.swap(slots - 1, index);
-        }
-        meeting.extend(local.into_iter().take(slots));
-        meeting.extend(meeting_tail.into_iter().take(8 - meeting.len()));
-        return meeting;
-    }
-    if local.is_empty() {
-        return meeting;
-    }
     let meeting_tail = meeting.split_off(meeting.len().min(priority));
-    meeting.extend(local.into_iter().take(5.min(8 - meeting.len())));
+    // Keep both the requested behaviour and its implementation even if an
+    // earlier meeting or a selected turn leaves fewer than five slots.
+    let alternate = local.first().and_then(|best| {
+        local.iter().position(|source| source.kind != best.kind)
+    });
+    let reserve = if alternate.is_some() { 2 } else { 0 };
+    let previous_limit = if local.is_empty() { 4 } else { 2 };
+    let available = (8 - meeting.len()).saturating_sub(reserve);
+    meeting.extend(previous.into_iter().take(previous_limit.min(available)));
+    let slots = (if focused { 3 } else { 5 }).min(8 - meeting.len());
+    if let Some(index) = alternate.filter(|&index| slots >= 2 && index >= slots) {
+        local.swap(slots - 1, index);
+    }
+    meeting.extend(local.into_iter().take(slots));
     meeting.extend(meeting_tail.into_iter().take(8 - meeting.len()));
     meeting
 }

@@ -8,6 +8,7 @@ mod graphify;
 mod graphify_evidence;
 mod implementation;
 mod routine_passage;
+mod semantic;
 #[cfg(test)]
 mod tests;
 mod vocabulary;
@@ -282,6 +283,11 @@ impl Candidate {
     }
 }
 
+/// Use the same language-aware call check for selection and the session context.
+pub(super) fn mentions_call(path: &Path, passage: &str, symbol: &str) -> bool {
+    graphify_evidence::mentions_call(path, passage, symbol)
+}
+
 fn order_candidates(mut ranked: Vec<(Candidate, f64)>) -> Vec<Candidate> {
     ranked.sort_by(|(left, left_rank), (right, right_rank)| {
         left_rank
@@ -305,6 +311,14 @@ fn linked_note_queries(candidates: &[Candidate]) -> Vec<String> {
         .collect()
 }
 
+#[derive(Default)]
+struct ScopedCandidates {
+    matched: Vec<Candidate>,
+    // At most MAX_SCOPED_SEARCH_FRAGMENTS, already filtered by the grant.
+    // Reuse these rows to resolve calls without consulting the global FTS.
+    passages: Vec<Candidate>,
+}
+
 fn scoped_in_memory_candidates(
     connection: &Connection,
     scope: SearchScope<'_>,
@@ -312,7 +326,7 @@ fn scoped_in_memory_candidates(
     cloud: bool,
     kinds: &[String],
     keep_searching: &mut impl FnMut() -> bool,
-) -> Result<Option<Vec<Candidate>>> {
+) -> Result<Option<ScopedCandidates>> {
     // Prefix expansions over the global FTS index can dominate even a two-file
     // search. Start from permitted roots and load a bounded number of passages.
     // Probe with covering indexes before materialising source text. For a
@@ -367,7 +381,7 @@ fn scoped_in_memory_candidates(
         passages.push(candidate);
     }
     if passages.is_empty() || !keep_searching() {
-        return Ok(Some(Vec::new()));
+        return Ok(Some(ScopedCandidates::default()));
     }
 
     let mut memory = Connection::open_in_memory().map_err(index_error)?;
@@ -433,7 +447,7 @@ fn scoped_in_memory_candidates(
             }
         }
     }
-    Ok(Some(candidates))
+    Ok(Some(ScopedCandidates { matched: candidates, passages }))
 }
 
 // A comparison can require three distinct pieces of evidence: executable
@@ -1119,8 +1133,8 @@ impl Index {
             if !keep_searching(&hits) {
                 return Ok(hits);
             }
-            let mut candidates = match scoped.take() {
-                Some(candidates) => candidates,
+            let mut candidates = match scoped.as_mut() {
+                Some(local) => std::mem::take(&mut local.matched),
                 None => self.candidates(&connection, scope, (expression, candidate_limit(terms.descriptive)), cloud, &kinds, || {
                     keep_searching(&hits)
                 })?,
@@ -1153,11 +1167,14 @@ impl Index {
                         }
                     }
                 }
-                if limit >= 4 && terms.wants_implementation() && keep_searching(&hits) {
-                    implementation::follow_calls(
-                        &connection, scope, cloud, &terms, &mut candidates, deadline,
-                    )?;
-                }
+            }
+            if limit >= 4 && graph_query.is_none() && terms.wants_implementation()
+                && kinds.iter().any(|s| s == Kind::Git.as_str()) && keep_searching(&hits)
+            {
+                implementation::follow_calls(
+                    &connection, scope, cloud, &terms, &mut candidates, deadline,
+                    scoped.as_ref().map(|local| local.passages.as_slice()),
+                )?;
             }
             // Preserve a named declaration and matching lexical calls when
             // graph neighbours include imports or test-only references.

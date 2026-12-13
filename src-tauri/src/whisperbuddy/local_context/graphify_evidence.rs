@@ -1,18 +1,46 @@
 use super::{files::MAX_FRAGMENT_CHARS, graphify::Location};
 use std::path::Path;
 
+/// Keep the scanner across lines so a comment, template string or docstring
+/// cannot contribute a spurious call. Original byte offsets stay intact.
+pub(super) fn code_lines<'a>(path: &Path, passage: &'a str) -> impl Iterator<Item = (&'a str, String)> {
+    let dialect = Dialect::for_path(path);
+    let mut scanner = Scanner { dialect, block_depth: 0, quote: None };
+    passage.lines().filter_map(move |line| {
+        let mut visible = vec![b' '; line.len()];
+        scanner.scan(line.as_bytes(), Some(&mut visible));
+        String::from_utf8(visible).ok().map(|code| (line, code))
+    })
+}
+
 /// Lexical ranking hint for a passage when a graph is unavailable. Only
 /// matches on actual source lines, never on a path or heading alone.
 pub(super) fn mentions_call(path: &Path, passage: &str, symbol: &str) -> bool {
+    !symbol.is_empty() && passage.contains(symbol)
+        && code_lines(path, passage).any(|(_, code)| calls_in_code(path, &code, symbol))
+}
+
+pub(super) fn calls_in_code(path: &Path, code: &str, symbol: &str) -> bool {
     let dialect = Dialect::for_path(path);
-    if dialect == Dialect::Other || !passage.contains(symbol) {
+    if symbol.is_empty() || dialect == Dialect::Other {
         return false;
     }
-    let mut scanner = Scanner { dialect, block_depth: 0, quote: None };
-    passage.lines().any(|line| {
-        let mut visible = vec![b' '; line.len()];
-        scanner.scan(line.as_bytes(), Some(&mut visible));
-        std::str::from_utf8(&visible).is_ok_and(|code| matches_symbol(code, symbol, true, dialect))
+    if matches_symbol(code, symbol, true, dialect) {
+        return true;
+    }
+    if !matches!(path.extension().and_then(|s| s.to_str()), Some("jsx" | "tsx"))
+        || !symbol.starts_with(char::is_uppercase) {
+        return false;
+    }
+    // A component is invoked by its opening tag. Exclude generic arguments,
+    // closing tags and prefixes of a different component name.
+    code.match_indices(symbol).any(|(i, _)| {
+        let Some(before) = code[..i].strip_suffix('<') else { return false };
+        let after = &code[i + symbol.len()..];
+        !before.chars().next_back().is_some_and(identifier)
+            && (after.starts_with('>') || after.trim_start().starts_with("/>")
+                || after.starts_with(char::is_whitespace)
+                    && (after.contains('=') || after.contains("{...")))
     })
 }
 

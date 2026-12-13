@@ -2387,7 +2387,7 @@ fn follows_an_actual_call_only_within_the_same_authorized_checkout() {
         let mut candidates = vec![conn
             .query_row(&sql, params![source.id, path], read_candidate)
             .unwrap()];
-        implementation::follow_calls(&conn, meeting("test"), cloud, &terms, &mut candidates, None).unwrap();
+        implementation::follow_calls(&conn, meeting("test"), cloud, &terms, &mut candidates, None, None).unwrap();
         candidates
     };
     let expanded = run("start.ts", false);
@@ -2638,4 +2638,98 @@ fn api_lookup_matches_an_operation_instead_of_a_repeated_type() {
     assert!(definition.text.contains("Returns a mutable list"));
     assert!(index.search(meeting("work"), question, true, 5).unwrap().is_empty());
     assert!(index.search(meeting("other"), question, false, 5).unwrap().is_empty());
+}
+
+#[test]
+fn follows_two_local_delegations_only_within_the_granted_repository() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/parcel.ts", concat!(
+        "export function planShipment(parcel, quota) { return project(parcel, quota); }\n",
+        "function project(item, cap) { return reserve(item, cap); }\n",
+        "function reserve(parcel, quota) { if (parcel.mass >= quota) return false; return true; }\n",
+    ));
+    fixture.write("repo/src/other.ts",
+        "function reserve(parcel, quota) { if (parcel.mass >= quota) return true; return false; }\n");
+    git(&root, &["add", "."]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("parcels");
+    let grant = add(&index, Kind::Git, root, Scope::Meeting("parcels".into()), true);
+    let connection = index.open().unwrap();
+    let terms = files::SearchTerms::new("Does parcel mass exceed the quota?").unwrap();
+    let seeds = index.candidates(&connection, scope, ("heading : planShipment", 4), true,
+        &["git".to_owned()], || true).unwrap();
+    assert_eq!(seeds.len(), 1);
+    let lookup = |scope, deadline| {
+        let mut candidates = seeds.clone();
+        implementation::follow_calls(&connection, scope, true, &terms, &mut candidates, deadline, None).unwrap();
+        candidates
+    };
+    let found = lookup(scope, None);
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[1].hit.heading.as_deref(), Some("reserve"));
+    assert_eq!(found[1].hit.relative_path, Path::new("src/parcel.ts"));
+    assert_eq!(found[1].hit.start_line, 3);
+    let resolved = index.resolve(scope, &found[1].hit.id).unwrap();
+    assert_eq!(resolved.hit.text, found[1].hit.text);
+    assert_eq!(lookup(meeting("unrelated"), None).len(), 1);
+    assert_eq!(lookup(scope, Some(Instant::now())).len(), 1);
+    index.configure(&grant.id, false).unwrap();
+    assert_eq!(lookup(scope, None).len(), 1);
+
+    // Re-enable this scope, then exercise the entire lookup without global FTS.
+    index.configure(&grant.id, true).unwrap();
+    connection.execute_batch("DROP TABLE local_fts;").unwrap();
+    let hits = index.search(scope, "Does parcel mass exceed the quota?", true, 5).unwrap();
+    assert!(hits.iter().any(|hit| hit.text.contains("parcel.mass >= quota")));
+}
+
+#[test]
+fn component_invocations_require_an_actual_opening_tag() {
+    let path = Path::new("view.tsx");
+    for code in ["return <CardPrice amount={fee} />;", "const x = <CardPrice/>;", "<CardPrice>"] {
+        assert!(mentions_call(path, code, "CardPrice"), "{code}");
+    }
+    for code in [
+        "// return <CardPrice amount={fee} />;",
+        "const label = '<CardPrice />';",
+        "return <CardPriceLine />;",
+        "list.map<CardPrice>(item => item)",
+        "</CardPrice>",
+    ] {
+        assert!(!mentions_call(path, code, "CardPrice"), "{code}");
+    }
+    assert!(!mentions_call(Path::new("types.ts"), "const a = <CardPrice>value;", "CardPrice"));
+}
+
+#[test]
+fn bilingual_operation_vectors_use_code_and_ignore_labels() {
+    let (fixture, root, _) = graph_repo();
+    let index = fixture.index();
+    let scope = meeting("proofs");
+    add(&index, Kind::Git, root, Scope::Meeting("proofs".into()), true);
+    let mut hit = index.search(scope, "retryInvoice", true, 1).unwrap().remove(0);
+    for (query, code) in [
+        ("¿Qué zona horaria toma la factura?", "return stamp.astimezone(offset);"),
+        ("Which file extension is used for the map?", "return name.with_suffix('.svg');"),
+        ("¿Cómo se oculta el precio del menú?", "if (!showAmount) return null;"),
+        ("How long does the slider debounce take?", "setTimeout(paint, 450);"),
+        ("¿Qué divisa usa por defecto la tienda?", "return currency ?? 'EUR';"),
+        ("How does it compare sports scores?", "return left.points === right.points;"),
+        ("¿Qué pasa si falla el sensor?", "if (!ready) throw error;"),
+        ("Do all items in the list qualify?", "return rows.every(valid);"),
+        ("¿Qué límite de cupos admite la clase?", "return seats.slice(0, max);"),
+        ("How is a sample converted to bytes?", "return bits.encode(value);"),
+        ("¿Se excluyen los elementos no válidos?", "return values.filter(approved);"),
+    ] {
+        let terms = files::SearchTerms::new(query).unwrap();
+        hit.text = code.to_owned();
+        assert!(terms.operation_score(&hit) > 0, "{query}");
+        hit.text = format!("// {code}");
+        assert_eq!(terms.operation_score(&hit), 0);
+        hit.text = format!("const help = \"{code}\";");
+        assert_eq!(terms.operation_score(&hit), 0);
+    }
+    hit.text = "if (!showAmount) return null;".into();
+    assert_eq!(files::SearchTerms::new("hideAmount").unwrap().operation_score(&hit), 0);
 }

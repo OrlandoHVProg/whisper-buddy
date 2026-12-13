@@ -1183,6 +1183,7 @@ enum CodeIntent {
 }
 
 pub(super) struct SearchTerms {
+    operations: super::semantic::Operations,
     pub expression: String,
     pub precise_expression: Option<String>,
     group_count: usize,
@@ -1434,7 +1435,7 @@ impl SearchTerms {
             &["horas", "hours"],
             &["fecha", "date"],
             &["mensaj", "message"],
-            &["alert", "warning", "avis"],
+            &["alert", "warning", "avis", "notice", "notif"],
             &["teclado", "keyboard"],
             &["tecla", "key"],
             &["puls", "presion", "press", "held", "hold"],
@@ -1462,7 +1463,7 @@ impl SearchTerms {
             &["abri", "abro", "abre", "open"],
             &["compart", "share"],
             &["adjunt", "attachment", "attach"],
-            &["descart", "ignore", "discard", "skip"],
+            &["descart", "ignore", "discard", "skip", "dismiss"],
             &["automáti", "automati", "auto"],
             &["repet", "repit", "repeat", "duplic", "dedup"],
             &["nube", "cloud", "remot"],
@@ -1827,6 +1828,11 @@ impl SearchTerms {
             Vec::new()
         };
         Some(Self {
+            operations: if behavior && !tests {
+                super::semantic::Operations::from_query(&literal_words, duration)
+            } else {
+                super::semantic::Operations::default()
+            },
             expression,
             precise_expression: (!precise.is_empty()).then(|| precise.join(" OR ")),
             group_count,
@@ -2249,7 +2255,13 @@ impl SearchTerms {
         if hit.text.trim_end().ends_with('?') || hit.text.starts_with("TODO") {
             score -= 4;
         }
-        (if named { body | anchors } else { body }, score + self.behavior_signal(hit))
+        // Keep semantic evidence when the independently verified note and
+        // code lists are ranked together for the assistant.
+        let covered = if named { body | anchors } else { body };
+        if covered.count_ones() >= 2 {
+            score += self.operations.score(hit);
+        }
+        (covered, score + self.behavior_signal(hit))
     }
 
     // A compact explanation can answer a behavior question more directly
@@ -2876,6 +2888,10 @@ pub(super) fn source_byte_limit() -> usize {
 }
 
 impl SearchTerms {
+    pub(super) fn operation_score(&self, hit: &super::ContextHit) -> i32 {
+        self.operations.score(hit)
+    }
+
     pub(super) fn wants_implementation(&self) -> bool {
         self.behavior && !self.prefers_tests()
     }
