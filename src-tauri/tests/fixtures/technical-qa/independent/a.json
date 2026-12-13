@@ -1,0 +1,234 @@
+{
+  "files": {
+    "repo/formulario/obligatorios.ts": "type Campo = { id: string; visible: boolean; obligatorio: boolean };\n\nexport function pendientes(campos: Campo[], valores: Record<string, unknown>) {\n  return campos.filter(c => c.obligatorio && !valores[c.id]).map(c => c.id);\n}\n",
+    "repo/editor/autosave.ts": "type Draft = { revision: number; pending: boolean };\n\nexport function autosaveCompleted(draft: Draft, savedRevision: number) {\n  return { ...draft, pending: false };\n}\n",
+    "repo/formulario/atras.ts": "export function paginaAnterior(actual: number, visibles: number[]) {\n  const pos = visibles.indexOf(actual);\n  return pos > 0 ? visibles[pos - 1] : null;\n}\n",
+    "repo/forms/dropdown.ts": "type Option = { code: string; label: string };\n\nexport function storeChoice(option: Option) {\n  return option.label;\n}\n\nexport function restoreChoice(options: Option[], saved: string) {\n  return options.find(o => o.label === saved)?.code ?? null;\n}\n",
+    "repo/formulario/progreso.ts": "type Pagina = { visible: boolean; completa: boolean };\n\nexport function progreso(paginas: Pagina[]) {\n  const hechas = paginas.filter(p => p.completa).length;\n  return Math.round(100 * hechas / paginas.length);\n}\n",
+    "repo/editor/duplicate.ts": "type Field = { id: string; choices: string[] };\n\nexport function duplicatePage(fields: Field[], newId: () => string) {\n  return fields.map(field => ({ ...field, id: newId() }));\n}\n",
+    "repo/formulario/limite.ts": "export function avisoLongitud(texto: string, limite: number) {\n  const usados = Array.from(texto.trim()).length;\n  if (usados > limite) return 'exceso';\n  return limite - usados <= 2 ? 'cerca' : 'normal';\n}\n",
+    "repo/forms/summary.ts": "export function responseSummary(fields: string[], answers: Record<string, string>) {\n  return fields.map(id => answers[id]?.trim()).filter(Boolean).slice(0, 2).join(' / ');\n}\n",
+    "repo/envio/cierre.ts": "export function aceptaEnvio(ahora: number, cierre: number) {\n  return ahora <= cierre;\n}\n",
+    "repo/forms/another.ts": "export function showAnotherResponse(multiple: boolean, successful: boolean, compact: boolean) {\n  return multiple && successful && !compact;\n}\n",
+    "notes/producto/obligatorios.md": "# Validación de campos obligatorios\n\nSolo se validan los campos visibles. El número cero y el valor booleano falso son respuestas válidas. Consideramos sin respuesta un valor nulo, uno ausente o un texto que al quitar los espacios de los extremos quede vacío.\n\nLos campos ocultos conservan su valor en el borrador por si vuelven a mostrarse.\n",
+    "notes/design/drafts.md": "# Form drafts · agreed behaviour\n\nAn autosave acknowledgement applies only to the exact edit it saved. A successful response for an older edit must never clear the pending changes indicator for a newer edit.\n\nWhen a page is duplicated, allocate fresh field identifiers and keep the original page intact. Each page must have its own mutable choice lists.\n",
+    "notes/producto/navegacion.md": "# Navegación entre páginas del formulario\n\nAtrás vuelve a la página que se visitó inmediatamente antes de la actual. Los saltos condicionales se respetan en ambos sentidos. La primera página del recorrido no tiene destino anterior.\n\nEl indicador de progreso solo cuenta las páginas que forman parte del recorrido visible.\n",
+    "notes/design/dropdowns.md": "# Dropdown data model\n\nEach option has a permanent code and a display label that may be translated or edited. Store and restore the chosen option by code. Two different options can share the same label. If the stored code has been removed the dropdown should have no selection.\n",
+    "notes/producto/publicacion.md": "# Condiciones publicadas para el envío\n\nLa encuesta deja de aceptar envíos justo a la hora de cierre. La opción de enviar otra respuesta solo se muestra en encuestas que permiten varias respuestas y cuando el envío anterior ha terminado bien.\n",
+    "notes/ideas/envios.md": "# Solicitudes de mejora del formulario\n\nSigue pendiente la petición de dar cinco minutos de gracia al cierre. Todavía se debate ocultar siempre el enlace para volver a responder en pantallas pequeñas.\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "question": "En mi formulario hay cuatro campos obligatorios. A vale 0, B vale false, C contiene solo espacios y D está oculto y no tiene valor. ¿Cuáles marca como pendientes el validador y qué condición pondrías para que solo bloquee los que exige el producto?",
+      "expected": "Ahora A, B y D, por la negación del valor sin comprobar visibilidad. Requerir que sea obligatorio, visible y el valor sea nulo o ausente, o una cadena vacía tras trim. Solo C debería quedar pendiente.",
+      "sources": [
+        {
+          "path": "formulario/obligatorios.ts",
+          "contains": "c.obligatorio && !valores[c.id]"
+        },
+        {
+          "path": "formulario/obligatorios.ts",
+          "contains": ".map(c => c.id)"
+        },
+        {
+          "path": "producto/obligatorios.md",
+          "contains": "Solo se validan los campos visibles"
+        },
+        {
+          "path": "producto/obligatorios.md",
+          "contains": "cero y el valor booleano falso"
+        },
+        {
+          "path": "producto/obligatorios.md",
+          "contains": "al quitar los espacios"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A02",
+      "question": "I edit the draft again while autosave is in flight. The response for revision 7 arrives while revision 8 is still unsaved, and the pending indicator goes away. Why does that happen? How would you fix it under our draft rules and test that a real save still clears the indicator?",
+      "expected": "Cada éxito pone pending a false sin mirar la revisión. Si savedRevision difiere de la revisión actual, conservar el estado. Si coincide, limpiar el indicador. Probar que 7 sobre 8 pendiente conserva true y que la confirmación de 8 lo deja en false.",
+      "sources": [
+        {
+          "path": "editor/autosave.ts",
+          "contains": "savedRevision: number"
+        },
+        {
+          "path": "editor/autosave.ts",
+          "contains": "return { ...draft, pending: false }"
+        },
+        {
+          "path": "design/drafts.md",
+          "contains": "only to the exact edit it saved"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A03",
+      "question": "El formulario muestra páginas 1, 2, 3, 4 y 5. Una respuesta me lleva de la 1 a la 3 y luego a la 5 sin ocultar las demás. ¿Adónde me manda Atrás hoy y cómo harías que dos pulsaciones seguidas y una tercera al inicio respetasen el recorrido acordado?",
+      "expected": "Desde la 5 devuelve 4 por la lista visible. Registrar las páginas visitadas en una pila o historial equivalente. Al retroceder consumir el historial sin volver a añadir el destino de salida. Vuelve a 3, luego a 1 y después no hay destino.",
+      "sources": [
+        {
+          "path": "formulario/atras.ts",
+          "contains": "visibles.indexOf(actual)"
+        },
+        {
+          "path": "formulario/atras.ts",
+          "contains": "pos > 0 ? visibles[pos - 1] : null"
+        },
+        {
+          "path": "producto/navegacion.md",
+          "contains": "página que se visitó inmediatamente antes"
+        },
+        {
+          "path": "producto/navegacion.md",
+          "contains": "no tiene destino anterior"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A04",
+      "question": "Our dropdown lists codes E1 and E2 in that order, both labelled East. I pick E2, save, then reopen. Which code is selected? How would you change both ends of this round trip so it also follows the design after a rename or removal?",
+      "expected": "Se guarda East y al recuperar se elige E1 por ser la primera coincidencia. Persistir option.code y buscar por código. E2 se mantiene al renombrar la etiqueta y se devuelve null si se elimina esa opción.",
+      "sources": [
+        {
+          "path": "forms/dropdown.ts",
+          "contains": "return option.label"
+        },
+        {
+          "path": "forms/dropdown.ts",
+          "contains": "options.find(o => o.label === saved)?.code ?? null"
+        },
+        {
+          "path": "design/dropdowns.md",
+          "contains": "Store and restore the chosen option by code"
+        },
+        {
+          "path": "design/dropdowns.md",
+          "contains": "no selection"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A05",
+      "question": "De cinco páginas, dos están ocultas y ya figuraban completas. De las tres visibles solo completé una. ¿Qué porcentaje enseña la barra de progreso y cómo la corregirías según la guía? Para el caso sin páginas visibles quiero que muestre cero.",
+      "expected": "Cuenta tres de cinco y muestra 60 %. Filtrar visibles antes de calcular tanto numerador como denominador. Una entre tres da 33 % con el redondeo actual. Devolver 0 si no quedan visibles.",
+      "sources": [
+        {
+          "path": "formulario/progreso.ts",
+          "contains": "paginas.filter(p => p.completa).length"
+        },
+        {
+          "path": "formulario/progreso.ts",
+          "contains": "Math.round(100 * hechas / paginas.length)"
+        },
+        {
+          "path": "producto/navegacion.md",
+          "contains": "solo cuenta las páginas que forman parte del recorrido visible"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A06",
+      "question": "After duplicating a page, adding a choice with push on the copy changes the original page too. Which parts of the duplication are already independent, and how would you fix the shared state without losing the identifier behaviour required by design?",
+      "expected": "map produce una lista nueva y el spread copia cada objeto asignando un nuevo id, pero choices sigue siendo la misma referencia. Crear una copia de choices por campo, por ejemplo con [...field.choices], manteniendo newId por campo.",
+      "sources": [
+        {
+          "path": "editor/duplicate.ts",
+          "contains": "fields.map(field => ({ ...field, id: newId() }))"
+        },
+        {
+          "path": "design/drafts.md",
+          "contains": "allocate fresh field identifiers"
+        },
+        {
+          "path": "design/drafts.md",
+          "contains": "own mutable choice lists"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A07",
+      "question": "El límite del campo de texto es 4. ¿Qué aviso de longitud aparece al escribir «  A🍎  », «ABCD» y «ABCDE»? Explica cómo cuenta los espacios externos y esa manzana.",
+      "expected": "cerca, cerca y exceso. trim quita bordes y Array.from sobre la cadena cuenta la manzana como un solo punto de código. Dos usados dejan dos libres, cuatro aún no exceden, cinco sí.",
+      "sources": [
+        {
+          "path": "formulario/limite.ts",
+          "contains": "Array.from(texto.trim()).length"
+        },
+        {
+          "path": "formulario/limite.ts",
+          "contains": "if (usados > limite) return 'exceso'"
+        },
+        {
+          "path": "formulario/limite.ts",
+          "contains": "limite - usados <= 2 ? 'cerca' : 'normal'"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A08",
+      "question": "The response summary fields are city, team, role and colour in that order. City is spaces only, team is missing, role is '  lead ' and colour is 'blue'. What exact summary is displayed, and why do the first two fields not take up the two slots?",
+      "expected": "Muestra lead / blue. El acceso opcional y trim producen texto vacío o undefined para los dos primeros. filter(Boolean) los descarta antes de slice y las dos respuestas restantes se unen con el separador indicado.",
+      "sources": [
+        {
+          "path": "forms/summary.ts",
+          "contains": "answers[id]?.trim()"
+        },
+        {
+          "path": "forms/summary.ts",
+          "contains": "filter(Boolean).slice(0, 2).join(' / ')"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A09",
+      "question": "Si la encuesta cierra a las 18:00, ¿acepta un envío justo a las 18:00 y otro a las 18:03? ¿En qué se aparta de las condiciones publicadas y se aprobó el margen de gracia?",
+      "expected": "Admite el del instante de cierre y rechaza el de tres minutos después. La condición publicada ya cierra en el instante exacto, por lo que ambos deberían rechazarse. Los cinco minutos siguen pendientes.",
+      "sources": [
+        {
+          "path": "envio/cierre.ts",
+          "contains": "ahora <= cierre"
+        },
+        {
+          "path": "producto/publicacion.md",
+          "contains": "justo a la hora de cierre"
+        },
+        {
+          "path": "ideas/envios.md",
+          "contains": "pendiente la petición de dar cinco minutos de gracia"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A10",
+      "question": "After a successful survey submission with multiple responses enabled, is the link to submit another response visible on a compact screen and on a regular one? Which part of that behaviour is still only a proposal?",
+      "expected": "Oculto en compacta y visible en normal. El acuerdo contempla permitir varias respuestas y envío exitoso. Ocultarlo en pantallas pequeñas es una propuesta aún en discusión.",
+      "sources": [
+        {
+          "path": "forms/another.ts",
+          "contains": "multiple && successful && !compact"
+        },
+        {
+          "path": "producto/publicacion.md",
+          "contains": "permiten varias respuestas"
+        },
+        {
+          "path": "ideas/envios.md",
+          "contains": "Todavía se debate ocultar siempre el enlace"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

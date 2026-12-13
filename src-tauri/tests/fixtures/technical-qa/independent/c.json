@@ -1,0 +1,242 @@
+{
+  "files": {
+    "repo/metricas/conversion.ts": "type Dia = { visitas: number; conversiones: number };\n\nexport function conversionPeriodo(dias: Dia[]) {\n  const tasas = dias.map(d => d.conversiones / d.visitas);\n  return 100 * tasas.reduce((a, b) => a + b, 0) / dias.length;\n}\n",
+    "repo/analytics/funnel.ts": "type Step = { session: string; event: string; at: number };\n\nexport function activations(steps: Step[]) {\n  const signed = new Set(steps.filter(s => s.event === 'signup').map(s => s.session));\n  return steps.filter(s => s.event === 'publish' && signed.has(s.session)).length;\n}\n",
+    "repo/metricas/latencia.ts": "export function percentil95(muestras: number[]) {\n  const ordenadas = muestras.sort((a, b) => a - b);\n  return ordenadas[Math.floor(ordenadas.length * 0.95)];\n}\n",
+    "repo/charts/daily.ts": "export function dailySeries(first: number, last: number, reports: Record<number, number>) {\n  const points = [];\n  for (let d = first; d <= last; d++) {\n    points.push(reports[d] || null);\n  }\n  return points;\n}\n",
+    "repo/metricas/visitantes.ts": "type Visita = { visitante: string; dia: number; interna: boolean };\n\nexport function visitantesUnicos(visitas: Visita[]) {\n  return new Set(visitas.map(v => v.dia + ':' + v.visitante)).size;\n}\n",
+    "repo/charts/cache.ts": "type Query = { project: string; metric: string; first: number; last: number };\n\nexport function chartCacheKey(q: Query) {\n  return [q.project, q.metric, q.first].join(':');\n}\n",
+    "repo/panel/variacion.ts": "export function variacion(actual: number, anterior: number) {\n  if (anterior === 0) return actual === 0 ? 0 : null;\n  return Math.round(1000 * (actual - anterior) / anterior) / 10;\n}\n",
+    "repo/analytics/sources.ts": "export function topSources(counts: Record<string, number>, limit: number) {\n  const ranked = Object.entries(counts).sort(([a, x], [b, y]) =>\n    y - x || a.localeCompare(b));\n  const top = ranked.slice(0, limit);\n  const rest = ranked.slice(limit).reduce((s, [, n]) => s + n, 0);\n  return rest > 0 ? [...top, ['Other', rest]] : top;\n}\n",
+    "repo/panel/rendimiento.ts": "export function agrupacionRendimiento(dias: number) {\n  return dias < 31 ? 'dia' : 'semana';\n}\n",
+    "repo/charts/export.ts": "export function csvColumns(available: string[], selected: string[]) {\n  const metrics = selected.length ? selected : available;\n  return ['date', ...metrics];\n}\n",
+    "notes/metricas/conversion.md": "# Definición de conversión\n\nLa tasa de conversión de un periodo es el total de conversiones dividido entre el total de visitas. Se muestra como porcentaje. Si no hay visitas se muestra un guion en lugar de un porcentaje.\n\nEl panel de visitantes únicos cuenta cada identificador de visitante una sola vez en el periodo elegido. El tráfico interno no participa en el recuento.\n",
+    "notes/definitions/funnel.md": "# Activation funnel\n\nA session converts when a signup is followed by a publish event in that same session. Use the event timestamp, not delivery order. The publish timestamp must be strictly later. Count each converted session once regardless of how many publications it contains.\n",
+    "notes/metricas/latencia.md": "# Datos de rendimiento\n\nEl percentil 95 de latencias para una muestra no vacía se obtiene ordenando de menor a mayor y tomando la posición del 95 % redondeada hacia arriba, con posiciones que empiezan en uno. El panel de detalle conserva las muestras en su orden original.\n\nLa vista de rendimiento agrupa por día en rangos de hasta 31 días inclusive. Para rangos mayores agrupa por semana.\n",
+    "notes/definitions/charts.md": "# Dashboard charts\n\nFor a daily series, days without a report are gaps. A reported value of zero is a measurement and must stay visible. Show one point per calendar day from the requested first day to the requested last day inclusive.\n\nThe dashboard cache separates projects, metric names, and the complete selected date range. Changing any one of these dimensions means a different query.\n",
+    "notes/definitions/exports.md": "# CSV export decision\n\nDashboard exports include only the selected metrics, in the order selected. Include the date as the first column, even if no metric was selected.\n",
+    "notes/ideas/dashboard.md": "# Dashboard changes under consideration\n\nA switch to weekly grouping for ranges of 28 days or more is under review. The suggestion to export all metrics when none are selected has not been approved.\n"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "question": "El panel de conversión reúne dos días. El primero tiene 1 conversión en 2 visitas y el segundo 9 en 98. ¿Qué porcentaje muestra aproximadamente y cómo lo calcularías según la definición, incluido un periodo sin visitas?",
+      "expected": "Promedia las tasas diarias sin ponderar, aproximadamente 29,59 %. Dividir la suma de conversiones entre la suma de visitas y multiplicar por 100 da 10 %. Si la suma de visitas es cero mostrar un guion.",
+      "sources": [
+        {
+          "path": "metricas/conversion.ts",
+          "contains": "d.conversiones / d.visitas"
+        },
+        {
+          "path": "metricas/conversion.ts",
+          "contains": "100 * tasas.reduce((a, b) => a + b, 0) / dias.length"
+        },
+        {
+          "path": "metricas/conversion.md",
+          "contains": "total de conversiones dividido entre el total de visitas"
+        },
+        {
+          "path": "metricas/conversion.md",
+          "contains": "se muestra un guion"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C02",
+      "question": "Session A publishes at 2 and signs up at 5. B signs up at 3 and publishes at 4 and 6. How many activations does the funnel count now? How would you enforce the agreed definition even if the events arrive out of order?",
+      "expected": "Hoy cuenta tres publicaciones. Solo convierte B, por lo que corresponde una activación. Agrupar por sesión y exigir una publicación estrictamente posterior al registro según el tiempo del evento. Contar una vez cada sesión válida, por ejemplo comparar el mínimo registro y el máximo de publicación por sesión.",
+      "sources": [
+        {
+          "path": "analytics/funnel.ts",
+          "contains": "new Set(steps.filter(s => s.event === 'signup')"
+        },
+        {
+          "path": "analytics/funnel.ts",
+          "contains": "s.event === 'publish' && signed.has(s.session)).length"
+        },
+        {
+          "path": "definitions/funnel.md",
+          "contains": "publish timestamp must be strictly later"
+        },
+        {
+          "path": "definitions/funnel.md",
+          "contains": "Count each converted session once"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C03",
+      "question": "Con veinte muestras de latencia recibidas de 20 a 1 ms en orden descendente, ¿qué percentil 95 devuelve el código y qué le ocurre a la lista original? ¿Cómo arreglarías ambos resultados conforme a la definición del panel?",
+      "expected": "Índice 19, valor 20 ms, y la lista queda ascendente por la mutación de sort. Ordenar una copia numéricamente y usar índice ceil(0,95 × n) − 1. Para 20 corresponde índice 18, valor 19 ms, conservando el original descendente.",
+      "sources": [
+        {
+          "path": "metricas/latencia.ts",
+          "contains": "muestras.sort((a, b) => a - b)"
+        },
+        {
+          "path": "metricas/latencia.ts",
+          "contains": "Math.floor(ordenadas.length * 0.95)"
+        },
+        {
+          "path": "metricas/latencia.md",
+          "contains": "redondeada hacia arriba"
+        },
+        {
+          "path": "metricas/latencia.md",
+          "contains": "conserva las muestras en su orden original"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C04",
+      "question": "Our daily chart receives 5 for day 10, zero for day 11, no report on day 12 and 7 on day 13. What series does it render from 10 through 13? Which small change would preserve the distinction required by the chart spec, and what should the series become?",
+      "expected": "Hoy [5, null, null, 7]. La disyunción sustituye el cero por null. Usar reports[d] ?? null o prueba de ausencia equivalente. Resultado [5, 0, null, 7].",
+      "sources": [
+        {
+          "path": "charts/daily.ts",
+          "contains": "d = first; d <= last"
+        },
+        {
+          "path": "charts/daily.ts",
+          "contains": "reports[d] || null"
+        },
+        {
+          "path": "definitions/charts.md",
+          "contains": "days without a report are gaps"
+        },
+        {
+          "path": "definitions/charts.md",
+          "contains": "zero is a measurement"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C05",
+      "question": "Un visitante A entra dos veces el lunes y otra el martes. El martes también entra B una vez y hay una visita interna de C. ¿Cuántos visitantes únicos muestra el panel para esos dos días y cómo lo adaptarías a la definición de la métrica?",
+      "expected": "El conjunto contiene lunes A, martes A, martes B y martes C, cuatro. Excluir visitas internas y contar identificadores distintos en todo el periodo sin añadir el día. Quedan A y B, dos.",
+      "sources": [
+        {
+          "path": "metricas/visitantes.ts",
+          "contains": "new Set(visitas.map(v => v.dia + ':' + v.visitante)).size"
+        },
+        {
+          "path": "metricas/conversion.md",
+          "contains": "una sola vez en el periodo elegido"
+        },
+        {
+          "path": "metricas/conversion.md",
+          "contains": "tráfico interno no participa"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C06",
+      "question": "Changing only the last day of a dashboard range sometimes reuses an older chart. Why? How would you redesign the cache key to respect all documented dimensions when both project names and metric names can contain colons? Give a collision test for the names.",
+      "expected": "La clave omite el último día y join con dos puntos puede confundir campos. Codificar la tupla completa sin ambigüedad, por ejemplo JSON.stringify([project,metric,first,last]) con los tipos dados. Dar un par concreto como proyecto a:b y métrica c frente a proyecto a y métrica b:c, mismas fechas, que deben producir claves distintas.",
+      "sources": [
+        {
+          "path": "charts/cache.ts",
+          "contains": "[q.project, q.metric, q.first].join(':')"
+        },
+        {
+          "path": "definitions/charts.md",
+          "contains": "projects, metric names, and the complete selected date range"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C07",
+      "question": "¿Qué variación muestra el panel al pasar de 30 a 20, de 0 a 4 y de 0 a 0? Explica la precisión y qué ocurre cuando falta una base distinta de cero.",
+      "expected": "−33,3 % redondeado a una décima, null si se pasa de 0 a 4 y cero si ambos son cero. El retorno especial precede a la división.",
+      "sources": [
+        {
+          "path": "panel/variacion.ts",
+          "contains": "if (anterior === 0) return actual === 0 ? 0 : null"
+        },
+        {
+          "path": "panel/variacion.ts",
+          "contains": "Math.round(1000 * (actual - anterior) / anterior) / 10"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C08",
+      "question": "Traffic sources are search 8, mail 8, direct 5 and social 2. With the top sources limit set to two, what labels and counts appear in order? Why can the panel display more than two rows?",
+      "expected": "mail 8, search 8, Other 7. El empate se ordena alfabéticamente. El límite solo se aplica a los dos primeros y se añade una fila para la suma positiva del resto.",
+      "sources": [
+        {
+          "path": "analytics/sources.ts",
+          "contains": "y - x || a.localeCompare(b)"
+        },
+        {
+          "path": "analytics/sources.ts",
+          "contains": "ranked.slice(0, limit)"
+        },
+        {
+          "path": "analytics/sources.ts",
+          "contains": "ranked.slice(limit).reduce((s, [, n]) => s + n, 0)"
+        },
+        {
+          "path": "analytics/sources.ts",
+          "contains": "rest > 0 ? [...top, ['Other', rest]] : top"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C09",
+      "question": "¿Qué agrupación usa la vista de rendimiento con rangos de 30 y 31 días? Compara ambos resultados con lo acordado e indica si prosperó la propuesta de adelantar el cambio a semanas.",
+      "expected": "Con 30 usa día y con 31 semana por la desigualdad estricta. El acuerdo mantiene ambos diarios hasta 31 inclusive. Agrupar semanalmente desde 28 sigue en revisión.",
+      "sources": [
+        {
+          "path": "panel/rendimiento.ts",
+          "contains": "dias < 31 ? 'dia' : 'semana'"
+        },
+        {
+          "path": "metricas/latencia.md",
+          "contains": "hasta 31 días inclusive"
+        },
+        {
+          "path": "ideas/dashboard.md",
+          "contains": "28 days or more is under review"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "C10",
+      "question": "A dashboard offers views and clicks, in that order. Which CSV columns are exported when I select clicks then views, and when I select nothing? Which result conflicts with the approved export rule, and what is the status of the proposed fallback?",
+      "expected": "Con selección salen date, clicks, views, como corresponde. Sin selección salen date, views, clicks. El acuerdo exige solo date en ese caso y la propuesta de exportar todo no ha sido aprobada.",
+      "sources": [
+        {
+          "path": "charts/export.ts",
+          "contains": "selected.length ? selected : available"
+        },
+        {
+          "path": "charts/export.ts",
+          "contains": "return ['date', ...metrics]"
+        },
+        {
+          "path": "definitions/exports.md",
+          "contains": "only the selected metrics, in the order selected"
+        },
+        {
+          "path": "definitions/exports.md",
+          "contains": "even if no metric was selected"
+        },
+        {
+          "path": "ideas/dashboard.md",
+          "contains": "export all metrics when none are selected has not been approved"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

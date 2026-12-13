@@ -1,0 +1,250 @@
+{
+  "files": {
+    "repo/agenda/mensual.ts": "export function fechasMensuales(inicio: string, cantidad: number) {\n  const fecha = new Date(inicio);\n  const citas: string[] = [];\n  for (let i = 0; i < cantidad; i++) {\n    citas.push(fecha.toISOString().slice(0, 10));\n    fecha.setUTCMonth(fecha.getUTCMonth() + 1);\n  }\n  return citas;\n}\n",
+    "repo/calendar/grid.ts": "type Event = { id: string; start: number; end: number };\n\nexport function eventsForDay(events: Event[], from: number, until: number) {\n  return events.filter(e => e.start >= from && e.start < until).map(e => e.id);\n}\n",
+    "repo/agenda/aviso.ts": "export function horaAviso(inicio: number, propio: number | null | undefined, general: number) {\n  const minutos = propio || general;\n  return inicio - minutos;\n}\n",
+    "repo/calendar/responses.ts": "type Reply = { invite: string; attendee: string; revision: number; answer: string };\n\nexport function applyResponse(replies: Reply[], incoming: Reply) {\n  return [...replies.filter(r => r.attendee !== incoming.attendee), incoming];\n}\n",
+    "repo/agenda/excepciones.ts": "type Cambio = { serie: string; original: string; nueva: string };\n\nexport function moverCita(cambios: Cambio[], orden: Cambio) {\n  const resto = cambios.filter(c => c.serie !== orden.serie || c.nueva !== orden.nueva);\n  return [...resto, orden];\n}\n",
+    "repo/calendar/allday.ts": "export function storeAllDay(first: number, lastShown: number) {\n  return { start: first, end: lastShown };\n}\n\nexport function displayAllDay(start: number, end: number) {\n  return [start, end];\n}\n",
+    "repo/agenda/huecos.ts": "export function huecos(inicio: number, fin: number, paso: number, duracion: number) {\n  const opciones = [];\n  for (let minuto = inicio; minuto + duracion <= fin; minuto += paso) {\n    opciones.push(minuto);\n  }\n  return opciones;\n}\n",
+    "repo/calendar/local.ts": "export function localClock(utcMinute: number, offset: number) {\n  const total = utcMinute + offset;\n  const day = Math.floor(total / 1440);\n  return { day, minute: total - day * 1440 };\n}\n",
+    "repo/agenda/semana.ts": "export function diasSemana(ocultarFinDeSemana?: boolean) {\n  const ocultar = ocultarFinDeSemana ?? true;\n  return ocultar ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7];\n}\n",
+    "repo/calendar/reminder.ts": "export function invitationReminder(startHour: number, status: string) {\n  return status === 'pending' ? startHour - 24 : null;\n}\n",
+    "notes/agenda/series.md": "# Repetición mensual aprobada\n\nPara cada mes se intenta usar el día de inicio de la serie. Si el mes es más corto, se usa su último día. El ajuste solo afecta a ese mes. Todas las fechas de esta pantalla se calculan en UTC.\n\nMover una sola cita de una serie mantiene su identidad, incluso si cambia de fecha. Las excepciones se guardan por serie y fecha original.\n",
+    "notes/rules/calendar.md": "# Calendar grid rules\n\nAn event appears on each day where it occupies a positive amount of time. An event ending at the start of the day is absent from that day. An event beginning at the end of the day belongs to the next day.\n\nAn all-day entry stores a start date and an exclusive end date. The date picker shows the last included date.\n",
+    "notes/agenda/avisos.md": "# Avisos de calendario\n\nCada aviso está definido en minutos antes del comienzo de la cita. Un valor cero es un aviso al comenzar. Un valor nulo desactiva el aviso. La preferencia general solo se usa si la cita no tiene un valor propio.\n\nTras mover una cita hay que volver a calcular su aviso desde el comienzo actualizado.\n",
+    "notes/rules/invitations.md": "# Invitation updates\n\nA response belongs to a particular invitation and attendee. The latest response is the one with the highest revision for that pair. An attendee who changes their answer still occupies a single entry.\n\nAn invitation with no response remains pending until the event starts. The reminder for pending invitations is sent 24 hours before the start.\n",
+    "notes/agenda/vista.md": "# Vista semanal en vigor\n\nLa semana de la agenda empieza el lunes incluso si no hay citas ese día. Los fines de semana se ven por defecto. El usuario puede ocultarlos en los ajustes de la vista.\n",
+    "notes/ideas/calendar.md": "# Calendar design review\n\nThe team has not adopted the suggestion to hide weekends on first launch. Changing the invitation reminder from 24 to 48 hours before the event is also awaiting a decision.\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "question": "Inicio una cita mensual el 31 de enero de 2025 en UTC. Febrero tiene 28 días. ¿Qué tres primeras fechas coloca la agenda y cómo evitarías que la serie se desplace siguiendo la regla aprobada?",
+      "expected": "31 de enero, 3 de marzo y 3 de abril. setUTCMonth conserva el día 31, desborda febrero y toma el día 3 para el siguiente incremento. Generar cada mes desde el original y elegir el mínimo entre 31 y su último día sin desbordar. Debe dar 31 de enero, 28 de febrero y 31 de marzo.",
+      "sources": [
+        {
+          "path": "agenda/mensual.ts",
+          "contains": "new Date(inicio)"
+        },
+        {
+          "path": "agenda/mensual.ts",
+          "contains": "citas.push(fecha.toISOString().slice(0, 10))"
+        },
+        {
+          "path": "agenda/mensual.ts",
+          "contains": "fecha.setUTCMonth(fecha.getUTCMonth() + 1)"
+        },
+        {
+          "path": "agenda/series.md",
+          "contains": "se intenta usar el día de inicio de la serie"
+        },
+        {
+          "path": "agenda/series.md",
+          "contains": "El ajuste solo afecta a ese mes"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B02",
+      "question": "Our calendar day spans minutes 0 to 1440. A runs from -60 to 10, B from -10 to 0, C from 30 to 50 and D from 1440 to 1500. Which events show up now and what overlap test would give the documented day view?",
+      "expected": "Solo C aparece por el filtro de inicio. Usar e.start < until && e.end > from para eventos de duración positiva, o calcular intersección positiva. Deben aparecer A y C. B y D solo tocan un borde.",
+      "sources": [
+        {
+          "path": "calendar/grid.ts",
+          "contains": "e.start >= from && e.start < until"
+        },
+        {
+          "path": "rules/calendar.md",
+          "contains": "occupies a positive amount of time"
+        },
+        {
+          "path": "rules/calendar.md",
+          "contains": "ending at the start of the day is absent"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B03",
+      "question": "Una cita empieza en el minuto 600 y el aviso general es de 15 minutos. ¿Qué devuelve la agenda con un aviso propio de cero, uno nulo y uno sin definir? ¿Cómo distinguirías los tres estados para cumplir la decisión de producto?",
+      "expected": "Ahora los tres dan 585. Si es null, no programar aviso. Si es undefined usar el general y devolver 585. Si es cero conservarlo y devolver 600. El cambio a ?? por sí solo confundiría null con undefined.",
+      "sources": [
+        {
+          "path": "agenda/aviso.ts",
+          "contains": "const minutos = propio || general"
+        },
+        {
+          "path": "agenda/aviso.ts",
+          "contains": "return inicio - minutos"
+        },
+        {
+          "path": "agenda/avisos.md",
+          "contains": "Un valor cero es un aviso al comenzar"
+        },
+        {
+          "path": "agenda/avisos.md",
+          "contains": "Un valor nulo desactiva el aviso"
+        },
+        {
+          "path": "agenda/avisos.md",
+          "contains": "solo se usa si la cita no tiene un valor propio"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B04",
+      "question": "An attendee has accepted invitation X at revision 4 and declined Y at revision 2. A delayed decline for X at revision 3 arrives. What responses remain after the update, and how should we merge replies under the invitation rules?",
+      "expected": "Solo queda el rechazo antiguo de X en revisión 3. Identificar por invitación y asistente, conservar las demás parejas y guardar solo la revisión más alta por pareja. Mantener X aceptada en 4 e Y rechazada en 2.",
+      "sources": [
+        {
+          "path": "calendar/responses.ts",
+          "contains": "replies.filter(r => r.attendee !== incoming.attendee)"
+        },
+        {
+          "path": "calendar/responses.ts",
+          "contains": "), incoming]"
+        },
+        {
+          "path": "rules/invitations.md",
+          "contains": "particular invitation and attendee"
+        },
+        {
+          "path": "rules/invitations.md",
+          "contains": "highest revision for that pair"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B05",
+      "question": "En una serie muevo la cita del día 2 al 4 y luego esa misma cita al 6. Ambas órdenes conservan el día 2 como fecha original. ¿Por qué quedan dos excepciones y qué comparación pondrías para guardar solo la última sin alterar las de otras series?",
+      "expected": "Se comparan fechas nuevas diferentes, 4 y 6. Eliminar únicamente la coincidencia por serie y fecha original antes de añadir la nueva orden, por ejemplo conservar c.serie !== orden.serie || c.original !== orden.original. Queda el cambio del 2 al 6.",
+      "sources": [
+        {
+          "path": "agenda/excepciones.ts",
+          "contains": "c.serie !== orden.serie || c.nueva !== orden.nueva"
+        },
+        {
+          "path": "agenda/excepciones.ts",
+          "contains": "return [...resto, orden]"
+        },
+        {
+          "path": "agenda/series.md",
+          "contains": "se guardan por serie y fecha original"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B06",
+      "question": "The all-day date picker selects days 10 through 12 inclusive. What range do we currently store? How should the save and display conversions work with the calendar contract? Give a one-day round-trip check too. These are consecutive integer day numbers.",
+      "expected": "Hoy guarda inicio 10 y fin 12. Guardar 10 y 13 sumando uno a la última fecha elegida. Al mostrar, restar uno al fin exclusivo, dejando el inicio intacto. Ejemplo de un solo día 10 a 10 se almacena 10 a 11 y se vuelve a mostrar 10 a 10.",
+      "sources": [
+        {
+          "path": "calendar/allday.ts",
+          "contains": "start: first, end: lastShown"
+        },
+        {
+          "path": "calendar/allday.ts",
+          "contains": "return [start, end]"
+        },
+        {
+          "path": "rules/calendar.md",
+          "contains": "exclusive end date"
+        },
+        {
+          "path": "rules/calendar.md",
+          "contains": "shows the last included date"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B07",
+      "question": "Busco huecos entre los minutos 540 y 600, con paso de 15 minutos. ¿Qué horas de inicio ofrece la agenda para una duración de 30 minutos y para una de 31? Puedes dar las horas en minutos.",
+      "expected": "540, 555 y 570 para 30. Para 31 quedan 540 y 555. Se permite acabar exactamente en 600 y se descarta un inicio que termine después.",
+      "sources": [
+        {
+          "path": "agenda/huecos.ts",
+          "contains": "minuto + duracion <= fin"
+        },
+        {
+          "path": "agenda/huecos.ts",
+          "contains": "minuto += paso"
+        },
+        {
+          "path": "agenda/huecos.ts",
+          "contains": "opciones.push(minuto)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B08",
+      "question": "What day offset and local minute does the calendar clock return at UTC minute 30 with an offset of -90, and at UTC minute 1380 with an offset of +120? Explain how it handles the negative total.",
+      "expected": "Devuelve día -1 y minuto 1380 para -60 total, y día 1 y minuto 60 para 1500 total. floor redondea hacia menos infinito y al restar un día negativo suma 1440 al primer total.",
+      "sources": [
+        {
+          "path": "calendar/local.ts",
+          "contains": "utcMinute + offset"
+        },
+        {
+          "path": "calendar/local.ts",
+          "contains": "Math.floor(total / 1440)"
+        },
+        {
+          "path": "calendar/local.ts",
+          "contains": "minute: total - day * 1440"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B09",
+      "question": "En la vista semanal, ¿cuántos días veo al abrir por primera vez sin ajustes y cuántos si desactivo expresamente ocultar el fin de semana? ¿Qué comportamiento se acordó y cuál sigue en discusión?",
+      "expected": "Sin preferencia se ven cinco por el valor por defecto true. Con false se ven siete. El acuerdo muestra los siete de inicio y permite ocultar fines de semana. Ocultarlos al abrir por primera vez aún no está aprobado.",
+      "sources": [
+        {
+          "path": "agenda/semana.ts",
+          "contains": "ocultarFinDeSemana ?? true"
+        },
+        {
+          "path": "agenda/semana.ts",
+          "contains": "ocultar ? [1, 2, 3, 4, 5]"
+        },
+        {
+          "path": "agenda/vista.md",
+          "contains": "Los fines de semana se ven por defecto"
+        },
+        {
+          "path": "ideas/calendar.md",
+          "contains": "has not adopted the suggestion to hide weekends"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B10",
+      "question": "An event starts at hour 100. What reminder hour is returned for a pending invitation and for an accepted one? Does the lead time follow the invitation agreement or the proposed change?",
+      "expected": "Devuelve 76 para una pendiente y null para una aceptada. Las 24 horas coinciden con el acuerdo. Pasar a 48 sigue pendiente de decisión.",
+      "sources": [
+        {
+          "path": "calendar/reminder.ts",
+          "contains": "status === 'pending' ? startHour - 24 : null"
+        },
+        {
+          "path": "rules/invitations.md",
+          "contains": "24 hours before the start"
+        },
+        {
+          "path": "ideas/calendar.md",
+          "contains": "from 24 to 48 hours before the event"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}
