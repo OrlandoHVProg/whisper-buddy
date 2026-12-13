@@ -765,6 +765,12 @@ fn graphify_prefers_the_current_caller_with_an_openable_citation() {
     assert!(!caller.dirty);
     assert!((caller.start_line..=caller.end_line).contains(&GRAPH_CALL_LINE));
     assert!(caller.text.contains("return retryInvoice();"));
+    let meeting_hits = index.search_with_progress(
+        meeting("graph"), GRAPH_QUERY, false, Some(Kind::Git), 2, None, |_| true,
+    ).unwrap();
+    assert_eq!(meeting_hits[1].id, caller.id);
+    assert_eq!((meeting_hits[1].start_line, meeting_hits[1].end_line),
+        (caller.start_line, caller.end_line));
     let resolved = index.resolve(meeting("graph"), &caller.id).unwrap();
     assert!(!resolved.changed);
     assert_eq!(resolved.hit.text, caller.text);
@@ -2246,6 +2252,40 @@ fn follows_an_actual_call_only_within_the_same_authorized_checkout() {
     assert!(expanded[1].hit.text.contains("|| 3"));
     assert_eq!(run("comment.ts", false).len(), 1);
     assert_eq!(run("start.ts", true).len(), 1);
+}
+
+#[test]
+fn descriptive_flow_without_graph_keeps_the_verified_routine_and_its_limit() {
+    let (fixture, root, _) = graph_repo();
+    let source = concat!(
+        "const TOPE = 12;\n\n",
+        "function admitePeso(peso: number) {\n",
+        "  return peso <= TOPE;\n",
+        "}\n\n",
+        "export function comprobarEnvio(peso: number) {\n",
+        "  const embalaje = admitePeso(peso);\n",
+        "  return embalaje ? 'normal' : 'especial';\n",
+        "}\n",
+    );
+    fixture.write("repo/src/embalaje.ts", source);
+    git(&root, &["add", "src/embalaje.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("parcels");
+    let grant = add(&index, Kind::Git, root, Scope::Meeting("parcels".into()), true);
+    let query = "¿Cómo comprueba el flujo de embalaje el peso de cada envío?";
+    assert!(requests_graph(query));
+    let search = || index.search_with_progress(
+        scope, query, true, Some(Kind::Git), 5, None, |_| true,
+    ).unwrap();
+    let results = search();
+    let hit = results.iter().find(|hit| hit.text.contains("const embalaje =")).unwrap();
+    assert_eq!((hit.start_line, hit.end_line), (1, 10));
+    assert_eq!(hit.text, source.trim_end());
+    assert!(hit.id.ends_with(ROUTINE_CITATION));
+    assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
+    index.configure(&grant.id, false).unwrap();
+    assert!(search().is_empty());
 }
 
 #[test]

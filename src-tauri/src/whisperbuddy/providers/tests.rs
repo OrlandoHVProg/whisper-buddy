@@ -209,10 +209,10 @@ fn flash_reasoning_is_scoped_to_manual_code_and_known_models() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.response_length = ResponseLength::Standard;
     let base = gemini_generation_config(&prompt, ask.response_length.output_tokens(false));
-    for model in [DEFAULT_GEMINI_FLASH_MODEL, "gemini-3.8-flash"] {
+    for (model, level, budget) in [(DEFAULT_GEMINI_FLASH_MODEL, "HIGH", 4096), ("gemini-3.8-flash", "LOW", 2048)] {
         let config = flash_answer_config(model, &prompt, &ask);
-        assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");
-        assert_eq!(config["maxOutputTokens"], 2048);
+        assert_eq!(config["thinkingConfig"]["thinkingLevel"], level);
+        assert_eq!(config["maxOutputTokens"], budget);
     }
     let plain = response_prompt("Explain the decision", &prompt_test_meeting(), &[], false);
     assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &plain, &ask), base);
@@ -286,6 +286,8 @@ fn flash_mixed_design_requests_have_one_unambiguous_answer_mode() {
         assert!(!ask.manual_code_design(question, &sources));
     }
     let question = "¿Cómo evitarías el fallo?";
+    ask.previous_reply_id = Some("unrelated-draft".into());
+    assert!(ask.manual_code_design(question, &sources));
     assert!(!ask.manual_code_design(question, &[]));
     for provider in [Provider::GeminiLive, Provider::Ollama] {
         assert!(!policy_test_ask(provider, false).manual_code_design(question, &sources));
@@ -1176,6 +1178,11 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
     assert!(!previous.can_refine(&ask));
     previous.cloud = true;
     assert!(previous.can_refine(&ask));
+    assert!(previous.relevant_to_code_question(&ask.question));
+    assert!(previous.relevant_to_code_question("¿Qué cambiarías en tu solución si llegan muchos mensajes a la vez?"));
+    assert!(previous.relevant_to_code_question("How would you test duplicate deliveries in a distributed deployment?"));
+    assert!(!previous.relevant_to_code_question("What does the report return if there are no invoices this month?"));
+    assert!(!previous.relevant_to_code_question("Según el código actual, ¿cómo adaptarías la interfaz a una pantalla pequeña?"));
     previous.meeting_id = "unrelated-meeting".into();
     assert!(!previous.can_refine(&ask));
 }

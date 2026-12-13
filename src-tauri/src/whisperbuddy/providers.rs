@@ -405,7 +405,6 @@ impl Ask {
     fn manual_code_design(&self, question: &str, sources: &[Source]) -> bool {
         self.provider == Provider::GeminiFlash && !self.automatic
             && self.focus_segment_id.is_none() && self.turn_action.is_none()
-            && self.previous_reply_id.is_none()
             && sources.iter().any(|source| source.kind == SourceKind::Git)
             && requests_design(question)
     }
@@ -460,6 +459,30 @@ struct PreviousReply {
 }
 
 impl PreviousReply {
+    // The UI passes the latest proposal as a candidate, even if a different
+    // question was asked in between. Keep short follow-ups, explicit references
+    // and shared technical terms. A new standalone task must stand on its own.
+    fn relevant_to_code_question(&self, question: &str) -> bool {
+        let current = question.to_lowercase();
+        let words = |ch: char| !ch.is_alphanumeric() && ch != '_';
+        let terms: Vec<_> = current.split(words).filter(|word| !word.is_empty()).collect();
+        if terms.len() <= 7 || [
+            "tu propuesta", "tu respuesta", "tu solución", "esa solución", "esa propuesta",
+            "ese enfoque", "lo anterior", "ese caso", "ese diseño", "en tu ejemplo",
+            "your proposal", "your answer", "your solution", "that solution", "that approach",
+            "that design", "in that case", "previous answer", "your example",
+        ].iter().any(|phrase| current.contains(phrase)) {
+            return true;
+        }
+        let previous = self.question.to_lowercase();
+        previous.split(words).any(|word| {
+            word.chars().count() >= 6 && terms.contains(&word)
+                && !matches!(word, "código" | "actual" | "aplicación" | "propuesta" | "después"
+                    | "evitarías" | "fuentes" | "acuerdo" | "vigente" | "sistema" | "mientras"
+                    | "current" | "application" | "proposal" | "system" | "implementation")
+        })
+    }
+
     fn can_refine(&self, ask: &Ask) -> bool {
         !ask.automatic
             && ask.focus_segment_id.is_none()
@@ -1159,6 +1182,7 @@ const CODE_EVIDENCE: &str = concat!(
     "For current behavior, a hypothetical input, a calculation or a comparison of existing rules, ",
     "give the result for each case with its citation. Omit the proposal marker, design advice, examples and test plans for facts. ",
     "Trace the relevant implementation in execution order, including early exits, defaults and precedence. ",
+    "Keep the exact operands and operator from the code. Evaluate the original predicate at equality before drawing a conclusion. ",
     "Substitute the supplied inputs, check each comparison at equality, recompute arithmetic and units, ",
     "and preserve exact return literals. Show only the decisive calculation or condition. ",
     "Apply implementation, documented requirements and pending ideas separately to the same inputs. ",
@@ -1182,7 +1206,8 @@ const CODE_DESIGN: &str = concat!(
     "Start the ENTIRE response with exactly PROPUESTA: and recommend one concrete design in the first sentence. ",
     "Use your own engineering knowledge. Then cover these points in the language of the question:\n",
     "1. Current behavior and gap. Cite the relevant code path and each controlling rule separately. ",
-    "Distinguish current values, agreed changes and open decisions. Never assume a guarantee from a call alone.\n",
+    "Distinguish current values, agreed changes and open decisions. Never assume a guarantee from a call alone. ",
+    "If the proposed policy differs from a constant in the code, give both values and explicitly change the implementation.\n",
     "2. Mechanism. Specify what changes, in which order, and what invariant it preserves. ",
     "For races or retries give the identity and scope of the operation, atomic write or claim, conflict handling, ",
     "and recovery if execution stops between recording and performing an effect. Explain how replay stays safe at the destination. ",
@@ -1614,8 +1639,9 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask) -> Value
         && !ask.automatic && prompt.lookup.is_none() && prompt.includes_git()
         && !matches!(ask.response_length, ResponseLength::Brief)
     {
-        config["thinkingConfig"] = json!({"thinkingLevel": "LOW"});
-        config["maxOutputTokens"] = json!(tokens + 1024);
+        let lite = model == DEFAULT_GEMINI_FLASH_MODEL;
+        config["thinkingConfig"] = json!({"thinkingLevel": if lite { "HIGH" } else { "LOW" }});
+        config["maxOutputTokens"] = json!(tokens + if lite { 3072 } else { 1024 });
     }
     config
 }
@@ -2268,6 +2294,9 @@ pub async fn wb_ask(
         let mut previous = if let Some(id) = ask.previous_reply_id.as_deref() {
             state.proposals.lock().await.iter().rev().find(|reply|
                 reply.id == id && reply.can_refine(&ask)
+                    && (ask.provider != Provider::GeminiFlash
+                        || !local_sources.iter().any(|source| source.kind == SourceKind::Git)
+                        || reply.relevant_to_code_question(question))
             ).cloned()
         } else {
             None

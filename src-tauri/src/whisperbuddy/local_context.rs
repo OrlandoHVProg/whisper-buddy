@@ -1097,6 +1097,14 @@ impl Index {
                 .map_or_else(Vec::new, |(direction, _)| {
                     self.graph_candidates(&connection, &candidates, &terms, direction, leading)
                 });
+            // A broad question about a flow may request graph context even
+            // when a repository has none. Keep graph anchors and neighbours
+            // at their indexed ranges, independently for each repository.
+            let graph_roots: Vec<_> = related.iter()
+                .map(|edge| edge.candidate.source.root_id.clone())
+                .collect();
+            let descriptive_flow = terms.descriptive
+                && matches!(graph_query, Some((graphify::Direction::Both, _)));
             let mut alternate = None;
             // Keep the lexical anchor, plus its nearby context on broad queries.
             // Lexical candidates remain available if the graph checks fail.
@@ -1162,7 +1170,9 @@ impl Index {
                 candidate.hit.allow_cloud = allow_cloud;
                 candidate.hit.commit = file.commit;
                 candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
-                if !candidate.align_api(&file.text) && kind == Some(Kind::Git) && graph_query.is_none() {
+                if !candidate.align_api(&file.text) && kind == Some(Kind::Git)
+                    && (graph_query.is_none()
+                        || (descriptive_flow && !graph_roots.contains(&candidate.source.root_id))) {
                     candidate.align_routine(&file.text);
                 }
                 // Several local declarations may now point to the same body.
