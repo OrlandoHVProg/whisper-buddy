@@ -2581,3 +2581,23 @@ fn engineering_checks_for_user_examples_are_specific_to_the_question() {
         assert!(prompt.contains("alternative scenarios"));
     }
 }
+
+#[test]
+fn standard_technical_answers_have_a_word_target_and_keep_detailed_opt_in() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "function available() { return count; }", 0);
+    repo.kind = SourceKind::Git;
+    let sources = [repo];
+    let request = |a: &Ask, q| {
+        let mode = flash_code::mode(a, q, &sources).unwrap();
+        flash_code::prompt(mode, a, q, &prompt_test_meeting(), &sources, None).instructions
+    };
+    for q in ["¿Qué corregirías en el bucle?", "Which guard should we use in the loop?"] {
+        ask.response_length = ResponseLength::Standard;
+        assert!(request(&ask, q).contains("85 words"));
+        ask.response_length = ResponseLength::Detailed;
+        assert!(!request(&ask, q).contains("85 words"));
+    }
+    ask.response_length = ResponseLength::Standard;
+    assert!(request(&ask, "Which fix was approved?").contains("65 words"));
+}
