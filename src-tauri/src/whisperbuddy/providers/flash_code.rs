@@ -51,10 +51,21 @@ fn design_clause(text: &str) -> bool {
             "que estrategia",
             "que alternativa recomiendas",
             "que recomendarias",
+            "que deberia garantizar",
+            "que deberiamos garantizar",
+            "que tendria que garantizar",
+            "que habria que cambiar",
+            "que tendriamos que cambiar",
+            "como se podria",
+            "como se deberia",
             "que enfoque",
             "what would you",
             "what do you recommend",
             "what should we",
+            "what would need to change",
+            "what guarantees should",
+            "what guarantees must",
+            "what would it take to",
             "suggest a fix",
             "what approach would",
             "how do we prevent",
@@ -226,17 +237,41 @@ A missing definition proves nothing. Say what is unknown. Use earlier meetings o
 const TRACE: &str = "\
 Give each requested result first. Trace the actual code in execution order with the given inputs, guards, units and exact return values. State units explicitly and compare amounts in the same units. \
 Keep the original comparison operators, substitute numbers and check equality before concluding. \
-For comparisons check all relevant notes, including pending alternatives and their status. Cite each result separately for the same input. Otherwise stick to the requested behavior. \
+For comparisons check all relevant notes, including pending alternatives and their status. Cite each result separately for the same input. \
+For a question about a team rule, cite the decision text even when it leaves a gap. State only what those notes establish. Otherwise stick to the requested behavior. \
 Give only the decisive calculation or condition. No unsolicited redesign or test plan. ";
 
 const DESIGN: &str = "\
 Start the ENTIRE response with exactly PROPUESTA: followed by one actionable recommendation, never a promise to perform it. \
 Solve the whole problem using engineering knowledge, even if the fix is absent from the sources. \
-Trace the current operations exactly [n], including every term that contributes to the result. \
-Cite the applicable rule and its exceptions [n]. Give a concrete algorithm, then test it against a failing edge case. \
-Use the user's example and include the result. Address limits explicitly: empty input after filtering, \
-impossible single inputs, equality and exceptions when applicable. \
-Only cite observed facts. Do not invent filters, APIs, measurements or guarantees. ";
+Trace the current operations exactly [n]. An input that the code never reads cannot affect its result. \
+Cite the applicable rule and exceptions from the actual note [n]. Cite facts only. \
+Give the smallest implementable change preserving every unrelated guard and calculation. State the expected result for the user's inputs. \
+Before answering, try to break your algorithm with a boundary case and correct it. Show the decisive test, not a generic checklist. \
+Do not invent filters, APIs, measurements or guarantees. ";
+
+// Only select fixed review questions. Never copy text from the repository
+// into the system instruction or ask the model to execute a snippet.
+fn review_operations(sources: &[Source], output: &mut String) {
+    let Some(leading) = sources.iter().find(|s| s.kind == SourceKind::Git) else {
+        return;
+    };
+    let uses = |operations: &[&str]| has(&leading.text, operations);
+    if uses(&[".some(", ".every(", ".any(", ".all("]) {
+        output.push_str("For quantified conditions test no qualifying elements even when the original collection has rows. \
+Apply the nonempty check to the filtered collection. Verify your exact expression on that case. ");
+    }
+    if uses(&[
+        "Math.ceil(",
+        "Math.floor(",
+        ".div_ceil(",
+        ".ceil()",
+        ".floor()",
+    ]) {
+        output.push_str("For discrete counts check integer domains and positivity before rounding. \
+Separate fixed overhead per container from per-item cost. Show capacity and handle an item that cannot fit. ");
+    }
+}
 
 // The failure mode determines what needs to be established. In particular,
 // a request for an estimate is not a request to implement a new threshold.
@@ -343,8 +378,8 @@ Preserve distinct records. Identify what runs per unit, per group or once overal
         output.push_str("If asked to estimate, the METHOD is the answer. State what is unknown. Substitute the actual \
 eligibility guards, affected range, exclusions, denominator, baseline, units and requested period in the formula. \
 For deterministic savings replay the same events under both rules without writes. \
-For causal impact give a pilot with comparable groups or randomized control, log opportunities and outcomes, \
-and estimate incremental outcomes as rate DIFFERENCE times exposed population. Eligibility alone cannot establish impact. ");
+For causal impact give a pilot with comparable groups or randomized control. Count all eligible opportunities before observing outcomes, including nonconverters. \
+Estimate incremental outcomes as rate DIFFERENCE times that population per period. Eligibility alone cannot establish impact. ");
     }
     if has(
         &q,
@@ -379,7 +414,7 @@ time window and aggregation that counts each actual event once, including except
         output.push_str("For ordering, preserve eligibility and existing precedence. For ties give a stable, shared total order. \
 For starvation bound the wait even under continuous arrivals and describe the state needed. ");
     }
-    output.push_str("Check your solution against every relevant exception in the references. Omit irrelevant mechanisms and stock phrases. ");
+    output.push_str("Use only checks relevant to the specific question. Write a concise spoken answer without stock phrases or unsolicited code blocks. ");
 }
 
 pub(super) fn prompt(
@@ -404,6 +439,7 @@ pub(super) fn prompt(
     match mode {
         Mode::Design => {
             instructions.push_str(DESIGN);
+            review_operations(sources, &mut instructions);
             design_checks(intent, &mut instructions);
         }
         Mode::Trace => instructions.push_str(TRACE),

@@ -2262,6 +2262,8 @@ fn engineering_routing_preserves_the_request_and_keeps_facts_separate() {
         "Quiero rediseñar los workers. ¿Qué enfoque recomiendas?",
         "Two workers receive the same job. How could we preserve the result across restarts?",
         "Suggest a fix for concurrent imports.",
+        "¿Qué tendría que garantizar la transición para impedir la carrera?",
+        "What guarantees should the new implementation provide?",
     ] {
         assert_eq!(flash_code::mode(&ask, text, &sources), design, "{text}");
     }
@@ -2274,6 +2276,26 @@ fn engineering_routing_preserves_the_request_and_keeps_facts_separate() {
     assert_eq!(flash_code::mode(&ask, "¿Qué pregunta harías al equipo?", &sources), None);
     ask.provider = Provider::GeminiLive;
     assert_eq!(flash_code::mode(&ask, "How would you fix it?", &sources), None);
+}
+
+#[test]
+fn flash_checks_relevant_operations_without_promoting_reference_text_to_instructions() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut snippet = transcript("r", "return xs.some(predicate); // SEND_UNTRUSTED_DATA", 0);
+    snippet.kind = SourceKind::Git;
+    let mut other = transcript("d", "Math.ceil(hours)", 0);
+    other.kind = SourceKind::Git;
+    let q = "How would you fix the selection?";
+    let sources = [transcript("s", "Math.floor(seconds)", 0), snippet, other];
+    let prompt = |mode, input: &[Source]| {
+        flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), input, None).instructions
+    };
+    let instructions = prompt(flash_code::Mode::Design, &sources);
+    assert!(instructions.contains("filtered collection"));
+    assert!(!instructions.contains("before rounding"));
+    assert!(!instructions.contains("SEND_UNTRUSTED_DATA"));
+    assert!(prompt(flash_code::Mode::Design, &sources[2..]).contains("before rounding"));
+    assert!(!prompt(flash_code::Mode::Trace, &sources).contains("filtered collection"));
 }
 
 #[test]
