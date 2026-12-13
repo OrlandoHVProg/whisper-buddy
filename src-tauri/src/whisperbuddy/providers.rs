@@ -2316,7 +2316,12 @@ pub async fn wb_ask(
             .unwrap_or(search_text);
         // Rank a full shortlist before filtering by the selected turn. The
         // provider still gets at most three local passages in focused mode.
-        let local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), 5).await;
+        let local_limit = if !focused && !ask.automatic && ask.provider == Provider::GeminiFlash {
+            8
+        } else {
+            5
+        };
+        let local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), local_limit).await;
         let (local_search_timed_out, local_search_failed) = (local.timed_out, local.failed);
         let mut local_sources = local.sources;
         let mut previous = if let Some(id) = ask.previous_reply_id.as_deref() {
@@ -2454,7 +2459,7 @@ pub async fn wb_ask(
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":4,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":5,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

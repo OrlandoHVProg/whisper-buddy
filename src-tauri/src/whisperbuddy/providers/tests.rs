@@ -2530,3 +2530,32 @@ fn technical_references_require_an_explicit_tag_to_unwrap_inline_code() {
         assert_eq!(technical_citations(sample, 3), sample);
     }
 }
+
+#[test]
+fn technical_examples_only_get_relevant_review_checks() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "function combine(a,b) { return [...a,...b]; }", 0);
+    repo.kind = SourceKind::Git;
+    let mut other = transcript("u", "function price(q) { return Math.ceil(q); }", 0);
+    other.kind = SourceKind::Git;
+    let sources = [repo, other];
+    let design = flash_code::Mode::Design;
+    for q in [
+        "¿Qué adaptación mínima aplicarías al combinar dos secuencias?",
+        "¿Qué ajuste local propondrías para no perder la primera fila?",
+        "How should the importer combine 3 interleaved sensors?",
+        "How would you measure the difference between 2 dates?",
+    ] {
+        assert_eq!(flash_code::mode(&ask, q, &sources), Some(design), "{q}");
+        let prompt = flash_code::prompt(design, &ask, q, &prompt_test_meeting(), &sources, None);
+        for term in ["conditional write", "before rounding", "randomized control"] {
+            assert!(!prompt.instructions.contains(term), "{q} {term}");
+        }
+        assert!(prompt.instructions.contains("given input order"));
+        assert!(prompt.instructions.contains("must stay unchanged"));
+    }
+    assert_eq!(
+        flash_code::mode(&ask, "¿Qué modificación se aprobó?", &sources),
+        Some(flash_code::Mode::Trace)
+    );
+}
