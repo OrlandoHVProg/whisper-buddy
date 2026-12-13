@@ -2733,3 +2733,49 @@ fn bilingual_operation_vectors_use_code_and_ignore_labels() {
     hit.text = "if (!showAmount) return null;".into();
     assert_eq!(files::SearchTerms::new("hideAmount").unwrap().operation_score(&hit), 0);
 }
+
+#[test]
+fn manual_search_preserves_symbol_and_graph_queries() {
+    assert!(!manual_enabled("retryInvoice"));
+    assert!(!manual_enabled("src/invoices.ts"));
+    assert!(!manual_enabled("Who calls retryInvoice?"));
+    assert!(manual_enabled("¿Cómo funciona la cola de facturas pendientes?"));
+}
+
+#[test]
+fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
+    let (fixture, root, _) = graph_repo();
+    let index = fixture.index();
+    add(&index, Kind::Git, root, Scope::Meeting("manual".into()), true);
+    let anchor = index.search(meeting("manual"), "retryInvoice", true, 1).unwrap().remove(0);
+    let query = "¿Cómo funciona la cola de facturas pendientes?";
+    let mut hits = vec![anchor.clone()];
+    for i in 1..=4 {
+        let mut h = anchor.clone();
+        h.id = format!("existing-{i}");
+        h.path = format!("entry-{i}.ts").into();
+        h.text = "const limit = 1;".into();
+        hits.push(h);
+    }
+    let mut other = anchor.clone();
+    other.path = "unrelated.ts".into();
+    other.id = "unrelated".into();
+    other.text = "export function retryInvoiceTemplate() {}".into();
+    hits.push(other.clone());
+    other.id = "another-root".into();
+    other.source_id = "another-root".into();
+    other.text = "retryInvoice()".into();
+    hits.push(other);
+    let mut peer = anchor.clone();
+    peer.id = "dispatch".into();
+    peer.path = "dispatch.ts".into();
+    peer.text = "return retryInvoice();".into();
+    hits.push(peer.clone());
+    let selected = manual_hits(query, hits.clone());
+    assert_eq!(selected.len(), 6);
+    assert_eq!(selected[5].id, peer.id);
+    for hit in hits.iter_mut().take(5) {
+        hit.text = format!("retryInvoice {}", "x".repeat(files::MAX_FRAGMENT_CHARS));
+    }
+    assert_eq!(manual_hits(query, hits).len(), 5);
+}

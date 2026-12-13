@@ -7,6 +7,8 @@ mod files;
 mod graphify;
 mod graphify_evidence;
 mod implementation;
+mod manual;
+pub(super) use manual::{manual_enabled, manual_hits};
 mod routine_passage;
 mod semantic;
 #[cfg(test)]
@@ -1124,6 +1126,8 @@ impl Index {
         let mut seen = HashSet::new();
         let mut file_counts = HashMap::new();
         let mut hits: Vec<ContextHit> = Vec::new();
+        let manual = limit == 8 && kind.is_some() && graph_query.is_none()
+            && terms.descriptive && !terms.prefers_tests();
         let limit = limit.min(8);
         let large_index = scoped.is_none();
         let mut scoped = scoped;
@@ -1143,6 +1147,11 @@ impl Index {
                 candidates.retain(|candidate| terms.qualifies_for_precise_search(&candidate.hit));
             }
             let mut candidates = terms.rank(candidates, deadline);
+            if manual {
+                if let Some(local) = scoped.as_ref() {
+                    manual::expand(query, &terms, &local.passages, &mut candidates, deadline);
+                }
+            }
             // A plain-language description may rank a definition highly but
             // miss its caller. Follow one compound symbol in the same granted
             // repository. Keep the two leading passages and verify the extra

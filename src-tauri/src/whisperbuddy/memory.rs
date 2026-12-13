@@ -2369,10 +2369,15 @@ pub(super) async fn local_search(
     };
     let index = index.inner().clone();
     let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
+    let limit = if limit == 8 && !local_context::manual_enabled(query) { 5 } else { limit };
     let search = |kind| search_local_kind(index.clone(), meeting.id.clone(), meeting.profile.as_str(), query.to_owned(), cloud, kind, limit, deadline);
     let ((mut notes, notes_issue), (code, code_issue)) = tokio::join!(search(Kind::Obsidian), search(Kind::Git));
     notes.extend(code);
-    let hits = local_context::merge_verified_hits(query, notes, limit);
+    let hits = if limit == 8 {
+        local_context::manual_hits(query, notes)
+    } else {
+        local_context::merge_verified_hits(query, notes, limit)
+    };
     let issues = [notes_issue, code_issue];
     LocalSearch {
         sources: hits.into_iter().map(Source::from).collect(),
@@ -2486,7 +2491,7 @@ pub(super) fn blend_context(
     let previous_limit = if local.is_empty() { 4 } else { 2 };
     let available = (8 - meeting.len()).saturating_sub(reserve);
     meeting.extend(previous.into_iter().take(previous_limit.min(available)));
-    let slots = (if focused { 3 } else { 5 }).min(8 - meeting.len());
+    let slots = (if focused { 3 } else { 8 }).min(8 - meeting.len());
     if let Some(index) = alternate.filter(|&index| slots >= 2 && index >= slots) {
         local.swap(slots - 1, index);
     }
