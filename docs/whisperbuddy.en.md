@@ -60,7 +60,9 @@ The live transcript distinguishes draft captions from confirmed turns. WhisperBu
 
 **Auto-Answer** checks whether a confirmed remote turn contains a complete question or request addressed to the participants. It can extract the question while preserving the original turn as context. Use **Mute** in **Assistant options** or **Auto** on the toolbar to cancel an automatic request in progress. A valid question stays in the Assistant history with **No answer** if evidence was insufficient. A manual **Retry** can use up to two confirmed turns from the next 30 seconds as well as prior context. Manual questions and **Reply** remain available. **Details** shows the model, response time, and which types of excerpts were used. Saved responses and their available citations reopen with the meeting.
 
-A phrase such as “wait a second” can introduce a question. When Gemini Live receives a complete, confirmed direct question, Auto-Answer can count remote silence already observed after the last word. It still waits at least 220 ms for a correction. Without a fresh audio level reading it keeps the full delay.
+Auto-Answer can count silence already observed after a complete direct question in both Gemini Flash and Gemini Live. It waits at least 220 ms for a correction and keeps the full delay without a fresh reading. Parakeet can start decoding locally during the pause. It discards that result if speech resumes.
+
+For short factual questions, the default Flash model can select supporting passages. WhisperBuddy shows the original wording, citation and review status. The selected question cannot serve as its own evidence. Live can limit authorized audio to the question with a short lead-in while keeping earlier evidence as text. Advice and detailed explanations keep their normal format.
 
 ### Control screen visibility
 
@@ -222,13 +224,4 @@ Ignored Rust tests require the audio assets, engine or service named by each tes
 
 ### Preserve macOS permissions across updates
 
-For a consistently signed distribution, keep the bundle identifier `com.orlandohurtado.whisperbuddy` and use the same Developer ID Application team across builds. The first update from an ad hoc build may require new approval. macOS manages microphone, system audio, Calendar and Keychain permissions independently. The stable credential helper used for local delivery retains its signed bytes between updates. If **Settings → Assistant** shows **Allow access** when migrating a Keychain entry, select that action to authorize migration.
-
-```sh
-security find-identity -v -p codesigning
-APPLE_SIGNING_IDENTITY='Developer ID Application: Your Name (TEAMID)' ./build-mac.sh --bundles app,dmg
-codesign -d -r- src-tauri/target/release/bundle/macos/WhisperBuddy.app
-codesign --verify --deep --strict src-tauri/target/release/bundle/macos/WhisperBuddy.app
-```
-
-To test an update, choose **Always Allow** on the first consistently signed version with a test key. Compare the output of `codesign -d -r-` for both builds, quit the old app and replace it in place. Run a test query in the new version and verify that it answers without another Keychain prompt. For your own notarized distribution, configure Apple notarization credentials and run `xcrun stapler validate` and `spctl --assess --type execute -vv` on the notarized app. [Apple distribution signing](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac) · [macOS Keychain](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) · [Tauri signing and notarization](https://v2.tauri.app/distribute/sign/macos/).
+The community build uses an ad hoc signature. After an update, macOS may ask again for access to the microphone, system audio, Calendar or Keychain. Verify the app before granting the permissions you use. If **Settings → Assistant** shows **Allow access**, select it to authorize access to the existing entry. Test with a fictional question. [Build and verify your own copy](DEVELOPMENT.en.md#package-for-apple-silicon).

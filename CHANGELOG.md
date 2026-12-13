@@ -4,11 +4,12 @@
 
 [Resultados y límites](docs/validacion-mac-0.1.49.md) · [English notes and results](docs/validacion-mac-0.1.49.en.md)
 
-- **Fuentes locales.** Las preguntas en español e inglés pueden encontrar palabras dentro de identificadores compuestos. El índice tiene en cuenta declaraciones cercanas y la función que contiene una variable. La búsqueda de comportamiento también considera condiciones, límites y alternativas. Actualiza la fuente para incorporar esas pistas. Un archivo correcto puede contener varios fragmentos parecidos.
+- **Fuentes locales.** Las preguntas en español e inglés pueden encontrar palabras dentro de identificadores compuestos. El índice tiene en cuenta declaraciones cercanas y la función que contiene una variable. La búsqueda de comportamiento reconoce filtros SQL y condiciones repartidas entre pasajes contiguos. Actualiza la fuente para incorporar esas pistas. Un archivo correcto puede contener varios fragmentos parecidos.
 - **Contrastar.** La respuesta distingue lo dicho, lo documentado y lo implementado. El aviso «Fuentes sin citar» señala los grupos de evidencia enviados sin una cita que se pueda abrir.
-- **Gemini Live.** El modelo predeterminado entrega la transcripción al terminar de generarla. Se recorta el silencio digital de los extremos del audio autorizado. El registro local distingue preparación, conexión, escritura y entrega sin guardar muestras.
-- **Auto-Answer.** Reconoce preguntas que empiezan con una petición de pausa. En Gemini Live puede aprovechar el silencio ya medido tras una pregunta directa y confirmada. Mantiene un margen para correcciones.
-- **Distribución.** Se puede ensayar el empaquetado con el entorno de ejecución reforzado. El envío a Apple requiere Developer ID Application y un perfil del Llavero y se ejecuta por separado.
+- **Gemini Flash.** En consultas automáticas de datos concretos, el modelo predeterminado puede elegir turnos por número. La aplicación comprueba las citas y muestra el texto original. El idioma puede diferir del de la pregunta.
+- **Gemini Live.** Para preguntas directas sobre datos, se acorta el audio de la pregunta y se conservan los antecedentes en el texto autorizado. El modelo predeterminado entrega la transcripción al terminar de generarla. Se recorta el silencio digital de los extremos del audio autorizado. El registro local distingue preparación, conexión, escritura y entrega sin guardar muestras.
+- **Auto-Answer.** Reconoce preguntas que empiezan con una petición de pausa. Gemini Flash y Live aprovechan el silencio ya medido tras una pregunta directa y confirmada. Parakeet adelanta la transcripción y descarta el resultado provisional si se reanuda la voz durante la pausa.
+- **Distribución.** La instalación desde el DMG ad hoc y la compilación local siguen disponibles sin suscripción de desarrollador de Apple. El proceso de publicación verifica la imagen y genera su suma SHA-256.
 
 ## 0.1.48
 

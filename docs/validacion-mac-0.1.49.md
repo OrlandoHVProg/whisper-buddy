@@ -4,7 +4,25 @@
 
 La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
-## Comprobación final de búsqueda · `d3155bb`
+## Búsqueda en `ceab934`
+
+La selección de pasajes autorizados ahora considera los filtros SQL y las condiciones en fragmentos contiguos. El índice carga el texto después de ordenar los candidatos. Se mantuvieron los permisos y las exclusiones.
+
+| Línea esperada entre las primeras cinco citas | Anterior | Actual |
+| --- | ---: | ---: |
+| Tres grupos utilizados durante el desarrollo | 33/38 | 33/38 |
+| Diez preguntas de la prueba ciega anterior, ahora conocidas | 5/10 | 8/10 |
+| Diez preguntas inéditas en otros módulos | 3/10 | 4/10 |
+| De ellas, en español | 2/8 | 2/8 |
+| De ellas, en inglés | 1/2 | 2/2 |
+
+En el último grupo se congelaron preguntas y líneas antes de comparar los dos ejecutables sobre el mismo árbol. La mejora fue de una línea en inglés. Al leer también la documentación devuelta, había información suficiente para resolver cinco preguntas, frente a cuatro en la versión anterior. Dos resultados perdieron pistas parciales. Las citas de FTS5 y Graphify coincidieron. Se midió la recuperación de referencias en un solo repositorio, sin generar respuestas.
+
+Con tres notas de proyecto y el repositorio se encontraron 7/12 referencias en primera posición y 11/12 entre las cinco primeras. Se cumplieron las cuatro exclusiones. La compilación optimizada registró 17,54 y 42,50 ms en el percentil 95 en pasadas individuales. Al ejecutar tres pilotos simultáneos con índices independientes se midieron 84,45, 183,64 y 308,08 ms. Dos fallaron el objetivo de 100 ms, con los mismos aciertos. Con Git y Markdown ficticios se mantuvieron 40/43 referencias en primer lugar, 43/43 entre las cinco primeras y 11/11 exclusiones. Indexar 10.000 notas tardó 6,82 s y el percentil 95 de 100 búsquedas fue de 10,07 ms.
+
+En una consulta local con Ollama y Gemma 3 4B, las citas devolvieron los 37 días de una nota ficticia y los tres intentos del código de trabajo, frente a los dos del último commit. Tardó 4,49 s. La misma búsqueda sin permiso de nube no devolvió pasajes para Gemini.
+
+## Comprobación anterior de búsqueda · `d3155bb`
 
 El buscador da más peso a condiciones, límites y alternativas. Encontró 17/18 líneas en las preguntas conocidas, 9/12 en las exploratorias y 7/8 en los otros módulos. Los tres juegos de preguntas estuvieron disponibles durante el desarrollo. Con Git y Markdown ficticios se obtuvieron 40/43 referencias en primera posición y 43/43 entre las cinco primeras. Se cumplieron las 11 exclusiones.
 
@@ -42,19 +60,23 @@ En el [piloto local](validation.md#recuperación-nativa-con-markdown-y-git), Oll
 
 ## Diez preguntas distintas con Auto-Answer
 
-Se reprodujeron las mismas dos pistas ficticias a velocidad normal en tres entrevistas con Parakeet Ultra Auto. Cada una tenía diez intervenciones locales y diez preguntas remotas en español e inglés, con pausas, correcciones y negativas. Sin adjuntos, notas, repositorios, sesiones previas ni grabación WAV. Solo Live recibió audio. Flash recibió texto. La revisión comprobó la respuesta y el turno citado en cada caso.
+Se reprodujeron las mismas dos pistas ficticias a velocidad normal en cinco entrevistas con Parakeet Ultra Auto. Cada una tenía diez intervenciones locales y diez preguntas remotas en español e inglés, con pausas, correcciones y negativas. Sin adjuntos, notas, repositorios, sesiones previas ni grabación WAV. Solo Live recibió audio. Flash recibió texto. La revisión comprobó la respuesta y el turno citado en cada caso.
 
 | Versión y proveedor | Respuestas con el dato y la cita | Mediana desde petición | Menos de 5 s desde petición | Mediana desde fin del turno | Menos de 5 s desde fin |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 0.1.49 previa · Live | 9/10 | 3,99 s | 9/10 | 6,14 s | 0/10 |
 | `d3155bb` · Live | 10/10 | 3,91 s | 9/10 | 5,28 s | 3/10 |
 | `d3155bb` · Flash | 7/10 | 2,31 s | 5/10 | 4,45 s | 4/10 |
+| `ceab934` · Flash | 10/10 | 0,51 s | 10/10 | 1,85 s | 10/10 |
+| `ceab934` · Live | 10/10 | 2,05 s | 10/10 | 3,36 s | 9/10 |
 
 El tiempo de petición termina al completarse la respuesta. El segundo reloj estima la espera a partir de la marca final del turno transcrito y la hora de guardado de la respuesta. Incluye la confirmación de voz y el margen de Auto-Answer. No cronometra el último fotograma de la interfaz. Las medianas incluyen solo respuestas con el dato y la cita. Se contaron aciertos con datos y citas de los turnos pertinentes, con las diez preguntas como denominador.
 
-La primera versión omitió la pregunta que comenzaba por «Wait a second». Tras el ajuste, Live recuperó el límite corregido de doce usuarios. La espera mediana previa al envío bajó de 2,17 a 1,37 s. La última respuesta separó los 30 días aprobados de los 90 propuestos sin aprobar, con una cita por cada cifra. Fue la más lenta de Live, con 6,73 s desde el fin de turno. En la primera pregunta, Live respondió en español a una pregunta en inglés. La transcripción también confundió «se encarga» con «se carga», aunque se identificó a la responsable correcta. Flash dejó tres preguntas sin respuesta y etiquetó como «Propuesta» dos respuestas factuales. La tabla cuenta esas dos porque se comprobó el dato y la cita. En la última consulta recuperó ambas citas y mostró el acuerdo como pendiente de revisión humana.
+La primera versión omitió la pregunta que comenzaba por «Wait a second». En `d3155bb`, Live recuperó el límite corregido de doce usuarios. La espera mediana previa al envío bajó de 2,17 a 1,37 s. La última respuesta separó los 30 días aprobados de los 90 propuestos sin aprobar, con una cita por cada cifra. Fue la más lenta de Live, con 6,73 s desde el fin de turno. En la primera pregunta, Live respondió en español a una pregunta en inglés. La transcripción también confundió «se encarga» con «se carga», aunque se identificó a la responsable correcta. Flash dejó tres preguntas sin respuesta y etiquetó como «Propuesta» dos respuestas factuales. La tabla cuenta esas dos porque se comprobó el dato y la cita. En la última consulta recuperó ambas citas y mostró el acuerdo como pendiente de revisión humana.
 
-El objetivo es obtener ocho respuestas útiles con evidencia en menos de cinco segundos. Ambos proveedores quedaron por debajo al medir desde el final de la pregunta. Estas pruebas usaron voces sintéticas y un solo guion. Falta comprobar el resultado con habla espontánea.
+En `ceab934` Flash seleccionó turnos y la aplicación mostró las palabras originales con sus citas. La corrección de ocho a doce usuarios quedó visible dentro de la cita, en el idioma de la intervención. El acuerdo de 30 días se marcó para revisión y los 90 días se mantuvieron como propuesta sin aprobar. Live respondió con una frase corta y conservó las dos referencias en la última pregunta. Las dos modalidades alcanzaron el objetivo de ocho respuestas con evidencia en menos de cinco segundos desde el final de la voz en este guion. La prueba usa voces sintéticas y no mide habla espontánea, explicaciones largas ni consultas abiertas sobre código.
+
+En una reproducción acelerada de las dos pistas del guion de 50 minutos, adelantar el cálculo de Parakeet mantuvo las mismas 34 intervenciones confirmadas, sus límites, los canales y los textos. Se midieron 30 errores sobre 396 palabras antes y después.
 
 ## Primeras mediciones de Gemini
 
@@ -75,8 +97,8 @@ Las tres respuestas con voz mantuvieron el acuerdo y la negativa. Dos mencionaro
 
 Las primeras mediciones de Gemini y el ensayo de Ollama corresponden a la instalación de validación `059de98`, anterior al aviso de plazos, al ajuste de los bytes de entrada y a los últimos cambios en el índice. La llamada de 50 minutos sigue documentada en [0.1.48](validacion-mac-0.1.48.md). El historial y los permisos se verificaron contra una copia con la app cerrada.
 
-Pasaron 172 pruebas de frontend, con una omitida, y 271 de Rust en `d3155bb`, con 19 opcionales excluidas de la ejecución normal. Se ejecutaron aparte pruebas de recuperación, permisos, escala, historial, migración y Ollama. Pasaron 96 casos en Chrome con el puente Tauri simulado, las pruebas nativas de PDF, Vision y calendario y seis comprobaciones sin conexión del empaquetado. Clippy conserva las mismas 34 advertencias de la base. El análisis de npm no encontró vulnerabilidades conocidas en las dependencias instaladas.
+Pasaron 176 pruebas de frontend, con una omitida, y 280 de Rust en `ceab934`, con 19 opcionales excluidas de la ejecución normal. Se ejecutaron aparte pruebas de recuperación, permisos, escala, historial, migración y Ollama. Pasaron 97 casos en Chrome con el puente Tauri simulado, las pruebas nativas de PDF, Vision y calendario y seis comprobaciones sin conexión del empaquetado. Clippy conserva las mismas 34 advertencias de la base. El análisis de npm no encontró vulnerabilidades conocidas en las dependencias instaladas.
 
 La primera actualización de un índice antiguo puede ocupar CPU y retrasar otras escrituras del índice. Las migraciones grandes preparan los metadatos antes de escribir, verifican la identidad de cada referencia y reconstruyen FTS5 en una transacción por repositorio. Con 2.048 fragmentos sintéticos se midieron 533 ms al reemplazarlos uno a uno y 23 ms en lote. Actualizar una copia parcialmente migrada de cinco repositorios tardó 77,51 s y repetirla 239 ms, con comprobación de integridad después de cada pasada. Conserva una [copia antes de actualizar](whisperbuddy.md#datos-y-copia-del-mac).
 
-El [procedimiento de distribución](DEVELOPMENT.md#ensayar-y-notarizar-la-distribución-pública) separa las imágenes ad hoc, local y de ensayo. Se comprobó la firma, el manifiesto de recursos, la integridad y la carga de ONNX. Falta una identidad Developer ID Application válida. No se envió nada a Apple ni se probó la aceptación de Gatekeeper en otro Mac. La descarga publicada sigue siendo la 0.1.48.
+La [distribución comunitaria](DEVELOPMENT.md#empaquetar-para-apple-silicon) ofrece el código y un DMG con firma ad hoc. Se comprobaron la firma, el manifiesto de recursos, la integridad y la carga de ONNX. El paquete local privado se mantiene aparte. Developer ID y la notarización quedan fuera de esta distribución. No se envió nada a Apple. La descarga publicada sigue siendo la 0.1.48.

@@ -27,7 +27,9 @@ La interfaz sigue el idioma preferido de macOS. Elige **Sistema**, **Español** 
 
 **Auto-Answer** separa la cláusula interrogativa cuando está claramente delimitada y conserva la intervención completa para contextualizarla. Una pregunta válida queda en **Asistencia** con **Sin respuesta** si el proveedor termina sin una respuesta respaldada. Un reintento manual puede incorporar hasta dos intervenciones confirmadas de los siguientes 30 segundos, además del contexto anterior.
 
-Una expresión como «espera un momento» puede introducir una pregunta. En Gemini Live, al confirmar una pregunta directa y completa, Auto-Answer puede descontar el silencio remoto que ya observó tras la última palabra. Deja al menos 220 ms por si hay una corrección. Sin una lectura reciente del nivel de audio mantiene la espera completa.
+En Gemini Flash y Gemini Live, Auto-Answer puede descontar el silencio que ya observó tras una pregunta directa y completa. Mantiene al menos 220 ms de margen para corregir y espera el intervalo completo si falta una lectura reciente. Parakeet puede empezar a calcular la transcripción localmente durante la pausa y descarta ese resultado si la persona sigue hablando.
+
+En preguntas breves sobre datos, el modelo predeterminado de Flash puede seleccionar pasajes. WhisperBuddy muestra el texto original, la cita y el estado de revisión. La pregunta no puede usarse como fuente de su propia respuesta. Live puede limitar el audio autorizado a la pregunta con un pequeño margen previo y mantener la evidencia anterior en texto. Las recomendaciones y explicaciones detalladas conservan su formato habitual.
 
 Ambas pistas aprovechan grafías técnicas de los últimos turnos de esa reunión en español, inglés o ambos idiomas. Por ejemplo, un `OpenTelemetry` anterior puede recuperar la grafía de `open telemetry` al confirmar la intervención. **Revisar → Texto original** muestra lo que reconoció el motor antes de aplicar el contexto.
 
@@ -157,15 +159,6 @@ El paquete ad hoc queda en `src-tauri/target/release/bundle/`. Para desarrollo, 
 
 La entrega local conserva el identificador y el certificado de WhisperBuddy. Con esa firma, el Llavero también comprueba la huella del proceso que lee la clave. En modo Llavero, el auxiliar de credenciales conserva sus bytes firmados entre actualizaciones. Si **Ajustes → Asistencia** muestra **Autorizar acceso** al migrar la clave existente, usa esa acción una vez. WhisperBuddy reutiliza la clave cifrada del Llavero con el auxiliar en las siguientes sesiones y actualizaciones. macOS gestiona por separado el micrófono y el audio del sistema. [Preparar futuras entregas](DEVELOPMENT.md#empaquetar-para-apple-silicon) · [Llaveros de macOS](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)
 
-Para distribuir con una identidad estable, instala un certificado **Developer ID Application**, conserva el identificador `com.orlandohurtado.whisperbuddy` y usa el mismo equipo de firma para las versiones consecutivas. El primer salto desde una compilación ad hoc puede requerir un permiso nuevo. Configura la notarización con el mecanismo de autenticación de Apple disponible y construye ambas versiones con la identidad elegida.
-
-```sh
-security find-identity -v -p codesigning
-APPLE_SIGNING_IDENTITY='Developer ID Application: Nombre (TEAMID)' ./build-mac.sh --bundles app,dmg
-codesign -d -r- src-tauri/target/release/bundle/macos/WhisperBuddy.app
-codesign --verify --deep --strict src-tauri/target/release/bundle/macos/WhisperBuddy.app
-```
-
-Para verificar una actualización con el Llavero, autoriza **Permitir siempre** en la primera versión firmada con una clave de prueba. Compara el requisito de firma que devuelve `codesign -d -r-` para las dos versiones. Cierra la app, reemplázala en la misma ruta y ejecuta una consulta ficticia. El permiso se considera conservado si la versión nueva responde sin pedir acceso de nuevo. En una distribución notarizada, ejecuta también `xcrun stapler validate` y `spctl --assess --type execute -vv` sobre la app. [Identidad de firma de Apple](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac) · [Configuración de firma de Tauri](https://v2.tauri.app/distribute/sign/macos/).
+Al actualizar una versión con firma ad hoc, macOS puede pedir de nuevo los permisos de micrófono, audio del sistema, Calendario o Llavero. Verifica el paquete antes de conceder los permisos que uses. Prueba la actualización con una pregunta ficticia. [Cómo compilar y verificar tu copia](DEVELOPMENT.md#empaquetar-para-apple-silicon).
 
 [Validación ejecutada](validation.md) · [Llamada de referencia](call-fixture.md)

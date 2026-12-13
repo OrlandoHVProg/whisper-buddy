@@ -4,7 +4,25 @@
 
 This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
-## Final retrieval check · `d3155bb`
+## Retrieval in `ceab934`
+
+The search now considers SQL filters and conditions in adjacent passages. The index loads text after ranking authorized candidates. Permissions and exclusions still apply.
+
+| Target line among the first five citations | Previous | Current |
+| --- | ---: | ---: |
+| Three sets used during development | 33/38 | 33/38 |
+| Ten previously blind questions, now known | 5/10 | 8/10 |
+| Ten unseen questions on other modules | 3/10 | 4/10 |
+| Of those, in Spanish | 2/8 | 2/8 |
+| Of those, in English | 1/2 | 2/2 |
+
+For the last set we froze the questions and target lines before comparing both builds on the same tree. The one additional match was in English. Counting explicit documentation as well, the retrieved passages contained enough evidence for five questions, up from four. Two results lost partial clues. FTS5 and Graphify returned the same citations. This measured retrieval on a single repository without generating answers.
+
+With three project notes and the repository, 7/12 references ranked first and 11/12 ranked in the first five. All four exclusions held. The optimized build recorded 95th percentiles of 17.54 and 42.50 ms in individual runs. Three simultaneous pilots with independent indexes took 84.45, 183.64 and 308.08 ms. Two failed the 100 ms target while preserving the same hits. Synthetic Git and Markdown data yielded 40/43 first hits, 43/43 in the first five and 11/11 exclusions. Indexing 10,000 notes took 6.82 s and the 95th percentile across 100 searches was 10.07 ms.
+
+In a local Ollama test, Gemma 3 4B cited 37 days from a fictional note and three attempts from the working tree, while the latest commit specified two. The response took 4.49 s. The same search without cloud permission returned no passages for Gemini.
+
+## Earlier retrieval check · `d3155bb`
 
 The updated search looks for conditions, limits and fallback paths. It found 17/18 lines on familiar questions, 9/12 on exploratory questions and 7/8 on the other modules. All three sets were available during development. On synthetic Git and Markdown data, 40/43 targets ranked first, 43/43 appeared in the first five and all 11 exclusions held.
 
@@ -42,19 +60,23 @@ In the [local pilot](validation.en.md), Ollama with Gemma 3 4B found the 37 days
 
 ## Ten distinct questions with Auto-Answer
 
-Three interviews used the same two synthetic tracks played at normal speed with Parakeet Ultra Auto. Each contained ten local statements and ten remote questions in English and Spanish, including pauses, corrections and negations. There were no attachments, notes, repositories, prior sessions or WAV recording. Only Live received audio. Flash received text. The review checked each answer against the cited turn.
+Five interviews used the same two synthetic tracks played at normal speed with Parakeet Ultra Auto. Each contained ten local statements and ten remote questions in English and Spanish, including pauses, corrections and negations. There were no attachments, notes, repositories, prior sessions or WAV recording. Only Live received audio. Flash received text. The review checked each answer against the cited turn.
 
 | Build and provider | Fact and supporting citation | Median from request | Under 5 s from request | Median from turn end | Under 5 s from end |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Previous 0.1.49 · Live | 9/10 | 3.99 s | 9/10 | 6.14 s | 0/10 |
 | `d3155bb` · Live | 10/10 | 3.91 s | 9/10 | 5.28 s | 3/10 |
 | `d3155bb` · Flash | 7/10 | 2.31 s | 5/10 | 4.45 s | 4/10 |
+| `ceab934` · Flash | 10/10 | 0.51 s | 10/10 | 1.85 s | 10/10 |
+| `ceab934` · Live | 10/10 | 2.05 s | 10/10 | 3.36 s | 9/10 |
 
 Request time ends when the full answer is available. The second clock estimates the delay between the end timestamp of the transcribed turn and the saved answer. It includes speech finalization and the Auto-Answer grace period. It does not measure screen rendering. Medians include only answers with the fact and its supporting citation. The score counts supported facts with citations to the relevant turns out of all ten questions.
 
-The earlier build missed the question starting with “Wait a second”. After the change, Live identified the corrected limit of twelve users. Median delay before the request fell from 2.17 to 1.37 s. The last response distinguished the approved 30 days from the unapproved proposal of 90 days and cited each separately. It was the slowest Live answer at 6.73 s from turn end. Live answered the first English question in Spanish. Speech recognition also confused “se encarga” with “se carga” but the answer identified the right person. Flash left three questions unanswered and labeled two factual answers as proposals. The table counts those two because the facts and citations were verified. On the final question it retrieved both citations and flagged the agreement for human review.
+The earlier build missed the question starting with “Wait a second”. In `d3155bb`, Live identified the corrected limit of twelve users. Median delay before the request fell from 2.17 to 1.37 s. The last response distinguished the approved 30 days from the unapproved proposal of 90 days and cited each separately. It was the slowest Live answer at 6.73 s from turn end. Live answered the first English question in Spanish. Speech recognition also confused “se encarga” with “se carga” but the answer identified the right person. Flash left three questions unanswered and labeled two factual answers as proposals. The table counts those two because the facts and citations were verified. On the final question it retrieved both citations and flagged the agreement for human review.
 
-The target is eight useful answers with evidence in under five seconds. Both providers fell short when timed from the end of the question. These runs used synthetic voices and a single script. Spontaneous speech remains untested.
+In `ceab934`, Flash selected turns and the app displayed the original words with citations. The correction from eight to twelve users appeared inside the quote in the speaker’s language. The 30-day agreement was marked for review and the 90 days remained an unapproved proposal. Live gave a short answer and retained both references in the final question. Both modes reached the target of eight supported answers in under five seconds from turn end on this script. These synthetic voices do not test spontaneous speech, long explanations or open-ended questions about code.
+
+On an accelerated replay of both tracks of the 50-minute script, starting Parakeet decoding earlier preserved the same 34 confirmed turns, boundaries, channels and texts. Both runs had 30 errors over 396 words.
 
 ## Earlier Gemini measurements
 
@@ -75,8 +97,8 @@ All three voice answers retained the agreement and the rejection. Two mentioned 
 
 The initial Gemini and Ollama measurements used validation build `059de98`, before adding the duration warning, correcting the input byte count and completing work on the index. The earlier 50-minute call is documented in [0.1.48](validacion-mac-0.1.48.en.md). History and permissions were compared against a backup made with the app closed.
 
-The frontend passed 172 tests with one skipped. Rust passed 271 tests on `d3155bb` with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 96 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
+The frontend passed 176 tests with one skipped. Rust passed 280 tests on `ceab934` with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 97 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
 
 The first refresh of an old index can use significant CPU and delay other index writes. Bulk migrations stage metadata, validate each reference and rebuild FTS5 in a transaction per repository. Updating 2,048 synthetic passages took 533 ms individually and 23 ms in a batch. A partially migrated copy of five repositories refreshed in 77.51 s and the repeat took 239 ms. Each pass included an integrity check. Back up the application data before upgrading.
 
-The [distribution workflow](DEVELOPMENT.en.md#rehearse-and-notarize-the-public-distribution) separates ad hoc, local and rehearsal images. Checks covered signatures, resource manifests, image integrity and loading ONNX. A valid Developer ID Application identity is unavailable. Nothing was submitted to Apple. Gatekeeper acceptance on a separate Mac remains untested. The published download remains 0.1.48.
+The [community distribution](DEVELOPMENT.en.md#package-for-apple-silicon) uses source and an ad hoc signed DMG. Checks covered signatures, resource manifests, image integrity and loading ONNX. The private local build stays separate. Developer ID and Apple notarization are outside the scope of this distribution. Nothing was submitted to Apple. The published download remains 0.1.48.

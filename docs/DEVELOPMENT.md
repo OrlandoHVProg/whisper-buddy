@@ -41,9 +41,11 @@ La compilación ejecuta una comprobación con Python 3 al generar el DMG públic
 
 La prueba verifica la imagen con `hdiutil verify`, la monta en modo de solo lectura y valida la firma con `codesign --verify --deep --strict`. Comprueba la versión, la arquitectura arm64, los recursos y que el ejecutable coincida con el de la app recién compilada. Rechaza rutas locales incrustadas y el auxiliar privado de credenciales. ONNX Runtime conserva las rutas del entorno de compilación del proveedor y debe coincidir byte a byte con la biblioteca verificada al preparar la compilación. Si todo coincide, el script imprime una línea con la suma SHA-256 y el nombre del archivo para `SHA256SUMS.txt`.
 
-El DMG de compilación pública usa firma ad hoc. Para una distribución notarizada, configura tu identidad Developer ID, realiza la notarización y prueba el paquete con Gatekeeper en otro Mac. La opción explícita `--local-delivery` usa una identidad de desarrollo y un auxiliar de credenciales propios de ese equipo. [Firma de Tauri](https://v2.tauri.app/distribute/sign/macos/) · [Distribución de Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+El proyecto distribuye el código y un DMG con firma ad hoc y suma SHA-256. Para instalarlo o compilarlo no hace falta una suscripción de pago de Apple. La preparación de la entrega termina al comprobar la imagen localmente. El paquete privado creado con `--local-delivery` y su auxiliar de credenciales vinculado a ese Mac quedan fuera de la publicación.
 
-### Ensayar y notarizar la distribución pública
+### Firma opcional para otros distribuidores
+
+Esta sección solo se aplica a quienes mantienen su propia distribución y ya disponen de Developer ID. Para instalar, compilar o publicar la edición comunitaria de WhisperBuddy puedes omitirla.
 
 Después de compilar el DMG ad hoc, ejecuta las pruebas sin credenciales y ensaya el empaquetado. El ensayo no envía nada a Apple. Se guarda como `UNNOTARIZED-…` en `src-tauri/target/rehearsal/<versión>/`.
 

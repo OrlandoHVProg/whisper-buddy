@@ -41,9 +41,11 @@ The build runs a Python 3 check when it generates a public DMG at the standard l
 
 The check verifies the image with `hdiutil verify`, mounts it read-only and validates the signature with `codesign --verify --deep --strict`. It checks the version, arm64 architecture, resources and executable against the built app. It rejects embedded local paths and the private credential helper. ONNX Runtime retains its vendor’s build paths and must match the verified build input byte for byte. On success, the script prints one line with the SHA-256 digest and filename for `SHA256SUMS.txt`.
 
-The public build's DMG is ad hoc signed. For notarized distribution, configure your Developer ID identity, notarize the package, and test it with Gatekeeper on another Mac. The explicit `--local-delivery` option uses a development identity and credential helper specific to that machine. [Tauri signing](https://v2.tauri.app/distribute/sign/macos/) · [Apple distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+The project distributes source and an ad hoc signed DMG with a SHA-256 checksum. Neither installing the DMG nor compiling the code requires a paid Apple developer membership. The release workflow ends after local verification. Keep the private package made with `--local-delivery` and its machine-specific credential helper off the release page.
 
-### Rehearse and notarize the public distribution
+### Optional signing for independent distributors
+
+This section is for maintainers of a separate distribution who already have a Developer ID. WhisperBuddy does not require these steps.
 
 After building the ad hoc DMG, run the offline tests and rehearse packaging. The rehearsal sends nothing to Apple and writes an `UNNOTARIZED-…` image under `src-tauri/target/rehearsal/<version>/`.
 
