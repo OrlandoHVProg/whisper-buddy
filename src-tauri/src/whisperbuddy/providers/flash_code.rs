@@ -224,18 +224,19 @@ Only explicit decisions in notes or reviewed agreed/requirement turns establish 
 A missing definition proves nothing. Say what is unknown. Use earlier meetings only as attributed background. ";
 
 const TRACE: &str = "\
-Give each requested result first. Trace the actual code in execution order with the given inputs, guards, units and exact return values. \
+Give each requested result first. Trace the actual code in execution order with the given inputs, guards, units and exact return values. State units explicitly and compare amounts in the same units. \
 Keep the original comparison operators, substitute numbers and check equality before concluding. \
-When comparing code, decisions and pending ideas, check all relevant notes. State each result separately for the same input and cite each. Include unresolved alternatives and their status. \
+For comparisons check all relevant notes, including pending alternatives and their status. Cite each result separately for the same input. Otherwise stick to the requested behavior. \
 Give only the decisive calculation or condition. No unsolicited redesign or test plan. ";
 
 const DESIGN: &str = "\
 Start the ENTIRE response with exactly PROPUESTA: followed by one actionable recommendation, never a promise to perform it. \
 Solve the whole problem using engineering knowledge, even if the fix is absent from the sources. \
-Explain why the current code fails by tracing the actual operations, including what it never checks [n]. \
-Cite applicable requirements separately. Then give a concrete algorithm and a counterexample with expected outcome. \
-Only cite observed facts. Do not invent filters, APIs, measurements or existing guarantees. \
-Use the user's numbers, check the boundary and handle impossible inputs when relevant. ";
+Trace the current operations exactly [n], including every term that contributes to the result. \
+Cite the applicable rule and its exceptions [n]. Give a concrete algorithm, then test it against a failing edge case. \
+Use the user's example and include the result. Address limits explicitly: empty input after filtering, \
+impossible single inputs, equality and exceptions when applicable. \
+Only cite observed facts. Do not invent filters, APIs, measurements or guarantees. ";
 
 // The failure mode determines what needs to be established. In particular,
 // a request for an estimate is not a request to implement a new threshold.
@@ -255,8 +256,10 @@ fn design_checks(question: &str, output: &mut String) {
             "al arrancar",
             "startup",
             "crash",
-            "corte de",
-            "se corta",
+            "corte de luz",
+            "corte de red",
+            "corte de energia",
+            "se corta la conexion",
             "power loss",
             "outage",
         ],
@@ -264,15 +267,12 @@ fn design_checks(question: &str, output: &mut String) {
     let replay = has(
         &q,
         &[
-            "duplic",
-            "reint",
+            "reintent",
             "retry",
             "retries",
             "replay",
             "reconect",
             "reconnect",
-            "dos veces",
-            "twice",
             "idempoten",
             "reentrega",
             "redelivery",
@@ -281,8 +281,6 @@ fn design_checks(question: &str, output: &mut String) {
             "again after",
             "acknowledg",
             "reenv",
-            "repetid",
-            "se repit",
         ],
     );
     if restart || replay {
@@ -290,6 +288,24 @@ fn design_checks(question: &str, output: &mut String) {
 Give durable states and restart actions for each. For external effects record intent BEFORE dispatch, \
 skip completed operations, and reconcile uncertain ones or defer for review. \
 Only promise deduplication with an atomic claim and an idempotent recipient keyed per logical effect. ");
+    } else if has(
+        &q,
+        &[
+            "duplic",
+            "repetid",
+            "dos veces",
+            "twice",
+            "agrupar",
+            "group by",
+            "mezclar",
+            "merge ",
+            "combinar",
+            "consolid",
+        ],
+    ) {
+        output.push_str("Distinguish repeated data from repeated actions. For actions identify the logical effect and where to ensure idempotency. \
+For repeated data specify the full grouping key: stable identity AND every option that changes the result. \
+Preserve distinct records. Identify what runs per unit, per group or once overall, including fixed adjustments. ");
     }
     if has(
         &q,
@@ -315,22 +331,18 @@ Only promise deduplication with an atomic claim and an idempotent recipient keye
         &q,
         &[
             "medir",
-            "cuant",
             "ahorr",
-            "porcent",
             "estim",
             "measure",
-            "how much",
-            "how many",
-            "percent",
             "metric",
             "reduccion",
             "impact",
             "forecast",
         ],
     ) {
-        output.push_str("If asked to estimate, the METHOD is the answer. State what is unknown and give the calculation \
-with eligible population, exclusions, denominator, baseline, units and period. For deterministic savings replay the same events under both rules without writes. \
+        output.push_str("If asked to estimate, the METHOD is the answer. State what is unknown. Substitute the actual \
+eligibility guards, affected range, exclusions, denominator, baseline, units and requested period in the formula. \
+For deterministic savings replay the same events under both rules without writes. \
 For causal impact give a pilot with comparable groups or randomized control, log opportunities and outcomes, \
 and estimate incremental outcomes as rate DIFFERENCE times exposed population. Eligibility alone cannot establish impact. ");
     }
@@ -353,20 +365,21 @@ and estimate incremental outcomes as rate DIFFERENCE times exposed population. E
             "estadistic",
         ],
     ) {
-        output.push_str("For aggregates trace the exact inputs and filters. Distinguish intended from actual events. \
-Define the instrument, event identity, time window and aggregation. Cover partial work, all relevant categories and duplicate events. ");
+        output.push_str("For aggregates evaluate one exact input using only filters shown in the code. \
+Distinguish plans from actual events. Give a concrete measurement source, event identity or counter delta, \
+time window and aggregation that counts each actual event once, including exceptions and partial work. ");
     }
     if has(
         &q,
         &[
             "priori", "espera", "repart", "equitat", "wait", "fair", "starv", "queue", "cola ",
-            "orden", "order", "desempat", "tie ",
+            "ordenar", "orden de", "ordering", "desempat", "tie ",
         ],
     ) {
         output.push_str("For ordering, preserve eligibility and existing precedence. For ties give a stable, shared total order. \
 For starvation bound the wait even under continuous arrivals and describe the state needed. ");
     }
-    output.push_str("Lead with the most important missing mechanism. Skip boilerplate and unneeded assumptions. ");
+    output.push_str("Check your solution against every relevant exception in the references. Omit irrelevant mechanisms and stock phrases. ");
 }
 
 pub(super) fn prompt(

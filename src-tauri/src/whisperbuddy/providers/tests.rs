@@ -2285,6 +2285,9 @@ fn flash_engineering_checks_follow_the_failure_mode_not_the_reference_text() {
         ("A worker crashed. How would you resume the import?", "BEFORE dispatch", "event identity"),
         ("Las estadísticas mezclan usuarios. ¿Cómo las corregirías?", "event identity", "BEFORE dispatch"),
         ("¿Qué cambiarías para preservar la prioridad?", "existing precedence", "event identity"),
+        ("Aparece dos veces el mismo registro. ¿Cómo los unificarías?", "grouping key", "BEFORE dispatch"),
+        ("Hay treinta usuarios. ¿Cómo los agruparías?", "grouping key", "BEFORE dispatch"),
+        ("The connection dropped. How would you retry this job?", "BEFORE dispatch", "grouping key"),
     ] {
         let sources = std::slice::from_ref(&repo);
         let mode = flash_code::mode(&ask, q, sources).unwrap();
