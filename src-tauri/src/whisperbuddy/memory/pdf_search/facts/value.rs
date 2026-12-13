@@ -201,7 +201,36 @@ impl Value {
             Self::Email => s.contains('@'),
             Self::Phone => digits >= 7,
             Self::Identifier => {
-                words(s).any(|w| w.chars().any(|c| c.is_ascii_digit()) && !year(w) && w.len() >= 2)
+                // An isolated count does not identify a document.
+                // Accept an explicit label or an alphanumeric reference.
+                let label = contains_field(
+                    s,
+                    &[
+                        "code",
+                        "codigo",
+                        "identifier",
+                        "identificador",
+                        "id",
+                        "serial",
+                        "serie",
+                        "number",
+                        "numero",
+                        "reference",
+                        "referencia",
+                        "registration",
+                        "registro",
+                        "licencia",
+                        "license",
+                        "licence",
+                    ],
+                );
+                s.split_whitespace().any(|token| {
+                    let part = token.trim_matches(|c: char| !c.is_alphanumeric());
+                    part.len() >= 2
+                        && !year(part)
+                        && part.chars().any(|c| c.is_ascii_digit())
+                        && (label || part.chars().any(char::is_alphabetic))
+                })
             }
             Self::Compensation => monetary_value(s),
             Self::Rate => {
@@ -364,4 +393,16 @@ fn monetary_value(s: &str) -> bool {
         }
         !matches!(w.parse::<u16>(), Ok(1900..=2100)) || s.contains(['€', '$', '£'])
     })
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::Value;
+
+    #[test]
+    fn interview_a_quantity_is_not_a_reference_number() {
+        assert!(!Value::Identifier.accepts("the archive held 32 volumes"));
+        assert!(Value::Identifier.accepts("archive entry st-240"));
+        assert!(Value::Identifier.accepts("numero de referencia 512"));
+    }
 }

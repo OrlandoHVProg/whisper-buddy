@@ -5,6 +5,68 @@ use super::{
     CONCEPTS, CV, GENERIC, JOB, PREP, TOPIC_WEIGHT,
 };
 
+// A list of places to look can contain several documents and verbs,
+// even for a single lookup. Only split off an explicit introductory
+// phrase. In "if ...", the premise is part of the task.
+fn request(raw: &str) -> &str {
+    let Some((prefix, tail)) = raw.split_once([',', '¿']) else {
+        return raw;
+    };
+    let tail = tail.trim_start_matches([' ', '¿']);
+    let lead = fold(prefix.trim());
+    if lead.is_empty() || lead.contains('?') || tail.split_whitespace().count() < 3 {
+        return raw;
+    }
+    let scope = [
+        "according to ",
+        "based on ",
+        "in the ",
+        "in my ",
+        "from the ",
+        "from my ",
+        "looking at ",
+        "on the ",
+        "segun ",
+        "de acuerdo con ",
+        "en el ",
+        "en la ",
+        "en mi ",
+        "a partir de ",
+        "conforme a ",
+        "dentro de ",
+    ];
+    if scope.iter().any(|marker| lead.starts_with(marker))
+        && matches!(
+            fold(tail.split_whitespace().next().unwrap_or_default()).as_str(),
+            "who"
+                | "what"
+                | "which"
+                | "when"
+                | "where"
+                | "how"
+                | "does"
+                | "did"
+                | "is"
+                | "was"
+                | "que"
+                | "cual"
+                | "cuales"
+                | "quien"
+                | "cuando"
+                | "donde"
+                | "como"
+                | "cuanto"
+                | "cuantos"
+                | "cuantas"
+                | "cuanta"
+        )
+    {
+        tail
+    } else {
+        raw
+    }
+}
+
 impl Question {
     pub(super) fn new(raw: &str) -> Self {
         let q = fold(raw);
@@ -385,17 +447,24 @@ impl Question {
         // Long introductions can dominate the POS-derived topic. Keep
         // all words for ranking and use only the last explicit question
         // to decide which attribute has to be present.
-        let focus = raw
+        let focus = request(raw);
+        let focus = focus
             .rsplit_once('¿')
             .filter(|(p, tail)| {
                 !p.contains('?')
                     && p.split_whitespace().count() > 24
                     && tail.split_whitespace().count() >= 3
             })
-            .map_or(raw, |(_, tail)| tail);
+            .map_or(focus, |(_, tail)| tail);
         let mut intent = lookup::analyze(focus, &names);
+        let scoped = focus.len() < raw.len();
+        if scoped {
+            // Keep employer and project names for document disambiguation.
+            intent.subjects = lookup::entities(raw);
+        }
+        let request_text = fold(focus);
         let direct = Facts::new(&q, false);
-        let coordinated = super::semantic::coordinated(&q).is_some()
+        let coordinated = super::semantic::coordinated(&request_text).is_some()
             && (intent.separate_predicates
                 || (!direct.constrained() && !intent.literal && intent.attribute.is_none()));
         // An interrogative repeated on either side of a conjunction
@@ -717,15 +786,55 @@ impl Question {
                     && !multiple
                     && (joint || !direct.needs_value() || external || personal)
                 || relational && !direct.needs_value() && (personal || joint));
-        let lookup = !juxtaposed
+        // Do not treat "different sites" or "missing documents" as
+        // subtraction when the only requested value is a count.
+        let enumeration = direct.has_unit()
+            && !joint
             && !clauses
-            && !synthesis_task
-            && (shared_field
-                || !evaluate && (asks_for_value || direct.constrained())
-                || !arithmetic && intent.literal && intent.attribute.is_some());
+            && !between
+            && !external
+            && !juxtaposed
+            && !surpass
+            && !multiple
+            && !any(
+                &request_text,
+                &[
+                    "compare",
+                    "comparar",
+                    "comparison",
+                    "comparacion",
+                    "versus",
+                    "against",
+                ],
+            )
+            && [
+                "how many different ",
+                "cuantos distintos ",
+                "cuantas distintas ",
+                "how many separate ",
+                "how many distinct ",
+            ]
+            .iter()
+            .any(|t| request_text.contains(t));
+        let scoped_field = scoped
+            && !clauses
+            && !arithmetic
+            && !relational
+            && !comparative
+            && !between
+            && !multiple
+            && (intent.head.is_some() || intent.literal || direct.constrained());
+        let lookup = enumeration
+            || scoped_field
+            || !juxtaposed
+                && !clauses
+                && !synthesis_task
+                && (shared_field
+                    || !evaluate && (asks_for_value || direct.constrained())
+                    || !arithmetic && intent.literal && intent.attribute.is_some());
         // A shared field has a separate burden of proof per file. A
         // comparison or a request for examples may use different units.
-        let multi = clauses || evaluate || stated >= 2;
+        let multi = !enumeration && (clauses || evaluate || stated >= 2);
         let facts = if multi && !lookup {
             Facts::new(&q, true)
         } else {
@@ -798,6 +907,28 @@ impl Question {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interview_counting_distinct_objects_is_a_single_lookup() {
+        let q = Question::new("How many different clients did I support?");
+        assert!(q.lookup && !q.multi && q.strict);
+        assert!(q.facts.supports("I supported 42 clients."));
+        assert!(!q
+            .facts
+            .supports("All clients received support within 24 hours."));
+    }
+
+    #[test]
+    fn interview_a_list_of_sources_does_not_create_two_predicates() {
+        for raw in [
+            "According to the CV and the vacancy, which bicycle brand did I use?",
+            "Según el CV y la oferta, ¿qué marca de bicicleta utilicé?",
+        ] {
+            let q = Question::new(raw);
+            assert!(q.lookup && q.strict && q.roles.len() >= 2, "{raw}");
+        }
+        assert!(!Question::new("In the CV and the vacancy, how does my cycling distance compare with the requirement?").lookup);
+    }
+
     #[test]
     fn interview_context_before_an_opening_mark_does_not_remove_a_constraint() {
         for raw in [

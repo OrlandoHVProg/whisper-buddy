@@ -720,7 +720,7 @@ impl Question {
         preferred: bool,
         translated: bool,
     ) -> bool {
-        if self.multi || !self.strict || self.intent.person.is_some() {
+        if (self.multi && !self.lookup) || !self.strict || self.intent.person.is_some() {
             return true;
         }
         let nouns = self.coverage(&self.intent.nouns) & !names;
@@ -757,6 +757,34 @@ impl Question {
             return false;
         }
         matched != 0 || preferred && predicate != 0
+    }
+
+    // A concrete action and its object in the same statement can
+    // support a paraphrase even when the instrument is named directly.
+    // The pair is never evidence for a number, identity or exact field.
+    pub(super) fn action_statement(&self, passage: &str, names: u32) -> bool {
+        if !self.strict
+            || self.multi
+            || self.intent.literal
+            || self.facts.constrained()
+            || self.intent.person.is_some()
+            || !self.intent.action
+        {
+            return false;
+        }
+        let verbs = self.coverage(&self.intent.predicates) & !names;
+        let nouns = self.coverage(&self.intent.nouns) & !(verbs | names);
+        if verbs == 0 || nouns == 0 {
+            return false;
+        }
+        passage.split(['.', '!', '?', ';', '\n']).any(|s| {
+            let hits = self.coverage(s);
+            hits & verbs != 0
+                && hits & nouns != 0
+                && (self.supports_focus(s)
+                    || self.intent.attribute.is_none()
+                    || (hits & nouns).count_ones() >= 2)
+        })
     }
 
     pub(super) fn same_language(&self, text: &str) -> bool {

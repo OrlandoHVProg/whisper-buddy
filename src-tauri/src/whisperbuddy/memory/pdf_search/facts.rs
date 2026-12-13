@@ -895,8 +895,11 @@ impl Measure {
                             | "full"
                             | "total"
                             | "different"
+                            | "distinct"
+                            | "separate"
                             | "exactly"
                             | "distintos"
+                            | "distintas"
                             | "diferentes"
                     )
                 })

@@ -728,7 +728,8 @@ pub(super) fn interview(
         if (!q.multi || q.lookup) && !q.identifies_person(&passage) {
             continue;
         }
-        if q.strict && !q.matches_statement(&passage, name_terms) {
+        let action = q.action_statement(&passage, name_terms);
+        if q.strict && !action && !q.matches_statement(&passage, name_terms) {
             continue;
         }
         let on_topic = q.explicit_subject(&passage, name_terms, q.preferred(role));
@@ -744,7 +745,7 @@ pub(super) fn interview(
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
             );
-        if (!translated && !on_topic)
+        if (!translated && !on_topic && !action)
             || !q.supported_object(
                 &passage,
                 name_terms,
@@ -755,7 +756,7 @@ pub(super) fn interview(
         {
             continue;
         }
-        if q.strict && !q.facts.constrained() {
+        if q.strict && !q.facts.constrained() && !action {
             let topical = lexical_scope;
             let focus = q.coverage(&q.intent.topic) & !name_terms;
             let matches = topical & focus;
@@ -1031,7 +1032,13 @@ pub(super) fn interview(
             let supported = !q.lookup && terms & !name_terms != 0 && score > 0;
             let alternative = supported
                 || complementary_source
-                || competitive && peer
+                || peer && score > 0 && (competitive || q.preferred(role))
+                || !q.lookup
+                    && score > 0
+                    && q.preferred(role)
+                    && result
+                        .iter()
+                        .all(|other| other.document_id != source.document_id)
                 || competitive
                     && (q.preferred(role)
                         || role.is_some_and(|r| r == JOB || r == CV || r == PREP));
