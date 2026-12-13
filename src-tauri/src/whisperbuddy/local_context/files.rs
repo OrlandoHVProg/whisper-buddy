@@ -2387,6 +2387,57 @@ impl SearchTerms {
                 ranked[i].2 += boost;
             }
         }
+        // Preserve the best documented contract as an independent signal.
+        // Control-flow density strongly favors large handlers. A short public
+        // accessor or a module-level sentence can answer the same question
+        // without any guard or arithmetic. Use permitted frequencies only.
+        if self.behavior && self.technical && !self.prefers_tests() && !self.duration {
+            let mut contracts = Vec::new();
+            for (i, (candidate, _, _)) in ranked.iter().enumerate() {
+                let hit = &candidate.hit;
+                if hit.kind != Kind::Git || !is_code(&hit.relative_path)
+                    || super::graphify::is_test_path(&hit.relative_path) { continue; }
+                let mut best = 0;
+                let mut support = |words: u32, symbol: u32| {
+                    let matched = words | symbol;
+                    if matched.count_ones() < 3 || words.count_ones() < 2 { return; }
+                    let mut score = 0;
+                    for (n, &frequency) in frequencies.iter().enumerate() {
+                        if matched & (1 << n) == 0 { continue; }
+                        let rarity = (total / frequency.max(1)).ilog2().min(4);
+                        score += 1 + rarity;
+                        if symbol & (1 << n) != 0 { score += 2; }
+                    }
+                    best = best.max(score);
+                };
+                if let Some((_, doc)) = candidate.metadata.split_once("\n@doc ") {
+                    let symbol = hit.heading.as_deref().map_or(0, |name| self.coverage(name).0);
+                    support(self.coverage(doc).0, symbol);
+                }
+                let mut previous = 0;
+                for line in hit.text.lines() {
+                    let line = line.trim_start();
+                    if !line.starts_with("//") && !line.starts_with("* ") {
+                        previous = 0;
+                        continue;
+                    }
+                    if line.contains("```") || line.contains("assert") { break; }
+                    let here = self.coverage(line).0;
+                    support(previous | here, 0);
+                    previous = here;
+                }
+                if best >= 11 { contracts.push((i, best)); }
+            }
+            contracts.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
+            let mut floor: Vec<_> = ranked.iter().map(|(_, _, weight)| *weight).collect();
+            floor.sort_unstable_by(|a, b| b.cmp(a));
+            if let Some(&cutoff) = floor.get(3) {
+                for (i, score) in contracts.into_iter().take(2) {
+                    let weight = &mut ranked[i].2;
+                    *weight = (*weight).max(cutoff + (score as i32 - 10).min(8));
+                }
+            }
+        }
         ranked.sort_by_cached_key(|(candidate, _, weight)| {
             std::cmp::Reverse((self.exact_score(&candidate.hit), *weight))
         });
