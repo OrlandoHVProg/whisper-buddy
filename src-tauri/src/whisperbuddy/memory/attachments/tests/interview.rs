@@ -1,0 +1,181 @@
+use super::*;
+
+fn attach(
+    db: &mut Connection,
+    meeting: &Meeting,
+    name: &str,
+    text: &[&str],
+    allow: bool,
+) -> Document {
+    let doc = memory::add_document(
+        db,
+        Some(meeting.id.clone()),
+        None,
+        name.into(),
+        text.iter()
+            .enumerate()
+            .map(|(i, s)| Page {
+                page: i as i64 + 1,
+                text: s.to_string(),
+                ocr: false,
+            })
+            .collect(),
+    )
+    .unwrap();
+    if allow {
+        set_consent(db, &meeting.id, &doc.id, true).unwrap();
+    }
+    doc
+}
+
+fn ask(db: &mut Connection, meeting: &Meeting, query: &str) -> Vec<Source> {
+    memory::retrieve_with_focus(db, &meeting.id, query, true, None, false, true)
+        .unwrap()
+        .0
+}
+
+#[test]
+fn introduction_only_uses_the_authorized_resume_not_a_rehearsal_script() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "CV interview prep.pdf",
+        &["Mock interview script. I have six years of experience."],
+        true,
+    );
+    let cv = attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &["", "Managed museum collections for three years."],
+        false,
+    );
+    let q = "Tell me about yourself.";
+    assert!(ask(&mut db, &m, q).is_empty());
+    set_consent(&db, &m.id, &cv.id, true).unwrap();
+    for q in [q, "Háblame de ti", "Walk me through your CV"] {
+        let pages = ask(&mut db, &m, q);
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].page, Some(2));
+        assert_eq!(pages[0].document_id.as_ref(), Some(&cv.id));
+    }
+    set_consent(&db, &m.id, &cv.id, false).unwrap();
+    assert!(ask(&mut db, &m, q).is_empty());
+}
+
+#[test]
+fn related_document_cannot_lend_a_salary_or_date_to_another_employer() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(&mut db,&m,"listing.pdf",&["Maple Archive is hiring. The annual budget is 250,000 euros. Office hours start at 11:15."],true);
+    attach(
+        &mut db,
+        &m,
+        "other.pdf",
+        &["Solar Archive has a start date of March 4. Salary is 35,000 euros."],
+        true,
+    );
+    for q in [
+        "What is the salary at Maple Archive?",
+        "What is the start date at Maple Archive?",
+        "¿Cuánto es el sueldo en Empresa Ausente?",
+    ] {
+        assert!(ask(&mut db, &m, q).is_empty(), "{q}");
+    }
+    for q in [
+        "What is the salary at Solar Archive?",
+        "¿Qué fecha de incorporación da Solar Archive?",
+    ] {
+        let pages = ask(&mut db, &m, q);
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].document_name.as_deref(), Some("other.pdf"));
+    }
+}
+
+#[test]
+fn selected_question_after_a_long_preamble_keeps_its_anchor_and_late_pdf_evidence() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let q = format!(
+        "{} ¿Cuál es la certificación de Coralina?",
+        "Antes de pasar al siguiente tema quisiera volver un momento a lo que hablamos ayer. "
+            .repeat(4)
+    );
+    let body = format!(
+        "{}Coralina certification in ceramics: level eight. {}",
+        "Introduction. ".repeat(180),
+        "Text. ".repeat(130)
+    );
+    let cv = attach(&mut db, &m, "CV.pdf", &["Earlier career", &body], true);
+    let segments = (0..5)
+        .map(|i| memory::SegmentInput {
+            id: format!("turn{i}"),
+            start_ms: i * 2000,
+            end_ms: i * 2000 + 1600,
+            channel: memory::Channel::System,
+            speaker: None,
+            language: None,
+            text: if i == 4 {
+                q.clone()
+            } else {
+                format!("Previous topic {i}")
+            },
+        })
+        .collect();
+    memory::save_segments(&mut db, &m.id, segments).unwrap();
+    let (hits, _) =
+        memory::retrieve_with_focus(&mut db, &m.id, "", true, Some("turn4"), false, true).unwrap();
+    assert_eq!(hits[0].id, "turn4");
+    assert_eq!(hits[1].document_id.as_ref(), Some(&cv.id));
+    assert_eq!(hits[1].page, Some(2));
+    assert!(hits[1].text.contains("level eight"));
+    assert!(hits[1].text.chars().count() <= 764);
+    let full = memory::retrieve(&mut db, &m.id, "Coralina", false).unwrap();
+    assert!(full
+        .iter()
+        .any(|s| s.kind == SourceKind::Pdf && s.text == body.trim()));
+}
+
+#[test]
+fn compare_keeps_the_implementation_and_the_requirement_separate() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let posting = attach(
+        &mut db,
+        &m,
+        "vacancy.pdf",
+        &["Required English level C2 and technical certification."; 5],
+        true,
+    );
+    let cv = attach(&mut db, &m, "resume.pdf", &["Nivel de inglés B2."], true);
+    let q = "Compare my CV and the job posting for English and certification.";
+    let pages = ask(&mut db, &m, q);
+    assert!(pages.len() <= 3);
+    for id in [&cv.id, &posting.id] {
+        assert!(pages
+            .iter()
+            .take(2)
+            .any(|s| s.document_id.as_ref() == Some(id)));
+    }
+    set_consent(&db, &m.id, &cv.id, false).unwrap();
+    assert!(ask(&mut db, &m, q)
+        .iter()
+        .all(|s| s.document_id.as_ref() == Some(&posting.id)));
+}
+
+#[test]
+fn oversized_pdf_pages_keep_the_matching_position_with_bounded_output() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let body = format!(
+        "{} Embarcadero: 43 proyectos de transporte.",
+        "Texto sin relación. ".repeat(1100)
+    );
+    attach(&mut db, &m, "CV.pdf", &[&body], true);
+    let hits = ask(&mut db, &m, "¿Qué proyectos hay en Embarcadero?");
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].text.contains("Embarcadero: 43"));
+    assert!(hits[0].text.chars().count() <= 764);
+}

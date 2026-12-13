@@ -21,6 +21,7 @@ mod answers;
 pub(crate) mod attachments;
 mod exports;
 mod lifecycle;
+mod pdf_search;
 mod review_state;
 pub(crate) mod screenshots;
 mod technical;
@@ -1939,19 +1940,6 @@ fn matched(
          ORDER BY {order} LIMIT :limit"
         ))
         .map_err(db_error)?;
-    let page_text = if include_context {
-        "snippet(page_fts, 0, '', '', ' … ', 48)"
-    } else {
-        "p.text"
-    };
-    let mut pages = tx
-        .prepare(&format!(
-            "SELECT d.id,d.name,p.page,{page_text} FROM page_fts
-         JOIN pages p ON p.rowid=page_fts.rowid JOIN accessible_documents d ON d.id=p.document_id
-         WHERE page_fts MATCH ?1 AND d.target_id=?2 AND (NOT ?3 OR d.allow_gemini=1)
-         ORDER BY bm25(page_fts),d.id,p.page LIMIT ?4",
-        ))
-        .map_err(db_error)?;
     let mut sources = transcript
         .query_map(
             named_params! {
@@ -1967,6 +1955,24 @@ fn matched(
         .map_err(db_error)?
         .map(|row| row.map(Segment::source))
         .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    // Interview context is ranked separately. Keep ordinary in-meeting
+    // search exact, with the original page text available for inspection.
+    if include_context && meeting.profile == Profile::Interview {
+        return Ok(sources);
+    }
+    let page_text = if include_context {
+        "snippet(page_fts, 0, '', '', ' … ', 48)"
+    } else {
+        "p.text"
+    };
+    let mut pages = tx
+        .prepare(&format!(
+            "SELECT d.id,d.name,p.page,{page_text} FROM page_fts
+         JOIN pages p ON p.rowid=page_fts.rowid JOIN accessible_documents d ON d.id=p.document_id
+         WHERE page_fts MATCH ?1 AND d.target_id=?2 AND (NOT ?3 OR d.allow_gemini=1)
+         ORDER BY bm25(page_fts),d.id,p.page LIMIT ?4",
+        ))
         .map_err(db_error)?;
     let page_sources = pages
         .query_map(
@@ -2106,6 +2112,18 @@ fn retrieve_with_focus(
             }
             sources.push(source);
         }
+        if meeting.profile == Profile::Interview {
+            // Search the entire selected question, even if its key term falls
+            // after a long spoken preamble. Only borrow previous topics for a
+            // short follow-up. A question is not evidence about the candidate.
+            let pdf_question = if query.split_whitespace().count() <= 5 && context_query(query).terms.len() < 2 {
+                focus_query.as_deref().unwrap_or(query)
+            } else {
+                query
+            };
+            let pages = pdf_search::interview(&tx, &meeting, pdf_question, cloud)?;
+            sources.splice(0..0, pages);
+        }
         // The reply to a question, or the confirmation or correction of a statement,
         // rarely repeats its words. Bring the turns that follow each match.
         let mut following = tx
@@ -2213,6 +2231,11 @@ fn retrieve_with_focus(
         for source in nearby.into_iter().rev() {
             sources.retain(|existing| existing.kind != SourceKind::Transcript || existing.id != source.id);
             sources.insert(0, source);
+        }
+        if meeting.profile == Profile::Interview && sources.iter().any(|s| s.kind == SourceKind::Pdf) {
+            // Reserve evidence slots before blending previous meetings or
+            // repositories. The selected speaker stays citation number one.
+            sources.sort_by_key(|s| s.kind != SourceKind::Pdf);
         }
         sources.insert(0, focus.segment.source());
         if include_following {

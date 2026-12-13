@@ -490,15 +490,20 @@ pub(super) fn prompt_excluding_turn(
     let (allowed, passages): (Vec<_>, Vec<_>) = candidates.into_iter()
         .map(|(index, source)| {
             let number = index + 1;
-            (number, json!({
+            let mut passage = json!({
                 "number":number,
                 "text":source.text.chars().take(1600).collect::<String>(),
                 "summary":source.summary.as_deref().map(|text| text.chars().take(500).collect::<String>()),
-                    "status":source.evidence_status(),
-                    "previous_meeting":source.meeting_title,
-                    "file":source.local.as_ref().map(|local| &local.path),
-                    "document":source.document_name,
-            }))
+                "status":source.evidence_status(),
+                "previous_meeting":source.meeting_title,
+                "file":source.local.as_ref().map(|local| &local.path),
+                "document":super::pdf_filename(source),
+            });
+            if source.kind == SourceKind::Pdf {
+                passage["kind"] = json!(source.kind);
+                passage["page"] = json!(source.page);
+            }
+            (number, passage)
         }).unzip();
     ProviderPrompt {
         instructions: INSTRUCTIONS.into(),

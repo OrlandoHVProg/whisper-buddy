@@ -233,3 +233,8 @@ fn existing_profile_documents_upgrade_as_local_and_authorizations_survive_reopen
     drop(db);
     std::fs::remove_file(path).unwrap();
 }
+
+#[cfg(target_os = "macos")]
+mod pdf_benchmark;
+
+mod interview;

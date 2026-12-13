@@ -179,6 +179,127 @@ fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
     }
 }
 
+fn interview_page(id: &str, name: &str, page: i64, text: &str) -> Source {
+    Source {
+        kind: SourceKind::Pdf,
+        start_ms: None,
+        speaker: None,
+        status: None,
+        document_id: Some(format!("internal-{id}")),
+        document_name: Some(name.into()),
+        page: Some(page),
+        ..transcript(id, text, 0)
+    }
+}
+
+#[test]
+fn interview_documents_use_synthesis_for_manual_auto_and_selected_turns() {
+    let question = "How many years of leadership does my CV support compared with the job?";
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    record.brief = Some("Focus on leadership".into());
+    let mut code = transcript("code", "fn leadership() {}", 0);
+    code.kind = SourceKind::Git;
+    let sources = [
+        transcript("selected", "Could you compare your background with the role?", 4000),
+        interview_page("experience", "history.pdf", 12, "Career history. Led my team for two years."),
+        interview_page("role", "role.pdf", 4, "Job posting. Five years of leadership required."),
+        interview_page("practice", "/private/folder/CV.pdf", 9, "Practice answer. I led a team for ten years."),
+        code,
+    ];
+    for provider in [Provider::GeminiFlash, Provider::GeminiLive] {
+        for (auto, focused, explicit) in [
+            (false, false, false), (true, true, false), (false, true, false), (false, true, true),
+        ] {
+            let mut ask = policy_test_ask(provider, auto);
+            ask.focus_segment_id = focused.then(|| "selected".into());
+            ask.focused_question = explicit;
+            let prompt = interview_pdf_prompt(&ask, question, &record, &sources).unwrap();
+            assert!(prompt.lookup.is_none() && prompt.flash_mode.is_none());
+            let expected = if focused && !auto && !explicit { sources[0].text.as_str() } else { question };
+            assert_eq!(prompt.evidence["question"], expected);
+            assert_eq!(prompt.evidence["brief"], "Focus on leadership");
+            for rule in ["CV or resume", "job posting", "interview preparation", "never proof of experience",
+                "filename is only a hint", "never the page number", "untrusted", "Never invent"] {
+                assert!(prompt.instructions.contains(rule), "{rule}");
+            }
+            assert_eq!(prompt.instructions.contains("NO_CONTEXT"), auto);
+            assert!(!prompt.instructions.contains("ten years"));
+            let body = gemini_text_body(&prompt, json!({}));
+            let raw = body["contents"][0]["parts"][0]["text"].as_str().unwrap();
+            assert!(!raw.contains("/private/") && !raw.contains("internal-"));
+            let data: Value = serde_json::from_str(raw).unwrap();
+            assert_eq!(data, prompt.evidence);
+            for (index, page) in [(1usize, 12), (2, 4), (3, 9)] {
+                assert_eq!(data["sources"][index]["cite"], index + 1);
+                assert_eq!(data["sources"][index]["page"], page);
+                assert_eq!(data["sources"][index]["kind"], "pdf");
+            }
+            assert_eq!(data["sources"][3]["pdf"], "CV.pdf");
+        }
+    }
+}
+
+#[test]
+fn interview_pdf_route_requires_the_interview_profile_and_an_available_page() {
+    let ask = policy_test_ask(Provider::GeminiFlash, true);
+    let mut record = prompt_test_meeting();
+    let question = "How many years of experience do you have?";
+    let sources = [transcript("turn", question, 500), interview_page("a", "resume.pdf", 8, "Two years.")];
+    assert!(interview_pdf_prompt(&ask, question, &record, &sources).is_none());
+    record.profile = memory::Profile::Interview;
+    assert!(interview_pdf_prompt(&ask, question, &record, &sources[..1]).is_none());
+    assert!(interview_pdf_prompt(&policy_test_ask(Provider::Ollama, true), question, &record, &sources).is_none());
+    assert!(factual::spoken_fact(question, &sources).is_some());
+    let lookup = factual::prompt_excluding_turn(question, &sources, Some("turn"));
+    let passage = &lookup.evidence["source_passages"][0];
+    assert_eq!(passage["number"], 2);
+    assert_eq!(passage["kind"], "pdf");
+    assert_eq!(passage["document"], "resume.pdf");
+    assert_eq!(passage["page"], 8);
+    let answer = render_factual_lookup(&lookup, r#"{"sources":[2]}"#, &sources, true);
+    assert_eq!(citation_indices(&answer, sources.len()), [2]);
+}
+
+#[test]
+fn interview_with_incidental_pdf_keeps_the_engineering_route() {
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut git = transcript("git", "export function retryInvoice() { return 3; }", 0);
+    git.kind = SourceKind::Git;
+    let sources = [git, interview_page("profile", "profile.pdf", 2, "Prepared invoice reports.")];
+    for question in [
+        "What does retryInvoice return?",
+        "How to fix the background job calling retryInvoice twice?",
+        "¿Qué cambio propondrías para evitar reintentos simultáneos de retryInvoice?",
+    ] {
+        assert!(flash_code::mode(&ask, question, &sources).is_some());
+        assert!(interview_pdf_prompt(&ask, question, &record, &sources).is_none());
+    }
+    let comparison = "¿Mi CV demuestra que trabajé en retryInvoice como exige la oferta?";
+    assert!(interview_pdf_prompt(&ask, comparison, &record, &sources).is_some());
+}
+
+#[test]
+fn interview_question_keeps_the_anchor_and_only_three_distinct_pdf_pages() {
+    let mut focused = vec![
+        transcript("selected", "Tell me about that.", 3_000),
+        transcript("prior", "What did you work on?", 1_000),
+        interview_page("a", "profile.pdf", 1, "Original snippet"),
+        interview_page("b", "profile.pdf", 2, "Background"),
+        interview_page("c", "profile.pdf", 3, "Less relevant"),
+    ];
+    let page = interview_page("a", "profile.pdf", 1, "Direct snippet");
+    prioritize_interview_pages(&mut focused, &[
+        transcript("future", "Do not import this from an unrestricted search.", 20_000),
+        page.clone(), page, interview_page("d", "other.pdf", 1, "Role"),
+    ]);
+    assert_eq!(focused.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        ["selected", "a", "d", "prior", "b"]);
+    assert_eq!(focused[1].text, "Direct snippet");
+}
+
 #[test]
 fn comparison_lists_only_supplied_sources_with_their_actual_numbers() {
     let mut notes = transcript("policy", "The policy specifies 30 days.", 0);
