@@ -1644,6 +1644,20 @@ pub async fn shutdown(app: &AppHandle) {
     }
 }
 
+impl Capture {
+    /// Keep a new capture from starting between the final check and the bundle swap.
+    pub(super) fn with_idle_audio<T>(
+        &self,
+        action: impl FnOnce() -> Result<T, &'static str>,
+    ) -> Result<T, &'static str> {
+        let guard = self.run.try_lock().map_err(|_| "busy")?;
+        if guard.is_some() {
+            return Err("busy");
+        }
+        action()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1682,6 +1696,10 @@ mod tests {
     #[tokio::test]
     async fn lifecycle_blocks_active_capture_deletion_and_clears_only_its_recent_audio() {
         let capture = Capture::default();
+        capture.with_idle_audio(|| {
+            assert!(capture.run.try_lock().is_err());
+            Ok(())
+        }).unwrap();
         let (changes, _) = mpsc::channel(1);
         let mut guard = capture.run.lock().await;
         *guard = Some(Run {
@@ -1693,8 +1711,10 @@ mod tests {
             task: tokio::spawn(async { Ok(()) }),
         });
         assert!(capture.with_inactive_meeting::<()>("active", || panic!("capture is transitioning")).is_err());
+        assert_eq!(capture.with_idle_audio::<()>(|| panic!("update during capture")), Err("busy"));
         drop(guard);
         assert!(capture.with_inactive_meeting::<()>("active", || panic!("capture is active")).is_err());
+        assert_eq!(capture.with_idle_audio::<()>(|| panic!("update during capture")), Err("busy"));
 
         *capture.audio.lock().unwrap() = Some(RecentAudio::new("active", true, 0));
         capture.with_inactive_meeting("unrelated", || Ok(())).unwrap();

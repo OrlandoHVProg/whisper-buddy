@@ -13,3 +13,4 @@ pub mod summary_export;
 pub mod summary;
 mod transcript_context;
 mod vocabulary;
+pub mod updates;

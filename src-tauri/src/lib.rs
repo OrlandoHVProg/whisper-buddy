@@ -9,7 +9,7 @@ mod whisperbuddy;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::Manager;
-use whisperbuddy::{capture, integrations, local_context, memory, privacy, providers, summary, summary_export};
+use whisperbuddy::{capture, integrations, local_context, memory, privacy, providers, summary, summary_export, updates};
 
 pub(crate) fn show_launcher(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("launcher") {
@@ -28,6 +28,7 @@ pub fn run() {
             show_launcher(app)
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
@@ -57,6 +58,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             whisperbuddy::localization::wb_set_ui_locale,
+            updates::wb_open_whisperdev,
+            updates::wb_open_releases,
+            updates::wb_check_updates,
+            updates::wb_install_update,
             commands::audio_commands::list_audio_devices,
             commands::model_commands::list_local_stt_engines,
             commands::model_commands::download_local_stt_model,

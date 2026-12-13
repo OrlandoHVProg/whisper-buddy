@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
+import { useUpdates, UpdateButton, UpdateDialog, UpdateNotice } from "./Updates";
 import { SettingsDialog, SessionSettings, MeetingShortcuts } from "./SettingsDialog";
 import ReactMarkdown from "react-markdown";
 import { isTauri } from "@tauri-apps/api/core";
@@ -200,7 +201,8 @@ export function Workspace() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [libraryState, setLibraryState] = useState<"loading" | "ready" | "error">("loading");
   const [record, setRecord] = useState<MeetingRecord>();
-  const [modal, setModal] = useState<"new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "delete" | "summary">();
+  const updates = useUpdates();
+  const [modal, setModal] = useState<"updates" | "settings-updates" | "new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "delete" | "summary">();
   const [deleteTarget, setDeleteTarget] = useState<Meeting>();
   const [setup, setSetup] = useState<SessionDraft>();
   const [reminders, setReminders] = useState<ReminderReference[]>([]);
@@ -1727,6 +1729,7 @@ export function Workspace() {
           </div>
         </header>}
       {!modal && !preview && (failure || notice || providerFailure || busy) && <div ref={workspaceBanner} className={failure ? "banner warning" : "banner"}><span role={failure ? "alert" : "status"}>{failure || notice || (providerFailure && `${t("El asistente no está disponible.", "The assistant is unavailable.")} ${providerFailure}`) || `${busy}…`}</span>{(failure || notice || providerFailure) && <button className="icon-button" aria-label={t("Descartar aviso", "Dismiss notice")} onClick={() => { setFailure(""); setNotice(""); setProviderFailure(""); }}><X size={15} /></button>}</div>}
+      {!record && !modal && !preview && !busy && <UpdateNotice updates={updates} review={() => setModal("updates")} />}
       {!record ? <section className="library">
         {meetings.length > 0 ? <div className="library-tools">
           <div className="search library-search"><Search size={16} aria-hidden="true" /><input ref={librarySearch} type="search" aria-label={t("Buscar reuniones", "Search meetings")} placeholder={libraryMode === "meetings" ? t("Buscar reuniones", "Search meetings") : t("Buscar en la transcripción", "Search transcripts")} value={libraryQuery} onChange={(event) => {
@@ -2079,7 +2082,10 @@ export function Workspace() {
         <button type="button" className="danger" onClick={() => finishSetupExit(setupExit.meeting)}>{t("Descartar preparación", "Discard setup")}</button>
       </div>
     </Modal>}
-    {modal === "settings" && <SettingsDialog busy={Boolean(busy)} error={failure} close={() => setModal(undefined)} showAbout={!live}
+    {(modal === "updates" || modal === "settings-updates") && <UpdateDialog updates={updates}
+      blocked={Boolean(record || busy || (download && ["downloading", "cancelling"].includes(download.status)))}
+      close={() => setModal(modal === "settings-updates" ? "settings" : undefined)} />}
+    {modal === "settings" && <SettingsDialog updates={<UpdateButton updates={updates} open={() => setModal("settings-updates")} />} busy={Boolean(busy)} error={failure} close={() => setModal(undefined)} showAbout={!live}
       session={record && {
         status: live ? t("En directo", "Live") : meetingStatus(record.meeting, t),
         needsAudio: live && Boolean(sourceDraft || reconnectSource),
