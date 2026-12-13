@@ -2,6 +2,29 @@
 
 [English](pdf-retrieval.en.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
+## Comparaciones y datos ausentes en `f438384`
+
+En el **último control ciego** se acertaron 5 de 10 búsquedas frente a 1 de 10 con `b340614`. La prueba usó diez preguntas nuevas sobre documentos ya conocidos, con el ejecutable congelado antes de leerlas. Se recuperaron todos los pasajes necesarios en 2 de 5 comparaciones. En 3 de 5 preguntas sin respuesta la búsqueda no devolvió pasajes. Son resultados de recuperación local. Gemini Flash devolvió HTTP 429 al pedirle que respondiera con citas, así que no hay una medición de precisión ni de tiempo de respuesta del modelo.
+
+Se añadieron 74 preguntas a las 66 de la prueba anterior. El total combina casos de ajuste y controles. Cada caso se ejecutó por escrito y como intervención seleccionada en cuatro formatos, con los mismos documentos para cada versión. Ambos modos dieron los mismos aciertos. La tabla muestra tiempos de búsqueda manual en milisegundos, sin importación, red, generación ni interfaz.
+
+| Formato | Comparaciones completas antes → ahora | Todas las preguntas con evidencia antes → ahora | Ausencias sin pasajes antes → ahora | Mediana y p95 actuales |
+| --- | ---: | ---: | ---: | ---: |
+| Texto | 40 → 52 de 55 | 81 → 95 de 98 | 9 → 40 de 42 | 13,90 y 23,30 |
+| Dos columnas | 40 → 52 de 55 | 81 → 95 de 98 | 9 → 40 de 42 | 14,23 y 26,79 |
+| Imagen | 37 → 48 de 55 | 78 → 91 de 98 | 9 → 40 de 42 | 14,13 y 24,99 |
+| Imagen con pie digital | 37 → 48 de 55 | 78 → 91 de 98 | 9 → 40 de 42 | 14,36 y 22,36 |
+
+**Qué cambió.** En Entrevista se priorizan documentos distintos antes de escoger hasta tres páginas autorizadas. Se comprueba la relación entre entidad, cantidad, unidad y evento en consultas específicas. Los recortes intentan terminar la frase. Al cambiar de tema se evita reutilizar la propuesta y las páginas de la pregunta anterior. Si falta respaldo para una consulta documental reconocida y no hay otra fuente pertinente, la app puede indicar la limitación en local. En Auto queda sin respuesta. Si solo existe una parte del contraste, se pide al modelo que cite por separado lo sustentado e identifique la parte desconocida.
+
+**Qué generaliza.** Las 74 preguntas añadidas pasaron de 27/41 a 38/41 comparaciones completas con texto y de 2/33 a 31/33 ausencias sin pasajes. Esas cifras incluyen preguntas usadas para ajustar el código. Los primeros intentos con `reserve`, `final`, `confirm` y `exam` dieron respectivamente 9/12, 7/10, 6/10 y 5/10 al sumar los dos criterios. Los tres primeros se usaron después para corregir fallos. El último quedó intacto. En ese control, E01 necesitaba dos páginas del CV además de la oferta. E04 y E05 perdieron evidencia al relacionar preguntas con pasajes en otro idioma. E08 y E09 recuperaron material relacionado que no identificaba los idiomas ni el programa solicitado. Un pasaje relacionado no demuestra que el modelo inventaría la respuesta. En escaneos también fallaron cuatro referencias literales por diferencias de OCR.
+
+**Comprobación en la app.** En `d86ed2c`, dos preguntas sin respaldo se resolvieron localmente en 6 y 8 ms en español e inglés. Al reabrir la reunión se conservaron los mensajes sin citas. En `f438384` una tercera se resolvió localmente en 6 ms. Las tres consultas de comparación a Gemini, incluida una con tres documentos, devolvieron HTTP 429. Se usaron exclusivamente reuniones ficticias sin grabación. Los rechazos del proveedor y los avisos locales se excluyen de cualquier puntuación de Gemini.
+
+[Resultados agregados](../src-tauri/tests/fixtures/pdf-interview/comparisons.csv) · [Mediciones individuales](../src-tauri/tests/fixtures/pdf-interview/comparisons-cases.csv) · [Reproducción](../src-tauri/tests/fixtures/pdf-interview/README.md)
+
+## Prueba anterior de extracción y OCR en `b340614`
+
 Con la pregunta escrita, la aplicación recuperó **toda la evidencia prevista en 54 de 57 casos con texto y en 52 de 57 con escaneos**. En el control independiente de 14 preguntas fueron 12 y 11, respectivamente. Son resultados de extracción y búsqueda. La prueba termina antes de generar una respuesta.
 
 ## Qué se comprobó

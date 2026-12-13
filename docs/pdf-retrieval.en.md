@@ -2,6 +2,29 @@
 
 [Español](pdf-retrieval.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
+## Comparisons and missing facts in `f438384`
+
+The **last blind check** passed 5 of 10 retrieval cases, up from 1 of 10 with `b340614`. Ten new questions used previously seen documents. The executable was frozen before reviewing them. Search returned every required excerpt for 2 of 5 comparisons and no excerpts for 3 of 5 unsupported questions. Gemini Flash returned HTTP 429 when asked for cited answers. The test provides no estimate of model accuracy or response time.
+
+We added 74 questions to the original 66. The totals combine tuning cases and controls. Each version used identical inputs across four layouts, both as typed questions and as selected turns. The two paths produced the same success counts. Manual search time in milliseconds excludes import, network, generation and display.
+
+| Layout | Complete comparisons before → now | All supported questions before → now | Missing facts with no passages before → now | Current median and p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Text | 40 → 52 of 55 | 81 → 95 of 98 | 9 → 40 of 42 | 13.90 and 23.30 |
+| Two columns | 40 → 52 of 55 | 81 → 95 of 98 | 9 → 40 of 42 | 14.23 and 26.79 |
+| Image | 37 → 48 of 55 | 78 → 91 of 98 | 9 → 40 of 42 | 14.13 and 24.99 |
+| Image with digital footer | 37 → 48 of 55 | 78 → 91 of 98 | 9 → 40 of 42 | 14.36 and 22.36 |
+
+**Changes.** Interview search gives different documents a chance to rank before selecting up to three authorized pages. For targeted questions it checks the entity, quantity, unit and event. Excerpts try to finish the last sentence. Switching topics limits carryover of old drafts and pages. If a recognized document question lacks evidence and no other source is relevant, the app can give a local explanation or mark the turn unanswered in Auto. For partial comparisons the prompt asks the model to cite each supported side separately and identify what is missing.
+
+**Generalization.** Across the 74 additions, complete text comparisons rose from 27/41 to 38/41 and empty results for missing facts from 2/33 to 31/33. These include tuning cases. First passes on `reserve`, `final`, `confirm` and `exam` passed 9/12, 7/10, 6/10 and 5/10 respectively across both criteria. Only the first three were subsequently used for tuning. In the untouched exam, E01 required two résumé pages and a posting. E04 and E05 missed evidence across languages. E08 and E09 returned related passages without the requested languages or software. Related passages alone cannot establish that the model would invent an answer. OCR differences also caused four literal misses on scans.
+
+**Installed app.** Two missing facts triggered local messages in Spanish and English in 6 and 8 ms on `d86ed2c`. Both persisted without citations after reopening. On `f438384` a third took 6 ms locally. All three live Gemini comparisons, including a three-document request, returned HTTP 429. Synthetic sessions used no recordings. Neither errors nor local messages count as Gemini responses.
+
+[Aggregate results](../src-tauri/tests/fixtures/pdf-interview/comparisons.csv) · [Individual measurements](../src-tauri/tests/fixtures/pdf-interview/comparisons-cases.csv) · [Reproduction](../src-tauri/tests/fixtures/pdf-interview/README.md)
+
+## Earlier extraction and OCR test in `b340614`
+
 For typed questions, retrieval returned **all expected evidence in 54 of 57 cases with selectable text and 52 of 57 with scans**. On the separate holdout with 14 answerable questions, it scored 12 and 11 respectively. The test stops before answer generation.
 
 ## Test design

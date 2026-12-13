@@ -12,6 +12,8 @@ PDFKit reads the text layer of each page. Vision runs local OCR for English and 
 
 In **Interview**, add the résumé, job posting and practice notes as separate PDFs. Use descriptive filenames without personal details. Allow only the documents you want Gemini to use. Permission covers text excerpts, filename without its directory and page number. Try asking “Which requirements does my résumé support, and what remains unproven?” Check both pages before quoting a number. A practice example in the first person can sound like real experience. [Interview PDF retrieval](pdf-retrieval.en.md).
 
+Search can return up to three passages. If the app cannot verify a fact locally, check the page, the session permission and the wording of the question. A missing excerpt does not prove that the document omits the fact.
+
 ## Choose a calendar event
 
 1. Click **Choose from Calendar** in the library or during meeting setup. If read access is still pending, the picker requests macOS permission when it opens.

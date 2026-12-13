@@ -12,6 +12,8 @@ PDFKit lee el texto seleccionable de cada página. Vision reconoce en el Mac el 
 
 En **Entrevista**, añade el CV, la oferta y la preparación como PDF separados. Usa nombres descriptivos sin datos personales. Autoriza solo los documentos que quieras consultar con Gemini. El permiso permite enviar fragmentos de texto, nombre de archivo sin la ruta y número de página. Pregunta, por ejemplo, «¿Qué experiencia acredita mi CV para esta vacante y qué me falta por demostrar?». Comprueba las dos páginas antes de usar una cifra. Un ejemplo de práctica en primera persona puede parecer una experiencia real. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
 
+La búsqueda puede devolver hasta tres pasajes. Si la app indica que no puede verificar un dato, revisa la página, el permiso de esa sesión y la formulación de la pregunta. La ausencia de un pasaje no demuestra que el documento omita el dato.
+
 ## Elegir un evento
 
 1. Pulsa **Elegir del calendario** en el historial o al preparar una reunión. Si todavía falta autorizar la lectura, el selector pide el permiso de macOS al abrirse.

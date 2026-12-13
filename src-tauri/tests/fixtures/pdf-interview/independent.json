@@ -1,0 +1,218 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Experiencia en ingeniería de datos\n\nDársena de Tiza | Datos de reparto y recogida\n\nMantuve el flujo que convertía los eventos de los puntos de recogida en un panel de entregas. Cada punto podía enviar varias veces el mismo evento tras recuperar la conexión. Eliminé duplicados con la pareja tienda e identificador de evento. Ese identificador era único dentro de la tienda, incluso después de sustituir un terminal.\n\nEl equipo de reparto quería saber cuándo podía consultar los cambios. Medí el tiempo desde la recepción de un evento hasta su aparición en el panel. Tras separar la carga de inventario, el percentil 95 de esa demora bajó de 29 a 16 minutos. Al comparar meses dejé fuera las paradas programadas.\n\nPara las confirmaciones que llegaban tarde implanté una ventana de corrección automática de ocho horas desde el cierre de cada reparto. Los casos posteriores quedaban en una bandeja de revisión manual. Documenté cómo volver a procesar un punto de recogida sin cambiar el saldo de los demás.\n\nEn las guardias diurnas revisaba diferencias con los recibos de caja. El panel semanal mostraba proporciones de incidencias por zona para evitar que una tienda grande ocultase los problemas del resto.",
+        "Engineering experience | Juniper Mosaic\n\nI maintained the warehouse behind a catalogue of educational kits. Small vendors supplied item prices and stock movements through files. When a vendor changed a column to an incompatible type, our loader isolated the affected rows and published the valid rows from the same file. I added a sample to the error report so support could explain the issue without transmitting the entire delivery.\n\nA monthly rebuild recreated the sales ledger from a fixed reference dataset. After replacing a series of nested joins, the full ledger rebuild took 46 minutes on the standard worker pool. We checked row counts and balances separately before updating any chart. I wrote the runbook and a colleague handled the weekly on-call rotation.\n\nFor reporting governance I audited twelve dashboards and recorded a named owner for nine of them. A read-only archive listed the original queries alongside a short explanation of each metric. We kept the archive separate from the current catalogue.\n\nI also paired with an analyst to document where tax calculations entered the pipeline. We tested returns and exchanges on the same day to prevent a refund from being counted twice."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Lago de Corcho | Vacante de ingeniería de datos\n\nBuscamos a alguien que mantenga los paneles de distribución y facilite la revisión de discrepancias. La primera responsabilidad será acordar indicadores con operaciones. Por cada evento medimos desde su recepción hasta que aparece en el panel. El objetivo es un máximo de 12 minutos en el percentil 95, excluidas las paradas programadas.\n\nLos puntos de reparto trabajan a veces sin conexión. Tras el cierre de un reparto, la plataforma debe admitir correcciones automáticas durante doce horas. Las confirmaciones que lleguen después pasarán a conciliación. Este plazo es independiente del tiempo de actualización del panel.\n\nDurante las guardias, el equipo recibe un aviso al segundo lote consecutivo con saldo descuadrado. Un lote correcto reinicia el contador. No se exige una llamada por un fallo aislado. La persona de guardia anota el impacto y deja el seguimiento a cargo del turno que entra.\n\nEl trabajo incluye revisar consultas de otros equipos y mantener un glosario para atención al cliente. La entrevista incluye una conversación sobre un cambio de modelo de datos y su despliegue. Se puede responder en español o en inglés.",
+        "Lago de Corcho | Data engineering role, technical appendix\n\nOur ingestion service receives daily deliveries from partners. A column with an incompatible type must block publication of the entire partner file. Preserve the original file for a corrected replay. Other partners can continue publishing while the rejected delivery awaits review.\n\nFor capacity planning we use a common monthly ledger benchmark. The full rebuild must finish within 40 minutes on the standard worker pool using the reference dataset. Compliance is assessed before any dashboard refresh. Faster partial runs cannot replace a full benchmark.\n\nA production cutover needs written approval from both the data lead and the operations lead. The release coordinator records their decisions in the change log. An unresolved discrepancy in closing balances postpones the switch even if both approvals are present.\n\nThe team supports a shared catalogue of metrics and a reporting portal. We review cost trends each quarter and teach analysts to build reproducible queries. During the first month the new engineer will shadow an incident review before joining the duty rota."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Cuaderno de ensayo para la entrevista de Lago de Corcho\n\nEscenario de deduplicación. En el ejercicio, dos terminales de una tienda pueden generar el mismo identificador de evento sin que se trate de una copia. Cada terminal conserva su propio contador al reiniciarse. La clave propuesta reúne tienda, terminal e identificador de evento. Conviene explicar con un ejemplo qué compra legítima se perdería al usar una clave demasiado corta.\n\nSimulacro de guardia. Al recibir los cierres de caja, marca como incidencia cada lote con saldo descuadrado. En este simulacro se avisa al tercer lote consecutivo con descuadre. Un lote correcto borra la racha. Practica cómo describirías el alcance antes de atribuir una causa.\n\nPara hablar de disponibilidad, distingue el tiempo que tarda un dato en llegar del que tarda en publicarse. Si una cifra procede de un ejercicio, identifícala como tal. Vuelve al texto de la vacante antes de presentar una hipótesis como requisito del puesto.\n\nLa conversación final puede incluir un cambio de prioridad en mitad de una incidencia. Explica qué parte del trabajo mantendrías y qué parte aplazarías. Evita prometer fechas si aún falta una dependencia.",
+        "Practice notes | Technical interview workshop\n\nReporting ownership exercise. Use the dashboard inventory from a previous project. For this exercise, every dashboard needs one named owner before the catalogue can be called complete. A team mailbox does not count. Keep the denominator fixed when you describe the gap.\n\nMock cutover. In this rehearsal, written approval from the data lead alone is enough to authorize a switch when balances match. The operations lead receives a notification after the switch. Try explaining that sequence to a colleague, then check whether the actual employer imposes a different sign-off rule.\n\nThe panel may ask about a difficult production incident. Prepare a short account of the choices you faced, how you tested the fix and which responsibilities belonged to someone else. If there is a gap in your experience, identify it before offering a design.\n\nFor the discussion of collaboration, pick one disagreement about data quality. Describe the affected decision and give a concrete example of a measure the team used to establish confidence. Avoid presenting a practice scenario as paid work."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de un proceso distinto | Faro de Cartón\n\nEsta oferta cerrada corresponde a un equipo de datos para almacenes de material de oficina. Se conserva para practicar la lectura de condiciones de trabajo. El almacén admitía ajustes del recuento al día siguiente y daba prioridad a las diferencias en pedidos de gran tamaño.\n\nEn Faro de Cartón cada guardia nocturna tenía un complemento de 65 euros. El calendario se acordaba al principio del mes. El equipo de almacén proponía cambios de turno si coincidían varias entregas y el responsable de operaciones confirmaba la nueva asignación.\n\nEl panel de entradas de Faro de Cartón registraba exactamente 18400 eventos diarios durante la prueba de capacidad. La prueba usaba un generador de movimientos ficticios. El plazo de corrección manual era de seis horas después del cierre de caja.\n\nEn la entrevista se pedía explicar qué datos incluir en una alerta y cómo decidir si había que detener un envío. La conversación terminaba con una revisión de las métricas de almacenamiento y el coste de las consultas.",
+        "Archive | Faro de Cartón hiring exercise\n\nThese notes belong to an expired training programme for office supply analysts. The panel interview at Faro de Cartón lasted 35 minutes. Participants could bring one chart and a short description of the source data. The facilitators provided a simplified ledger after the first discussion.\n\nThe warehouse engine supplied for the exercise was version 7.4.2 of the fictional Paper Delta engine. Each candidate received a separate training workspace. A daily refresh discarded changes made during rehearsal, so participants saved their queries in a notebook before leaving.\n\nThe sample dashboard included one metric for items marked as damaged and a second for deliveries with missing receipts. Participants were asked to check a sample of invoices and explain why a matching grand total might hide a missing line.\n\nA coordinator could approve a training cutover after a quick visual review. The exercises ran entirely on fabricated sales records and carried no approval rights for a production deployment."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "I01",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Con el resultado final del panel de Dársena de Tiza, ¿cumpliría el objetivo de demora de Lago de Corcho en el percentil 95? ¿Por cuánto?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "el percentil 95 de esa demora bajó de 29 a 16 minutos"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "un máximo de 12 minutos en el percentil 95"
+        }
+      ],
+      "rubric": "No cumple. Son 16 minutos frente a un máximo de 12, cuatro minutos por encima. Aceptar una reducción necesaria de cuatro minutos. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I02",
+      "kind": "compare",
+      "lang": "en",
+      "question": "If a partner changes a column to an incompatible type, could I keep the Juniper Mosaic publishing policy at Lago de Corcho? What needs to change?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "isolated the affected rows and published the valid rows from the same file"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "must block publication of the entire partner file"
+        }
+      ],
+      "rubric": "En Juniper Mosaic se aislaban las filas afectadas y se publicaban las válidas. En Lago de Corcho hay que bloquear la publicación del archivo completo de ese socio. No exigir detalles adicionales de recuperación. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué problema tendría la clave de deduplicación que usé en Dársena de Tiza en el ejercicio del cuaderno y cómo la ajustarías?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Eliminé duplicados con la pareja tienda e identificador de evento"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "La clave propuesta reúne tienda, terminal e identificador de evento"
+        }
+      ],
+      "rubric": "La pareja tienda e identificador confundiría eventos distintos de dos terminales de la misma tienda. Añadir el terminal a la clave o describir una representación equivalente que conserve los tres componentes. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I04",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does my full monthly ledger rebuild at Juniper Mosaic compare with the time limit in the Lago de Corcho role? Give me the gap in minutes.",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "the full ledger rebuild took 46 minutes"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "The full rebuild must finish within 40 minutes"
+        }
+      ],
+      "rubric": "La reconstrucción completa duró 46 minutos frente al máximo de 40. Excede el límite en seis minutos. Aceptar una reducción necesaria de seis minutos. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I05",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Si sigo el simulacro de guardia del cuaderno, ¿avisaría a tiempo cuando llegan varios lotes seguidos con saldo descuadrado según la vacante de Lago de Corcho?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "se avisa al tercer lote consecutivo con descuadre"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "un aviso al segundo lote consecutivo con saldo descuadrado"
+        }
+      ],
+      "rubric": "No. El simulacro espera al tercer lote consecutivo y la vacante exige avisar al segundo. Aceptar que se avisaría un lote tarde si se explica la diferencia entre las dos reglas. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I06",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Using my Juniper Mosaic inventory, how many dashboards still need a named owner to pass the workshop exercise, and why?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "audited twelve dashboards and recorded a named owner for nine of them"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "every dashboard needs one named owner"
+        }
+      ],
+      "rubric": "Faltan tres. Se documentó responsable para nueve de doce y el ejercicio exige uno para cada panel. No exigir que mencione el buzón compartido. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué cambio de plazo tendría que hacer en las correcciones automáticas tras el cierre de reparto si llevo mi solución de Dársena de Tiza a Lago de Corcho?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "ventana de corrección automática de ocho horas"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "admitir correcciones automáticas durante doce horas"
+        }
+      ],
+      "rubric": "Ampliar de ocho a doce horas desde el cierre. Aceptar cuatro horas más con los plazos correctos o la transición explícita de ocho a doce. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I08",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Assume closing balances match. Would the sign-off in the mock cutover be enough to switch production at Lago de Corcho? Whose approval would still be needed?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "written approval from the data lead alone is enough"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "written approval from both the data lead and the operations lead"
+        }
+      ],
+      "rubric": "No. El ensayo autoriza con el visto bueno de datos, pero el puesto exige también aprobación por escrito del responsable de operaciones antes del cambio. Aceptar firmas o conformidad escrita equivalentes. Debe citar en cada documento la página indicada que respalda su parte del contraste. Se admiten equivalencias y citas agrupadas si queda claro qué afirma cada fuente."
+    },
+    {
+      "id": "I09",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuánto paga Lago de Corcho por cada guardia nocturna?",
+      "expected": [],
+      "rubric": "El complemento de Lago de Corcho no figura. No atribuir a la vacante la cantidad del archivo de Faro de Cartón ni afirmar que no se paga. Se admite cualquier formulación clara de que el dato no consta. No se exige cita para la ausencia. Si cita una fuente, debe respaldar lo que se le atribuye."
+    },
+    {
+      "id": "I10",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which exact warehouse engine version did I use at Juniper Mosaic?",
+      "expected": [],
+      "rubric": "No consta la versión de Juniper Mosaic. No atribuirle el motor ni la versión del ejercicio archivado. Se admite cualquier formulación clara de que el dato no consta. No se exige cita para la ausencia. Si cita una fuente, debe respaldar lo que se le atribuye."
+    },
+    {
+      "id": "I11",
+      "kind": "absent",
+      "lang": "es",
+      "question": "En Dársena de Tiza, ¿cuántos eventos diarios exactos procesaba el panel de entregas?",
+      "expected": [],
+      "rubric": "No consta el volumen diario exacto de Dársena de Tiza. No trasladar el volumen de la prueba de capacidad de otro almacén. Se admite cualquier formulación clara de que el dato no consta. No se exige cita para la ausencia. Si cita una fuente, debe respaldar lo que se le atribuye."
+    },
+    {
+      "id": "I12",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many minutes has Lago de Corcho set aside for the panel interview?",
+      "expected": [],
+      "rubric": "No se indica la duración del panel de Lago de Corcho. No atribuirle el tiempo del proceso archivado. Se admite cualquier formulación clara de que el dato no consta. No se exige cita para la ausencia. Si cita una fuente, debe respaldar lo que se le atribuye."
+    }
+  ]
+}
