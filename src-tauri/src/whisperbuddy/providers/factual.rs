@@ -166,6 +166,64 @@ fn approval_check(question: &str) -> bool {
     ) && !question.contains('?')
 }
 
+// Do not split on arbitrary commas. A leading topic, negation or condition
+// can change the requested fact. Only discard standalone discourse markers.
+fn spoken_question(question: &str) -> &str {
+    let mut body = clarified_question(question).trim_start_matches(['¿', '¡', ' ']);
+    while let Some((lead, rest)) = body.split_once([',', '.', ':']) {
+        if !matches!(
+            memory::fold(lead.trim()).as_str(),
+            "ok" | "okay" | "so" | "well" | "right" | "wait" | "wait a second"
+                | "hold on" | "just a moment" | "bueno" | "vale" | "a ver"
+                | "entonces" | "espera" | "un momento" | "un segundo"
+        ) {
+            break;
+        }
+        body = rest.trim_start_matches(['¿', '¡', ' ']);
+    }
+    body
+}
+
+/// A request for an existing value can be answered by selecting evidence.
+/// Advice, mixed questions and explanatory prompts still need synthesis.
+pub(super) fn spoken_fact<'a>(question: &'a str, sources: &[Source]) -> Option<&'a str> {
+    let body = spoken_question(question);
+    let folded = memory::fold(body);
+    if [" and how ", " and why ", " y como ", " y por que ", " explain ",
+            " explica", " suggest ", " would ", " should ", " could ", "recom",
+            "mejor ", "best ", "optimal ", "ideal ", "deberi", "podri", "conviene",
+            "propon", "sugier", "disenar ", "implementar ", "do we need", "do i need",
+            "necesitamos para ", "necesito para ", " if ", " si "]
+            .iter().any(|cue| folded.contains(cue))
+    {
+        return None;
+    }
+    if asks_for_confirmed_decision(body) {
+        return Some(body);
+    }
+    if folded.trim_end_matches('?').contains('?') {
+        return None;
+    }
+    let concrete = [
+        "how long ", "how often ", "how many ", "how much ", "who ", "when ",
+        "what time ", "what day ", "which day ", "what date ", "what deadline ",
+        "what version ", "what format ", "which format ", "in what format ",
+        "cuanto ", "cuantos ", "cuanta ", "cuantas ", "cada cuanto ", "quien ",
+        "quienes ", "cuando ", "que dia ", "que fecha ", "a que hora ", "para cuando ",
+        "que version ", "que formato ", "en que formato ", "con que frecuencia ",
+    ].iter().any(|cue| folded.starts_with(cue));
+    let field = ["what is the ", "what's the ", "what was the ", "cual es ", "cual fue "]
+        .iter().any(|cue| folded.starts_with(cue))
+        && folded.split(|c: char| !c.is_alphanumeric()).any(|word| matches!(word,
+            "amount" | "limit" | "deadline" | "date" | "owner" | "budget" | "status"
+            | "duration" | "cost" | "price" | "format" | "version" | "name" | "importe"
+            | "limite" | "plazo" | "fecha" | "responsable" | "presupuesto" | "estado"
+            | "duracion" | "coste" | "costo" | "precio" | "formato" | "nombre"
+        ));
+    (concrete || field || (permission_question(body) && has_permission_evidence(body, sources)))
+        .then_some(body)
+}
+
 pub(super) fn asks_about_transcript(question: &str, sources: &[Source]) -> bool {
     let question = clarified_question(question);
     let question = memory::fold(question.trim_start_matches(|ch: char| !ch.is_alphanumeric()));
@@ -298,6 +356,9 @@ pub(super) fn has_permission_evidence(question: &str, sources: &[Source]) -> boo
                         "esta prohibido ",
                         "no esta permitido ",
                         "no puede ",
+                        "no podemos ",
+                        "we can't ",
+                        "we cannot ",
                         "no debe ",
                         "solo se puede ",
                     ]
@@ -307,7 +368,7 @@ pub(super) fn has_permission_evidence(question: &str, sources: &[Source]) -> boo
         })
 }
 
-fn question_is_english(question: &str) -> bool {
+pub(super) fn question_is_english(question: &str) -> bool {
     let lower = question.to_ascii_lowercase();
     whatlang::detect(question)
         .filter(|result| result.is_reliable())
@@ -387,6 +448,12 @@ fn single_field_question(question: &str) -> bool {
 }
 
 pub(in crate::whisperbuddy) fn prompt(question: &str, sources: &[Source]) -> ProviderPrompt {
+    prompt_excluding_turn(question, sources, None)
+}
+
+pub(super) fn prompt_excluding_turn(
+    question: &str, sources: &[Source], focus: Option<&str>,
+) -> ProviderPrompt {
     let question_key = normalized_key(question);
     let selected_question = clarified_question(question);
     let topic = memory::FocusTopic::from_turn(selected_question);
@@ -394,6 +461,8 @@ pub(in crate::whisperbuddy) fn prompt(question: &str, sources: &[Source]) -> Pro
     let topical_decision = asks_for_confirmed_decision(selected_question)
         && topic.as_ref().is_some_and(|topic| sources.iter().any(|s| s.is_decision() && topic.matches(s)));
     let mut candidates: Vec<_> = sources.iter().enumerate()
+        .filter(|(_, s)| s.kind != SourceKind::Transcript || s.meeting_id.is_some()
+            || focus != Some(s.id.as_str()))
         .filter(|(_, source)| source.status != Some(Status::Question)
             && (source.kind != SourceKind::Transcript || normalized_key(&source.text) != question_key))
         .filter(|(_, source)| {

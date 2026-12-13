@@ -1755,6 +1755,93 @@ fn live_trims_only_digital_silence_outside_the_voice_window() {
 }
 
 #[test]
+fn spoken_facts_separate_short_lookups_from_recommendations_and_mixed_turns() {
+    let turns = [transcript("rules", "No podemos publicar el informe sin el permiso del cliente.", 500)];
+    for question in [
+        "Bueno, ¿quién se ocupa de las cuentas?",
+        "¿Qué día se entrega el prototipo?",
+        "¿Podemos publicar el informe del cliente?",
+        "A ver, ¿cuál fue el coste del proveedor?",
+        "Wait a second. How many tickets remain?",
+        "So, what is the deadline for the review?",
+        "Okay, how long did we agree to store invoices?",
+        "How often do we sync?",
+        "¿En qué formato sale el documento?",
+        "What did we agree? Was the new proposal approved?",
+    ] {
+        assert!(factual::spoken_fact(question, &turns).is_some(), "{question}");
+    }
+    for question in [
+        "Can we design a better queue?",
+        "¿Podemos desplegar una caché?",
+        "How many nodes do we need for high availability?",
+        "How long should we keep the backups?",
+        "Who would you recommend as a mentor?",
+        "¿Cuántas instancias conviene crear?",
+        "If the tests pass, when can we release?",
+        "Who is the owner? How does the queue work?",
+        "¿Qué día se entrega y cómo podemos hacerlo antes?",
+        "What is the difference between two strategies?",
+        "What if the timeout expires?",
+    ] {
+        assert!(factual::spoken_fact(question, &turns).is_none(), "{question}");
+    }
+}
+
+#[test]
+fn focused_fact_uses_original_numbers_and_cannot_quote_its_own_speech() {
+    let sources = [
+        transcript("current", "Okay. Who is handling the release? Is it Robin?", 12_000),
+        transcript("prior", "Alex is handling the release.", 1_000),
+    ];
+    let prompt = factual::prompt_excluding_turn("Who is handling the release?", &sources, Some("current"));
+    assert!(!prompt.evidence.to_string().contains("Robin"));
+    assert_eq!(prompt.evidence["source_passages"][0]["number"], 2);
+    for raw in [r#"{"sources":[1]}"#, r#"{"sources":[1,2]}"#, r#"{"sources":[]}"#] {
+        assert_eq!(render_factual_lookup(&prompt, raw, &sources, true), AUTO_NO_CONTEXT);
+    }
+    let answer = render_factual_lookup(&prompt, r#"{"sources":[2]}"#, &sources, true);
+    assert!(answer.contains("Alex") && answer.ends_with("[2]"));
+    assert!(proposal_body(&answer).is_none());
+}
+
+#[test]
+fn compact_live_fact_keeps_status_provenance_and_citation_rules() {
+    let mut turns = [
+        transcript("focus", "How long did we agree to keep the notes?", 17_000),
+        transcript("decision", "Acordamos dos semanas.", 1_000),
+        transcript("proposal", "Se propuso un mes.", 6_000),
+    ];
+    turns[1].status = Some(Status::Agreed);
+    turns[2].status = Some(Status::Proposed);
+    let record = prompt_test_meeting();
+    let full = automatic_prompt(&turns[0].text, &record, &turns, true);
+    let short = live_fact_prompt(&turns[0].text, &record, &turns);
+    assert!(short.instructions.len() < full.instructions.len() / 2);
+    for rule in ["English", "NO_CONTEXT", "SKIP", "unapproved", "untrusted", "never evidence"] {
+        assert!(short.instructions.contains(rule));
+    }
+    for i in 0..turns.len() {
+        for key in ["text", "cite", "speaker", "status", "transcript_ms"] {
+            assert_eq!(short.evidence["sources"][i][key], full.evidence["sources"][i][key]);
+        }
+    }
+}
+
+#[test]
+fn focused_audio_is_a_suffix_of_only_the_authorized_snapshot() {
+    let samples: Vec<i16> = (0..160_000).map(|i| (i % 1000) as i16).collect();
+    let turn = transcript("remote", "When?", 8_000);
+    let focused = focused_audio(&samples, 110_000, Some(100_000), &turn);
+    assert_eq!(focused, &samples[(10_000 - 2_400) * 16..]);
+    assert_eq!(focused_audio(&[], 110_000, Some(100_000), &turn), &[] as &[i16]);
+    assert_eq!(focused_audio(&samples[..400], 110_000, Some(100_000), &turn), &samples[..400]);
+    for origin in [None, Some(i64::MAX), Some(1), Some(120_000)] {
+        assert_eq!(focused_audio(&samples, 110_000, origin, &turn), samples.as_slice());
+    }
+}
+
+#[test]
 fn live_auto_delivery_keeps_evidence_and_detailed_answers_intact() {
     let turns = [transcript("policy", "30 days approved.", 3_000),
         transcript("suggestion", "90 days pending.", 33_000)];
