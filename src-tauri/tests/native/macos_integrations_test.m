@@ -12,15 +12,19 @@ static void print_time(const char *test, CFAbsoluteTime start) {
     printf("%s PASS %.1f ms\n", test, 1000 * (CFAbsoluteTimeGetCurrent() - start));
 }
 
-static void draw_line(CGContextRef context, NSString *text) {
+static void draw_line_at(CGContextRef context, NSString *text, CGFloat y) {
     CTFontRef font = CTFontCreateWithName(CFSTR("Helvetica"), 24, NULL);
     NSDictionary *attributes = @{(__bridge NSString *)kCTFontAttributeName: (__bridge id)font};
     NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:text attributes:attributes];
     CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attributed);
-    CGContextSetTextPosition(context, 45, 450);
+    CGContextSetTextPosition(context, 45, y);
     CTLineDraw(line, context);
     CFRelease(line);
     CFRelease(font);
+}
+
+static void draw_line(CGContextRef context, NSString *text) {
+    draw_line_at(context, text, 450);
 }
 
 static CGImageRef make_scan(void) {
@@ -74,6 +78,55 @@ static BOOL verify_pdf(NSURL *path, NSString *phrase, BOOL ocr) {
     return YES;
 }
 
+static void verify_mixed_pages(NSURL *path, CGImageRef scan) {
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+    CGRect bounds = CGRectMake(0, 0, 612, 792);
+    CGContextRef pdf = CGPDFContextCreateWithURL((__bridge CFURLRef)path, &bounds, NULL);
+    require(pdf != NULL, @"Could not create mixed PDF.");
+    NSString *header = @"Informe técnico 2026";
+    NSString *footer = @"42";
+    for (int i = 0; i < 6; i++) {
+        CGPDFContextBeginPage(pdf, NULL);
+        if (i >= 2 && i <= 4) CGContextDrawImage(pdf, bounds, scan);
+        if (i == 1 || i == 2 || i == 4) draw_line_at(pdf, header, 740);
+        if (i == 3 || i == 4) draw_line_at(pdf, footer, 28);
+        if (i == 5) draw_line(pdf, @"Only native body text.");
+        CGPDFContextEndPage(pdf);
+    }
+    CGPDFContextClose(pdf);
+    CGContextRelease(pdf);
+
+    PDFDocument *document = [[PDFDocument alloc] initWithURL:path];
+    require(!wb_pdf_has_ink([document pageAtIndex:0].pageRef, NO), @"Blank page must bypass Vision.");
+    require(!wb_pdf_has_ink([document pageAtIndex:1].pageRef, YES), @"Heading alone must bypass Vision.");
+    require(wb_pdf_has_ink([document pageAtIndex:2].pageRef, YES), @"Scanned body was missed.");
+
+    char *raw = wb_native_pdf_pages(path.path.UTF8String);
+    NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
+    wb_native_free(raw);
+    NSDictionary *response = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+    NSArray<NSDictionary *> *pages = response[@"value"];
+    require(pages.count == 6, response[@"error"] ?: @"Missing physical page.");
+    for (NSUInteger i = 0; i < pages.count; i++) {
+        require([pages[i][@"page"] unsignedIntegerValue] == i + 1, @"Physical page shifted.");
+        require([pages[i][@"ocr"] boolValue] == (i >= 2 && i <= 4), @"Unexpected mixed OCR status.");
+    }
+    require([pages[0][@"text"] isEqualToString:@""], @"The blank page should stay blank.");
+    require([pages[1][@"text"] isEqualToString:header], @"A short native heading must be preserved.");
+    require([pages[5][@"text"] isEqualToString:@"Only native body text."], @"Unexpected native text.");
+    NSString *body = @"Retención acordada: 30 días";
+    NSArray *expected = @[[NSString stringWithFormat:@"%@\n%@", header, body],
+                          [NSString stringWithFormat:@"%@\n%@", body, footer],
+                          [NSString stringWithFormat:@"%@\n%@\n%@", header, body, footer]];
+    for (NSUInteger i = 0; i < expected.count; i++) {
+        // Vision can omit terminal punctuation depending on the OS release.
+        NSString *actual = [pages[i + 2][@"text"] stringByReplacingOccurrencesOfString:@"días." withString:@"días"];
+        require([actual isEqualToString:expected[i]],
+                [NSString stringWithFormat:@"Expected one copy in reading order on p. %lu, got '%@'.", i + 3, actual]);
+    }
+    print_time("Vision mixed PDF, native margins, blank page and physical citations", start);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         require(argc == 2, @"Pass the fixture directory.");
@@ -97,6 +150,7 @@ int main(int argc, char **argv) {
         write_pdf(scanned, scan);
         BOOL textOK = verify_pdf(text, @"retention is 30 days", NO);
         BOOL scanOK = verify_pdf(scanned, @"Retención acordada: 30 días", YES);
+        verify_mixed_pages([folder URLByAppendingPathComponent:@"whisperbuddy-mixed-fixture.pdf"], scan);
 
         CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
         NSString *preview = wb_png_preview(scan);

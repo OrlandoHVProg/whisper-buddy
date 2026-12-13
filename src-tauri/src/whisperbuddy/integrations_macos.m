@@ -82,7 +82,60 @@ char *wb_native_screenshot_text(const uint8_t *bytes, size_t length) {
     }
 }
 
-static NSString *wb_recognize_page(PDFPage *page, NSError **error) {
+// A scanner or publisher can add a selectable heading and page number over a
+// raster scan. Only supplement a small text layer confined to the outer fifths.
+static BOOL wb_pdf_margins(PDFPage *page, NSString *raw, NSMutableArray<NSString *> *top,
+                           NSMutableArray<NSString *> *bottom, NSMutableArray<NSValue *> *bounds) {
+    if (raw.length > 240 || page.pageRef == NULL) return NO;
+    CGAffineTransform unit = CGPDFPageGetDrawingTransform(page.pageRef, kCGPDFCropBox,
+                                                          CGRectMake(0, 0, 1, 1), 0, false);
+    for (NSUInteger start = 0; start < raw.length;) {
+        NSUInteger next, end;
+        [raw getLineStart:NULL end:&next contentsEnd:&end forRange:NSMakeRange(start, 0)];
+        NSRange range = NSMakeRange(start, end - start);
+        start = next;
+        NSString *line = [[raw substringWithRange:range] stringByTrimmingCharactersInSet:
+                          NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (!line.length) continue;
+        if (bounds.count == 4) return NO;
+        PDFSelection *selection = [page selectionForRange:range];
+        if (selection == nil) return NO;
+        CGRect rect = [selection boundsForPage:page];
+        if (CGRectIsEmpty(rect)) return NO;
+        CGRect normalized = CGRectApplyAffineTransform(rect, unit);
+        if (CGRectGetMinY(normalized) >= 0.8) [top addObject:line];
+        else if (CGRectGetMaxY(normalized) <= 0.2) [bottom addObject:line];
+        else return NO;
+        [bounds addObject:[NSValue valueWithRect:rect]];
+    }
+    return bounds.count > 0;
+}
+
+// Probe at low resolution before allocating the full page or invoking Vision.
+// Check the whole sheet when no text was extracted, otherwise just its body.
+static BOOL wb_pdf_has_ink(CGPDFPageRef source, BOOL margins) {
+    if (source == NULL) return YES; // Let the renderer report the page error.
+    const size_t side = 320;
+    CGRect box = CGRectMake(0, 0, side, side);
+    CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+    CGContextRef probe = CGBitmapContextCreate(NULL, side, side, 8, side, gray, (CGBitmapInfo)kCGImageAlphaNone);
+    CGColorSpaceRelease(gray);
+    if (!probe) return YES;
+    CGContextSetGrayFillColor(probe, 1, 1);
+    CGContextFillRect(probe, box);
+    CGContextConcatCTM(probe, CGPDFPageGetDrawingTransform(source, kCGPDFCropBox, box, 0, false));
+    CGContextDrawPDFPage(probe, source);
+    const uint8_t *pixels = CGBitmapContextGetData(probe);
+    size_t border = margins ? side / 5 + 1 : 0;
+    size_t dark = 0;
+    for (size_t i = border * side; i < (side - border) * side; i++) {
+        if (pixels[i] < 235 && ++dark >= 4) break;
+    }
+    CGContextRelease(probe);
+    return dark >= 4;
+}
+
+static NSString *wb_recognize_page(PDFPage *page, NSArray<NSValue *> *nativeBounds, NSError **error) {
     CGPDFPageRef source = page.pageRef;
     if (source == NULL) {
         return nil;
@@ -92,7 +145,9 @@ static NSString *wb_recognize_page(PDFPage *page, NSError **error) {
     if (!isfinite(longest) || longest <= 0) {
         return nil;
     }
-    double scale = fmin(4.0, 2500.0 / longest);
+    // On dense English and Spanish scans, enlarging the page to 2500 px
+    // caused Vision to miss entire lines. Use a single bounded PDF render.
+    double scale = fmin(4.0, 1350.0 / longest);
     size_t width = (size_t)fmax(1.0, ceil(bounds.size.width * scale));
     size_t height = (size_t)fmax(1.0, ceil(bounds.size.height * scale));
     CGColorSpaceRef colors = CGColorSpaceCreateDeviceRGB();
@@ -108,6 +163,12 @@ static NSString *wb_recognize_page(PDFPage *page, NSError **error) {
     CGContextConcatCTM(bitmap, CGPDFPageGetDrawingTransform(source, kCGPDFCropBox,
                                                              imageBounds, 0, true));
     CGContextDrawPDFPage(bitmap, source);
+    // Hide the native glyphs from Vision rather than trying to deduplicate
+    // potentially misread names, identifiers and numbers after recognition.
+    CGContextSetRGBFillColor(bitmap, 1, 1, 1, 1);
+    for (NSValue *value in nativeBounds) {
+        CGContextFillRect(bitmap, CGRectInset(value.rectValue, -1, -1));
+    }
     CGImageRef image = CGBitmapContextCreateImage(bitmap);
     CGContextRelease(bitmap);
     if (image == NULL) {
@@ -140,14 +201,25 @@ char *wb_native_pdf_pages(const char *path) {
                 if (page == nil) {
                     return wb_json(nil, [NSString stringWithFormat:wb_ui(@"No se pudo leer la página %lu del PDF.", @"PDF page %lu could not be read."), index + 1]);
                 }
-                NSString *text = [page.string stringByTrimmingCharactersInSet:whitespace];
-                BOOL ocr = text.length == 0;
+                NSString *raw = page.string ?: @"";
+                NSString *text = [raw stringByTrimmingCharactersInSet:whitespace];
+                NSMutableArray *top = [NSMutableArray array], *bottom = [NSMutableArray array];
+                NSMutableArray *bounds = [NSMutableArray array];
+                BOOL candidate = !text.length || wb_pdf_margins(page, raw, top, bottom, bounds);
+                BOOL ocr = candidate && wb_pdf_has_ink(page.pageRef, text.length > 0);
                 if (ocr) {
                     NSError *error = nil;
-                    text = wb_recognize_page(page, &error);
-                    if (text == nil) {
+                    NSString *body = wb_recognize_page(page, bounds, &error);
+                    if (body == nil && !text.length) {
                         return wb_json(nil, [NSString stringWithFormat:wb_ui(@"Falló el OCR en la página %lu. %@", @"OCR failed on page %lu. %@"),
                                              index + 1, error.localizedDescription ?: wb_ui(@"No se pudo renderizar la página.", @"The page could not be rendered.")]);
+                    }
+                    if (body.length) {
+                        [top addObject:body];
+                        [top addObjectsFromArray:bottom];
+                        text = [top componentsJoinedByString:@"\n"];
+                    } else {
+                        ocr = NO;
                     }
                 }
                 [pages addObject:@{@"page": @(index + 1), @"text": text ?: @"", @"ocr": @(ocr)}];
