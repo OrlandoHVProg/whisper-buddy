@@ -421,6 +421,66 @@ fn scoped_in_memory_candidates(
     Ok(Some(candidates))
 }
 
+// A comparison can require three distinct pieces of evidence: executable
+// behavior, an approved decision and a pending alternative. Reuse only the
+// authorized, revision-checked candidates already returned by each search.
+fn include_comparison_note(query: &str, terms: &files::SearchTerms, hits: &mut [ContextHit], limit: usize) {
+    if limit < 3 || hits.len() <= limit { return; }
+    let mut notes = hits[..limit].iter().filter(|hit| hit.kind == Kind::Obsidian);
+    let Some(note) = notes.next() else { return };
+    if notes.next().is_some() { return; }
+
+    let roles = |text: &str, heading: bool| {
+        let mut decision = false;
+        let mut proposal = false;
+        for word in text.split(|c: char| !c.is_alphabetic()) {
+            decision |= ["acuerd", "acord", "aprob", "aprueb", "decisi", "approv", "agree", "decid"]
+                .iter().any(|stem| word.starts_with(stem));
+            // In prose, an ordinary item awaiting work need not be a proposal.
+            proposal |= ["propuest", "propon", "propos", "suggest"]
+                .iter().any(|stem| word.starts_with(stem))
+                || (heading && (word.starts_with("pendient") || word == "pending"));
+        }
+        (decision, proposal)
+    };
+    let lower = query.to_lowercase();
+    let (decision, proposal) = roles(&lower, true);
+    if !decision || !(proposal || lower.split(|c: char| !c.is_alphabetic()).any(|word| matches!(word,
+        "app" | "application" | "aplicación" | "aplicacion" | "program" | "programa" |
+        "código" | "codigo" | "code" | "implementación" | "implementacion" | "implementation"))) {
+        return;
+    }
+    let note_roles = |hit: &ContextHit| {
+        let heading = format!("{} {}", hit.title, hit.heading.as_deref().unwrap_or_default());
+        let label = roles(&heading.to_lowercase(), true);
+        if label == (false, false) { roles(&hit.text.to_lowercase(), false) } else { label }
+    };
+    let (agreed, suggested) = note_roles(note);
+    if !agreed && !suggested { return; }
+    // Status vocabulary alone never establishes that two notes are about
+    // the same thing. Require a query concept shared with the selected
+    // note and with one of the visible code excerpts.
+    let status = terms.concepts("acuerdo aprobado decisión propuesta pendiente suggested pending decision approved agreement proposed");
+    let code = hits[..limit].iter().filter(|hit| hit.kind == Kind::Git)
+        .fold(0, |mask, hit| mask | terms.concepts(&hit.text));
+    let topic = terms.concepts(&note.text) & code & !status;
+    if topic == 0 { return; }
+    let alternate = hits.iter().enumerate().skip(limit).filter(|(_, other)| {
+        if other.kind != Kind::Obsidian || other.path == note.path { return false; }
+        let (confirmed, candidate) = note_roles(other);
+        if suggested { confirmed && !candidate } else { candidate }
+    }).map(|(i, hit)| (i, (terms.concepts(&hit.text) & topic).count_ones()))
+        .filter(|(_, support)| *support > 0)
+        .max_by_key(|(i, support)| (*support, std::cmp::Reverse(*i)));
+    if let Some((alternate, _)) = alternate {
+        if let Some(replace) = (1..limit).rev().find(|&i| {
+            hits[i].kind == Kind::Git && terms.exact_score(&hits[i]) == 0
+        }) {
+            hits.swap(replace, alternate);
+        }
+    }
+}
+
 pub(super) fn merge_verified_hits(query: &str, mut hits: Vec<ContextHit>, limit: usize) -> Vec<ContextHit> {
     let Some(terms) = files::SearchTerms::new(query) else {
         return Vec::new();
@@ -454,6 +514,7 @@ pub(super) fn merge_verified_hits(query: &str, mut hits: Vec<ContextHit>, limit:
                 hits.swap(limit - 1, alternate);
             }
         }
+        include_comparison_note(query, &terms, &mut hits, limit);
     }
     hits.truncate(limit);
     hits

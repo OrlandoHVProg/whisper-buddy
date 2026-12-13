@@ -476,6 +476,48 @@ fn a_named_symbol_at_the_end_is_in_the_first_pass() {
 }
 
 #[test]
+fn comparing_implementation_and_decisions_preserves_an_on_topic_proposal_only_with_access() {
+    let (fixture, root, _) = graph_repo();
+    for number in 0..6 {
+        fixture.write(&format!("repo/src/rule{number}.ts"),
+            "export function widgetLimit(widget) { if (widget.enabled) return 7; return 0; }\n");
+    }
+    git(&root, &["add", "src"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("review");
+    let grant = || Scope::Meeting("review".into());
+    add(&index, Kind::Git, root, grant(), true);
+    let decision = add(&index, Kind::Obsidian, fixture.write("Rule.md",
+        "# Approved widget limit\nLímite aprobado de widgets. Máximo de ocho.\n"), grant(), true);
+    let draft = add(&index, Kind::Obsidian, fixture.write("Trial.md",
+        "# Propuesta pendiente\nPending proposal for widgets. Doce unidades.\n"), grant(), false);
+    let unrelated = add(&index, Kind::Obsidian, fixture.write("Office.md",
+        "# Propuesta pendiente\nPending proposal for cafeteria menus.\n"), grant(), true);
+    for query in [
+        "¿Qué límite de widgets usa la aplicación frente a lo aprobado?",
+        "Compare the widget limit in the code, the approved rule and the pending proposal.",
+    ] {
+        let find = |cloud| {
+            let mut notes = index.search_with_progress(scope, query, cloud, Some(Kind::Obsidian), 5, None, |_| true).unwrap();
+            notes.extend(index.search_with_progress(scope, query, cloud, Some(Kind::Git), 5, None, |_| true).unwrap());
+            merge_verified_hits(query, notes, 5)
+        };
+        let local = find(false);
+        assert_eq!(local.len(), 5);
+        assert!(local.iter().any(|hit| hit.source_id == decision.id));
+        assert!(local.iter().any(|hit| hit.source_id == draft.id));
+        assert!(local.iter().any(|hit| hit.kind == Kind::Git));
+        for hit in &local {
+            assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
+        }
+        let cloud = find(true);
+        assert!(cloud.iter().all(|hit| hit.source_id != draft.id && hit.source_id != unrelated.id));
+        assert!(cloud.iter().any(|hit| hit.source_id == decision.id));
+    }
+}
+
+#[test]
 fn inline_file_reference_survives_the_meeting_merge() {
     let fixture = Fixture::new();
     let index = fixture.index();
