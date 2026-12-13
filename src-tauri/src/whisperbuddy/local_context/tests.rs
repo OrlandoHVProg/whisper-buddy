@@ -680,6 +680,57 @@ fn public_input_and_output_conversions_keep_distinct_evidence() {
 }
 
 #[test]
+fn guarded_state_changes_rank_ahead_of_related_read_only_accessors() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/theme.rs", concat!(
+        "pub fn profile(&self) -> Profile { self.profile }\n",
+        "pub fn update_profile(&mut self, value: Profile) -> Result<(), Error> {\n",
+        "    if self.locked { return Err(Error::Locked); }\n",
+        "    self.profile = value;\n",
+        "    Ok(())\n",
+        "}\n",
+    ));
+    fixture.write("repo/src/public.rs", "pub fn show_profile_change() { render(); }\n");
+    git(&root, &["add", "src/theme.rs", "src/public.rs"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("theme");
+    add(&index, Kind::Git, root, Scope::Meeting("theme".into()), false);
+    for query in ["¿Cuándo se rechaza cambiar el perfil?", "When can a profile change fail?"] {
+        let hits = index.search(scope, query, false, 3).unwrap();
+        assert_eq!(hits[0].heading.as_deref(), Some("update_profile"));
+        assert!(hits[0].text.contains("self.locked"));
+        assert_eq!(index.resolve(scope, &hits[0].id).unwrap().hit.text, hits[0].text);
+        assert!(index.search(scope, query, true, 3).unwrap().is_empty());
+    }
+    assert_eq!(index.search(scope, "show_profile_change", false, 1).unwrap()[0].relative_path,
+        Path::new("src/public.rs"));
+}
+
+#[test]
+fn numeric_examples_distinguish_an_exact_branch_from_a_range() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/prefix.rs", concat!(
+        "fn parse_series(digit: u8) -> Result<Series, Error> {\n",
+        "  match digit { b'3' => Err(Error::Reserved), _ => Ok(Series::default()) }\n",
+        "}\n",
+    ));
+    fixture.write("repo/src/range.rs", concat!(
+        "fn parse_series(digit: u8) -> Result<Series, Error> {\n",
+        "  match digit { b'1'..=b'3' => Err(Error::Reserved), _ => Ok(Series::default()) }\n",
+        "}\n",
+    ));
+    git(&root, &["add", "src/prefix.rs", "src/range.rs"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("prefix");
+    add(&index, Kind::Git, root, Scope::Meeting("prefix".into()), false);
+    let hits = index.search(scope, "Where does the series parser reject 342?", false, 2).unwrap();
+    assert_eq!(hits[0].relative_path, Path::new("src/prefix.rs"));
+    assert_eq!(hits[1].relative_path, Path::new("src/range.rs"));
+}
+
+#[test]
 fn api_prose_identifies_the_declaration_without_extending_its_citation() {
     let (fixture, root, _) = graph_repo();
     let code = concat!(

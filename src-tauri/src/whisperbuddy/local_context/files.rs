@@ -2252,21 +2252,37 @@ impl SearchTerms {
         (if named { body | anchors } else { body }, score + self.behavior_signal(hit))
     }
 
-    /// Reward distinctions present in just a few *permitted* passages. Using
-    /// the shortlist avoids a second database scan and cannot count documents
-    /// behind another meeting's grants. Require more than a lone rare word.
     // A compact explanation can answer a behavior question more directly
     // than a call site. Count each concept once across adjacent comment
     // lines, using only the authorized shortlist to estimate specificity.
     fn reference_score(&self, text: &str, frequencies: &[usize], total: usize) -> i32 {
         let mut best = 0;
         let mut previous = 0;
+        let mut prose = 0u32;
+        let mut example = 0u32;
+        let mut fenced = false;
+        let mut illustrated = false;
         for line in text.lines().map(str::trim_start) {
             if !line.starts_with("///") && !line.starts_with("//!") && !line.starts_with("* ") {
                 previous = 0;
+                prose = 0;
+                example = 0;
+                fenced = false;
                 continue;
             }
+            if line.contains("```") {
+                fenced = !fenced;
+                example = 0;
+            }
             let words = self.coverage(line).0;
+            if fenced {
+                example |= words;
+                // An example illustrating the prose adds evidence when it
+                // repeats multiple concepts and also covers another aspect.
+                illustrated |= (example & prose).count_ones() >= 2 && example & !prose != 0;
+            } else {
+                prose |= words;
+            }
             let nearby = words | previous;
             previous = words;
             let concepts = nearby.count_ones();
@@ -2280,7 +2296,50 @@ impl SearchTerms {
             }
             best = best.max(8 * concepts.min(5) as i32 + 16 * rare.min(3));
         }
-        best
+        best + 28 * i32::from(illustrated)
+    }
+
+    // A receiver describes what an operation can do more reliably than
+    // names in adjacent examples. Match a property in the method name,
+    // require executable evidence, and leave literal queries untouched.
+    fn receiver_score(&self, hit: &super::ContextHit, sample: Option<u8>) -> i32 {
+        let Some(name) = hit.heading.as_deref() else { return 0 };
+        let first = hit.text.lines().next().unwrap_or_default().trim_start();
+        if !first.split_once("fn ").is_some_and(|(_, declaration)| declaration.starts_with(name)) {
+            return 0;
+        }
+        let body = hit.text.split("///").next().unwrap_or_default();
+        let mut score = 0;
+        if let Some(first_digit) = sample {
+            // If given a sample number, prefer a parser's branch selecting
+            // its first character over a general reference to the type.
+            if body.contains("Err(") && body.lines().any(|line| {
+                line.split_once("=>").is_some_and(|(pattern, _)| {
+                    let token = pattern.trim();
+                    !token.contains("..") && token.as_bytes().ends_with(&[b'\'', first_digit, b'\''])
+                })
+            }) {
+                // Prefer a value-producing conversion over a validation
+                // pass that only returns unit for the same branch.
+                let returns_value = first.split_once("-> Result<")
+                    .is_some_and(|(_, result)| !result.starts_with("()"));
+                score = 34 + 14 * i32::from(returns_value);
+            }
+        }
+        let property = self.coverage(name).0;
+        if property == 0 { return score; }
+        if first.contains("(&mut self") {
+            if first.contains("-> &mut ") && (self.creation || self.mutation) { score = 46; }
+            if first.starts_with("pub ") && body.contains("return Err(")
+                && (self.coverage("change modify").0 != 0 || sample.is_some()) {
+                score = score.max(64);
+            }
+        } else if first.contains("(&self)") && self.coverage("read").0 != 0
+            && name.split('_').all(|part| self.coverage(part).0 != 0)
+            && body.contains("match ") && body.contains("-> ") {
+            score = score.max(26);
+        }
+        score
     }
 
     // Public conversions often differ only by direction or return type.
@@ -2310,6 +2369,9 @@ impl SearchTerms {
         score
     }
 
+    /// Reward distinctions present in just a few *permitted* passages. Using
+    /// the shortlist avoids a second database scan and cannot count documents
+    /// behind another meeting's grants. Require more than a lone rare word.
     pub fn rank(
         &self,
         candidates: Vec<super::Candidate>,
@@ -2358,6 +2420,10 @@ impl SearchTerms {
         // documentation and its examples can themselves be the evidence.
         let reference_query = self.behavior && !self.creation && !self.mutation
             && self.coverage("serialize write encode export integer number index bool").0 == 0;
+        let sample = if self.behavior && !self.quantity {
+            self.exact.iter().find(|word| word.len() > 1 && word.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|word| word.bytes().next())
+        } else { None };
         let default = if self.behavior {
             self.coverage("default").0
         } else { 0 };
@@ -2397,6 +2463,9 @@ impl SearchTerms {
                     seen | context.get(&key).copied().unwrap_or(0)
                 });
                 let identifiers = self.coverage(&candidate.metadata).0;
+                if !self.prefers_tests() && !self.duration && !super::graphify::is_test_path(&hit.relative_path) {
+                    *weight += self.receiver_score(hit, sample);
+                }
                 if !self.prefers_tests() && !super::graphify::is_test_path(&hit.relative_path)
                     && mask.count_ones() >= 2 && !self.duration && !self.shortcut_lookup {
                     // A declaration can already receive a boost from its own
@@ -2559,6 +2628,32 @@ impl SearchTerms {
         ranked.sort_by_cached_key(|(candidate, _, weight)| {
             std::cmp::Reverse((self.exact_score(&candidate.hit), *weight))
         });
+        // Follow a direct call into a local implementation when two or
+        // more concepts are supported there. Restrict promotion to nearby
+        // scores and real code, preserving exact matches and their order.
+        if self.behavior && self.technical && !self.duration && !self.prefers_tests() && ranked.len() > 5 {
+            let caller = &ranked[0].0.hit;
+            let body = caller.text.split("///").next().unwrap_or_default();
+            if caller.kind == Kind::Git && is_code(&caller.relative_path) && self.exact_score(caller) == 0
+                && !body.trim_start().starts_with('<') {
+                let cutoff = ranked[3].2;
+                let direct = ranked.iter().enumerate().skip(4).take_while(|(_, (_, _, score))| *score + 28 >= cutoff)
+                    .find(|(_, (candidate, mask, _))| {
+                        let hit = &candidate.hit;
+                        hit.path == caller.path && hit.source_id == caller.source_id && mask.count_ones() >= 2
+                            && hit.heading.as_deref().is_some_and(|name| name.len() >= 5
+                                && hit.text.lines().next().is_some_and(|line| {
+                                    line.contains(name) && line.contains('(') && line.split_whitespace()
+                                        .take(5).any(|s| matches!(s, "fn" | "function" | "func" | "def" | "fun"))
+                                })
+                                && super::graphify_evidence::mentions_call(&hit.relative_path, body, name))
+                    }).map(|(i, _)| i);
+                if let Some(i) = direct {
+                    ranked[i].2 = (cutoff + 1).min(ranked[2].2);
+                    ranked[3..=i].rotate_right(1);
+                }
+            }
+        }
         if self.descriptive {
             // Among close alternatives, prefer covering a missing facet over
             // returning the same group of terms from several similar excerpts.
