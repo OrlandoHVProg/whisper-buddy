@@ -2432,6 +2432,58 @@ fn descriptive_flow_without_graph_keeps_the_verified_routine_and_its_limit() {
 }
 
 #[test]
+fn a_nested_declaration_keeps_its_branch_and_preserves_old_api_citations() {
+    let (fixture, root, _) = graph_repo();
+    let source = concat!(
+        "impl Sensor {\n",
+        "    /// Clamp a temperature reading.\n",
+        "    pub fn adjusted<T>(&self, raw: T) -> i32\n",
+        "    where\n",
+        "        T: Into<i32>,\n",
+        "    {\n",
+        "        let n = raw.into();\n",
+        "        if n < 0 {\n",
+        "            const FLOOR: i32 = -10;\n",
+        "            return n.max(FLOOR); // }\n",
+        "        }\n",
+        "        n\n",
+        "    }\n",
+        "    /// A separate operation.\n",
+        "    fn reset(&self) {}\n",
+        "}\n",
+    );
+    let path = fixture.write("repo/src/sensor.rs", source);
+    git(&root, &["add", "src/sensor.rs"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("sensor");
+    let grant = add(&index, Kind::Git, root, Scope::Meeting("sensor".into()), true);
+    for kind in [None, Some(Kind::Git)] {
+        let hits = index.search_with_progress(scope, "adjusted", true, kind, 5, None, |_| true).unwrap();
+        let hit = hits.iter().find(|h| h.heading.as_deref() == Some("adjusted")).unwrap();
+        let raw = hit.id.strip_suffix(COMPLETE_BODY_CITATION).unwrap();
+        assert_eq!((hit.start_line, hit.end_line), (2, 13));
+        assert_eq!(hit.text, source.lines().skip(1).take(12).collect::<Vec<_>>().join("\n"));
+        let reopened = index.resolve(scope, &hit.id).unwrap();
+        assert!(!reopened.changed);
+        assert_eq!(reopened.hit.text, hit.text);
+        assert_eq!(reopened.hit.id, hit.id);
+        let previous = index.resolve(scope, &format!("{raw}{API_CITATION}")).unwrap().hit;
+        assert_eq!((previous.start_line, previous.end_line), (2, 8));
+        let original = index.resolve(scope, raw).unwrap().hit;
+        assert_eq!((original.start_line, original.end_line), (3, 8));
+        assert!(index.resolve(meeting("other"), &hit.id).is_err());
+    }
+    let id = index.search(scope, "adjusted", true, 1).unwrap()[0].id.clone();
+    index.configure(&grant.id, false).unwrap();
+    assert!(index.search(scope, "adjusted", true, 1).unwrap().is_empty());
+    fs::write(path, source.replace("-10", "-11")).unwrap();
+    assert!(index.resolve(scope, &id).unwrap().changed);
+    index.revoke(&grant.id).unwrap();
+    assert!(index.resolve(scope, &id).is_err());
+}
+
+#[test]
 fn meeting_search_versions_only_attached_routine_prose_and_checks_permissions() {
     let (fixture, root, _) = graph_repo();
     let source = concat!(

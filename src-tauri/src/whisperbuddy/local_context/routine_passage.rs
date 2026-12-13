@@ -1,5 +1,5 @@
 //! Extend a cited fragment inside the same verified file. Only accept small,
-//! flush-left routines with a complete body and an unambiguous end.
+//! routines with a complete body and an unambiguous end.
 use super::{files::MAX_FRAGMENT_CHARS, graphify, ContextHit, Kind};
 use std::path::Component;
 
@@ -15,7 +15,87 @@ pub(super) fn align(hit: &mut ContextHit, source: &str, include_docs: bool) -> b
     true
 }
 
-fn passage(hit: &ContextHit, source: &str, include_docs: bool) -> Option<(usize, usize, String)> {
+// A local declaration creates its own index entry, even inside a branch.
+// Extend a verified signature only to its matching close, never past it.
+pub(super) fn complete_body(hit: &mut ContextHit, source: &str, declaration: usize) -> bool {
+    if hit.kind != Kind::Git || hit.heading.is_none() || !hit.text.contains('{') {
+        return false;
+    }
+    let Some((end, text)) = continued(hit, source, declaration) else {
+        return false;
+    };
+    hit.end_line = end;
+    hit.text = text;
+    true
+}
+
+fn continued(hit: &ContextHit, source: &str, declaration: usize) -> Option<(usize, String)> {
+    let rust = language(hit)?;
+    let first = hit.start_line.checked_sub(1)?;
+    let header = declaration.checked_sub(hit.start_line)?;
+    let len = hit.end_line.checked_sub(first)?;
+    if header >= len || len >= MAX_LINES {
+        return None;
+    }
+    let lines: Vec<_> = source.lines().skip(first).take(MAX_LINES).collect();
+    let next = lines.get(len)?.trim_start();
+    if !(next.starts_with("const ") || (rust && next.starts_with("static ")))
+        || lines[..len].join("\n").trim() != hit.text.trim()
+    {
+        return None;
+    }
+    let line = lines[header];
+    let indent = &line[..line.len() - line.trim_start().len()];
+    let decl = without_export(line.trim_start(), rust);
+    let decl = decl.strip_prefix("async ").unwrap_or(decl);
+    let (name, tail) = name_and_tail(decl.strip_prefix(if rust { "fn " } else { "function " })?)?;
+    if hit.heading.as_deref() != Some(name) || !tail.starts_with(['(', '<']) {
+        return None;
+    }
+    let offset = (line.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
+    let prefix = source.get(..offset)?;
+    if prefix.rfind("/*") > prefix.rfind("*/") || (!rust && prefix.matches('`').count() % 2 != 0) {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut tokens = Vec::new();
+    for (i, line) in lines.iter().enumerate().skip(header) {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let body = line.strip_prefix(indent)?.trim_end();
+        if line.len() > MAX_FRAGMENT_CHARS * 4 || body.contains("@example")
+            || body.trim_start().starts_with("///") || body.trim_start().starts_with("#[test")
+            || body.contains("```") || body.contains("~~~") || (i == len && depth == 0)
+        {
+            return None;
+        }
+        let boundary = matches!(body, "}" | "};") || (depth == 0 && matches!(body, "where" | "{"));
+        if i > header && !body.starts_with(char::is_whitespace) && !boundary {
+            return None;
+        }
+        let from = tokens.len();
+        tokenize(body, &mut tokens)?;
+        for token in &tokens[from..] {
+            match *token {
+                "{" => depth += 1,
+                ";" if depth == 0 => return None,
+                "}" => {
+                    depth = depth.checked_sub(1)?;
+                    if depth == 0 {
+                        let excerpt = &lines[..=i];
+                        return (i >= len && matches!(body, "}" | "};") && fits(excerpt))
+                            .then(|| (first + i + 1, excerpt.join("\n")));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+fn language(hit: &ContextHit) -> Option<bool> {
     let path = &hit.relative_path;
     if hit.kind != Kind::Git
         || graphify::is_test_path(path)
@@ -31,11 +111,15 @@ fn passage(hit: &ContextHit, source: &str, include_docs: bool) -> Option<(usize,
     {
         return None;
     }
-    let rust = match path.extension()?.to_str()? {
-        "rs" => true,
-        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => false,
-        _ => return None,
-    };
+    match path.extension()?.to_str()? {
+        "rs" => Some(true),
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => Some(false),
+        _ => None,
+    }
+}
+
+fn passage(hit: &ContextHit, source: &str, include_docs: bool) -> Option<(usize, usize, String)> {
+    let rust = language(hit)?;
     let first = hit.start_line.checked_sub(1)?;
     let len = hit.end_line.checked_sub(first)?;
     if !(1..=MAX_LINES).contains(&len) || hit.end_line > source.len() {
@@ -421,6 +505,32 @@ mod tests {
             dirty: false,
             allow_cloud: false,
         }
+    }
+
+    #[test]
+    fn body_continuation_requires_a_closed_local_scope_within_both_limits() {
+        let open = "export function read() {\n  if (ok) {\n";
+        let tail = "    const value = '}';\n    return value;\n  }\n}";
+        for (path, body) in [
+            ("src/read.ts", "    const n = 1;\n  }".to_owned()),
+            ("src/read.ts", "    const n = 1;\n  }\nfunction other() {}\n}".to_owned()),
+            ("src/read.ts", "    const n = `x`;\n  }\n}".to_owned()),
+            ("src/read.ts", format!("    const n = '{}';\n  }}\n}}", "a".repeat(MAX_FRAGMENT_CHARS))),
+            ("src/read.ts", format!("    const n = 1;\n{}  }}\n}}", "\n".repeat(MAX_LINES))),
+            ("src/read.test.ts", tail.to_owned()),
+            ("examples/read.ts", tail.to_owned()),
+        ] {
+            let source = format!("{open}{body}");
+            let mut hit = fragment(path, &source, 1, 2);
+            hit.heading = Some("read".into());
+            assert!(!complete_body(&mut hit, &source, 1));
+            assert_eq!(hit.end_line, 2);
+        }
+        let source = format!("{open}{tail}\nfunction other() {{}}");
+        let mut hit = fragment("src/read.ts", &source, 1, 2);
+        hit.heading = Some("read".into());
+        assert!(complete_body(&mut hit, &source, 1));
+        assert_eq!(hit.text, format!("{open}{tail}"));
     }
 
     #[test]

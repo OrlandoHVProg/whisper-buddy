@@ -246,8 +246,18 @@ struct Candidate {
 const API_CITATION: &str = ":api1";
 const ROUTINE_CITATION: &str = ":routine1";
 const DOCUMENTED_ROUTINE_CITATION: &str = ":routine2";
+const COMPLETE_BODY_CITATION: &str = ":body1";
 
 impl Candidate {
+    fn complete_body(&mut self, text: &str, declaration: usize) -> bool {
+        if !routine_passage::complete_body(&mut self.hit, text, declaration) {
+            return false;
+        }
+        self.hit.id = citation(&self.fragment_id, &self.hit.revision);
+        self.hit.id.push_str(COMPLETE_BODY_CITATION);
+        true
+    }
+
     fn align_routine(&mut self, text: &str, include_docs: bool) -> bool {
         if routine_passage::align(&mut self.hit, text, include_docs) {
             self.hit.id.push_str(if self.hit.text.starts_with("// ") {
@@ -1236,10 +1246,16 @@ impl Index {
                 candidate.hit.allow_cloud = allow_cloud;
                 candidate.hit.commit = file.commit;
                 candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
-                if !candidate.align_api(&file.text) && kind == Some(Kind::Git)
-                    && (graph_query.is_none()
-                        || (descriptive_flow && !graph_roots.contains(&candidate.source.root_id))) {
-                    candidate.align_routine(&file.text, true);
+                let declaration = candidate.hit.start_line;
+                let api = candidate.align_api(&file.text);
+                if graph_query.is_none()
+                    || (descriptive_flow && !graph_roots.contains(&candidate.source.root_id))
+                {
+                    let expanded = !api && kind == Some(Kind::Git)
+                        && candidate.align_routine(&file.text, true);
+                    if !expanded && candidate.hit.kind == Kind::Git {
+                        candidate.complete_body(&file.text, declaration);
+                    }
                 }
                 // Several local declarations may now point to the same body.
                 // Do not spend another slot on a passage fully covered above.
@@ -1567,6 +1583,13 @@ impl Index {
         candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
         candidate.hit.id = citation(&candidate.fragment_id, &candidate.hit.revision);
         let changed = revision != candidate.hit.revision;
+        if citation_id.ends_with(COMPLETE_BODY_CITATION) {
+            let declaration = candidate.hit.start_line;
+            candidate.align_api(&file.text);
+            if !candidate.complete_body(&file.text, declaration) && !changed {
+                return Err(tr("La función ya no está disponible", "The function is no longer available").into());
+            }
+        }
         if citation_id.ends_with(API_CITATION) && !candidate.align_api(&file.text) && !changed {
             return Err(tr("El pasaje de la API ya no está disponible", "The API passage is no longer available").into());
         }
@@ -1987,6 +2010,7 @@ fn parse_citation(id: &str) -> Result<(&str, &str)> {
     let id = id.strip_suffix(API_CITATION)
         .or_else(|| id.strip_suffix(ROUTINE_CITATION))
         .or_else(|| id.strip_suffix(DOCUMENTED_ROUTINE_CITATION))
+        .or_else(|| id.strip_suffix(COMPLETE_BODY_CITATION))
         .unwrap_or(id);
     let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]
