@@ -408,6 +408,54 @@ fn named_symbols_outrank_generic_inner_headings_in_a_mixed_index() {
 }
 
 #[test]
+fn spanish_review_questions_find_the_condition_across_a_declaration_boundary() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/access.ts", concat!(
+        "export function reviewAccess(account) {\n",
+        "  const version = account.previousVersion;\n",
+        "  if (version && account.inherited) return false;\n",
+        "  return account.reviewed;\n}\n",
+    ));
+    git(&root, &["add", "src/access.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("review");
+    add(&index, Kind::Git, root, Scope::Meeting("review".into()), false);
+    let query = "¿Qué revisión necesita la cuenta si la versión es heredada?";
+    let hits = index.search(scope, query, false, 5).unwrap();
+    let guard = hits.iter().find(|h| h.text.contains("account.inherited")).unwrap();
+    assert_eq!(index.resolve(scope, &guard.id).unwrap().hit.text, guard.text);
+    assert!(index.search(scope, query, true, 5).unwrap().is_empty());
+    assert!(index.search(meeting("other"), query, false, 5).unwrap().is_empty());
+}
+
+#[test]
+fn filtered_results_prefer_the_sql_predicate_to_a_list_of_column_names() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/access.sql",
+        "SELECT id, reviewed AND NOT inherited AS allowed FROM accounts WHERE enabled = 1;");
+    fixture.write("repo/src/columns.sql",
+        "SELECT id, reviewed, inherited, allowed FROM accounts WHERE enabled = 1;");
+    git(&root, &["add", "src/access.sql", "src/columns.sql"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    add(&index, Kind::Git, root, Scope::Meeting("access".into()), false);
+    let query = "¿El filtro permite cuentas revisadas con acceso heredado?";
+    let hits = index.search(meeting("access"), query, false, 5).unwrap();
+    assert!(hits.iter().any(|h| h.text.contains("reviewed, inherited")));
+    assert!(hits[0].text.contains("AND NOT inherited"));
+}
+
+#[test]
+fn bilingual_expansion_is_bounded_even_for_repeated_concepts() {
+    let text = "¿Qué revisión, revisiones, revision, review, revisado y revisada?";
+    let terms = files::SearchTerms::new(&text.repeat(100)).unwrap();
+    assert_eq!(terms.expression.matches("\"review\"*").count(), 1);
+    assert_eq!(terms.expression.matches("\"revis\"*").count(), 1);
+    assert_eq!(candidate_limit(terms.descriptive), 128);
+}
+
+#[test]
 fn nested_declarations_keep_their_own_citations_and_enclosing_search_terms() {
     let (fixture, root, _) = graph_repo();
     fixture.write(

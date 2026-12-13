@@ -1302,8 +1302,9 @@ impl SearchTerms {
             .iter().any(|phrase| lower.contains(phrase));
         let conditional = literal_words.iter().any(|w| matches!(w.as_str(),
             "if" | "when" | "unless" | "why" | "si" | "cuando" | "cuándo" | "cómo" | "como" |
-            "happens" | "pasa" | "ocurre" | "which" | "cuál" | "cual"))
-            || lower.contains("how does");
+            "happens" | "pasa" | "ocurre" | "which" | "cuál" | "cual" | "depende" | "condición"
+            | "condicion" | "condition" | "impide" | "evita" | "requires" | "requiere"))
+            || lower.contains("how does") || lower.contains("por qué") || lower.contains("por que");
         let shortcut_lookup = descriptive && !implementation && code_intent.is_none()
             && literal_words.iter().any(|w| matches!(w.as_str(),
                 "atajo" | "atajos" | "hotkey" | "shortcut" | "keybind" | "keybinding"))
@@ -1322,14 +1323,15 @@ impl SearchTerms {
             &["permis", "permission", "access", "acceso", "consent"],
             &["activ", "enabl", "habilit"],
             &["paus", "suspend"],
-            &["cerr", "close", "termin", "finish", "releas", "liber"],
+            &["cerr", "close", "dismiss", "termin", "finish", "releas", "liber"],
             &["dispositiv", "device"],
             &["entrada", "input"],
             &["salida", "output"],
             &["captur", "record", "grabac"],
             &["reunio", "reunió", "meeting"],
             &["bibliotec", "librar"],
-            &["recuent", "conteo", "count", "statistic"],
+            &["recuent", "conteo", "contar", "cuentan", "count", "statistic"],
+            &["filtr", "filter", "where"],
             &["petici", "solicit", "request", "ask"],
             &["cambi", "modific", "chang", "switch", "edit", "actualiz", "updat"],
             &["idioma", "lengua", "language", "locale"],
@@ -1386,6 +1388,11 @@ impl SearchTerms {
             &["admitid", "soport", "support", "compatib"],
             &["sistema", "system"],
             &["permit", "autoriz", "authoriz", "allow"],
+            &["hered", "inherit", "legacy", "legad", "antigu", "older"],
+            &["abri", "abro", "abre", "open"],
+            &["compart", "share"],
+            &["adjunt", "attachment", "attach"],
+            &["descart", "ignore", "discard", "skip"],
             &["automáti", "automati", "auto"],
             &["repet", "repit", "repeat", "duplic", "dedup"],
             &["nube", "cloud", "remot"],
@@ -1466,7 +1473,7 @@ impl SearchTerms {
         ];
         let mut seen_roots = HashSet::new();
         let calendar = words.iter().any(|w| w.starts_with("calendar"));
-        let consent = words.iter().any(|w| matches!(w.as_str(),
+        let consent = literal_words.iter().any(|w| matches!(w.as_str(),
             "consent" | "permission" | "allow" | "without" | "autorizar" | "permiso" | "consentimiento"));
         let groups: Vec<Vec<String>> = words
             .iter()
@@ -1478,8 +1485,15 @@ impl SearchTerms {
                     // Avoid expanding short conversational words into unrelated
                     // identifiers such as load, handle and version.
                     if matches!(word.as_str(), "lo" | "yo" | "han" | "hay" | "ya" | "va" | "pero"
-                        | "estoy" | "dos" | "más" | "todavía" | "than" | "none") {
+                        | "estoy" | "dos" | "más" | "todavía" | "than" | "none" | "me" | "le"
+                        | "te" | "les" | "nosotros" | "durante" | "podría" | "podria" | "pueden") {
                         return None;
+                    }
+                    // A revision can refer to a stored version or to a
+                    // review. The verb "revisar" retains its action sense.
+                    if matches!(word.as_str(), "revisión" | "revision" | "revisiones" | "revisions") {
+                        return seen_roots.insert("revis").then(|| vec![
+                            "revis".into(), "review".into(), "version".into()]);
                     }
                     if calendar && (word.starts_with("meeting") || word.starts_with("reuni")) {
                         return seen_roots.insert("event").then(|| vec![
@@ -1602,30 +1616,46 @@ impl SearchTerms {
     // At most 22 independent query concepts. Count distinct concepts, not
     // repetitions of the same word or translations of that word.
     fn coverage(&self, text: &str) -> (u32, i32, i32) {
+        self.coverage_in(text, &mut [0; 16], &mut 0)
+    }
+
+    fn ascii_mask(&self, word: &str) -> u32 {
+        let bytes = word.as_bytes();
+        let bucket = bytes[0].to_ascii_lowercase().wrapping_sub(b'a').min(26);
+        let mut mask = 0;
+        for (prefix, bit) in &self.prefixes[usize::from(bucket)] {
+            if bytes.get(..prefix.len()).is_some_and(|s| s.eq_ignore_ascii_case(prefix.as_bytes())) {
+                mask |= bit;
+            }
+        }
+        mask
+    }
+
+    // Keep proximity across line breaks when scanning executable prefixes,
+    // but report only the terms tested by the current line.
+    fn coverage_in(&self, text: &str, window: &mut [u32; 16], cursor: &mut usize) -> (u32, i32, i32) {
         let mut covered = 0u32;
         let mut nearest = 0;
         let mut compound = 0;
-        let mut window = [0u32; 16];
         let words = text.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty());
-        for (index, token) in words.enumerate() {
+        for token in words {
             let mut mask = 0;
             for word in token.split('_').filter(|w| w.len() >= 2) {
                 if word.is_ascii() {
                     // Most words in source and its metadata are lowercase.
                     // Avoid Unicode decomposition and temporary strings for
                     // those, while preserving case boundaries in identifiers.
-                    let bucket = word.as_bytes()[0].to_ascii_lowercase().wrapping_sub(b'a').min(26);
-                    for (prefix, bit) in &self.prefixes[usize::from(bucket)] {
-                        if word.as_bytes().get(..prefix.len()).is_some_and(|s| s.eq_ignore_ascii_case(prefix.as_bytes())) {
-                            mask |= bit;
-                        }
-                    }
+                    mask |= self.ascii_mask(word);
                     if !word.as_bytes().iter().skip(1).any(u8::is_ascii_uppercase) {
                         continue;
                     }
                 }
                 let whole = (!word.is_ascii()).then_some(word);
                 for part in whole.into_iter().chain(case_parts(word)).filter(|s| s.len() >= 2) {
+                    if part.is_ascii() {
+                        mask |= self.ascii_mask(part);
+                        continue;
+                    }
                     let folded = part.to_lowercase();
                     for (prefix, bit) in &self.prefixes[Self::bucket(&folded)] {
                         if folded.starts_with(prefix) {
@@ -1635,7 +1665,8 @@ impl SearchTerms {
                 }
             }
             covered |= mask;
-            window[index % window.len()] = mask;
+            window[*cursor] = mask;
+            *cursor = (*cursor + 1) % window.len();
             if mask != 0 {
                 let local = window.iter().fold(0u32, |acc, word| acc | word);
                 nearest = nearest.max(local.count_ones() as i32);
@@ -1692,7 +1723,10 @@ impl SearchTerms {
         // operation involving the requested concepts. Keep the original text
         // eligible (e.g. validation errors, SQL), and score executable names
         // separately without counting labels as identifiers.
-        let mut executable = String::new();
+        let mut names = 0u32;
+        let mut near = false;
+        let mut window = [0; 16];
+        let mut cursor = 0;
         let mut branch = false;
         let mut guards = 0;
         let mut tested = 0u32;
@@ -1705,16 +1739,19 @@ impl SearchTerms {
                 continue;
             }
             let prefix = line.split(['"', '\'', '`']).next().unwrap_or_default();
+            let (covered, nearby, _) = self.coverage_in(prefix, &mut window, &mut cursor);
+            names |= covered;
+            near |= nearby > 1;
             if self.duration && line.bytes().any(|b| b.is_ascii_digit()) {
                 let lower = prefix.to_ascii_lowercase();
                 interval |= ["ms", "duration", "second", "interval", "timeout", "millis"]
-                    .iter().any(|unit| lower.contains(unit));
+                    .iter().any(|unit| lower.contains(unit))
+                    || (prefix.contains("saturating_sub(") && (prefix.contains("now") || prefix.contains("time")));
             } else if self.conditional && (prefix.starts_with("if ") || prefix.starts_with("match ")
                 || prefix.contains("else if ")
                 || ["==", "!=", " => ", " > ", " < ", " >= ", " <= ", " ? ", "&&", "||"]
                     .iter().any(|op| prefix.contains(op))) {
                 guards += 1;
-                let covered = self.coverage(prefix).0;
                 tested |= covered;
                 // A comparison that computes a result is often the answer to
                 // the question; callers and labels can mention the same terms.
@@ -1724,13 +1761,9 @@ impl SearchTerms {
             branch |= prefix.starts_with("if ") || prefix.starts_with("match ")
                 || prefix.contains("return ") || prefix.contains(" ? ")
                 || prefix.contains("throw ") || prefix.contains("await ");
-            executable.push_str(prefix);
-            executable.push(' ');
         }
-        let (names, nearby, compound) = self.coverage(&executable);
         if names == 0 { return -5; }
-        let relation = (compound > 1 || nearby > 1) && branch;
-        let relationship = if relation { 6 } else if nearby > 1 { 2 } else { 0 };
+        let relationship = if near && branch { 6 } else if near { 2 } else { 0 };
         if self.duration {
             return relationship + if interval { 20 } else { 0 };
         }
@@ -1801,6 +1834,16 @@ impl SearchTerms {
             if self.behavior && hit.text.contains("SELECT ")
                 && (hit.text.contains(" WHERE ") || hit.text.contains(" IS NULL")) {
                 score += 10;
+                // SQL can define a filter in a computed column rather than
+                // the WHERE clause itself. Reward matching predicates, not
+                // every reference to the same table in a statement.
+                let predicates = hit.text.lines().filter(|line| {
+                    line.contains(" AND ") || line.contains(" OR ") || line.contains(" IN (")
+                        || line.contains(" CASE WHEN ")
+                }).fold(0u32, |seen, line| seen | self.coverage(line).0);
+                if predicates.count_ones() >= 2 {
+                    score += 5 * predicates.count_ones().min(4) as i32;
+                }
             }
             if self.behavior && self.conditional && hit.text.contains("=>")
                 && hit.text.contains("Err(") && hit.text.contains("Ok(") {
@@ -1898,6 +1941,36 @@ impl SearchTerms {
                 let identifiers = self.coverage(&candidate.metadata).0;
                 *weight += (near & !*mask).count_ones().min(2) as i32;
                 *weight += 2 * (identifiers & !*mask).count_ones().min(2) as i32;
+            }
+        }
+        // A declaration can end just before its guard or fallback. Prefer
+        // complementary evidence at that exact boundary, without joining
+        // fragments or fetching any passage outside the authorised shortlist.
+        if self.behavior && self.conditional && !self.duration && !self.prefers_tests() {
+            let mut boundaries = HashMap::new();
+            for (candidate, mask, _) in &ranked {
+                let hit = &candidate.hit;
+                if *mask != 0 && hit.kind == Kind::Git && is_code(&hit.relative_path)
+                    && !super::graphify::is_test_path(&hit.relative_path) {
+                    boundaries.insert((&hit.source_id, &hit.relative_path, hit.end_line), *mask);
+                }
+            }
+            let mut boosts = Vec::new();
+            for (i, (candidate, mask, _)) in ranked.iter().enumerate() {
+                let hit = &candidate.hit;
+                if *mask == 0 || hit.kind != Kind::Git { continue; }
+                let key = (&hit.source_id, &hit.relative_path, hit.start_line.saturating_sub(1));
+                let Some(previous) = boundaries.get(&key) else { continue };
+                let extra = (previous & !mask).count_ones();
+                if previous & mask != 0 && extra != 0 && hit.text.lines().any(|line| {
+                    let line = line.trim_start();
+                    line.starts_with("if ") || line.starts_with("return ") || line.starts_with("else ")
+                }) {
+                    boosts.push((i, 5 * extra.min(2) as i32));
+                }
+            }
+            for (i, boost) in boosts {
+                ranked[i].2 += boost;
             }
         }
         ranked.sort_by_cached_key(|(candidate, _, weight)| {

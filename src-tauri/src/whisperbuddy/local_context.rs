@@ -1221,13 +1221,19 @@ impl Index {
                 AND s.kind=?6 GROUP BY root_id
             )"
         );
+        // Sort only permitted row IDs and ranks. Fetch the passage, metadata
+        // and grant details once the bounded shortlist is known.
         let mut stmt = connection.prepare(&format!(
-            "WITH {grants} SELECT {CANDIDATE_COLUMNS}, bm25(local_fts,5.0,5.0,4.0,1.0) AS fts_rank
-            FROM local_fts JOIN local_fragments g ON local_fts.rowid=g.rowid
-            JOIN local_files f ON f.id=g.file_id JOIN grants ON grants.root_id=f.source_id
-            JOIN local_sources s ON s.id=grants.source_id
-            WHERE local_fts MATCH ?5
-            ORDER BY fts_rank,g.id LIMIT ?7"
+            "WITH {grants}, shortlist AS MATERIALIZED (
+                SELECT g.rowid AS fragment, grants.source_id, bm25(local_fts,5.0,5.0,4.0,1.0) AS fts_rank
+                FROM local_fts JOIN local_fragments g ON local_fts.rowid=g.rowid
+                JOIN local_files f ON f.id=g.file_id JOIN grants ON grants.root_id=f.source_id
+                WHERE local_fts MATCH ?5
+                ORDER BY fts_rank,g.id LIMIT ?7
+            )
+            SELECT {CANDIDATE_COLUMNS}, shortlist.fts_rank FROM shortlist
+            JOIN local_fragments g ON g.rowid=shortlist.fragment
+            JOIN local_files f ON f.id=g.file_id JOIN local_sources s ON s.id=shortlist.source_id"
         )).map_err(index_error)?;
         // A large Git repository can fill the mixed FTS shortlist before any
         // matching Obsidian note reaches the shared relevance ranking.
@@ -1254,6 +1260,8 @@ impl Index {
                 ranked.push(row.map_err(index_error)?);
             }
         }
+        // The outer SELECT need not preserve CTE order. Sort all granted
+        // kinds together by rank, then fragment ID for deterministic ties.
         let mut candidates = order_candidates(ranked);
         let link_queries = linked_note_queries(&candidates);
         if link_queries.is_empty() {
