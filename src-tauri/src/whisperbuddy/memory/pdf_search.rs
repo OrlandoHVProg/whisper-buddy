@@ -617,6 +617,9 @@ pub(super) fn interview(
         {
             continue;
         }
+        if !q.multi && !q.identifies_person(&passage) {
+            continue;
+        }
         if q.strict && !q.supports_focus(&passage) {
             // A company name, role and unrelated concepts on the same
             // page do not establish the requested attribute.
@@ -841,12 +844,15 @@ pub(super) fn interview(
     // Check the final selection. A supporting candidate dropped from
     // the provider's context must not authorize weaker neighbours.
     if q.multi
-        && (q.facts.constrained() || q.intent.attribute.is_some())
-        && !result
-            .iter()
-            .any(|page| q.facts.supports(&page.text) && q.supports_focus(&page.text))
+        && (q.facts.constrained() || q.intent.attribute.is_some() || q.intent.person.is_some())
+        && !result.iter().any(|page| {
+            q.facts.supports(&page.text)
+                && q.supports_focus(&page.text)
+                && q.identifies_person(&page.text)
+        })
     {
-        let translated = !q.facts.constrained()
+        let translated = q.intent.person.is_none()
+            && !q.facts.constrained()
             && !q.intent.literal
             && q.roles.len() >= 2
             && q.intent.attribute.as_deref().is_some_and(|topic| {

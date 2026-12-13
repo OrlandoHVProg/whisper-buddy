@@ -723,3 +723,26 @@ fn spending_responsibility_does_not_state_the_spend() {
     );
     assert_eq!(ask(&mut db, &m, query).len(), 1);
 }
+
+#[test]
+fn the_employer_and_role_do_not_identify_the_recruiter() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let query = "What is the name of the recruiter at Luna Studio?";
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &["Luna Studio. The recruiter will contact you on Monday."],
+        true,
+    );
+    assert!(ask(&mut db, &m, query).is_empty());
+    attach(
+        &mut db,
+        &m,
+        "offer.pdf",
+        &["Luna Studio. La reclutadora es Eva Loma."],
+        true,
+    );
+    assert_eq!(ask(&mut db, &m, query).len(), 1);
+}

@@ -7,6 +7,7 @@ pub(super) struct Intent {
     pub topic: String,
     pub literal: bool,
     pub attribute: Option<String>,
+    pub person: Option<String>,
 }
 
 fn broad(w: &str) -> bool {
@@ -186,8 +187,41 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
             }
         }
     }
+    let q = fold(&bounded);
+    let person = any(
+        &q,
+        &["name", "nombre", "apellido", "surname", "quien", "who"],
+    ) && any(
+        &q,
+        &[
+            "manager",
+            "director",
+            "supervisor",
+            "interviewer",
+            "entrevistador",
+            "jefe",
+            "jefa",
+            "recruiter",
+            "reclutador",
+            "mentor",
+            "responsable",
+            "contacto",
+            "contact",
+            "interlocutor",
+            "hiring",
+            "coordinator",
+            "coordinador",
+            "tutor",
+            "firmante",
+            "referee",
+            "referrer",
+            "person",
+            "persona",
+        ],
+    ) && !any(&q, &["phone", "correo", "email", "telefono", "extension"]);
     Intent {
         topic,
+        person: person.then_some(q),
         literal: words.iter().any(|(w, _)| label(&fold(w))),
         attribute: (!keys.is_empty()).then(|| keys.join(" ")),
     }
@@ -246,6 +280,77 @@ impl Question {
                 return true;
             }
             previous = current;
+        }
+        false
+    }
+
+    // A named contact is different from the name of the company asking
+    // for a reference. Ignore names already supplied in the question.
+    pub(super) fn identifies_person(&self, passage: &str) -> bool {
+        let Some(query) = self.intent.person.as_deref() else {
+            return true;
+        };
+        let lower = fold(passage);
+        if any(
+            &lower,
+            &[
+                "pendiente",
+                "pending",
+                "unknown",
+                "tbd",
+                "unnamed",
+                "desconocid",
+            ],
+        ) || [
+            "not assigned",
+            "no consta",
+            "not disclosed",
+            "sin asignar",
+            "no se indica",
+        ]
+        .iter()
+        .any(|s| lower.contains(s))
+        {
+            return true;
+        }
+        let mut start = true;
+        for chunk in passage.split_whitespace() {
+            let word = chunk.trim_matches(|c: char| !c.is_alphabetic());
+            let normalized = fold(word);
+            if !start
+                && word.starts_with(char::is_uppercase)
+                && word.len() > 2
+                && word.chars().any(char::is_lowercase)
+                && !query
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|q| q == normalized)
+                && !broad(&normalized)
+                && !matches!(
+                    normalized.as_str(),
+                    "monday"
+                        | "tuesday"
+                        | "wednesday"
+                        | "thursday"
+                        | "friday"
+                        | "saturday"
+                        | "sunday"
+                        | "january"
+                        | "february"
+                        | "march"
+                        | "april"
+                        | "may"
+                        | "june"
+                        | "july"
+                        | "august"
+                        | "september"
+                        | "october"
+                        | "november"
+                        | "december"
+                )
+            {
+                return true;
+            }
+            start = chunk.ends_with(['.', '?', '!']);
         }
         false
     }

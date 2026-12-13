@@ -538,6 +538,9 @@ impl Question {
         }
         let compare = compare && !personal_lookup;
         facts.expand(&mut terms);
+        if multi && !lookup {
+            intent.person = None;
+        }
         if facts.constrained() || (multi && !lookup) {
             intent.attribute = None;
         }
