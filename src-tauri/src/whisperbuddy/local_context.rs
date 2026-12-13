@@ -245,11 +245,16 @@ struct Candidate {
 // records that the verified declaration was shown with its own docs.
 const API_CITATION: &str = ":api1";
 const ROUTINE_CITATION: &str = ":routine1";
+const DOCUMENTED_ROUTINE_CITATION: &str = ":routine2";
 
 impl Candidate {
-    fn align_routine(&mut self, text: &str) -> bool {
-        if self.hit.kind == Kind::Git && routine_passage::align(&mut self.hit, text) {
-            self.hit.id.push_str(ROUTINE_CITATION);
+    fn align_routine(&mut self, text: &str, include_docs: bool) -> bool {
+        if routine_passage::align(&mut self.hit, text, include_docs) {
+            self.hit.id.push_str(if self.hit.text.starts_with("// ") {
+                DOCUMENTED_ROUTINE_CITATION
+            } else {
+                ROUTINE_CITATION
+            });
             return true;
         }
         false
@@ -1234,7 +1239,7 @@ impl Index {
                 if !candidate.align_api(&file.text) && kind == Some(Kind::Git)
                     && (graph_query.is_none()
                         || (descriptive_flow && !graph_roots.contains(&candidate.source.root_id))) {
-                    candidate.align_routine(&file.text);
+                    candidate.align_routine(&file.text, true);
                 }
                 // Several local declarations may now point to the same body.
                 // Do not spend another slot on a passage fully covered above.
@@ -1565,8 +1570,12 @@ impl Index {
         if citation_id.ends_with(API_CITATION) && !candidate.align_api(&file.text) && !changed {
             return Err(tr("El pasaje de la API ya no está disponible", "The API passage is no longer available").into());
         }
-        if citation_id.ends_with(ROUTINE_CITATION) && !candidate.align_routine(&file.text) && !changed {
-            return Err(tr("La función ya no está disponible", "The function is no longer available").into());
+        let documented = citation_id.ends_with(DOCUMENTED_ROUTINE_CITATION);
+        if documented || citation_id.ends_with(ROUTINE_CITATION) {
+            let aligned = candidate.align_routine(&file.text, documented);
+            if !changed && (!aligned || candidate.hit.id != citation_id) {
+                return Err(tr("La función ya no está disponible", "The function is no longer available").into());
+            }
         }
         Ok(ResolvedCitation {
             changed,
@@ -1975,7 +1984,10 @@ fn citation(id: &str, revision: &str) -> String {
 }
 
 fn parse_citation(id: &str) -> Result<(&str, &str)> {
-    let id = id.strip_suffix(API_CITATION).or_else(|| id.strip_suffix(ROUTINE_CITATION)).unwrap_or(id);
+    let id = id.strip_suffix(API_CITATION)
+        .or_else(|| id.strip_suffix(ROUTINE_CITATION))
+        .or_else(|| id.strip_suffix(DOCUMENTED_ROUTINE_CITATION))
+        .unwrap_or(id);
     let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]
         .into_iter()

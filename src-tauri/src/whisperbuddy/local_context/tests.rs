@@ -2432,6 +2432,54 @@ fn descriptive_flow_without_graph_keeps_the_verified_routine_and_its_limit() {
 }
 
 #[test]
+fn meeting_search_versions_only_attached_routine_prose_and_checks_permissions() {
+    let (fixture, root, _) = graph_repo();
+    let source = concat!(
+        "// Duración medida en milisegundos. Una muestra por pulso.\n",
+        "export function pulseDuration(count: number) {\n",
+        "  const stride = 4;\n",
+        "  return count * stride;\n",
+        "}\n",
+    );
+    let path = fixture.write("repo/src/timing.ts", source);
+    git(&root, &["add", "src/timing.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("timing");
+    let grant = add(&index, Kind::Git, root, Scope::Meeting("timing".into()), true);
+    let search = || index.search_with_progress(
+        scope, "pulseDuration", true, Some(Kind::Git), 5, None, |_| true,
+    ).unwrap();
+    let hits = search();
+    let hit = hits.iter().find(|h| h.heading.as_deref() == Some("pulseDuration")).unwrap();
+    assert_eq!((hit.start_line, hit.end_line), (1, 5));
+    assert_eq!(hit.text, source.trim_end());
+    let raw = hit.id.strip_suffix(DOCUMENTED_ROUTINE_CITATION).unwrap();
+    let original = index.resolve(scope, raw).unwrap().hit;
+    assert_eq!((original.start_line, original.end_line), (2, 2));
+    assert_eq!(original.text, source.lines().nth(1).unwrap());
+    let old = format!("{raw}{ROUTINE_CITATION}");
+    let previous = index.resolve(scope, &old).unwrap().hit;
+    assert_eq!(previous.id, old);
+    assert_eq!((previous.start_line, previous.end_line), (2, 5));
+    assert_eq!(previous.text, source.split_once('\n').unwrap().1.trim_end());
+    let reopened = index.resolve(scope, &hit.id).unwrap();
+    assert!(!reopened.changed);
+    assert_eq!(reopened.hit.text, hit.text);
+    assert_eq!(reopened.hit.id, hit.id);
+    assert!(index.revisions_current(scope, std::slice::from_ref(&hit.id)).unwrap());
+    assert!(index.resolve(meeting("elsewhere"), &hit.id).is_err());
+    index.configure(&grant.id, false).unwrap();
+    assert!(search().is_empty());
+    assert!(!index.resolve(scope, &hit.id).unwrap().hit.allow_cloud);
+    fs::write(&path, source.replace("milisegundos", "segundos")).unwrap();
+    assert!(!index.revisions_current(scope, std::slice::from_ref(&hit.id)).unwrap());
+    assert!(index.resolve(scope, &hit.id).unwrap().changed);
+    index.revoke(&grant.id).unwrap();
+    assert!(index.resolve(scope, &hit.id).is_err());
+}
+
+#[test]
 fn meeting_search_can_reopen_a_checked_helper_and_its_limit() {
     let (fixture, root, _) = graph_repo();
     let source = concat!(

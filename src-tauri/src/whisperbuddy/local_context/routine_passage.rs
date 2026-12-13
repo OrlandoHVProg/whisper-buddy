@@ -5,8 +5,8 @@ use std::path::Component;
 
 const MAX_LINES: usize = 42;
 
-pub(super) fn align(hit: &mut ContextHit, source: &str) -> bool {
-    let Some((start, end, text)) = passage(hit, source) else {
+pub(super) fn align(hit: &mut ContextHit, source: &str, include_docs: bool) -> bool {
+    let Some((start, end, text)) = passage(hit, source, include_docs) else {
         return false;
     };
     hit.start_line = start;
@@ -15,7 +15,7 @@ pub(super) fn align(hit: &mut ContextHit, source: &str) -> bool {
     true
 }
 
-fn passage(hit: &ContextHit, source: &str) -> Option<(usize, usize, String)> {
+fn passage(hit: &ContextHit, source: &str, include_docs: bool) -> Option<(usize, usize, String)> {
     let path = &hit.relative_path;
     if hit.kind != Kind::Git
         || graphify::is_test_path(path)
@@ -54,6 +54,7 @@ fn passage(hit: &ContextHit, source: &str) -> Option<(usize, usize, String)> {
     }
 
     let mut start = header(&lines[..=at])?;
+    let declaration = start;
     let routine = Routine::parse(&lines[start..], rust)?;
     let close = start + routine.len;
     if close <= at || (end > close && lines[close..end].iter().any(|s| !s.trim().is_empty())) {
@@ -111,6 +112,14 @@ fn passage(hit: &ContextHit, source: &str) -> Option<(usize, usize, String)> {
         start = index;
     }
 
+    // Never attach an adjacent helper's documentation to the requested routine.
+    if include_docs && start == declaration {
+        if let Some(first) = prose_start(&lines[..start]) {
+            if fits(&lines[first..stop]) {
+                start = first;
+            }
+        }
+    }
     if start == at && stop == end {
         return None;
     }
@@ -145,6 +154,31 @@ fn passage(hit: &ContextHit, source: &str) -> Option<(usize, usize, String)> {
         base.checked_add(stop)?,
         excerpt.join("\n"),
     ))
+}
+
+// Plain line comments only. Reject the entire block if it looks like a
+// directive, example, or disabled code. Never skip a blank or another item.
+fn prose_start(before: &[&str]) -> Option<usize> {
+    let mut start = before.len();
+    for line in before.iter().rev().take_while(|line| line.starts_with("//")) {
+        let text = line.strip_prefix("// ")?;
+        if before.len() - start >= 3
+            || text.len() > MAX_FRAGMENT_CHARS * 4
+            || !text.starts_with(char::is_alphabetic)
+            || !text.chars().all(|c| c.is_alphanumeric() || " .,:%-'".contains(c))
+            || text.split_whitespace().count() < 3
+            || text.split(|c: char| !c.is_alphabetic()).any(|word| {
+                matches!(word.to_ascii_lowercase().as_str(),
+                    "example" | "examples" | "ejemplo" | "ejemplos" | "todo" | "fixme"
+                    | "copyright" | "license" | "import" | "export" | "return" | "throw"
+                    | "const" | "var" | "let" | "fn")
+            })
+        {
+            return None;
+        }
+        start -= 1;
+    }
+    (start < before.len()).then_some(start)
 }
 
 fn fits(lines: &[&str]) -> bool {
@@ -357,6 +391,10 @@ fn tokenize<'a>(mut text: &'a str, out: &mut Vec<&'a str>) -> Option<()> {
 mod tests {
     use super::*;
 
+    fn align(hit: &mut ContextHit, source: &str) -> bool {
+        super::align(hit, source, true)
+    }
+
     fn fragment(path: &str, source: &str, start: usize, end: usize) -> ContextHit {
         ContextHit {
             id: "original".into(),
@@ -383,6 +421,56 @@ mod tests {
             dirty: false,
             allow_cloud: false,
         }
+    }
+
+    #[test]
+    fn complete_routine_includes_only_its_immediate_prose() {
+        let body = "export function duration() { return 45; }";
+        let source = format!("function other() {{ return 1; }}\n// Clock ticks per cycle.\n// Time is in seconds.\n{body}");
+        let mut hit = fragment("src/clock.ts", &source, 4, 4);
+        assert!(!super::align(&mut hit, &source, false));
+        assert!(align(&mut hit, &source));
+        assert_eq!((hit.start_line, hit.end_line), (2, 4));
+        assert_eq!(hit.text, source.split_once('\n').unwrap().1);
+        for prefix in [
+            "// Not attached to the function.\n",
+            "  // Not at the declaration level.",
+            "// return previous value",
+            "// const saved = getValue();",
+            "// oldRule(value);\n// Time is in seconds.",
+            "// Example input in seconds.",
+            "// Ejemplo de una consulta.",
+            "// @example\n// Time is in seconds.",
+            "// ```ts\n// Time is in seconds.",
+            "/*\n// Time is in seconds.",
+            "const s = `\n// Time is in seconds.",
+            "// See the other method.\nconst OTHER = 0;",
+        ] {
+            let source = format!("{prefix}\n{body}");
+            let at = source.lines().count();
+            let mut hit = fragment("src/clock.ts", &source, at, at);
+            assert!(!align(&mut hit, &source), "{prefix}");
+            assert_eq!(hit.text, body);
+        }
+        for path in ["examples/clock.ts", "src/clock.test.ts", "docs/clock.md"] {
+            let mut hit = fragment(path, &source, 4, 4);
+            assert!(!align(&mut hit, &source), "{path}");
+        }
+    }
+
+    #[test]
+    fn extra_prose_never_displaces_the_verified_body() {
+        let body = format!("function f() {{\n{}}}", "  run();\n".repeat(40));
+        let source = format!("// Time is in seconds.\n{body}");
+        let mut hit = fragment("clock.js", &source, 3, 3);
+        assert!(align(&mut hit, &source));
+        assert_eq!((hit.start_line, hit.end_line), (2, 43));
+        assert_eq!(hit.text, body);
+        let body = "function f() { return 1; }";
+        let source = format!("// Count is in {}.\n{body}", "a".repeat(MAX_FRAGMENT_CHARS));
+        let mut hit = fragment("clock.js", &source, 2, 2);
+        assert!(!align(&mut hit, &source));
+        assert_eq!(hit.text, body);
     }
 
     #[test]
