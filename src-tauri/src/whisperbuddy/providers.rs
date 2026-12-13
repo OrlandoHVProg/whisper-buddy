@@ -645,6 +645,18 @@ impl ProviderPrompt {
             ));
         }
     }
+
+    fn apply_live_auto_delivery(&mut self, length: ResponseLength) {
+        if matches!(length, ResponseLength::Detailed) {
+            return;
+        }
+        self.instructions.push_str(concat!(
+            "\nFor an automatic factual answer, give just the requested fact in the language of the question. ",
+            "Put the citation immediately after each fact. Skip introductions and spoken filler about sources. ",
+            "Keep every relevant number, unit and negation. Cite the approved decision and any later ",
+            "unapproved proposal separately. Keep the existing rules for SKIP, NO_CONTEXT and technical advice."
+        ));
+    }
 }
 
 fn key_name(key: &str) -> Result<&str, String> {
@@ -2218,6 +2230,9 @@ pub async fn wb_ask(
             prompt.apply_response_length(ask.response_length, ask.automatic);
             if ask.provider == Provider::GeminiLive {
                 prompt.apply_live_delivery(ask.response_length);
+                if ask.automatic {
+                    prompt.apply_live_auto_delivery(ask.response_length);
+                }
             }
         }
         let source_ids = dependencies.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();

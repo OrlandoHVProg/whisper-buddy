@@ -23,6 +23,7 @@ const indirectQuestion = /^(?:i was wondering|i(?:['’]d| would) (?:like|love) 
 const aboutTheCall = /\b(?:can (?:you|everyone|you all|you guys) (?:hear|see)|(?:is|are) (?:everyone|everybody|we all) here|are we good on time|shall we (?:get )?start(?:ed)?|how (?:are|have) you|how was your|how['’]s it going|(?:can|could) you (?:repeat|scroll|mute|unmute|zoom|speak up|say that again|share your screen)|who would have thought|who knew|where did i|what was i|what am i|did i\b|(?:me|nos|se me|se) (?:escuch|oy|ve)\p{L}*(?: bien)?$|se (?:ve|corta|congela) (?:mi|tu|la|el) (?:pantalla|audio|v[ií]deo|voz)\b|estamos todos|vamos bien de tiempo|^(?:empezamos|comenzamos|arrancamos)$|qu[eé] tal (?:el|la|tu|tus|las|los)\b|(?:puedes|podr[ií]as|pueden|podr[ií]an) (?:repetir|bajar|subir|silenciar|(?:des)?activar (?:(?:el|la|tu|su|mi) )?(?:micr[oó](?:fono)?|c[aá]mara|audio|v[ií]deo)\b|compartir pantalla|hablar m[aá]s)|me lo repites|qui[eé]n (?:iba a pensar|lo dir[ií]a)|d[oó]nde (?:dej[eé]|puse)|qu[eé] (?:iba a decir|estaba diciendo))/iu;
 // «And», «pero» or «entonces» introduce the question without being part of it.
 const lead = /^(?:and|but|also|y|pero|entonces|adem[aá]s|ahora)[,\s]+(?:¿\s*)?/iu;
+const pauseLead = /^(?:(?:wait|hold on|hang on)(?: (?:a|one) (?:sec(?:ond)?|moment|minute))?|(?:just (?:a|one)|one) (?:sec(?:ond)?|moment|minute)|(?:espera|esp[eé]rate|esperen|aguarda)(?: un (?:segundo|momento|minuto))?|un (?:segundo|momento|minuto))[,;:\s]+/iu;
 const bareFollowup = /^(?:why|how|when|where|which one|what about it|por qué|cómo|cuándo|dónde|cuál)(?:\s*[?？])?$/iu;
 const namingFollowup = /^(?:c[oó]mo se llama|what(?:['’]s| is) (?:it|this|that) called)(?:\s*[?？])?$/iu;
 const ambiguousSpanishOpening = /^(?:que|como|cuando|donde)\b/iu;
@@ -64,7 +65,10 @@ function asks(body: string) {
 }
 
 function questionBody(sentence: string, marked = markedQuestion(sentence)) {
-  return sentenceBody(marked ? `${marked}?` : sentence).replace(lead, "");
+  const body = sentenceBody(marked ? `${marked}?` : sentence).replace(lead, "");
+  // A request to pause can also introduce a statement. Only strip it from
+  // punctuated questions, then apply the usual filters to the remaining text.
+  return questionEnd.test(body) ? body.replace(pauseLead, "") : body;
 }
 
 function answersQuestion(question: string, next: string) {
@@ -174,6 +178,7 @@ export class AutoAnswer {
   private lastSent: Question | undefined;
   private seen = new Set<string>();
   private active?: Question;
+  private quiet?: { since: number; last: number; clockOffset: number };
 
   constructor(
     private ask: (text: string, segmentId: string) => void,
@@ -182,7 +187,26 @@ export class AutoAnswer {
     private missed?: (text: string, segmentId: string) => void,
   ) {}
 
-  feed(segment: Caption, final: boolean) {
+  // Remote peak RMS is reported about every 150 ms. Count only uninterrupted
+  // low levels below the first meter light, never a missing or stalled track.
+  liveLevel(level?: number) {
+    if (level === undefined || !(level >= 0 && level < 64)) {
+      this.quiet = undefined;
+      return;
+    }
+    const now = performance.now();
+    const quiet = this.recentQuiet(now);
+    if (quiet) quiet.last = now;
+    else this.quiet = { since: now, last: now, clockOffset: Date.now() - now };
+  }
+
+  private recentQuiet(now: number) {
+    const quiet = this.quiet;
+    if (quiet && now >= quiet.last && now - quiet.last <= 320
+      && Math.abs(Date.now() - now - quiet.clockOffset) <= 50) return quiet;
+  }
+
+  feed(segment: Caption, final: boolean, liveStartedMs?: number) {
     if (this.seen.has(segment.id)) return;
     const text = segment.text.trim();
     const context = this.previousContext;
@@ -201,6 +225,7 @@ export class AutoAnswer {
       && gapAfter(question.segment, segment) < (correction ? contextMs : continuationMs);
 
     if (!final) {
+      this.quiet = undefined;
       if (related && (correction || withdrawn.test(text) || isFollowup(text))) {
         this.clearTimer();
         this.cancelActive(question);
@@ -265,12 +290,13 @@ export class AutoAnswer {
     }
     const next = { segment, text: complete };
     this.previousQuestion = next;
-    this.schedule(next);
+    const explicit = direct && questionEnd.test(text) && !followup && !joined && !trailingTag.test(text);
+    this.schedule(next, explicit ? liveStartedMs : undefined);
   }
 
-  private schedule(next: Question) {
+  private schedule(next: Question, liveStartedMs?: number) {
     this.pending = next;
-    this.timer = setTimeout(() => {
+    const dispatch = () => {
       this.timer = undefined;
       this.pending = undefined;
       if (this.active) {
@@ -280,7 +306,28 @@ export class AutoAnswer {
       this.lastSent = next;
       this.active = next;
       this.ask(next.text, next.segment.id);
-    }, this.delay);
+    };
+    const now = performance.now();
+    const quiet = this.recentQuiet(now);
+    const { startMs, endMs } = next.segment;
+    // Clock time alone can include a stalled decoder or a reconnection.
+    // Only credit silence actually observed after the last voiced sample.
+    if (quiet && liveStartedMs !== undefined && Number.isSafeInteger(liveStartedMs) && liveStartedMs > 0
+      && Number.isSafeInteger(startMs) && Number.isSafeInteger(endMs) && startMs >= 0 && endMs > startMs) {
+      const age = Date.now() - liveStartedMs - endMs;
+      const overlap = quiet.last - Math.max(now - age, quiet.since);
+      if (age <= 2_500 && overlap >= 300 && this.delay > 220) {
+        const wait = Math.max(220, Math.ceil(this.delay - overlap));
+        this.timer = setTimeout(() => {
+          // A fresh quiet reading during the grace period is mandatory.
+          const current = performance.now();
+          if (this.recentQuiet(current) === quiet && quiet.last > now) dispatch();
+          else this.timer = setTimeout(dispatch, Math.max(0, this.delay - (current - now)));
+        }, wait);
+        return;
+      }
+    }
+    this.timer = setTimeout(dispatch, this.delay);
   }
 
   private clearTimer() {
@@ -307,6 +354,7 @@ export class AutoAnswer {
 
   reset() {
     this.clearTimer();
+    this.quiet = undefined;
     this.cancelActive();
     this.pending = undefined;
     this.previous = undefined;

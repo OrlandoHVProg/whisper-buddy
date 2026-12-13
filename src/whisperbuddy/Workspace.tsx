@@ -317,6 +317,7 @@ export function Workspace() {
   const stopping = useRef(false);
   const currentId = useRef("");
   const currentAuto = useRef(false);
+  const liveAutoStartedMs = useRef<number>();
   const request = useRef<{ id: string; automatic: boolean; focusSegmentId?: string; text: string }>();
   const askRef = useRef<(text: string, automatic: boolean, focusSegmentId?: string) => void>(() => {});
   const loadingTurns = useRef<{ meetingId: string; confirmed: Map<string, Segment> }>();
@@ -369,6 +370,8 @@ export function Workspace() {
     : active && provider.startsWith("gemini_") && !providerKeyReady ? t("Comprobando clave", "Checking key")
     : savingOptions ? t("Guardando ajustes", "Saving settings") : undefined;
   currentAuto.current = auto && !muted && !blockedReason && Boolean(selected && selected === activeMeeting.current);
+  liveAutoStartedMs.current = currentAuto.current && provider === "gemini_live" && !reconnectSource
+    ? record?.meeting.captureStartedMs : undefined;
   const report = useCallback((error: unknown) => setFailure(errorText(error)), []);
   const requestLatestReply = useCallback((meetingId: string) => {
     answerLatest.current?.(meetingId);
@@ -459,13 +462,21 @@ export function Workspace() {
     const unlisten = [
       on<CaptureStatus>("wb-capture", (status) => {
         if (status.meetingId !== currentId.current) return;
+        if (status.channel === "system") {
+          automaton.current?.liveLevel(liveAutoStartedMs.current && status.state === "live" && !status.transcription
+            ? status.level : undefined);
+        }
         const interrupted = status.transcription?.state === "failed"
           && liveTracks.get(status.channel)?.transcription?.state !== "failed";
         liveTracks.update(status);
         if (interrupted) setCaptions((previous) => Object.fromEntries(
           Object.entries(previous).filter(([, caption]) => caption.channel !== status.channel)));
       }),
-      on<{ meetingId: string }>("wb-gap", ({ meetingId }) => { if (meetingId === currentId.current) void load(meetingId).catch(report); }),
+      on<{ meetingId: string }>("wb-gap", ({ meetingId }) => {
+        if (meetingId !== currentId.current) return;
+        automaton.current?.liveLevel();
+        void load(meetingId).catch(report);
+      }),
       on<CaptionEvent>("wb-caption", ({ meetingId, segment, isFinal, confirmed }) => {
         if (meetingId !== currentId.current) return;
         const updateCaption = () => setCaptions((previous) => {
@@ -495,7 +506,8 @@ export function Workspace() {
           updateCaption();
         }
         if (currentAuto.current && !optionsWrite.current && meetingId === activeMeeting.current && segment.text.trim()) {
-          automaton.current?.feed(segment, isFinal);
+          const recorded = confirmed?.id === segment.id && confirmed.endMs === segment.endMs;
+          automaton.current?.feed(segment, isFinal, recorded ? liveAutoStartedMs.current : undefined);
         }
       }),
       on<{ meetingId: string; message: string }>("wb-capture-error", ({ meetingId, message }) => { if (meetingId === currentId.current) report(message); }),

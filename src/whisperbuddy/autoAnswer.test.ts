@@ -27,6 +27,13 @@ describe("Automatic answer question detection", () => {
     "Cuéntame cómo resolviste ese desacuerdo.",
     "¿Cómo diseñarías el servicio si aumenta la carga?",
     "Okay, could you explain what changed in the migration",
+    "Wait a second, how many users can join the trial now?",
+    "Hang on, which account owns the invoice?",
+    "Just a moment, what happens when the import fails?",
+    "Okay, hold on a minute, can we approve the rollout?",
+    "Un momento, qué fecha acordamos para las pruebas?",
+    "Espera un segundo, quién valida el presupuesto?",
+    "Espérate, podemos publicar el informe ahora?",
     "Puedes explicar cómo revisaste los criterios de aceptación",
     "Do you use Redis?",
     "¿Usas Redis en producción?",
@@ -55,6 +62,18 @@ describe("Automatic answer question detection", () => {
     "???",
     "¿?",
     "Oh, right?",
+    "Wait a second, um...",
+    "Un momento, por favor.",
+    "Hold on, can everyone hear me?",
+    "Espera un segundo, me escuchas bien?",
+    "Wait a second, how many users can join is still under review.",
+    "Un momento, podemos activar la integración el lunes.",
+    "Wait a second, she asked how many customers were accepted?",
+    "Espera, nos preguntaron quién revisaba los permisos.",
+    "Hold on a minute, “Who owns the checklist?”",
+    "Espera un momento, ¿quién lo diría?",
+    "Wait a second, who would have thought?",
+    "Hang on, what does that mean? Basically, it resets the counter.",
     "So, you know?",
     "¿Me explico?",
     "How are you doing?",
@@ -106,6 +125,76 @@ describe("Automatic answer turn handling", () => {
     return { ask, cancel, auto: new AutoAnswer(ask, cancel) };
   }
 
+  function liveQuestion() {
+    const { auto, ask } = detector();
+    const remote = caption("live", "Which plan did we approve?");
+    const origin = Date.now() - remote.endMs - 250;
+    auto.liveLevel(8);
+    for (let i = 0; i < 6; i++) {
+      vi.advanceTimersByTime(150);
+      auto.liveLevel(19);
+    }
+    return { auto, ask, remote, origin };
+  }
+
+  it("credits observed remote silence for an explicit Live question but waits for fresh quiet and cancellation", () => {
+    const { auto, ask, remote, origin } = liveQuestion();
+    auto.feed(remote, true, origin);
+    vi.advanceTimersByTime(150);
+    auto.liveLevel(16);
+    vi.advanceTimersByTime(69);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(remote.text, remote.id);
+  });
+
+  it("only credits the measured quiet interval after the end of the turn", () => {
+    const { auto, ask, remote, origin } = liveQuestion();
+    auto.feed(remote, true, origin + 600); // Voice ended 550 ms ago.
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(150);
+      auto.liveLevel(31);
+    }
+    vi.advanceTimersByTime(149);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(remote.text, remote.id);
+  });
+
+  it.each(["other provider", "no question mark", "future", "delayed ASR", "unknown end", "stale meter",
+    "gap", "reconnected", "new audio", "no fresh level", "clock jump"])("keeps the full delay for %s", (condition) => {
+    const { auto, ask, remote, origin } = liveQuestion();
+    if (condition === "no question mark") remote.text = "Which plan did we approve";
+    if (condition === "unknown end") remote.endMs = remote.startMs;
+    if (condition === "stale meter") vi.advanceTimersByTime(350);
+    if (condition === "reconnected") { auto.liveLevel(); auto.liveLevel(3); }
+    const start = condition === "other provider" ? undefined : condition === "future" ? origin + 2_000
+      : condition === "delayed ASR" ? origin - 2_000 : origin;
+    auto.feed(remote, true, start);
+    vi.advanceTimersByTime(150);
+    if (condition !== "no fresh level") auto.liveLevel(15);
+    if (condition === "clock jump") vi.setSystemTime(Date.now() + 400);
+    if (condition === "gap") auto.liveLevel();
+    if (condition === "new audio") auto.liveLevel(540);
+    vi.advanceTimersByTime(849);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(remote.text, remote.id);
+  });
+
+  it("restarts the full quiet period on a new partial and honors a reset during Live grace", () => {
+    const { auto, ask, remote, origin } = liveQuestion();
+    auto.feed(remote, true, origin);
+    vi.advanceTimersByTime(150);
+    auto.liveLevel(15);
+    auto.feed(caption("more", "Um, okay", 1_800), false);
+    vi.advanceTimersByTime(999);
+    expect(ask).not.toHaveBeenCalled();
+    auto.reset();
+    vi.advanceTimersByTime(1_000);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("waits for a final remote turn and one second of quiet", () => {
     const { auto, ask } = detector();
     const remote = caption("remote", "How should we export the billing record?");
@@ -113,6 +202,16 @@ describe("Automatic answer turn handling", () => {
     auto.feed(remote, false);
     vi.advanceTimersByTime(1_500);
     expect(ask).not.toHaveBeenCalled();
+    auto.feed(remote, true);
+    vi.advanceTimersByTime(999);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(remote.text, remote.id);
+  });
+
+  it("keeps the original question and turn after a spoken pause request", () => {
+    const { auto, ask } = detector();
+    const remote = caption("trial", "Wait a second, how many users can join the trial now?");
     auto.feed(remote, true);
     vi.advanceTimersByTime(999);
     expect(ask).not.toHaveBeenCalled();

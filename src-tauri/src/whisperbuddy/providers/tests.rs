@@ -1755,6 +1755,30 @@ fn live_trims_only_digital_silence_outside_the_voice_window() {
 }
 
 #[test]
+fn live_auto_delivery_keeps_evidence_and_detailed_answers_intact() {
+    let turns = [transcript("policy", "30 days approved.", 3_000),
+        transcript("suggestion", "90 days pending.", 33_000)];
+    for mode in [ResponseLength::Brief, ResponseLength::Standard, ResponseLength::Detailed] {
+        let mut prompt = automatic_prompt("How long?", &prompt_test_meeting(), &turns, false);
+        prompt.apply_response_length(mode, true);
+        prompt.apply_live_delivery(mode);
+        let evidence = prompt.evidence.clone();
+        let previous = prompt.instructions.clone();
+        prompt.apply_live_auto_delivery(mode);
+        assert_eq!(prompt.evidence, evidence);
+        assert!(prompt.instructions.starts_with(&previous));
+        if matches!(mode, ResponseLength::Detailed) {
+            assert_eq!(prompt.instructions, previous);
+        } else {
+            let extra = &prompt.instructions[previous.len()..];
+            assert!(extra.contains("citation immediately after each fact"));
+            assert!(extra.contains("unapproved proposal separately"));
+            assert!(extra.contains("SKIP, NO_CONTEXT"));
+        }
+    }
+}
+
+#[test]
 fn gemini_live_only_shortens_simple_facts_in_brief_mode() {
     for length in [ResponseLength::Brief, ResponseLength::Standard, ResponseLength::Detailed] {
         let mut prompt = automatic_prompt(
