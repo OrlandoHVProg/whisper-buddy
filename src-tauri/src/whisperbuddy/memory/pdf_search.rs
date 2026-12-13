@@ -705,6 +705,9 @@ pub(super) fn interview(
         if (!q.multi || q.lookup) && !q.identifies_person(&passage) {
             continue;
         }
+        if !q.explicit_subject(&passage, name_terms, q.preferred(role)) {
+            continue;
+        }
         if q.strict && !q.matches_statement(&passage, name_terms) {
             continue;
         }
@@ -725,21 +728,18 @@ pub(super) fn interview(
                 && (q.intent.head.is_none()
                     || q.intent.action && same && matches != 0
                     || matches.count_ones() >= 2);
-            // Without a recognized attribute or an action, a lone
-            // topical term on a page about the right employer is weak
-            // evidence for a specific multi-word field.
-            if q.intent.attribute.is_none()
-                && focus.count_ones() >= 2
-                && matches.count_ones() < 2
-                && (!q.intent.action || q.intent.literal)
+            // In a translated lookup the sentence must carry more
+            // than a name or the unit requested. Use the independent
+            // semantic signal only for an authorized, relevant file.
+            if !same
                 && !q.multi
                 && !topical_translation
+                && focus.count_ones() >= 2
+                && matches.count_ones() < 2
+                && topical.count_ones() < 2
+                && !named
+                && !q.preferred(role)
             {
-                continue;
-            }
-            // An unsupported field cannot be established by two
-            // unrelated mentions spread across the whole page.
-            if q.intent.head.is_some() && !q.intent.action && same && !q.supports_focus(&passage) {
                 continue;
             }
             if !q.supports_focus(&passage)

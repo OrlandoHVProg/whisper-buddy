@@ -555,10 +555,88 @@ impl Question {
                 && hits != 0
                 && (evidence.count_ones() >= minimum
                     || core
+                        && (!self.facts.metric() || !self.intent.subjects.is_empty())
                         && supported_topics >= minimum
                         && self.intent.action
                         && !self.intent.literal)
         })
+    }
+
+    // A reference to a project, organization or event can occur on
+    // many pages that never state the requested property. Check the
+    // informative part of a direct question independently of its scope.
+    pub(super) fn explicit_subject(&self, passage: &str, names: u32, preferred: bool) -> bool {
+        if self.multi || !self.strict {
+            return true;
+        }
+        let intent = &self.intent;
+        let topics = self.coverage(&intent.topic) & !names;
+        let matches = self.coverage(passage) & topics;
+        let same = self.same_language(passage);
+        // An explicitly requested source can describe a tool or
+        // method by its name. Preserve an answer about an action with
+        // independent lexical support. Never infer a specific value.
+        if preferred
+            && intent.action
+            && !intent.literal
+            && !self.facts.constrained()
+            && matches != 0
+            && (self.coverage(passage) & !names).count_ones() >= 2
+        {
+            return true;
+        }
+        if let Some(head) = intent.head.as_deref() {
+            let category = any(
+                head,
+                &[
+                    "date",
+                    "fecha",
+                    "year",
+                    "ano",
+                    "day",
+                    "dia",
+                    "hora",
+                    "time",
+                    "porcentaje",
+                    "percentage",
+                    "cantidad",
+                    "amount",
+                    "tool",
+                    "herramient",
+                    "metodo",
+                    "method",
+                    "forma",
+                    "manner",
+                    "manera",
+                    "way",
+                    "use",
+                    "uso",
+                    "responsable",
+                    "persona",
+                    "person",
+                ],
+            );
+            let key = self.coverage(head) & !names;
+            if !category
+                && key != 0
+                && key & matches == 0
+                && (same || intent.literal || !intent.action)
+                && !self.facts.has_unit()
+                && (!self.facts.constrained() || self.facts.unbound_value())
+            {
+                return false;
+            }
+        }
+        if !self.facts.constrained()
+            && intent.attribute.is_none()
+            && topics.count_ones() >= 2
+            && matches.count_ones() < 2
+            && (same || intent.literal)
+            && intent.subjects.is_empty()
+        {
+            return false;
+        }
+        true
     }
 
     pub(super) fn same_language(&self, text: &str) -> bool {

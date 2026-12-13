@@ -336,7 +336,8 @@ impl Facts {
     pub(super) fn new(q: &str, compare: bool) -> Self {
         // The object of "who approves a price / date change?" is a
         // person, not a calendar date or an amount.
-        let actor = !compare && matches!(words(q).next(), Some("who" | "quien" | "quienes"));
+        let question = q.rsplit_once('¿').map_or(q, |(_, tail)| tail);
+        let actor = !compare && matches!(words(question).next(), Some("who" | "quien" | "quienes"));
         let measure = if compare { None } else { Measure::requested(q) };
         let value = if compare || actor {
             None

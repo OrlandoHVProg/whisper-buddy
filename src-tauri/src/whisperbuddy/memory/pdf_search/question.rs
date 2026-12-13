@@ -800,6 +800,27 @@ mod tests {
     }
 
     #[test]
+    fn interview_attribute_and_project_are_separate_evidence() {
+        let q = Question::new("What supplier manufactured the wheels for our delivery carts?");
+        assert!(!q.explicit_subject(
+            "Our delivery carts have four wheels and the carts are red.",
+            0,
+            false
+        ));
+        assert!(q.explicit_subject(
+            "The supplier for our delivery cart wheels is Cedar.",
+            0,
+            false
+        ));
+        let q = Question::new("¿Para qué fecha se reservó la sala de formación?");
+        assert!(q.explicit_subject(
+            "La sala de formación está reservada para el 12 de marzo.",
+            0,
+            false
+        ));
+    }
+
+    #[test]
     fn interview_relative_clauses_can_link_a_result_and_a_requirement() {
         for raw in [
             "Where does my output stand relative to the requirement?",
