@@ -468,6 +468,38 @@ fn action_queries_distinguish_a_draft_from_deletion_and_literal_names() {
 }
 
 #[test]
+fn a_named_symbol_at_the_end_is_in_the_first_pass() {
+    let question = "Which function combines approved delivery dates across different regions in plan_shipping_dates?";
+    let terms = files::SearchTerms::new(question).unwrap();
+    assert_eq!(terms.precise_expression.as_deref(), Some("\"plan_shipping_dates\""));
+    assert!(terms.expression.contains("delivery"));
+}
+
+#[test]
+fn inline_file_reference_survives_the_meeting_merge() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let scope = meeting("current");
+    let query = "Which schema version does the orders.db file use?";
+    let path = fixture.write(
+        "Storage.md",
+        "# Runtime\nThe `Orders.db` file uses revision 22.\n\n# Legacy\nThe `orders.db.old` file uses revision 10.",
+    );
+    add(&index, Kind::Obsidian, path, Scope::Meeting("current".into()), false);
+    let notes = index.search(scope, query, false, 5).unwrap();
+    let terms = files::SearchTerms::new(query).unwrap();
+    let stored = notes.iter().find(|h| h.text.contains("revision 22")).unwrap();
+    let other = notes.iter().find(|h| h.text.contains("revision 10")).unwrap();
+    assert!(terms.exact_score(stored) > terms.exact_score(other));
+    let mut code = other.clone();
+    code.kind = Kind::Git;
+    code.text = "let schema = version(orders, file);".into();
+    let merged = merge_verified_hits(query, vec![code, stored.clone()], 1);
+    assert_eq!(merged[0].id, stored.id);
+    assert!(index.search(scope, query, true, 5).unwrap().is_empty());
+}
+
+#[test]
 fn integer_width_requires_an_explicit_bit_unit() {
     let typed = files::SearchTerms::new("¿Cómo se guarda un entero de 16 bits?").unwrap();
     let counted = files::SearchTerms::new("¿Cómo se guardan 16 enteros?").unwrap();

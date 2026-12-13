@@ -1778,7 +1778,15 @@ impl SearchTerms {
                 prefixes[Self::bucket(&term)].push((term, 1 << index));
             }
         }
-        let precise = words
+        // A user often gives the symbol at the end of a long question.
+        // Generic words can fill the short exact pass before its declaration
+        // is even considered. Keep the broad pass as the fallback.
+        let precise_words = if !descriptive && !identifiers.is_empty() {
+            &identifiers
+        } else {
+            &words
+        };
+        let precise = precise_words
             .iter()
             .filter(|word| word.chars().count() >= 4)
             .take(6)
@@ -2533,6 +2541,15 @@ impl SearchTerms {
             .any(|term| !relative.is_empty() && term == &relative)
         {
             return 7;
+        }
+        // Inline code is a stronger reference to a file than sharing its
+        // extension or mentioning the same words elsewhere in the note.
+        if candidate.kind == Kind::Obsidian && self.exact.iter().any(|term| {
+            term.rsplit_once('.').is_some_and(|(stem, ext)| {
+                !stem.is_empty() && ext.chars().any(char::is_alphabetic)
+            }) && candidate.text.to_lowercase().contains(&format!("`{term}`"))
+        }) {
+            return 5;
         }
         // In a natural question, a single common noun is not an explicit
         // reference to an equally named heading or source file.
