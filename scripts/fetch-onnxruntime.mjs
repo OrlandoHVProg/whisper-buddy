@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stages the pinned ONNX Runtime library for the Apple Silicon bundle.
+// Stage the pinned ONNX Runtime and local retrieval model for the Apple Silicon bundle.
 // The app loads it only when running a local ONNX model.
 
 import { createHash } from "crypto";
@@ -71,6 +71,7 @@ try {
   }
   mkdirSync(outDir, { recursive: true });
   await stageMac();
+  execFileSync("/bin/bash", [join(root, "scripts", "stage-e5.sh")], { stdio: "inherit" });
 } catch (error) {
   console.error(`[fetch-onnxruntime] ${error.message}`);
   process.exitCode = 1;

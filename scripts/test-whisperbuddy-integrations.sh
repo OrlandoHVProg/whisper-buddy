@@ -17,6 +17,8 @@ xcrun --sdk macosx clang -arch arm64 -fobjc-arc -fblocks -mmacosx-version-min=11
 
 if [[ -n "${WHISPERBUDDY_TEST_APP:-}" ]]; then
   codesign --verify --deep --strict "$WHISPERBUDDY_TEST_APP"
+  bash scripts/stage-e5.sh --verify "$WHISPERBUDDY_TEST_APP/Contents/Resources/e5"
+  cmp docs/licenses/multilingual-e5-MIT.txt "$WHISPERBUDDY_TEST_APP/Contents/Resources/LICENSE-Multilingual-E5.txt"
   codesign --display --entitlements - --xml "$WHISPERBUDDY_TEST_APP" > "$wb_fixture_dir/entitlements.plist"
   /usr/libexec/PlistBuddy -c 'Print NSCalendarsFullAccessUsageDescription' "$WHISPERBUDDY_TEST_APP/Contents/Info.plist" >/dev/null
   test "$(/usr/libexec/PlistBuddy -c 'Print com.apple.security.personal-information.calendars' "$wb_fixture_dir/entitlements.plist")" = true

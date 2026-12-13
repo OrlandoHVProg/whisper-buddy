@@ -10,7 +10,9 @@ const PAGE_LIMIT: usize = 3;
 const WINDOW: usize = 112;
 const MAX_CHARS: usize = 760;
 
+mod encoder;
 mod facts;
+mod semantic;
 mod terms;
 use facts::Facts;
 use terms::{CONCEPTS, CV, GENERIC, JOB, PREP};
@@ -33,6 +35,7 @@ struct Question {
     compare: bool,
     multiple: bool,
     timed: bool,
+    lookup: bool,
     facts: Facts,
 }
 
@@ -112,57 +115,141 @@ impl Question {
         {
             roles.push(CV);
         }
-        let compare = multiple
-            || roles.len() > 1
-            || (any(&q, &["sirve", "servir", "qualif", "suitab"])
-                && any(&q, &["caso", "entrevist", "example", "interview"]))
-            || q.contains("y cual en")
-            || q.contains("and which in")
-            || q.contains("pasar de")
-            || q.contains("switch from")
-            || q.contains("change from")
-            || q.contains("still need")
-            || q.contains("me faltan")
-            || any(
+        let comparative = any(
+            &q,
+            &[
+                "compar",
+                "contrast",
+                "frente",
+                "versus",
+                "both",
+                "ambos",
+                "cumpl",
+                "exceed",
+                "fewer",
+                "alcanz",
+                "brecha",
+                "gap",
+                "sobran",
+                "than",
+                "sufficient",
+                "suficient",
+                "qualif",
+                "encaj",
+                "servir",
+                "cambiari",
+                "same",
+                "differ",
+                "diferenc",
+                "coincid",
+                "ajustar",
+                "basta",
+                "match",
+                "adapta",
+                "correspond",
+                "align",
+                "relate",
+                "enough",
+                "equival",
+                "similar",
+                "fit",
+                "margen",
+                "shortfall",
+                "supero",
+                "instead",
+                "sirve",
+                "suitab",
+            ],
+        ) || q.split_whitespace().any(|w| matches!(w, "meet" | "meets"))
+            || [
+                "pasar de",
+                "switch from",
+                "change from",
+                "still need",
+                "me faltan",
+                "me quedan",
+                "y cual en",
+                "and which in",
+            ]
+            .iter()
+            .any(|t| q.contains(t));
+        let compound = any(&q, &["and", "y"])
+            && any(
                 &q,
                 &[
-                    "compar",
-                    "contrast",
-                    "diferenc",
-                    "differ",
-                    "frente",
-                    "versus",
-                    "both",
-                    "ambos",
-                    "coincid",
-                    "match",
-                    "fit",
-                    "encaj",
-                    "brecha",
-                    "gap",
-                    "margen",
-                    "sobran",
-                    "shortfall",
-                    "exceed",
-                    "supero",
-                    "meet",
-                    "cumpl",
-                    "alcanza",
-                    "encaja",
-                    "than",
-                    "instead",
-                    "necesitar",
+                    "also", "ademas", "guia", "practic", "rehears", "sheet", "manual", "mock",
+                    "ensay", "workbook", "notes", "notas", "cuaderno", "posting", "vacante",
+                    "resume", "cv", "oferta",
                 ],
             );
+        let compare =
+            multiple || comparative || roles.len() > 1 || named_subjects(raw).len() > 1 || compound;
+        // A posting can use "my" without requiring the candidate's history.
+        // Separate genuine arithmetic from the choice to diversify sources.
+        let derived = comparative
+            || compare
+                && any(
+                    &q,
+                    &[
+                        "mas",
+                        "menos",
+                        "over",
+                        "under",
+                        "still",
+                        "sobran",
+                        "falta",
+                        "margen",
+                        "left",
+                        "short",
+                        "recortar",
+                        "remaining",
+                        "exceso",
+                    ],
+                );
+        if compare
+            && !roles.contains(&CV)
+            && any(
+                &q,
+                &[
+                    "my",
+                    "mis",
+                    "tu",
+                    "your",
+                    "previous",
+                    "logro",
+                    "trabaje",
+                    "dirigi",
+                    "usaba",
+                    "hice",
+                    "realice",
+                    "used",
+                    "worked",
+                    "managed",
+                    "led",
+                    "delivered",
+                    "achieved",
+                ],
+            )
+        {
+            roles.push(CV);
+        }
         // Preserve the tail of long spoken questions. These often end
         // with the project or skill the interviewer actually asks about.
         let words: Vec<_> = raw.split_whitespace().collect();
         let mut terms = if words.len() > 32 {
-            context_query(&format!(
-                "{} {}",
-                words[..12].join(" "),
-                words[words.len() - 20..].join(" ")
-            ))
+            // Combine the beginning, middle and end *after* tokenization.
+            let mut query = context_query(raw);
+            let tail = context_query(&words[words.len() - 16..].join(" "));
+            query.terms.truncate(20);
+            for (term, weight) in tail.terms {
+                if query.terms.len() == 32 {
+                    break;
+                }
+                if !query.terms.iter().any(|(t, _)| t == &term) {
+                    query.terms.push((term, weight));
+                }
+            }
+            query
         } else {
             context_query(raw)
         };
@@ -172,7 +259,7 @@ impl Question {
         for (mut alternatives, _) in terms.terms.clone() {
             if alternatives
                 .iter()
-                .any(|w| [CV, PREP, JOB, GENERIC].iter().any(|set| any(w, set)))
+                .all(|w| [CV, PREP, JOB, GENERIC].iter().any(|set| any(w, set)) && w != "listen")
             {
                 continue;
             }
@@ -198,8 +285,29 @@ impl Question {
         if !strong.is_empty() {
             terms.terms = strong;
         }
+        let facts = Facts::new(&q, derived);
+        facts.expand(&mut terms);
+        // The text of a proper name cannot by itself answer a direct
+        // lookup. Keep open questions and comparisons eligible for paraphrases.
+        let lookup = !compare
+            && !facts.constrained()
+            && [
+                "what is ",
+                "what was ",
+                "what are ",
+                "which ",
+                "what specific ",
+                "cual es ",
+                "cual era ",
+                "cual fue ",
+                "cuales son ",
+                "que tipo de ",
+            ]
+            .iter()
+            .any(|prefix| q.contains(prefix));
         Self {
-            facts: Facts::new(&q, compare),
+            facts,
+            lookup,
             multiple,
             timed: any(
                 &q,
@@ -258,6 +366,7 @@ fn passage(
     timed: bool,
     hits: &[(usize, u32)],
     weights: &[usize; 32],
+    meaning: semantic::Match,
 ) -> Option<(usize, String)> {
     let tokens: Vec<_> = text.split_whitespace().collect();
     // A concrete time is better evidence for a duration question than
@@ -312,7 +421,17 @@ fn passage(
             start = from;
         }
     }
-    let score = best?;
+    let score = best.unwrap_or_default();
+    if best.is_none() && meaning.boost < 24 {
+        return None;
+    }
+    if best.is_none() || (meaning.boost >= 36 && score < 20) {
+        start = meaning
+            .center
+            .saturating_sub(WINDOW / 2)
+            .min(tokens.len().saturating_sub(WINDOW));
+    }
+    let score = score + meaning.boost.min(90) / 2;
     // split_whitespace returns slices of the original string. Keep its
     // punctuation and line breaks rather than synthesizing a quotation.
     let first = tokens[start].as_ptr() as usize - text.as_ptr() as usize;
@@ -562,27 +681,68 @@ pub(super) fn interview(
         )
         .map_err(db_error)?;
     let mut shortlist = Vec::new();
-    let mut counts = [0usize; 32];
     for row in rows {
         let entry = row.map_err(db_error)?;
         let hits = q.matches(&entry.3);
+        shortlist.push((entry, hits));
+    }
+    // FTS can have zero overlap between a question and its translation.
+    // Fetch missing pages through the exact same consent view. This is
+    // bounded even for scans with hundreds of pages.
+    if shortlist.len() < 20 && (q.compare || !q.roles.is_empty()) && !q.facts.constrained() {
+        let mut extra = tx
+            .prepare_cached(
+                "SELECT d.id,d.name,p.page,substr(p.text,1,16000)
+          FROM accessible_documents d JOIN pages p ON p.document_id=d.id
+          WHERE d.target_id=?1 AND (NOT ?2 OR d.allow_gemini=1) AND length(trim(p.text))>0
+          ORDER BY p.page,d.name,d.id LIMIT 20",
+            )
+            .map_err(db_error)?;
+        let rows = extra
+            .query_map(params![meeting.id, cloud], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(db_error)?;
+        for row in rows {
+            let item = row.map_err(db_error)?;
+            if shortlist
+                .iter()
+                .any(|((id, _, page, _), _)| *page == item.2 && *id == item.0)
+            {
+                continue;
+            }
+            let hits = q.matches(&item.3);
+            shortlist.push((item, hits));
+            if shortlist.len() == 20 {
+                break;
+            }
+        }
+    }
+    let mut counts = [0usize; 32];
+    for (_, hits) in &shortlist {
         let mask = hits.iter().fold(0, |acc, (_, m)| acc | m);
         for (i, n) in counts.iter_mut().enumerate() {
             if mask & (1 << i) != 0 {
                 *n += 1;
             }
         }
-        shortlist.push((entry, hits));
     }
     let mut weights = counts.map(|n| 2 + shortlist.len() / (1 + n));
     // A repeated header can contain several words of a proper name.
     // Keep those terms for page selection without letting them drown
     // out the actual question in a distant paragraph.
     let names = named_subjects(query);
-    for name in names.iter().filter(|_| q.compare || !q.roles.is_empty()) {
+    let mut name_terms = 0u32;
+    for name in &names {
         for (_, mask) in q.matches(name) {
+            name_terms |= mask;
             for (i, w) in weights.iter_mut().enumerate() {
-                if mask & (1 << i) != 0 {
+                if (q.compare || !q.roles.is_empty()) && mask & (1 << i) != 0 {
                     *w = 1;
                 }
             }
@@ -602,12 +762,35 @@ pub(super) fn interview(
         .filter(|((_, _, page, _), _)| *page == 1)
         .filter_map(|((id, name, _, text), _)| document_role(name, text).map(|r| (id.clone(), r)))
         .collect();
+    let semantic =
+        if !q.facts.constrained() && (q.compare || !q.roles.is_empty()) && shortlist.len() > 1 {
+            semantic::rank(
+                query,
+                &shortlist
+                    .iter()
+                    .map(|(entry, _)| entry.3.as_str())
+                    .collect::<Vec<_>>(),
+                &names,
+            )
+        } else {
+            vec![semantic::Match::default(); shortlist.len()]
+        };
     let mut candidates = Vec::new();
-    for ((id, name, page, text), hits) in shortlist {
-        let Some((score, passage)) = passage(&text, q.timed, &hits, &weights) else {
+    for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
+        let Some((score, passage)) = passage(&text, q.timed, &hits, &weights, meaning) else {
             continue;
         };
         let named = linked.contains(&id);
+        if q.lookup
+            && !names.is_empty()
+            && (!named
+                || !q
+                    .matches(&passage)
+                    .iter()
+                    .any(|(_, mask)| mask & !name_terms != 0))
+        {
+            continue;
+        }
         if !q.facts.supports(&passage) {
             continue;
         }
@@ -632,47 +815,63 @@ pub(super) fn interview(
         // Prefer the named organization at the document level. Repeating
         // its heading on every line does not earn extra passage points.
         let bonus = 16 * usize::from(q.preferred(role)) + 36 * usize::from(q.compare && named);
-        candidates.push((score + bonus, source(id, name, page, passage), role));
+        let body = fold(&text).split_whitespace().collect::<Vec<_>>().join(" ");
+        let entities = names
+            .iter()
+            .take(32)
+            .enumerate()
+            .fold(0u32, |mask, (i, n)| {
+                if body.contains(n) {
+                    mask | (1 << i)
+                } else {
+                    mask
+                }
+            });
+        candidates.push((
+            score + bonus,
+            source(id, name, page, passage),
+            role,
+            entities,
+            meaning.clauses,
+        ));
     }
     candidates.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));
     if let Some(&(top, ..)) = candidates.first() {
         candidates.retain(|(score, ..)| q.compare || *score * 3 >= top);
     }
-    // Preserve the best evidence for each requested role before spending
-    // the remaining slots on another page or on a second offer.
     if q.compare {
-        let mut next = 1;
-        while next < candidates.len().min(PAGE_LIMIT) {
+        let mut entities = 0u32;
+        let mut clauses = 0u8;
+        for next in 0..candidates.len().min(PAGE_LIMIT) {
             let (selected, rest) = candidates.split_at_mut(next);
-            let fresh_doc = |s: &Source| {
-                !selected
+            let mut best = 0;
+            let mut high = 0;
+            for (i, (score, source, role, mask, covered)) in rest.iter().enumerate() {
+                let new_doc = !selected
                     .iter()
-                    .any(|(_, other, _)| other.document_id == s.document_id)
-            };
-            let index = rest
-                .iter()
-                .position(|(_, source, role)| {
-                    q.preferred(*role)
-                        && fresh_doc(source)
-                        && ((q.multiple && *role == Some(JOB))
-                            || !selected.iter().any(|(_, _, r)| r == role))
-                })
-                .or_else(|| {
-                    if selected.len() == 1 || q.multiple {
-                        rest.iter().position(|(_, s, _)| fresh_doc(s))
-                    } else {
-                        None
-                    }
-                });
-            if let Some(i) = index {
-                rest[..=i].rotate_right(1);
+                    .any(|(_, s, ..)| s.document_id == source.document_id);
+                let new_role = q.preferred(*role)
+                    && new_doc
+                    && ((q.multiple && *role == Some(JOB))
+                        || !selected.iter().any(|(_, _, r, ..)| r == role));
+                let gain = score
+                    + 40 * (mask & !entities).count_ones() as usize
+                    + 12 * (covered & !clauses).count_ones() as usize
+                    + 110 * usize::from(new_role)
+                    + 38 * usize::from(new_doc && (next == 1 || q.multiple));
+                if gain > high {
+                    best = i;
+                    high = gain;
+                }
             }
-            next += 1;
+            rest[..=best].rotate_right(1);
+            entities |= rest[0].3;
+            clauses |= rest[0].4;
         }
     }
     Ok(candidates
         .into_iter()
         .take(PAGE_LIMIT)
-        .map(|(_, s, _)| s)
+        .map(|(_, s, ..)| s)
         .collect())
 }

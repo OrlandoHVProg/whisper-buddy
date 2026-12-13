@@ -18,6 +18,8 @@ open src-tauri/target/release/bundle/macos/WhisperBuddy.app
 
 La aplicación se genera en `src-tauri/target/release/bundle/macos/WhisperBuddy.app` con firma ad hoc. La compilación usa dependencias públicas de npm, crates.io y PyPI. El script descarga ONNX Runtime 1.24.2 para arm64 del paquete oficial de Microsoft y verifica el archivo y la biblioteca extraída por SHA-256. Los modelos de voz se descargan al elegirlos en la app. [ONNX Runtime 1.24.2](https://pypi.org/project/onnxruntime/1.24.2/) · [Primera reunión](whisperbuddy.md#primera-reunión).
 
+El desarrollo con Tauri y la compilación en macOS, incluida la de CI, ejecutan `node scripts/fetch-onnxruntime.mjs`. Ejecútalo también antes de `cargo test`. La primera vez descarga de Hugging Face [Multilingual E5 Small y su tokenizador](licenses/NOTICE-Models.txt) (129 MiB en total). El script verifica ambos SHA-256 y reutiliza los archivos válidos en `src-tauri/ort/e5`, que Git ignora. La app los incluye en `Contents/Resources/e5` y puede usarlos sin conexión. Para verificar la copia local sin descargar nada, ejecuta `bash scripts/stage-e5.sh --verify src-tauri/ort/e5`.
+
 Para trabajar con recarga de la interfaz, ejecuta `source scripts/macos-env.sh` y `npm run tauri -- dev`. Cierra antes la app instalada si ambas compilaciones usan el identificador de distribución. Usa datos ficticios o una cuenta de macOS dedicada para validar una migración.
 
 ## Ejecutar las pruebas

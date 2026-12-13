@@ -426,3 +426,67 @@ fn a_total_does_not_determine_the_size_of_a_subset() {
     assert_eq!(pages.len(), 1);
     assert!(pages[0].text.contains("24 are accessible"));
 }
+
+#[test]
+fn direct_lookups_require_more_than_the_organization_or_an_unrelated_date() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "listing.pdf",
+        &[
+            "Luna Studio. Public launch in May 2023. The license can be renewed.",
+            "Luna Studio. The annual budget is pending approval. We employ 42 staff.",
+        ],
+        true,
+    );
+    for q in [
+        "What is the mascot of Luna Studio?",
+        "¿Cuál fue el lema de Luna Studio?",
+        "What is the license expiry date at Luna Studio?",
+        "¿Cuántos clientes tiene Luna Studio?",
+    ] {
+        assert!(ask(&mut db, &m, q).is_empty(), "{q}");
+    }
+    for q in [
+        "¿Cuál es el presupuesto anual de Luna Studio?",
+        "How many employees does Luna Studio have?",
+    ] {
+        let pages = ask(&mut db, &m, q);
+        assert_eq!(pages.first().and_then(|s| s.page), Some(2), "{q}");
+    }
+}
+
+#[test]
+#[ignore = "requires staged multilingual model and ONNX Runtime"]
+fn a_translation_without_keyword_overlap_still_obeys_live_pdf_consent() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let cv = attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &[
+            "Organised an art exhibition for a group of painters.",
+            "Built an early warning system to predict flooding in rivers after heavy rainfall.",
+        ],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "role.pdf",
+        &["Oferta para un especialista en hidrología. Necesitamos alertas de crecidas."],
+        true,
+    );
+    let q = "¿Cómo encaja mi CV con la oferta para avisar de inundaciones?";
+    let pages = ask(&mut db, &m, q);
+    assert!(pages
+        .iter()
+        .any(|s| s.document_id.as_ref() == Some(&cv.id) && s.page == Some(2)));
+    set_consent(&db, &m.id, &cv.id, false).unwrap();
+    assert!(ask(&mut db, &m, q)
+        .iter()
+        .all(|s| s.document_id.as_ref() != Some(&cv.id)));
+}

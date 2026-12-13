@@ -78,6 +78,7 @@ def check_contents(volume, config):
     require(all(item.is_dir() or item.is_file() for item in entries), "unexpected bundle item")
     require({item.relative_to(contents) for item in entries if item.is_file()} == manifest,
             "unexpected or missing bundle files")
+    run("/bin/bash", ROOT / "scripts/stage-e5.sh", "--verify", contents / "Resources/e5")
     # The update archive preserves modes from the mounted image. A private
     # build umask must not prevent a second Mac account from launching it.
     for item in [app, *entries]:

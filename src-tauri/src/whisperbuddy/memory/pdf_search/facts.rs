@@ -20,8 +20,8 @@ const FIELDS: &[&[&str]] = &[
     ],
     &["grade", "gpa", "calificac", "puntuac", "score", "marks"],
     &["visado", "visa", "patrocin", "sponsor"],
-    &["telefono", "telephone", "phone", "tel"],
-    &["correo", "email", "mail"],
+    &["telefono", "telephone", "phone", "tel", "movil", "celular"],
+    &["correo", "email", "mail", "e-mail"],
     &["domicil", "postal", "postcode", "address", "direccion"],
     &["vacacion", "holiday", "vacation", "pto"],
     &["bonus", "bono", "incentiv", "comision", "commission"],
@@ -32,8 +32,100 @@ const FIELDS: &[&[&str]] = &[
     &["relocation", "reubicac", "mudanza"],
     &["dietas", "allowance", "reembols", "reimburs"],
     &["overtime", "extraordinarias"],
-    &["version", "release"],
+    &["version", "revision"],
     &["invoice", "factura"],
+];
+const LOOKUPS: &[&[&str]] = &[
+    &["referral", "referido", "recomendado por"],
+    &["expiry", "expir", "caduc", "vencimiento"],
+    &["signature", "firmante", "suscrito por", "signed by"],
+    &[
+        "surname",
+        "apellido",
+        "last name",
+        "full name",
+        "nombre completo",
+    ],
+    &["extension telefonica", "phone extension", "direct dial"],
+    &[
+        "fecha limite",
+        "deadline",
+        "due date",
+        "plazo de entrega",
+        "due by",
+    ],
+    &[
+        "name of the manager",
+        "nombre del responsable",
+        "managed by",
+        "supervised by",
+        "a cargo de",
+    ],
+    &["referee", "reference letter", "carta de recomendacion"],
+    &[
+        "contract type",
+        "tipo de contrato",
+        "contractual",
+        "indefinido",
+        "temporary",
+        "part time",
+        "full time",
+    ],
+    &[
+        "university",
+        "universidad",
+        "facultad",
+        "faculty",
+        "college",
+    ],
+    &["tuition", "matricula", "registration fee"],
+    &[
+        "ciudad",
+        "city",
+        "municipio",
+        "town",
+        "localidad",
+        "based in",
+        "ubicad",
+        "situad",
+    ],
+    &[
+        "certification number",
+        "credential id",
+        "numero de certificado",
+        "numero de credencial",
+    ],
+    &["licencia", "license", "licence"],
+    &["financiacion", "funding", "financiado", "funded"],
+    &["divisa", "currency", "moneda"],
+    &["headquarters", "sede central", "oficina central"],
+    &["precio", "price", "tarifa", "fee"],
+    &["profit", "beneficio neto", "ganancia"],
+    &["turnover", "revenue", "facturacion", "ingresos"],
+    &["descuento", "discount"],
+    &["expenses", "gastos", "spending"],
+    &[
+        "carbon footprint",
+        "huella de carbono",
+        "emisiones",
+        "emissions",
+    ],
+    &[
+        "baja parental",
+        "parental leave",
+        "paternidad",
+        "maternidad",
+    ],
+    &["employee id", "numero de empleado", "codigo de empleado"],
+    &[
+        "service level agreement",
+        "sla",
+        "acuerdo de nivel de servicio",
+    ],
+    &["codigo postal", "postal code", "postcode"],
+    &["severance", "indemnizacion por despido"],
+];
+const MEDIA: &[&[&str]] = &[
     &[
         "check-out",
         "checkout",
@@ -94,9 +186,26 @@ impl Facts {
     pub(super) fn new(q: &str, compare: bool) -> Self {
         let mut fields: Vec<_> = FIELDS
             .iter()
+            .chain(MEDIA.iter())
             .copied()
             .filter(|group| contains_field(q, group))
             .collect();
+        if !compare
+            && any(
+                q,
+                &[
+                    "which", "what", "how", "when", "where", "cuant", "que", "cual", "donde",
+                    "cuando", "name", "nombre", "exact", "concret",
+                ],
+            )
+        {
+            fields.extend(
+                LOOKUPS
+                    .iter()
+                    .copied()
+                    .filter(|group| contains_field(q, group)),
+            );
+        }
         if q.contains("cuanto paga") || q.contains("how much does") && any(q, &["pay"]) {
             fields.push(&[
                 "pay",
@@ -127,7 +236,15 @@ impl Facts {
             &["coste", "costo", "cost", "precio", "price", "tarifa", "fee"],
             &["aforo", "capacity"],
             &["tirada", "print run", "copies", "ejemplar"],
-            &["headcount", "team size", "tamano del equipo"],
+            &["headcount", "team size", "tamano del equipo", "plantilla"],
+            &[
+                "importe",
+                "amount",
+                "cuantia",
+                "amount paid",
+                "pago",
+                "paid",
+            ],
         ];
         let amount = if compare {
             None
@@ -138,6 +255,15 @@ impl Facts {
             let lead = [
                 "what is the ",
                 "what was the ",
+                "what is my ",
+                "what is ",
+                "what was my ",
+                "what was ",
+                "which ",
+                "de cuanto ",
+                "cual era la ",
+                "cual fue mi ",
+                "cual es mi ",
                 "what ",
                 "que ",
                 "cual es el ",
@@ -153,7 +279,15 @@ impl Facts {
                 lead.iter().any(|prefix| {
                     question
                         .split_once(&format!(" {prefix}"))
-                        .is_some_and(|(_, tail)| field.iter().any(|t| tail.starts_with(t)))
+                        .is_some_and(|(_, tail)| {
+                            field.iter().any(|t| {
+                                let tail = ["annual ", "total ", "exact ", "maximum ", "minimum "]
+                                    .iter()
+                                    .find_map(|p| tail.strip_prefix(p))
+                                    .unwrap_or(tail);
+                                tail.starts_with(t)
+                            })
+                        })
                 })
             })
         };
@@ -175,6 +309,30 @@ impl Facts {
             measure: if compare { None } else { Measure::requested(q) },
             date: any(q, &["fecha", "date"]) && !any(q, &["period", "rango", "range"]),
             contract_length: any(q, CONTRACT) && any(q, LENGTH),
+        }
+    }
+
+    // A translated field must be searchable as well as validated.
+    pub(super) fn expand(&self, terms: &mut super::ContextQuery) {
+        for field in self.fields.iter().copied().chain(self.amount) {
+            let mut words: Vec<String> = field
+                .iter()
+                .flat_map(|t| t.split([' ', '-']))
+                .filter(|t| t.len() >= 3)
+                .map(str::to_owned)
+                .collect();
+            if let Some((group, _)) = terms.terms.iter_mut().find(|(g, _)| {
+                g.iter().any(|v| {
+                    words
+                        .iter()
+                        .any(|w| term_matches(v, w) || term_matches(w, v))
+                })
+            }) {
+                words.retain(|w| !group.contains(w));
+                group.extend(words);
+            } else if terms.terms.len() < 32 && !words.is_empty() {
+                terms.terms.push((words, super::TOPIC_WEIGHT));
+            }
         }
     }
 
@@ -235,6 +393,24 @@ impl Facts {
             if !self.contract_length && !self.date {
                 return measure.supports(&text);
             }
+        }
+        // "Date of X" needs a date tied to X; a date or X alone
+        // elsewhere on the page is insufficient. Preserve explicit denials.
+        if self.date && !self.fields.is_empty() {
+            return text.split(['.', ';', '!', '?']).any(|s| {
+                self.fields.iter().any(|f| contains_field(s, f))
+                    && (has_date(s)
+                        || any(
+                            s,
+                            &[
+                                "unspecified",
+                                "undisclosed",
+                                "pending",
+                                "pendient",
+                                "desconocid",
+                            ],
+                        ))
+            });
         }
         // Keep supported parts of compound questions and explicit negatives.
         self.fields.iter().any(|field| {
@@ -426,24 +602,26 @@ impl Measure {
         let family = CONCEPTS
             .iter()
             .find(|group| group.iter().any(|t| term_matches(&self.unit, t)));
-        let time_units = [
+        let units = [
             &["minuto", "minut", "mins", "min"][..],
             &["hour", "hora", "hrs"],
             &["second", "segundo", "secs"],
+            &["anos", "ano", "year", "yrs"],
+            &["mes", "meses", "month"],
+            &["semana", "week"],
+            &["dia", "dias", "days", "day"],
+            &["people", "personas", "asistentes", "attendees"],
+            &["trabajador", "emplead", "employee", "workers", "staff"],
+            &["cliente", "client", "customer"],
+            &["usuario", "user"],
         ]
         .into_iter()
         .find(|u| any(&self.unit, u));
         let matches_unit = |w: &str| {
-            if let Some(units) = time_units {
+            if let Some(units) = units {
                 return any(w, units);
             }
-            w == self.unit
-                || family.is_some_and(|group| group.iter().any(|t| term_matches(w, t)))
-                || matches!(
-                    (self.unit.as_str(), w),
-                    ("people", "personas" | "asistentes" | "attendees")
-                        | ("personas", "people" | "attendees")
-                )
+            w == self.unit || family.is_some_and(|group| group.iter().any(|t| term_matches(w, t)))
         };
         text.split(['.', ';', '!', '?']).any(|s| {
             if self.context.is_some_and(|ctx| !any(s, ctx)) {

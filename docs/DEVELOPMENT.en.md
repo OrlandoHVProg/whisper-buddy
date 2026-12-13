@@ -18,6 +18,8 @@ open src-tauri/target/release/bundle/macos/WhisperBuddy.app
 
 The build produces an ad hoc signed app at `src-tauri/target/release/bundle/macos/WhisperBuddy.app`. It uses public dependencies from npm, crates.io, and PyPI. The script downloads ONNX Runtime 1.24.2 for arm64 from Microsoft's official distribution and verifies the SHA-256 checksums of the archive and extracted library. WhisperBuddy downloads speech models when you select them in the app. [ONNX Runtime 1.24.2](https://pypi.org/project/onnxruntime/1.24.2/) · [First meeting](whisperbuddy.en.md#set-up-your-first-meeting).
 
+Tauri development and macOS builds, including CI builds, run `node scripts/fetch-onnxruntime.mjs`. Run it before `cargo test` as well. On first use it downloads [Multilingual E5 Small and its tokenizer](licenses/NOTICE-Models.txt) from Hugging Face (129 MiB total). The script checks both SHA-256 digests and reuses valid files in the Git-ignored `src-tauri/ort/e5` directory. The app bundles them in `Contents/Resources/e5` for offline use. Run `bash scripts/stage-e5.sh --verify src-tauri/ort/e5` to check the local copies without downloading anything.
+
 For development with live interface reloads, run `source scripts/macos-env.sh` and `npm run tauri -- dev`. Quit the installed app first if both builds share the distribution bundle ID. Use fictitious data or a dedicated macOS account to validate migrations.
 
 ## Run the tests

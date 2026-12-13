@@ -6,6 +6,9 @@
     ],
     "resources": {
       "ort/libonnxruntime.dylib": "libonnxruntime.dylib",
+      "ort/e5/model_quantized.onnx": "e5/model_quantized.onnx",
+      "ort/e5/tokenizer.json": "e5/tokenizer.json",
+      "../docs/licenses/multilingual-e5-MIT.txt": "LICENSE-Multilingual-E5.txt",
       "locales/es.lproj/InfoPlist.strings": "es.lproj/InfoPlist.strings",
       "locales/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
       "../LICENSE": "LICENSE-NexQ.txt",
