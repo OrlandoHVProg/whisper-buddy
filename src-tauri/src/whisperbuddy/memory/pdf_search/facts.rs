@@ -274,8 +274,75 @@ fn asks_for_money(q: &str) -> bool {
         && any(q, TRANSACTIONS)
 }
 
+// The activity or destination can change the meaning of "hours of X"
+// or "budget for X". Do not turn names, units and document titles
+// into additional predicates. Verify only known bilingual categories.
+fn add_activity_qualifiers(q: &str, selected: &mut Vec<&'static [&'static str]>) {
+    const CATEGORIES: &[&str] = &[
+        "training",
+        "formacion",
+        "travel",
+        "warehouse",
+        "office",
+        "distribution",
+        "proofread",
+        "layout",
+        "workshop",
+        "delivery",
+        "maintenance",
+        "deployment",
+        "design",
+        "support",
+        "transport",
+        "testing",
+        "production",
+        "printing",
+        "research",
+        "audit",
+        "presentation",
+        "answering",
+        "studio",
+    ];
+    let mut keys = words(q)
+        .filter(|w| {
+            !matches!(
+                *w,
+                "la" | "el" | "un" | "una" | "las" | "los" | "the" | "an"
+            )
+        })
+        .peekable();
+    while let Some(word) = keys.next() {
+        if !matches!(
+            word,
+            "de" | "del" | "para" | "a" | "al" | "for" | "to" | "of" | "on" | "at"
+        ) {
+            continue;
+        }
+        let Some(&key) = keys.peek() else {
+            break;
+        };
+        if let Some(&group) = CONCEPTS
+            .iter()
+            .find(|g| g.iter().any(|&v| term_matches(key, v)))
+        {
+            if group.iter().any(|v| CATEGORIES.contains(v)) && !selected.contains(&group) {
+                selected.push(group);
+            }
+        }
+    }
+}
+
 impl Facts {
     pub(super) fn new(q: &str, compare: bool) -> Self {
+        // The object of "who approves a price / date change?" is a
+        // person, not a calendar date or an amount.
+        let actor = !compare && matches!(words(q).next(), Some("who" | "quien" | "quienes"));
+        let measure = if compare { None } else { Measure::requested(q) };
+        let value = if compare || actor {
+            None
+        } else {
+            Value::requested(q)
+        };
         let mut fields: Vec<_> = FIELDS
             .iter()
             .chain(MEDIA.iter())
@@ -293,13 +360,19 @@ impl Facts {
         {
             // Secondary descriptors should not turn a recognized
             // lookup into a looser disjunction (e.g. salary OR shift).
+            // A second attribute ("and in which city") or the setting
+            // of a duration ("delay after a discount") must not turn
+            // into a mandatory literal label next to the measurement.
+            let quantity = measure.is_some() || matches!(value, Some(Value::Duration));
             fields.extend(
                 LOOKUPS
                     .iter()
                     .copied()
-                    .filter(|group| contains_field(q, group)),
+                    .filter(|group| !quantity && contains_field(q, group)),
             );
-            if fields.is_empty() && Value::requested(q).is_none() {
+            // A job title in "how many years of experience does the manager
+            // need?" is a document hint. It needn't occur on the same line.
+            if fields.is_empty() && value.is_none() && measure.is_none() {
                 fields.extend(
                     SPECIFIC_LOOKUPS
                         .iter()
@@ -310,6 +383,18 @@ impl Facts {
         }
         if !compare && asks_for_money(q) {
             fields.push(TRANSACTIONS);
+        }
+        if actor {
+            // A question about who approves a change still has an object.
+            for subject in [
+                &["precio", "price", "tarifa", "fee"][..],
+                &["fecha", "date"],
+                &["presupuest", "budget"],
+            ] {
+                if contains_field(q, subject) {
+                    fields.push(subject);
+                }
+            }
         }
         if q.contains("periodo de prueba") || q.contains("trial period") {
             fields.push(&[
@@ -418,21 +503,34 @@ impl Facts {
                     "in the office",
                     "en la oficina",
                 ],
-                &["ahorr", "saving", "saved", "economiz"],
+                &["night shift", "night", "nocturn", "noche"],
+                &["primavera", "spring"],
+                &["verano", "summer"],
+                &["otono", "autumn", "the fall"],
+                &["invierno", "winter"],
                 &[
                     "factur", "invoiced", "charged", "billed", "cobro", "cobraron", "charge",
                 ],
                 &["neto", "net", "neta"],
                 &["gross", "bruto", "bruta"],
             ];
-            QUALIFIERS
+            let mut selected: Vec<_> = QUALIFIERS
                 .iter()
                 .copied()
                 .filter(|u| contains_field(q, u))
-                .collect()
+                .collect();
+            if any(q, &["ahorr", "saving", "saved", "economiz"]) {
+                selected.push(&[
+                    "ahorr", "saving", "saved", "economiz", "cut", "reduc", "recort",
+                ]);
+            }
+            if measure.is_some() || amount.is_some() || value.is_some() {
+                add_activity_qualifiers(q, &mut selected);
+            }
+            selected
         };
         Self {
-            value: if compare { None } else { Value::requested(q) },
+            value,
             qualifiers,
             fields,
             amount,
@@ -448,8 +546,8 @@ impl Facts {
                     q,
                     &["ahorr", "saving", "increas", "reduc", "crecim", "cambio"],
                 ),
-            measure: if compare { None } else { Measure::requested(q) },
-            date: any(q, &["fecha", "date"]) && !any(q, &["period", "rango", "range"]),
+            measure,
+            date: !actor && any(q, &["fecha", "date"]) && !any(q, &["period", "rango", "range"]),
             contract_length: any(q, CONTRACT) && any(q, LENGTH),
         }
     }
@@ -478,6 +576,14 @@ impl Facts {
         }
     }
 
+    pub(super) fn needs_value(&self) -> bool {
+        self.value.is_some() || self.amount.is_some() || self.measure.is_some()
+    }
+
+    pub(super) fn has_unit(&self) -> bool {
+        self.measure.is_some() || !self.qualifiers.is_empty()
+    }
+
     pub(super) fn metric(&self) -> bool {
         self.percentage || self.date
     }
@@ -498,12 +604,12 @@ impl Facts {
             return false;
         }
         if let Some(value) = self.value {
-            let present = text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
-                (self.fields.is_empty()
-                    || self
-                        .fields
-                        .iter()
-                        .any(|f| contains_field(s, f) || f.contains(&"email") && s.contains('@')))
+            let present = clauses(&text).any(|s| {
+                self.qualifiers.iter().all(|u| contains_field(s, u))
+                    && (self.fields.is_empty()
+                        || self.fields.iter().any(|f| {
+                            contains_field(s, f) || f.contains(&"email") && s.contains('@')
+                        }))
                     && value.accepts(s)
             });
             if !present {
@@ -524,25 +630,32 @@ impl Facts {
             return true;
         }
         if let Some(field) = self.amount {
-            return text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
+            let count = field.contains(&"capacity")
+                || field.contains(&"headcount")
+                || field.contains(&"copies");
+            return clauses(&text).any(|s| {
                 contains_field(s, field)
-                    && (words(s).any(|w| number(w) && !matches!(w, "un" | "una" | "one" | "media"))
-                        || any(
-                            s,
-                            &[
-                                "unknown",
-                                "unspecified",
-                                "undisclosed",
-                                "none",
-                                "pending",
-                                "pendient",
-                                "desconocid",
-                                "ningun",
-                                "sin",
-                                "no",
-                                "not",
-                            ],
-                        ))
+                    && self.qualifiers.iter().all(|u| contains_field(s, u))
+                    && if count {
+                        words(s).any(|w| number(w) && !matches!(w, "un" | "una" | "one" | "media"))
+                            || any(
+                                s,
+                                &[
+                                    "unknown",
+                                    "unspecified",
+                                    "undisclosed",
+                                    "pending",
+                                    "pendient",
+                                    "desconocid",
+                                    "ningun",
+                                    "sin",
+                                    "no",
+                                    "not",
+                                ],
+                            )
+                    } else {
+                        Value::Compensation.accepts(s)
+                    }
             });
         }
         if self.percentage {
@@ -566,7 +679,7 @@ impl Facts {
             if !self.contract_length && !self.date {
                 // Do not borrow the unit from a different benefit or schedule.
                 // Keep abbreviations and decimal values inside their sentence.
-                return text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
+                return clauses(&text).any(|s| {
                     (self.fields.is_empty() || self.fields.iter().any(|f| contains_field(s, f)))
                         && self.qualifiers.iter().all(|u| contains_field(s, u))
                         && measure.supports(s)
@@ -632,6 +745,13 @@ impl Facts {
                             || has_date(s))
                 }))
     }
+}
+
+// Preserve decimals, e-mail addresses and thousands separators.
+fn clauses(text: &str) -> impl Iterator<Item = &str> {
+    text.split(". ")
+        .flat_map(|s| s.split(".\n"))
+        .flat_map(|s| s.split([';', '!', '?']))
 }
 
 fn has_date(text: &str) -> bool {
@@ -708,6 +828,14 @@ pub(super) fn number(word: &str) -> bool {
         || word.starts_with("veinti")
         || word.starts_with("dieci")
         || NUMBERS.split_ascii_whitespace().any(|n| n == word)
+}
+
+// Do not treat a reference code or a year in a heading as a count.
+fn count_token(token: &str, adjacent: bool) -> bool {
+    number(token)
+        && (!token.starts_with(|c: char| c.is_ascii_digit())
+            || token.chars().all(|c| c.is_ascii_digit())
+                && (adjacent || !matches!(token.parse::<u16>(), Ok(1900..=2100))))
 }
 
 impl Measure {
@@ -813,6 +941,12 @@ impl Measure {
             .find(|group| group.iter().any(|t| term_matches(&self.unit, t)));
         let units = [
             &["minuto", "minut", "mins", "min"][..],
+            &["ejemplar", "copies", "copy"],
+            &["etiquet", "label"],
+            &["guide", "guia"],
+            &["informe", "report"],
+            &["articul", "article"],
+            &["project", "proyecto"],
             &["hour", "hora", "hrs"],
             &["second", "segundo", "secs"],
             &["anos", "ano", "year", "yrs"],
@@ -842,10 +976,24 @@ impl Measure {
             let tokens: Vec<_> = words(s).collect();
             tokens.iter().enumerate().any(|(i, w)| {
                 matches_unit(w)
-                    && (tokens[i.saturating_sub(3)..i].iter().any(|t| {
-                        number(t)
-                            && (!matches!(*t, "un" | "una") || (!self.exact && tokens[i - 1] == *t))
-                    }) || tokens.get(i + 1).is_some_and(|t| number(t))
+                    && (tokens[..i]
+                        .iter()
+                        .rev()
+                        .take(3)
+                        .take_while(|t| {
+                            !value::time_unit(t)
+                                && !any(
+                                    t,
+                                    &["eur", "euro", "dollar", "dolar", "porcent", "percent"],
+                                )
+                        })
+                        .enumerate()
+                        .any(|(offset, t)| {
+                            count_token(t, offset == 0)
+                                && (!matches!(*t, "un" | "una")
+                                    || (!self.exact && tokens[i - 1] == *t))
+                        })
+                        || tokens.get(i + 1).is_some_and(|t| count_token(t, false))
                         || any(
                             s,
                             &[
@@ -861,5 +1009,68 @@ impl Measure {
                         ))
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fold, Facts};
+
+    fn accepts(q: &str, passage: &str) -> bool {
+        let facts = Facts::new(&fold(q), false);
+        assert!(facts.constrained(), "{q}");
+        facts.supports(passage)
+    }
+
+    #[test]
+    fn interview_counts_do_not_cross_unit_boundaries() {
+        let q = "How many clients were enrolled?";
+        assert!(!accepts(q, "In 2023 we enrolled clients."));
+        assert!(!accepts(q, "We spent 45 hours enrolling clients."));
+        assert!(accepts(q, "The team enrolled 2000 clients."));
+        assert!(accepts(q, "Captamos 19 clientes nuevos."));
+    }
+
+    #[test]
+    fn interview_time_of_day_and_elapsed_time_have_distinct_units() {
+        let at = "What time does the event start?";
+        assert!(accepts(at, "Doors open at 9:30am."));
+        assert!(accepts(at, "La actividad empieza a las 09:30h."));
+        assert!(!accepts(at, "Doors open at 19:45 PM."));
+        assert!(!accepts(at, "Doors open at 9:78am."));
+
+        let clock = "¿A qué hora comienza la actividad?";
+        let length = "How long is the activity?";
+        assert!(accepts(clock, "The activity starts at 2 pm."));
+        assert!(accepts(clock, "Empieza a las 18:30."));
+        assert!(!accepts(clock, "La actividad dura 2 horas."));
+        assert!(accepts(length, "La actividad dura 2 horas."));
+        assert!(!accepts(length, "The activity starts at 2 pm."));
+        assert!(!accepts(length, "10 participants were present."));
+    }
+
+    #[test]
+    fn interview_monetary_amounts_exclude_staffing_and_hours() {
+        let budget = "¿Cuál es el presupuesto?";
+        assert!(!accepts(budget, "Budget for 3,200 employees."));
+        assert!(accepts(budget, "Annual budget of 12500."));
+        let salary = "What is the salary?";
+        assert!(!accepts(salary, "Salary review after 12 working days."));
+        assert!(!accepts(salary, "Salario según convenio para 37,5 horas."));
+        assert!(accepts(salary, "Salario de 29.500,00 euros."));
+        assert!(accepts(salary, "Salary 41000 for 32 working hours."));
+        assert!(accepts(salary, "Base salary 3400 monthly."));
+    }
+
+    #[test]
+    fn interview_restricts_measurements_to_the_qualified_clause() {
+        let count = "How many employees joined in summer?";
+        assert!(!accepts(
+            count,
+            "Verano sin contrataciones; en invierno se sumaron 14 empleados."
+        ));
+        assert!(accepts(count, "En verano se sumaron 14 empleados."));
+        let years = "How many years of experience does the supervisor role require?";
+        assert!(accepts(years, "Se exigen cinco años de experiencia."));
     }
 }

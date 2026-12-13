@@ -1,5 +1,28 @@
 use super::{any, contains_field, has_date, number, words};
 
+// Match units, not payment frequencies such as "hourly" and "monthly".
+pub(super) fn time_unit(token: &str) -> bool {
+    let singular = token.strip_suffix('s').unwrap_or(token);
+    matches!(
+        singular,
+        "minute"
+            | "minuto"
+            | "hour"
+            | "hora"
+            | "second"
+            | "segundo"
+            | "min"
+            | "hr"
+            | "day"
+            | "dia"
+            | "semana"
+            | "week"
+            | "month"
+            | "year"
+            | "ano"
+    ) || matches!(token, "mes" | "meses")
+}
+
 // A field label on a form or a number elsewhere on the page is not
 // evidence of a concrete value. Keep explicit denials and pending values.
 #[derive(Clone, Copy)]
@@ -10,6 +33,7 @@ pub(super) enum Value {
     Identifier,
     Rate,
     Time,
+    Duration,
     Date,
 }
 
@@ -24,6 +48,9 @@ impl Value {
             "what year",
             "what month",
             "que mes",
+            "what day",
+            "which day",
+            "que dia",
         ]) || matches!(words(q).next(), Some("when" | "cuando"))
         {
             return Some(Self::Date);
@@ -37,6 +64,18 @@ impl Value {
             "a que hora",
         ]) {
             return Some(Self::Time);
+        }
+        if has(&[
+            "how long",
+            "cuanto dura",
+            "cuanto duro",
+            "cuanto tiempo",
+            "duration",
+            "duracion",
+            "cuanto tardo",
+        ]) && !has(super::CONTRACT)
+        {
+            return Some(Self::Duration);
         }
         if has(&["e-mail", "correo", "email"]) {
             return Some(Self::Email);
@@ -97,7 +136,6 @@ impl Value {
                 "precio",
                 "tarifa",
                 "fee",
-                "sueldo",
             ])
         {
             return Some(Self::Compensation);
@@ -165,15 +203,13 @@ impl Value {
             Self::Identifier => {
                 words(s).any(|w| w.chars().any(|c| c.is_ascii_digit()) && !year(w) && w.len() >= 2)
             }
-            Self::Compensation => {
-                // A currency sign or percentage placeholder on a form
-                // is not a value. A concrete zero is valid.
-                words(s)
-                    .any(|w| !year(w) && number(w) && !matches!(w, "one" | "un" | "una" | "media"))
-            }
+            Self::Compensation => monetary_value(s),
             Self::Rate => {
                 (s.contains('%') || any(s, &["percent", "porcent"])) && digits > 0
-                    || words(s).filter(|w| number(w) && !year(w)).count() >= 2
+                    || (words(s).filter(|w| number(w) && !year(w)).count() >= 2
+                        && (s.contains('/')
+                            || s.contains(':')
+                            || any(s, &["of", "de", "among", "entre", "ratio", "total"])))
             }
             Self::Date => {
                 has_date(s)
@@ -199,10 +235,133 @@ impl Value {
                     )
             }
             Self::Time => {
-                s.split_whitespace()
-                    .any(|t| t.contains(':') && t.chars().filter(char::is_ascii_digit).count() >= 3)
-                    || digits > 0 && any(s, &["am", "pm", "horas", "hora", "hour", "oclock"])
+                let mut words = s
+                    .split_whitespace()
+                    .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+                    .peekable();
+                let mut previous = "";
+                while let Some(t) = words.next() {
+                    let suffixes = ["am", "pm", "a.m", "p.m", "h", "oclock"];
+                    let attached = suffixes
+                        .iter()
+                        .find(|suffix| t.ends_with(**suffix))
+                        .copied();
+                    let suffix =
+                        attached.or_else(|| words.peek().copied().filter(|w| suffixes.contains(w)));
+                    let clock = attached.and_then(|end| t.strip_suffix(end)).unwrap_or(t);
+                    let (hour, minute) = clock
+                        .split_once(':')
+                        .map_or((clock, None), |(h, m)| (h, Some(m)));
+                    let range = if matches!(suffix, Some("am" | "pm" | "a.m" | "p.m")) {
+                        1..=12
+                    } else {
+                        0..=23
+                    };
+                    if matches!(t, "noon" | "midnight" | "mediodia" | "medianoche")
+                        || (minute.is_some()
+                            || suffix.is_some()
+                            || matches!(previous, "at" | "las"))
+                            && hour.parse::<u8>().is_ok_and(|h| range.contains(&h))
+                            && minute.is_none_or(|m| {
+                                m.len() == 2 && matches!(m.parse::<u8>(), Ok(0..=59))
+                            })
+                    {
+                        return true;
+                    }
+                    previous = t;
+                }
+                false
+            }
+            Self::Duration => {
+                let mut tokens = words(s);
+                let mut previous = tokens.next().unwrap_or_default();
+                tokens.any(|t| {
+                    let duration = number(previous) && time_unit(t);
+                    previous = t;
+                    duration
+                })
             }
         }
     }
+}
+
+// A figure beside a non-monetary unit is not a salary. Plain amounts in
+// salary rows and explicit zeroes remain valid, with or without a symbol.
+fn monetary_value(s: &str) -> bool {
+    // Keep thousands and decimals together so both share the same unit.
+    let parts: Vec<_> = s
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '%'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let currency = |word: &str| {
+        any(
+            word,
+            &[
+                "eur", "euro", "usd", "dollar", "dolar", "gbp", "pound", "libra", "peso", "chf",
+                "mxn",
+            ],
+        )
+    };
+    parts.iter().enumerate().any(|(i, w)| {
+        if !number(w) || w.contains(['/', ':']) {
+            return false;
+        }
+        let next = parts[i + 1..]
+            .iter()
+            .copied()
+            .find(|t| {
+                !matches!(
+                    *t,
+                    "working" | "business" | "calendar" | "paid" | "laborables" | "de"
+                )
+            })
+            .unwrap_or_default();
+        let prev = parts.get(i.wrapping_sub(1)).copied().unwrap_or_default();
+        if currency(next) || currency(prev) {
+            return true;
+        }
+        if matches!(*w, "un" | "una" | "one" | "media") {
+            return false;
+        }
+        let suffix = w.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | '.'));
+        if matches!(
+            suffix,
+            "h" | "hr" | "hrs" | "min" | "mins" | "s" | "am" | "pm"
+        ) {
+            return false;
+        }
+        if time_unit(next)
+            || any(
+                next,
+                &[
+                    "people",
+                    "person",
+                    "employee",
+                    "empleado",
+                    "trabajador",
+                    "project",
+                    "proyecto",
+                    "times",
+                    "veces",
+                    "participant",
+                    "session",
+                    "sesion",
+                    "course",
+                    "curso",
+                    "entreg",
+                    "copies",
+                    "ejemplar",
+                    "page",
+                    "pagina",
+                    "sites",
+                    "client",
+                    "cliente",
+                ],
+            )
+        {
+            return false;
+        }
+        !matches!(w.parse::<u16>(), Ok(1900..=2100)) || s.contains(['€', '$', '£'])
+    })
 }

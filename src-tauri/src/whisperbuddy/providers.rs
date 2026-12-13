@@ -965,9 +965,16 @@ fn prioritize_factual_passages(
 // already authorized pages from that question. In particular, never import
 // later transcript matches from the unanchored search into the selected turn.
 fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source], same_topic: bool) {
-    // Compound searches can return three primary pages and two complementary
-    // excerpts. Only the direct search can supply those extra excerpts.
-    const DIRECT_PAGE_LIMIT: usize = 5;
+    // A three-way comparison can carry two excerpts per source.
+    // Only the direct search can supply these complementary pages.
+    let mut counts = std::collections::HashMap::new();
+    let mut distinct = std::collections::HashSet::new();
+    for page in direct.iter().filter(|s| s.kind == SourceKind::Pdf) {
+        if let Some(id) = &page.document_id {
+            if distinct.insert(&page.id) { *counts.entry(id).or_insert(0) += 1; }
+        }
+    }
+    let direct_limit = if counts.len() == 3 && counts.values().all(|&n| n == 2) { 6 } else { 5 };
     const TOPIC_FILL_LIMIT: usize = 3;
     if !focused.first().is_some_and(|s| s.kind == SourceKind::Transcript) {
         return;
@@ -978,7 +985,7 @@ fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source], same
             continue;
         }
         pages.push(page.clone());
-        if pages.len() == DIRECT_PAGE_LIMIT {
+        if pages.len() == direct_limit {
             break;
         }
     }
@@ -1916,9 +1923,23 @@ fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
         })
 }
 
-fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask) -> Value {
+fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, interview_mode: bool) -> Value {
     let tokens = ask.response_length.output_tokens(ask.automatic);
     let mut config = gemini_generation_config(prompt, tokens);
+    // Interview synthesis can include an incidental Git hit. Keep it ahead of
+    // the code policy and leave room for both the reasoning and the citations.
+    if interview_mode && matches!(model, DEFAULT_GEMINI_FLASH_MODEL | "gemini-3.8-flash")
+        && prompt.evidence["sources"].as_array().is_some_and(|sources| sources.iter().any(|s| s["kind"] == "pdf"))
+    {
+        let extra = match (ask.response_length, ask.automatic) {
+            (ResponseLength::Brief, _) => 256,
+            (_, true) => 512,
+            _ => 1024,
+        };
+        config["thinkingConfig"] = json!({"thinkingLevel": "LOW"});
+        config["maxOutputTokens"] = json!(tokens + extra);
+        return config;
+    }
     // A live request needs the first useful sentence promptly. Standard
     // technical answers have a shorter budget than a detailed review.
     if model == DEFAULT_GEMINI_FLASH_MODEL && prompt.flash_mode.is_some() {
@@ -2013,6 +2034,7 @@ async fn stream_text(
     prompt: &ProviderPrompt,
     start: Instant,
     gemini_key: Option<&str>,
+    interview_mode: bool,
     timing: &mut TextTiming,
     may_retry: impl Fn() -> bool,
 ) -> Result<Generation, TextFailure> {
@@ -2025,7 +2047,7 @@ async fn stream_text(
     let output_tokens = ask.response_length.output_tokens(ask.automatic);
     let request = if let Some(key) = gemini_key {
         gemini_text_request(&client, model, key, prompt,
-            flash_answer_config(model, prompt, ask))
+            flash_answer_config(model, prompt, ask, interview_mode))
             .map_err(|message| TextFailure::new(message, "configuration", 0))?
     } else {
         client
@@ -2786,7 +2808,7 @@ pub async fn wb_ask(
         }
         // Metadata only. Never audit the actual request body, names or paths.
         let request_stats = prompt.flash_mode.map(|mode| {
-            let config = flash_answer_config(&model, &prompt, &ask);
+            let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
                 "revision":11,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
@@ -2854,7 +2876,7 @@ pub async fn wb_ask(
                 key.as_ref().ok_or(tr("Guarda la clave de Gemini en Ajustes", "Save the Gemini key in Settings"))?.as_str(), sources_authorized).await,
             (None, Provider::GeminiFlash | Provider::Ollama) => match stream_text(
                 &app, &state, &ask, &model, &prompt, start, key.as_ref().map(|key| key.as_str()),
-                &mut text_timing,
+                interview_mode, &mut text_timing,
                 || !*delivery_cancelled.borrow() && check_response_policy(&app, &ask, &model).is_ok() && sources_authorized(),
             ).await {
                 Ok(generated) => Ok(generated),

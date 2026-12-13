@@ -242,6 +242,57 @@ fn interview_documents_use_synthesis_for_manual_auto_and_selected_turns() {
 }
 
 #[test]
+fn flash_interview_pdf_request_uses_low_reasoning_and_keeps_numbered_pages() {
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    let question = "Compare my CV with the job posting.";
+    let mut code = transcript("code", "fn unrelated() {}", 0);
+    code.kind = SourceKind::Git;
+    let sources = [
+        transcript("turn", question, 500),
+        interview_page("cv", "cv.pdf", 8, "Two years of leadership."),
+        interview_page("job", "role.pdf", 6, "Five years of leadership required."),
+        code,
+    ];
+    let client = http().unwrap();
+    for (automatic, length, count, budget) in [
+        (false, ResponseLength::Standard, 3, 2048),
+        (false, ResponseLength::Standard, 4, 2048),
+        (true, ResponseLength::Standard, 3, 1024),
+        (true, ResponseLength::Brief, 3, 512),
+        (false, ResponseLength::Detailed, 3, 2560),
+    ] {
+        let mut ask = policy_test_ask(Provider::GeminiFlash, automatic);
+        ask.focus_segment_id = automatic.then(|| "turn".into());
+        ask.response_length = length;
+        let prompt = interview_pdf_prompt(&ask, question, &record, &sources[..count]).unwrap();
+        for model in ["gemini-3.5-flash-lite", "gemini-3.8-flash"] {
+            let config = flash_answer_config(model, &prompt, &ask, true);
+            let request = gemini_text_request(&client, model, "test-key", &prompt, config)
+                .unwrap().build().unwrap();
+            let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+            assert_eq!(body["generationConfig"], json!({
+                "thinkingConfig": {"thinkingLevel": "LOW"}, "maxOutputTokens": budget
+            }));
+            let data: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
+            for (index, page) in [(1usize, 8), (2, 6)] {
+                assert_eq!(data["sources"][index]["cite"], index + 1);
+                assert_eq!(data["sources"][index]["page"], page);
+            }
+        }
+    }
+
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let pdf = interview_pdf_prompt(&ask, question, &record, &sources[..3]).unwrap();
+    let ordinary = response_prompt(question, &prompt_test_meeting(), &sources[..3], false);
+    let no_pages = interview_pdf_prompt(&ask, question, &record, &sources[..1]).unwrap();
+    let base = json!({"maxOutputTokens": 1024});
+    assert_eq!(flash_answer_config("custom-flash", &pdf, &ask, true), base);
+    assert_eq!(flash_answer_config("gemini-3.8-flash", &ordinary, &ask, false), base);
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &no_pages, &ask, true), base);
+}
+
+#[test]
 fn interview_pdf_route_requires_the_interview_profile_and_an_available_page() {
     let ask = policy_test_ask(Provider::GeminiFlash, true);
     let mut record = prompt_test_meeting();
@@ -299,6 +350,23 @@ fn interview_question_keeps_the_anchor_and_fills_only_three_pages_from_the_same_
     assert_eq!(focused.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
         ["selected", "a", "d", "prior", "b"]);
     assert_eq!(focused[1].text, "Direct snippet");
+}
+
+#[test]
+fn interview_balanced_comparison_keeps_both_pages_from_three_documents() {
+    let mut direct = Vec::new();
+    for name in ["cv.pdf", "offer.pdf", "preparation.pdf"] {
+        for page in 1..=2 {
+            let mut item = interview_page(&format!("{name}-{page}"), name, page, "Excerpt");
+            item.document_id = Some(name.into());
+            direct.push(item);
+        }
+    }
+    let mut focused = vec![transcript("selected", "Question", 1_000)];
+    prioritize_interview_pages(&mut focused, &direct, false);
+    assert_eq!(focused.len(), 7);
+    assert_eq!(focused[0].id, "selected");
+    assert_eq!(focused[6].id, "preparation.pdf-2");
 }
 
 #[test]
@@ -458,18 +526,18 @@ fn flash_reasoning_is_scoped_to_manual_code_and_known_models() {
     ask.response_length = ResponseLength::Standard;
     let base = gemini_generation_config(&prompt, ask.response_length.output_tokens(false));
     for (model, level, budget) in [(DEFAULT_GEMINI_FLASH_MODEL, "HIGH", 4096), ("gemini-3.8-flash", "LOW", 2048)] {
-        let config = flash_answer_config(model, &prompt, &ask);
+        let config = flash_answer_config(model, &prompt, &ask, false);
         assert_eq!(config["thinkingConfig"]["thinkingLevel"], level);
         assert_eq!(config["maxOutputTokens"], budget);
     }
     let plain = response_prompt("Explain the decision", &prompt_test_meeting(), &[], false);
-    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &plain, &ask), base);
-    assert_eq!(flash_answer_config("custom-flash", &prompt, &ask), base);
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &plain, &ask, false), base);
+    assert_eq!(flash_answer_config("custom-flash", &prompt, &ask, false), base);
     ask.automatic = true;
-    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask), json!({"maxOutputTokens":512}));
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask, false), json!({"maxOutputTokens":512}));
     ask.automatic = false;
     ask.response_length = ResponseLength::Brief;
-    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask), json!({"maxOutputTokens":384}));
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask, false), json!({"maxOutputTokens":384}));
 }
 
 #[test]
@@ -1342,7 +1410,7 @@ fn focused_flash_request_contains_only_authorized_local_excerpts() {
             "gemini-3.5-flash-lite",
             "dummy-test-only",
             &prompt,
-            flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask),
+            flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask, false),
         )
         .unwrap()
         .build()
@@ -2620,7 +2688,7 @@ fn technical_flash_body_uses_the_same_final_question_in_auto_and_manual_mode() {
         assert_eq!(mode, flash_code::Mode::Design);
         let prompt = flash_code::prompt(mode, &ask, text, &prompt_test_meeting(), &sources, None);
         let model = DEFAULT_GEMINI_FLASH_MODEL;
-        let config = flash_answer_config(model, &prompt, &ask);
+        let config = flash_answer_config(model, &prompt, &ask, false);
         let body = gemini_text_body(&prompt, config);
         let parts = body["contents"][0]["parts"].as_array().unwrap();
         assert_eq!(parts.len(), 2);
@@ -2702,7 +2770,7 @@ fn flash_selects_depth_using_task_and_evidence_within_user_limits() {
     let sources = [code,note];
     let config = |ask: &Ask, mode, src: &[Source]| {
         let prompt = flash_code::prompt(mode, ask, &ask.question, &prompt_test_meeting(), src, None);
-        flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, ask)
+        flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, ask, false)
     };
     ask.response_length = ResponseLength::Standard;
     let level = |v: Value| v["thinkingConfig"]["thinkingLevel"].clone();
@@ -2886,12 +2954,12 @@ fn structured_code_requires_file_backed_code_and_respects_user_choices() {
         ]}),
     };
     let level = |p: &ProviderPrompt, a: &Ask| {
-        flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, p, a)["thinkingConfig"]["thinkingLevel"].clone()
+        flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, p, a, false)["thinkingConfig"]["thinkingLevel"].clone()
     };
     let contract = |p: &ProviderPrompt, a: &Ask| code_answer::enabled(DEFAULT_GEMINI_FLASH_MODEL, p, a);
     assert!(contract(&p, &ask));
     assert_eq!(level(&p, &ask), "MEDIUM");
-    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask)["responseMimeType"], "application/json");
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false)["responseMimeType"], "application/json");
     assert!(!code_answer::enabled("gemini-3.8-flash", &p, &ask));
     ask.response_length = ResponseLength::Detailed;
     assert!(!contract(&p, &ask));

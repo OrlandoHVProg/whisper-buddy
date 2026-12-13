@@ -7,7 +7,14 @@ use std::time::Instant;
 #[test]
 #[ignore = "requires generated PDF fixtures on macOS, see docs/pdf-retrieval.md"]
 fn pdf_interview_benchmark() {
-    let dir = PathBuf::from(std::env::var_os("WB_PDF_FIXTURES").unwrap());
+    let roots = std::env::var_os("WB_PDF_FIXTURES").unwrap();
+    for (index, dir) in std::env::split_paths(&roots).enumerate() {
+        println!("WB_DATASET {index}");
+        benchmark_dataset(dir);
+    }
+}
+
+fn benchmark_dataset(dir: PathBuf) {
     let data: Value =
         serde_json::from_slice(&std::fs::read(dir.join("set.json")).unwrap()).unwrap();
     let mut db = database();

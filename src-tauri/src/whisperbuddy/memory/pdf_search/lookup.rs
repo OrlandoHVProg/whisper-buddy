@@ -3,11 +3,38 @@
 use super::{any, fold, term_matches, Question, CV, GENERIC, JOB, PREP};
 use crate::whisperbuddy::integrations::word_classes;
 
+// A missing noun is a much stronger signal when the question and
+// evidence are in the same language. Only use this with a clear
+// majority of function words. Uncertain and mixed text stay eligible.
+fn language(text: &str) -> i32 {
+    let mut votes = 0i32;
+    for token in fold(text).split(|c: char| !c.is_alphabetic()) {
+        votes += match token {
+            "which" | "what" | "who" | "where" | "when" | "how" | "the" | "did" | "of" | "by"
+            | "from" | "and" | "with" | "for" | "was" | "does" | "have" | "our" | "we" | "my"
+            | "were" | "to" | "this" | "their" | "his" | "her" | "in" => 1,
+            "que" | "cual" | "cuando" | "cuantos" | "cuantas" | "quien" | "donde" | "el"
+            | "los" | "las" | "un" | "de" | "del" | "con" | "por" | "para" | "en" | "fue"
+            | "al" | "su" | "mi" | "desde" | "como" | "nuestro" | "la" | "se" | "y" => -1,
+            _ => 0,
+        };
+    }
+    if votes.abs() >= 2 {
+        votes.signum()
+    } else {
+        0
+    }
+}
+
 pub(super) struct Intent {
     pub topic: String,
     pub literal: bool,
     pub attribute: Option<String>,
+    pub head: Option<String>,
+    language: i32,
     pub person: Option<String>,
+    pub subjects: Vec<String>,
+    pub separate_predicates: bool,
 }
 
 fn broad(w: &str) -> bool {
@@ -124,6 +151,34 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         .rev()
         .collect();
     let words = word_classes(&bounded);
+    let separate_predicates = words.iter().enumerate().any(|(i, (w, _))| {
+        if !matches!(fold(w).as_str(), "and" | "y") {
+            return false;
+        }
+        let right = &words[i + 1..];
+        let asks = right.iter().take(3).any(|(w, _)| {
+            matches!(
+                fold(w).as_str(),
+                "who"
+                    | "what"
+                    | "which"
+                    | "where"
+                    | "when"
+                    | "how"
+                    | "que"
+                    | "cual"
+                    | "quien"
+                    | "cuando"
+                    | "donde"
+                    | "como"
+                    | "cuanto"
+                    | "cuantos"
+                    | "cuantas"
+            )
+        });
+        asks || words[..i].iter().any(|(_, t)| t == "Verb")
+            && right.iter().any(|(_, t)| t == "Verb")
+    });
     let useful = |w: &str| {
         w.len() >= 3
             && !broad(w)
@@ -139,6 +194,7 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         .collect::<Vec<_>>()
         .join(" ");
     let mut keys = Vec::new();
+    let mut head = None;
     if let Some(i) = words.iter().position(|(w, _)| {
         matches!(
             fold(w).as_str(),
@@ -183,6 +239,10 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
             }
             if (tag == "Noun" || tag == "Adjective" && keys.is_empty() && w.len() > 4) && useful(&w)
             {
+                let english = matches!(fold(&words[i].0).as_str(), "which" | "what");
+                if tag == "Noun" && (english || head.is_none()) {
+                    head = Some(w.clone());
+                }
                 keys.push(w);
             }
         }
@@ -221,8 +281,12 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
     ) && !any(&q, &["phone", "correo", "email", "telefono", "extension"]);
     Intent {
         topic,
+        subjects: entities(raw),
+        separate_predicates,
         person: person.then_some(q),
         literal: words.iter().any(|(w, _)| label(&fold(w))),
+        head,
+        language: language(&bounded),
         attribute: (!keys.is_empty()).then(|| keys.join(" ")),
     }
 }
@@ -232,24 +296,74 @@ impl Question {
         self.matches(text).iter().fold(0, |mask, (_, m)| mask | m)
     }
 
-    // Test the qualifier against the sentence that provides the value,
-    // not every unrelated detail in a 100-word neighbourhood. Ignore
-    // names and generic units when identifying the subject of the value.
+    // A single-company posting or preparation sheet may name the
+    // employer only in the header. Require two independent topical
+    // matches in the statement before accepting an implicit subject.
+    pub(super) fn has_scoped_statement(&self, passage: &str, names: u32) -> bool {
+        let topics = self.coverage(&self.intent.topic) & !names;
+        if topics.count_ones() < 2 {
+            return false;
+        }
+        passage.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
+            (self.coverage(s) & topics).count_ones() >= 2
+                && !starts_with_name(s, self)
+                && self.facts.supports(s)
+        })
+    }
+
+    // A project and a number elsewhere on the page do not establish a
+    // connection. Check the same statement for name, qualifier and value.
     pub(super) fn grounded_value(&self, passage: &str, names: u32) -> bool {
         if !self.facts.supports(passage) {
             return false;
         }
-        if !self.strict || !self.facts.metric() {
+        if !self.strict {
             return true;
         }
-        let units=self.coverage("total time duration date fecha month mes year ano hour hora minute minuto day dia week semana exact percent porcentaje amount number euro euros dollar precio how many cuantos cantidad");
+        let subjects = &self.intent.subjects;
+        let wanted = entity_mask(passage, subjects);
+        let metric = self.facts.metric();
+        if self.facts.constrained() && !metric && !self.facts.has_unit() && !self.multi {
+            let focus = self.coverage(&self.intent.topic) & !names;
+            let matched = self.coverage(passage) & focus;
+            // Do not infer the requested object from a unit, date or an
+            // organization alone. Require a second concept for a specific
+            // multi-part lookup such as a service's monthly revenue.
+            if focus.count_ones() >= 3 && matched.count_ones() < 2 {
+                return false;
+            }
+        }
+        if !metric && (!self.facts.constrained() || wanted == 0) && self.intent.person.is_none() {
+            return true;
+        }
+        let units = self.coverage(
+            "total time duration date fecha month mes year ano hour hora minute minuto day dia \
+             week semana exact percent porcentaje amount number euro euros dollar precio how many cuantos cantidad",
+        );
         let topics = self.coverage(&self.intent.topic) & !(units | names);
-        if topics == 0 {
-            return true;
-        }
         let matched = self.coverage(passage) & topics;
+        if metric && topics != 0 && matched == 0 {
+            return false;
+        }
         let mut previous = 0;
-        for sentence in passage.split(". ").flat_map(|s| s.split(".\n")) {
+        let mut previous_subject = 0;
+        let mut heading = false;
+        for sentence in passage
+            .split(". ")
+            .flat_map(|s| s.split(".\n"))
+            .flat_map(|s| s.split([';', '!', '?']))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let subject = entity_mask(sentence, subjects);
+            let named = wanted != 0 && subject == wanted;
+            // A short standalone heading governs the following lines
+            // until a different heading or subject takes over.
+            let title = is_title(sentence);
+            let switched = !named && (subject != 0 || title || starts_with_name(sentence, self));
+            if title || switched || named && wanted.count_ones() > 1 {
+                heading = named;
+            }
             let current = self.coverage(sentence) & topics;
             // Keep a single explicit coreference, e.g. "of these" or
             // "de ellas", without merging arbitrary adjacent sentences.
@@ -273,13 +387,22 @@ impl Question {
             .iter()
             .any(|lead| lower.trim_start().starts_with(lead));
             let evidence = if refers { previous | current } else { current };
-            if evidence != 0
-                && evidence.count_ones() >= matched.count_ones().min(2)
+            // Multi-word employer names often introduce the next line
+            // ("Blue River is hiring. Salary ..."). Never carry them
+            // past a competing title or a partial name match.
+            let continuation = previous_subject == wanted && !switched && (refers || current != 0);
+            if (wanted == 0 || named || heading || continuation)
+                && (evidence.count_ones() >= matched.count_ones().min(2)
+                    || !metric
+                        && self.facts.constrained()
+                        && (heading || continuation || named && self.facts.has_unit()))
                 && self.facts.supports(sentence)
+                && self.identifies_person(sentence)
             {
                 return true;
             }
             previous = current;
+            previous_subject = subject;
         }
         false
     }
@@ -355,18 +478,65 @@ impl Question {
         false
     }
 
+    pub(super) fn matches_statement(&self, passage: &str, names: u32) -> bool {
+        if self.intent.language == 0 || language(passage) != self.intent.language {
+            return true;
+        }
+        let topics = self.coverage(&self.intent.topic) & !names;
+        let wanted = topics.count_ones();
+        if wanted == 0 {
+            return true;
+        }
+        let minimum = wanted.div_ceil(2).min(3);
+        passage.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
+            let hits = (self.coverage(s) & topics).count_ones();
+            hits >= minimum && self.facts.supports(s)
+        })
+    }
+
     pub(super) fn supports_focus(&self, passage: &str) -> bool {
         let Some(focus) = &self.intent.attribute else {
             return true;
         };
-        let wanted = self.matches(focus).iter().fold(0, |m, (_, v)| m | v);
-        self.matches(passage).iter().any(|(_, v)| v & wanted != 0)
-            || focus.split_whitespace().any(|key| {
-                fold(passage)
+        // A modifier alone ("annual" in "annual allowance") must
+        // not validate the requested noun. English heads tend to be
+        // final, Spanish heads initial. Preserve translated families.
+        let wanted = self.coverage(focus);
+        let covered = self.coverage(passage);
+        let mut words = focus.split_whitespace();
+        let lower = fold(passage);
+        let supported = |key: &str| {
+            covered & self.coverage(key) != 0
+                || lower
                     .split(|c: char| !c.is_alphanumeric())
                     .any(|w| term_matches(w, key))
-            })
+        };
+        if let Some(key) = self.intent.head.as_deref() {
+            return supported(key);
+        }
+        wanted & covered != 0 || words.any(supported)
     }
+}
+
+fn is_title(sentence: &str) -> bool {
+    sentence.starts_with(char::is_uppercase)
+        && sentence.split_whitespace().count() <= 6
+        && sentence.split_whitespace().all(|word| {
+            word.starts_with(char::is_uppercase)
+                || matches!(word, "de" | "del" | "of" | "the" | "la")
+        })
+}
+
+fn starts_with_name(sentence: &str, question: &Question) -> bool {
+    let mut tokens = sentence.split_whitespace();
+    let first = tokens.next().unwrap_or_default();
+    let second = tokens.next().unwrap_or_default();
+    first.starts_with(char::is_uppercase)
+        && second.starts_with(char::is_uppercase)
+        && !matches!(first, "The" | "La" | "El" | "At" | "En" | "In")
+        // "Annual Salary" can introduce the figure for the same company.
+        && question.coverage(first) == 0
+        && question.coverage(second) == 0
 }
 
 // A place, product or project can distinguish two offers from the same
@@ -378,7 +548,11 @@ pub(super) fn entities(raw: &str) -> Vec<String> {
         if w.len() < 3 || !w.starts_with(char::is_uppercase) || w == "PDF" {
             continue;
         }
-        let key = fold(w);
+        let key = fold(
+            w.strip_suffix("'s")
+                .or_else(|| w.strip_suffix("’s"))
+                .unwrap_or(w),
+        );
         if !broad(&key) && !labels.contains(&key) {
             labels.push(key);
         }
@@ -423,4 +597,36 @@ pub(super) fn cross_reference(a: &str, b: &str) -> bool {
     }
     let left = names(a);
     !left.is_empty() && names(b).iter().any(|w| left.contains(w))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Question;
+
+    #[test]
+    fn interview_employer_headings_cannot_lend_pay_to_the_next_employer() {
+        let q = Question::new("What is the salary at Cedar Vale?");
+        let names = q.coverage("Cedar Vale");
+        assert!(q.grounded_value("Cedar Vale. Salario anual de 40000 euros.", names));
+        assert!(q.grounded_value("Cedar Vale. Annual Salary 40000 euros.", names));
+        assert!(!q.grounded_value(
+            "Cedar Vale. Hiring paused. Willow Park offers a salary of 40000 euros.",
+            names,
+        ));
+        assert!(!q.grounded_value(
+            "Cedar Vale is hiring. Willow Vale offers a salary of 40000 euros.",
+            names,
+        ));
+    }
+
+    #[test]
+    fn interview_a_name_in_another_sentence_does_not_identify_a_recruiter() {
+        let q = Question::new("What is the name of the recruiter at Cedar Vale?");
+        let names = q.coverage("Cedar Vale");
+        assert!(q.grounded_value("Cedar Vale. La reclutadora es Eva Prado.", names));
+        assert!(!q.grounded_value(
+            "Cedar Vale. Our recruiter will be in touch. The web designer is Eva Prado.",
+            names,
+        ));
+    }
 }

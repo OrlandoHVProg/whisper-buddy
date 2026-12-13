@@ -778,3 +778,22 @@ fn a_shared_exact_field_still_needs_a_value_in_the_returned_material() {
         .iter()
         .any(|r| r.text.contains("24000")));
 }
+
+#[test]
+fn benefits_and_shift_hours_are_not_salary_amounts() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(&mut db,&m,"posting.pdf",&["Salario bruto según convenio, jornada de 35 horas por semana. Salario neto: 27000 EUR."],true);
+    let query = "¿Cuál es el salario bruto de la vacante?";
+    assert!(ask(&mut db, &m, query).is_empty());
+    attach(
+        &mut db,
+        &m,
+        "offer.pdf",
+        &["Gross salary £34000, with 36 working hours per week."],
+        true,
+    );
+    let hits = ask(&mut db, &m, query);
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].text.contains("34000"));
+}

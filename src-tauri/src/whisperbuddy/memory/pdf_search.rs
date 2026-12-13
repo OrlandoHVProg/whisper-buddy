@@ -40,6 +40,7 @@ struct Question {
     historical: bool,
     strict: bool,
     multi: bool,
+    lookup: bool,
     facts: Facts,
 }
 
@@ -175,7 +176,7 @@ fn passage(
     if best.is_none() && meaning.boost < if q.multi { 1 } else { 14 } {
         return None;
     }
-    if best.is_none() || (window == WINDOW && meaning.boost >= 36 && score < 20) {
+    if best.is_none() || (q.multi && window == WINDOW && meaning.boost >= 36 && score < 20) {
         start = meaning
             .center
             .saturating_sub(WINDOW / 2)
@@ -233,7 +234,25 @@ fn named_subjects(query: &str) -> Vec<String> {
                 && word.starts_with(char::is_uppercase)
                 && !matches!(
                     word,
-                    "En" | "At"
+                    "Qué"
+                        | "Que"
+                        | "Cuál"
+                        | "Cuánto"
+                        | "Cuántas"
+                        | "Cuántos"
+                        | "Quién"
+                        | "Cómo"
+                        | "Who"
+                        | "How"
+                        | "When"
+                        | "Where"
+                        | "Why"
+                        | "The"
+                        | "La"
+                        | "El"
+                        | "Of"
+                        | "En"
+                        | "At"
                         | "Does"
                         | "Is"
                         | "Did"
@@ -526,7 +545,7 @@ pub(super) fn interview(
     // Keep those terms for page selection without letting them drown
     // out the actual question in a distant paragraph.
     let names = named_subjects(query);
-    let scope = lookup::entities(query);
+    let scope = &q.intent.subjects;
     let mut name_terms = 0u32;
     for name in &names {
         for (_, mask) in q.matches(name) {
@@ -538,7 +557,7 @@ pub(super) fn interview(
             }
         }
     }
-    for key in &scope {
+    for key in scope {
         for (_, mask) in q.matches(key) {
             name_terms |= mask;
         }
@@ -546,11 +565,12 @@ pub(super) fn interview(
     let mut doc_entities = std::collections::HashMap::<String, u32>::new();
     if !scope.is_empty() {
         for ((id, _, _, text), _) in &shortlist {
-            let mask = lookup::entity_mask(text, &scope);
+            let mask = lookup::entity_mask(text, scope);
             *doc_entities.entry(id.clone()).or_default() |= mask;
         }
     }
     let known = doc_entities.values().fold(0u32, |a, n| a | *n);
+
     let mut linked = std::collections::HashSet::new();
     if !names.is_empty() {
         for ((id, _, _, text), _) in &shortlist {
@@ -581,7 +601,10 @@ pub(super) fn interview(
                     .get(id)
                     .copied()
                     .or_else(|| document_role(name, text));
-                (q.multi && q.preferred(role)).then_some(id.as_str())
+                (q.multi
+                    && (q.preferred(role)
+                        || !q.lookup && role.is_some_and(|r| r == JOB || r == CV || r == PREP)))
+                .then_some(id.as_str())
             })
             .collect::<Vec<_>>();
         semantic::rank(
@@ -618,34 +641,69 @@ pub(super) fn interview(
         {
             continue;
         }
-        if !q.multi && !q.identifies_person(&passage) {
-            continue;
-        }
-        if q.strict && !q.supports_focus(&passage) {
-            // A company name, role and unrelated concepts on the same
-            // page do not establish the requested attribute.
-            if q.intent.literal
-                || !scope.is_empty()
-                || (q.coverage(&passage) & !name_terms).count_ones() < 2
-            {
+        let page_scope = lookup::entity_mask(&text, scope);
+        // Locations and employer names can be on different lines or
+        // pages. Reject a partial match to the employer itself rather
+        // than mistaking a location for part of its name.
+        if q.strict && (q.facts.constrained() || q.intent.person.is_some()) && named {
+            let local = lookup::entity_mask(&passage, scope);
+            if names.iter().any(|name| {
+                let company = lookup::entity_mask(name, scope);
+                local & company != 0 && local & company != company
+            }) {
                 continue;
             }
+        }
+        if q.strict
+            && known != 0
+            && scope.len() == 1
+            && page_scope == 0
+            && q.roles.is_empty()
+            && (q.facts.constrained() || q.intent.attribute.is_some())
+        {
+            continue;
+        }
+        if (!q.multi || q.lookup) && !q.identifies_person(&passage) {
+            continue;
+        }
+        if q.strict && !q.matches_statement(&passage, name_terms) {
+            continue;
         }
         if q.strict && !q.facts.constrained() {
             let topical = q.coverage(&passage) & !name_terms;
             let focus = q.coverage(&q.intent.topic) & !name_terms;
-            if topical == 0 || (focus != 0 && topical & focus == 0) {
+            let matches = topical & focus;
+            let topical_translation =
+                !q.intent.literal && (q.preferred(role) || named) && meaning.boost >= 36;
+            let evidence = topical.count_ones() >= 2 && (matches != 0 || focus == 0);
+            if !q.supports_focus(&passage)
+                && (q.intent.literal || !evidence && !topical_translation)
+            {
+                continue;
+            }
+            if !topical_translation && (topical == 0 || (focus != 0 && matches == 0)) {
                 continue;
             }
             if q.intent.literal && !scope.is_empty() && scoped == 0 {
+                continue;
+            }
+            if q.intent.literal && focus.count_ones() >= 3 && matches.count_ones() < 2 {
                 continue;
             }
         }
         // The two sources may express either side in different units
         // or supply distinct parts. Never require both to contain the
         // requested result of a calculation.
-        let backed = q.grounded_value(&passage, name_terms);
-        if !backed && !q.multi {
+        let backed = q.grounded_value(&passage, name_terms)
+            || (q.strict
+                && named
+                && role.is_some_and(|r| r == JOB || r == PREP)
+                && q.facts.constrained()
+                && q.intent.person.is_none()
+                && known == scoped
+                && q.facts.supports(&passage)
+                && q.has_scoped_statement(&passage, name_terms));
+        if !backed && (!q.multi || q.lookup) {
             continue;
         }
         // Superseded material is not a source for the current terms.
@@ -678,6 +736,7 @@ pub(super) fn interview(
             && q.roles.len() == 1
             && role.is_some()
             && !q.preferred(role)
+            && !(named && role == Some(CV) && q.roles.contains(&PREP))
         {
             continue;
         }
@@ -685,7 +744,7 @@ pub(super) fn interview(
         // its heading on every line does not earn extra passage points.
         let bonus = 20 * usize::from(q.preferred(role))
             + 36 * usize::from(q.compare && named)
-            + 16 * lookup::entity_mask(&text, &scope).count_ones() as usize
+            + 16 * page_scope.count_ones() as usize
             + 48 * usize::from(q.historical && role == Some(ARCHIVE));
         let body = fold(&text).split_whitespace().collect::<Vec<_>>().join(" ");
         let entities = names
@@ -705,7 +764,9 @@ pub(super) fn interview(
             && q.supports_focus(&passage);
         let score = score + 72 * usize::from(field_evidence);
         let selected = source(id, name, page, passage);
-        if q.multi && text.len() > selected.text.len() {
+        if (q.multi || q.strict && !q.facts.constrained() && !q.intent.literal)
+            && text.len() > selected.text.len()
+        {
             originals.insert(selected.id.clone(), text);
         }
         candidates.push((
@@ -807,8 +868,12 @@ pub(super) fn interview(
     // Do not fill the context with the next N pages indiscriminately.
     // Keep the original three in order. A compound question can use a
     // complementary excerpt or a close alternative for an ambiguous role.
-    const MAX_EVIDENCE: usize = 4200;
-    const MAX_SUPPLEMENTARY: usize = 2;
+    // Let close alternatives keep their own short excerpts without
+    // displacing the sentence around a primary piece of evidence.
+    // A longer cross-language comparison can involve three different
+    // topic windows. Never increase a direct lookup's context budget.
+    let max_evidence = if q.multi && !q.lookup { 7200 } else { 4200 };
+    const MAX_SUPPLEMENTARY: usize = 3;
     let mut result = Vec::<Source>::new();
     let mut covered = 0u32;
     let mut size = 0;
@@ -823,7 +888,19 @@ pub(super) fn interview(
             if !q.multi || result.len() >= PAGE_LIMIT + MAX_SUPPLEMENTARY {
                 break;
             }
-            if size + len > MAX_EVIDENCE
+            // Only admit a sixth passage to complete a second span
+            // from each of three distinct sources. Never spend the
+            // extra slot on repeated pages of the same employer.
+            if result.len() == 5 {
+                let mut counts = std::collections::HashMap::new();
+                for s in result.iter().chain(std::iter::once(&source)) {
+                    *counts.entry(&s.document_id).or_insert(0) += 1;
+                }
+                if q.lookup || counts.len() != 3 || counts.values().any(|&n| n != 2) {
+                    continue;
+                }
+            }
+            if size + len > max_evidence
                 || role == Some(ARCHIVE) && !q.historical
                 || result.iter().any(|s| s.text == source.text)
             {
@@ -832,11 +909,14 @@ pub(super) fn interview(
             let fills_gap = terms & !covered & !name_terms != 0;
             let competitive = best_by_role
                 .get(&role)
-                .is_some_and(|best| score * 3 >= *best);
+                .is_some_and(|best| score * 4 >= *best);
             let complementary_source = role.is_some_and(|r| r == JOB || r == CV || r == PREP)
                 && !best_by_role.contains_key(&role)
                 && score > 0;
-            let alternative = complementary_source || q.preferred(role) && competitive;
+            let alternative = complementary_source
+                || competitive
+                    && (q.preferred(role)
+                        || role.is_some_and(|r| r == JOB || r == CV || r == PREP));
             if !fills_gap && !alternative {
                 continue;
             }
@@ -846,40 +926,35 @@ pub(super) fn interview(
         covered |= terms;
         result.push(source);
     }
-    // Check the final selection. A supporting candidate dropped from
-    // the provider's context must not authorize weaker neighbours.
-    if q.multi
-        && (q.facts.constrained() || q.intent.attribute.is_some() || q.intent.person.is_some())
-        && !result.iter().any(|page| {
-            q.facts.supports(&page.text)
-                && q.supports_focus(&page.text)
-                && q.identifies_person(&page.text)
-        })
-    {
-        let translated = q.intent.person.is_none()
-            && !q.facts.constrained()
-            && !q.intent.literal
-            && q.roles.len() >= 2
-            && q.intent.attribute.as_deref().is_some_and(|topic| {
+    // File names and a shared role can support topical ranking, not a
+    // requested attribute. Allow a translation of a general subject
+    // only with independent semantic support in two different PDFs.
+    if q.multi && q.lookup {
+        if let Some(topic) = q.intent.attribute.as_deref() {
+            if !result.iter().any(|page| q.supports_focus(&page.text)) {
                 let excerpts: Vec<_> = result
                     .iter()
-                    .filter_map(|page| Some((page.document_id.as_deref()?, page.text.as_str())))
+                    .filter_map(|s| Some((s.document_id.as_deref()?, s.text.as_str())))
                     .collect();
-                semantic::translated_topic(topic, &excerpts)
-            });
-        if !translated {
-            result.clear();
+                if q.intent.literal
+                    || q.facts.constrained()
+                    || !semantic::translated_topic(topic, &excerpts)
+                {
+                    result.clear();
+                }
+            }
         }
     }
     // Spend unused room on context around the selected evidence, not
     // extra files. Expanding after validation cannot satisfy an absent
     // field with an unrelated number from the edge of the page.
-    if q.multi
+    if (q.multi
         && result
             .iter()
-            .any(|page| page.document_id != result[0].document_id)
+            .any(|page| page.document_id != result[0].document_id))
+        || (q.strict && !q.facts.constrained() && !q.intent.literal && result.len() > 1)
     {
-        let mut remaining = MAX_EVIDENCE.saturating_sub(size);
+        let mut remaining = max_evidence.saturating_sub(size);
         let count = result.len();
         for (i, page) in result.iter_mut().enumerate() {
             let Some(original) = originals.get(&page.id) else {

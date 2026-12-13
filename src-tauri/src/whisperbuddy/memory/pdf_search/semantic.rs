@@ -23,31 +23,66 @@ struct Span<'a> {
     text: &'a str,
 }
 
+// Keep one balanced split, preserving the interrogative on either side.
+// A conjunction in a short list of sources or in an introductory phrase
+// does not express a second question.
+pub(super) fn coordinated(text: &str) -> Option<(&str, &str)> {
+    [" and ", " y "]
+        .into_iter()
+        .flat_map(|sep| {
+            text.match_indices(sep)
+                .map(|(i, _)| (&text[..i], &text[i + sep.len()..]))
+        })
+        .filter_map(|(left, right)| {
+            let a = left.rsplit_once(',').map_or(left, |(_, tail)| {
+                if tail.trim().is_empty() {
+                    left
+                } else {
+                    tail
+                }
+            });
+            let b = right.split_once(',').map_or(right, |(head, _)| head);
+            let len = a
+                .split_whitespace()
+                .count()
+                .min(b.split_whitespace().count());
+            let repeated = matches!(
+                right.split_whitespace().next(),
+                Some(
+                    "what"
+                        | "which"
+                        | "how"
+                        | "where"
+                        | "when"
+                        | "who"
+                        | "que"
+                        | "como"
+                        | "cual"
+                        | "cuanto"
+                        | "cuanta"
+                        | "cuantos"
+                        | "cuantas"
+                        | "donde"
+                        | "quien"
+                        | "cuando"
+                )
+            );
+            (len >= 4 || (repeated && len >= 2)).then_some((len, left, right))
+        })
+        .max_by_key(|x| x.0)
+        .map(|(_, a, b)| (a, b))
+}
+
 fn clauses(text: &str) -> Vec<&str> {
     let mut parts = vec![text];
     // Preserve the whole question alongside the parts so pronouns keep
     // their antecedent. Limit the number of encoder passes per query.
     let mut split = Vec::new();
     for sentence in text.split(['?', ';', '¿']) {
-        let mut rest = sentence;
-        for sep in [
-            ", and ",
-            ", y ",
-            " and what ",
-            " y que ",
-            " y como ",
-            " and how ",
-        ] {
-            if let Some((a, b)) = rest.split_once(sep) {
-                if a.split_whitespace().count() >= 4 && b.split_whitespace().count() >= 4 {
-                    split.push(a);
-                    rest = b;
-                    break;
-                }
-            }
-        }
-        if rest.split_whitespace().count() >= 4 {
-            split.push(rest);
+        if let Some((a, b)) = coordinated(sentence) {
+            split.extend([a, b]);
+        } else if sentence.split_whitespace().count() >= 4 {
+            split.push(sentence);
         }
     }
     if split.len() >= 2 {

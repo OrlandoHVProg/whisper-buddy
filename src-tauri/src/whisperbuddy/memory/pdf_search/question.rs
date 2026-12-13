@@ -8,15 +8,22 @@ use super::{
 impl Question {
     pub(super) fn new(raw: &str) -> Self {
         let q = fold(raw);
+        let names = named_subjects(raw);
+        let mut scope = q.clone();
+        for name in &names {
+            scope = scope.replace(name, " ");
+        }
         let mut roles = Vec::new();
+        // A job or a guide may also be the object being counted.
+        // Never turn a title inside a project name into a document filter.
         for kind in [CV, PREP, JOB] {
-            if any(&q, kind) {
+            if any(&scope, kind) {
                 roles.push(kind);
             }
         }
-        let historical = any(&q, ARCHIVE);
+        let historical = any(&scope, ARCHIVE);
         if any(
-            &q,
+            &scope,
             &[
                 "notes",
                 "nota",
@@ -171,15 +178,6 @@ impl Question {
             ]
             .iter()
             .any(|t| q.contains(t));
-        let compound = any(&q, &["and", "y"])
-            && any(
-                &q,
-                &[
-                    "also", "ademas", "guia", "practic", "rehears", "sheet", "manual", "mock",
-                    "ensay", "workbook", "notes", "notas", "cuaderno", "posting", "vacante",
-                    "resume", "cv", "oferta",
-                ],
-            );
         let personal = any(
             &q,
             &[
@@ -352,56 +350,60 @@ impl Question {
         {
             roles.push(PREP);
         }
+        // A leading phrase before Spanish ¿ often only provides the
+        // employer or the setting. Count independent questions instead.
         let separate_clauses = raw
-            .split(['?', ';', '¿'])
+            .split_terminator('?')
             .filter(|seg| seg.split_whitespace().count() >= 3)
             .take(2)
             .count()
-            == 2;
+            == 2
+            && raw.matches('?').count() >= 2;
         let joint = roles.len() > 1;
         let synthesis = personal && relational && (!roles.is_empty() || external || narrative);
-        let compare = separate_clauses
-            || synthesis
+        // Distinguish two predicates from a list of places to look for one fact.
+        // "In the CV and the posting, what is the salary?" has only one predicate.
+        // Long introductions can dominate the POS-derived topic. Keep
+        // all words for ranking and use only the last explicit question
+        // to decide which attribute has to be present.
+        let focus = raw
+            .rsplit_once('¿')
+            .filter(|(p, tail)| {
+                !p.contains('?')
+                    && p.split_whitespace().count() > 24
+                    && tail.split_whitespace().count() >= 3
+            })
+            .map_or(raw, |(_, tail)| tail);
+        let mut intent = lookup::analyze(focus, &names);
+        let direct = Facts::new(&q, false);
+        let coordinated = super::semantic::coordinated(&q).is_some()
+            && (intent.separate_predicates
+                || (!direct.constrained() && !intent.literal && intent.attribute.is_none()));
+        let clauses = separate_clauses
+            || coordinated
+            || (!intent.literal
+                && !direct.constrained()
+                && intent.separate_predicates
+                && (roles.len() >= 2 || names.len() > 1));
+        // A preposition is a whole word. In particular "entrevista"
+        // does not imply the relation "entre A y B".
+        let has_word = |set: &[&str]| {
+            q.split(|c: char| !c.is_alphanumeric())
+                .any(|w| set.contains(&w))
+        };
+        let between = has_word(&["entre", "between", "versus", "vs"]);
+        let linked = has_word(&["and", "y", "against"]) && (names.len() > 1 || joint);
+        let historical_pair = historical
+            && !roles.is_empty()
+            && (between || any(&q, &["and", "y", "actual", "current"]));
+        let compare = clauses
             || multiple
             || comparative
-            || historical
-                && !roles.is_empty()
-                && any(&q, &["entre", "between", "and", "y", "actual", "current"])
-            || roles.len() > 1
-            || named_subjects(raw).len() > 1
-            || compound;
-        // A posting can use "my" without requiring the candidate's history.
-        // Separate genuine arithmetic from the choice to diversify sources.
-        let derived = comparative
             || synthesis
-            || roles.len() >= 2
-                && !any(
-                    &q,
-                    &[
-                        "exact", "specific", "cuant", "how many", "how much", "fecha", "date",
-                        "when",
-                    ],
-                )
-            || compare && (compound || external && personal || historical)
-            || compare
-                && any(
-                    &q,
-                    &[
-                        "mas",
-                        "menos",
-                        "over",
-                        "under",
-                        "still",
-                        "sobran",
-                        "falta",
-                        "margen",
-                        "left",
-                        "short",
-                        "recortar",
-                        "remaining",
-                        "exceso",
-                    ],
-                );
+            || historical_pair
+            || joint
+            || relational
+            || between;
         if compare && (external || historical) && !roles.contains(&JOB) {
             roles.push(JOB);
         }
@@ -493,29 +495,21 @@ impl Question {
         if !strong.is_empty() {
             terms.terms = strong;
         }
-        let stated = [CV, PREP, JOB].iter().filter(|r| any(&q, r)).count();
-        let direct = Facts::new(&q, false);
-        // "My" can mean my prospective job or my application. An
-        // inferred CV must not turn a single field into a comparison.
-        let personal_lookup = stated < 2
-            && !joint
-            && !compound
-            && !separate_clauses
-            && !comparative
-            && !multiple
-            && !relational
-            && (direct.constrained()
-                || any(
-                    &q,
-                    &[
-                        "when", "where", "who", "quien", "cuando", "cual", "cuant", "what",
-                        "which", "exact",
-                    ],
-                ));
-        let multi = compare
-            && !personal_lookup
-            && (derived || joint && relational || stated >= 2 || multiple || separate_clauses);
-        let mut intent = lookup::analyze(raw, &named_subjects(raw));
+        if q.contains("report to") || q.contains("report directly to") {
+            if let Some((group, _)) = terms
+                .terms
+                .iter_mut()
+                .find(|(g, _)| g.iter().any(|v| v.starts_with("report")))
+            {
+                group.extend([
+                    "responsable".to_owned(),
+                    "supervisor".to_owned(),
+                    "director".to_owned(),
+                    "jefe".to_owned(),
+                ]);
+            }
+        }
+        let stated = [CV, PREP, JOB].iter().filter(|r| any(&scope, r)).count();
         // Mentioning several files is not necessarily a request for a
         // difference. A direct lookup still needs an explicit value on
         // at least one of the returned pages.
@@ -545,7 +539,9 @@ impl Question {
                 "mas",
                 "menos",
                 "margen",
-                "sobr",
+                "sobran",
+                "sobraria",
+                "sobra",
                 "falt",
                 "short",
                 "enough",
@@ -565,6 +561,7 @@ impl Question {
             && direct.constrained()
             && (intent.literal
                 || intent.person.is_some()
+                || direct.needs_value()
                 || any(
                     &q,
                     &[
@@ -572,18 +569,85 @@ impl Question {
                         "porcent",
                     ],
                 ));
-        let lookup = asks_for_value
-            && !separate_clauses
-            && (shared_field || !comparative && !synthesis && !multiple);
+        // A proper name or a possessive is not itself a second predicate.
+        // For a single field, qualify by the stated source rather than a CV
+        // inferred solely from "my" (as in "my offer").
+        let distinct = comparative
+            || multiple
+            || historical_pair
+            || synthesis
+            || (relational && (joint || names.len() > 1))
+            || between;
+        let difference = arithmetic
+            && (personal || external || joint || !names.is_empty())
+            && any(
+                &q,
+                &[
+                    "more",
+                    "fewer",
+                    "less",
+                    "extra",
+                    "additional",
+                    "mas",
+                    "menos",
+                    "sobran",
+                    "sobraria",
+                    "sobra",
+                    "falt",
+                    "remain",
+                    "recort",
+                    "short",
+                    "margen",
+                ],
+            );
+        let evaluate = distinct
+            || difference
+            || (joint && (external && personal || arithmetic))
+            || (!direct.constrained()
+                && (linked
+                    || arithmetic && (personal || !roles.is_empty())
+                    || narrative && (external || stated > 1) && (personal || !names.is_empty())));
+        let synthesis_task = !intent.literal
+            && (synthesis
+                || narrative && joint
+                || comparative && !multiple && (joint || !direct.needs_value())
+                || relational && !direct.needs_value() && (personal || joint));
+        let lookup = !clauses
+            && !synthesis_task
+            && (shared_field
+                || !evaluate && (asks_for_value || direct.constrained())
+                || !arithmetic && intent.literal && intent.attribute.is_some());
+        // A shared field has a separate burden of proof per file. A
+        // comparison or a request for examples may use different units.
+        let multi = clauses || evaluate || stated >= 2;
         let facts = if multi && !lookup {
             Facts::new(&q, true)
         } else {
             direct
         };
-        if personal_lookup && stated == 1 {
-            roles.retain(|kind| any(&q, kind));
+        if !multi && stated == 1 {
+            roles.retain(|kind| any(&scope, kind));
         }
-        let compare = compare && !personal_lookup;
+        if !multi
+            && !external
+            && roles.is_empty()
+            && any(&scope, &["candidate", "candidat", "applicant", "aspirante"])
+            && any(
+                &scope,
+                &[
+                    "experience",
+                    "experien",
+                    "trayector",
+                    "history",
+                    "historial",
+                    "worked",
+                    "trabaj",
+                ],
+            )
+        {
+            roles.push(CV);
+        }
+        let compare = multi || (compare && !lookup);
         facts.expand(&mut terms);
         if multi && !lookup {
             intent.person = None;
@@ -593,7 +657,8 @@ impl Question {
         }
         Self {
             multi,
-            strict: !multi
+            lookup,
+            strict: (!multi || lookup)
                 && (facts.constrained()
                     || intent.literal
                     || intent.attribute.is_some()
@@ -601,7 +666,9 @@ impl Question {
                         &q,
                         &[
                             "cuant", "which", "where", "when", "what", "quien", "cuando", "fecha",
-                            "cual", "exact", "cuanto", "much", "many",
+                            "cual", "exact", "cuanto", "much", "many", "who", "donde", "que",
+                            "does", "did", "especif", "specif", "consta", "menciona", "indica",
+                            "recorded",
                         ],
                     )),
             facts,
@@ -618,6 +685,34 @@ impl Question {
             terms,
             roles,
             compare,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn interview_context_before_an_opening_mark_does_not_remove_a_constraint() {
+        for raw in [
+            "En mi entrevista con el estudio del puerto, ¿cuál fue el salario bruto ofrecido?",
+            "Según las notas de preparación, ¿cuántas semanas dura el curso?",
+            "For my interview with the studio, what is the exact salary?",
+        ] {
+            let question = Question::new(raw);
+            assert!(question.facts.constrained() && question.lookup, "{raw}");
+        }
+    }
+
+    #[test]
+    fn interview_request_for_two_predicates_preserves_both_sides() {
+        for raw in [
+            "¿Cuántas sedes coordiné en el norte y cuántas tendría a cargo en el nuevo puesto?",
+            "How many locations did my team oversee and how many sites would I lead here?",
+            "What did the clients ask for? Which of my projects would demonstrate that?",
+        ] {
+            let question = Question::new(raw);
+            assert!(question.multi && !question.lookup, "{raw}");
         }
     }
 }
