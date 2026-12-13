@@ -924,7 +924,18 @@ impl Measure {
                 "hora", "hour", "minut", "segund", "second", "day", "days", "dias", "seman", "week",
             ],
         ) {
-            subjects.iter().copied().find(|group| any(q, group))
+            // The interview may be the source of a question about a
+            // different activity. Prefer the one attached to the measure.
+            let field = terms
+                .iter()
+                .position(|t| matches!(*t, "cuantas" | "cuantos" | "many"))
+                .map(|i| terms[i + 1..].join(" "))
+                .unwrap_or_default();
+            subjects
+                .iter()
+                .copied()
+                .find(|group| any(&field, group))
+                .or_else(|| subjects.iter().copied().find(|group| any(q, group)))
         } else {
             None
         };
@@ -1020,6 +1031,16 @@ mod tests {
         let facts = Facts::new(&fold(q), false);
         assert!(facts.constrained(), "{q}");
         facts.supports(passage)
+    }
+
+    #[test]
+    fn interview_measure_uses_activity_not_document_label() {
+        let measure = super::Measure::requested(
+            "according to the interview notes how many hours did the workshop last",
+        )
+        .unwrap();
+        assert!(measure.supports("the workshop lasted 3 hours"));
+        assert!(!measure.supports("the interview lasted 3 hours"));
     }
 
     #[test]

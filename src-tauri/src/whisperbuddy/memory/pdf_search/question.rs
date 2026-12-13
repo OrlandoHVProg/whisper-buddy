@@ -108,64 +108,83 @@ impl Question {
         {
             roles.push(CV);
         }
-        let comparative = any(
-            &q,
-            &[
-                "compar",
-                "against",
-                "respecto",
-                "equivale",
-                "respalda",
-                "relaciona",
-                "encaja",
-                "relevant",
-                "concord",
-                "justify",
-                "justific",
-                "ilustra",
-                "correspon",
-                "contrast",
-                "frente",
-                "versus",
-                "both",
-                "ambos",
-                "cumpl",
-                "exceed",
-                "fewer",
-                "alcanz",
-                "brecha",
-                "gap",
-                "sobran",
-                "than",
-                "sufficient",
-                "suficient",
-                "qualif",
-                "encaj",
-                "servir",
-                "cambiari",
-                "same",
-                "differ",
-                "diferenc",
-                "coincid",
-                "ajustar",
-                "basta",
-                "match",
-                "adapta",
-                "correspond",
-                "align",
-                "relate",
-                "enough",
-                "equival",
-                "similar",
-                "fit",
-                "margen",
-                "shortfall",
-                "supero",
-                "instead",
-                "sirve",
-                "suitab",
-            ],
-        ) || q.split_whitespace().any(|w| matches!(w, "meet" | "meets"))
+        // A past-tense comparison is still a request to calculate a
+        // difference. Match verbs, not the prefix of a job title.
+        let surpass = q.split(|c: char| !c.is_alphabetic()).any(|w| {
+            matches!(
+                w,
+                "supero"
+                    | "supere"
+                    | "supera"
+                    | "superan"
+                    | "superaron"
+                    | "superamos"
+                    | "superaria"
+                    | "superado"
+                    | "surpass"
+                    | "surpassed"
+                    | "surpasses"
+            )
+        });
+        let comparative = surpass
+            || any(
+                &q,
+                &[
+                    "compar",
+                    "against",
+                    "respecto",
+                    "equivale",
+                    "respalda",
+                    "relaciona",
+                    "encaja",
+                    "relevant",
+                    "concord",
+                    "justify",
+                    "justific",
+                    "ilustra",
+                    "correspon",
+                    "contrast",
+                    "frente",
+                    "versus",
+                    "both",
+                    "ambos",
+                    "cumpl",
+                    "exceed",
+                    "fewer",
+                    "alcanz",
+                    "brecha",
+                    "gap",
+                    "sobran",
+                    "than",
+                    "sufficient",
+                    "suficient",
+                    "qualif",
+                    "encaj",
+                    "servir",
+                    "cambiari",
+                    "same",
+                    "differ",
+                    "diferenc",
+                    "coincid",
+                    "ajustar",
+                    "basta",
+                    "match",
+                    "adapta",
+                    "correspond",
+                    "align",
+                    "relate",
+                    "enough",
+                    "equival",
+                    "similar",
+                    "fit",
+                    "margen",
+                    "shortfall",
+                    "instead",
+                    "sirve",
+                    "suitab",
+                ],
+            )
+            || q.split_whitespace().any(|w| matches!(w, "meet" | "meets"))
             || [
                 "pasar de",
                 "switch from",
@@ -524,39 +543,40 @@ impl Question {
         // "Both" can mark the scope of a lookup, not a difference.
         // Preserve the actual numeric constraint unless the question
         // is asking us to compute a value from the two sides.
-        let arithmetic = any(
-            &q,
-            &[
-                "gap",
-                "diferenc",
-                "differ",
-                "more",
-                "fewer",
-                "less",
-                "than",
-                "extra",
-                "additional",
-                "mas",
-                "menos",
-                "margen",
-                "sobran",
-                "sobraria",
-                "sobra",
-                "falt",
-                "short",
-                "enough",
-                "alcanz",
-                "cumpl",
-                "exceed",
-                "reduc",
-                "aument",
-                "increase",
-                "remain",
-                "recort",
-                "cambio",
-                "change",
-            ],
-        );
+        let arithmetic = surpass
+            || any(
+                &q,
+                &[
+                    "gap",
+                    "diferenc",
+                    "differ",
+                    "more",
+                    "fewer",
+                    "less",
+                    "than",
+                    "extra",
+                    "additional",
+                    "mas",
+                    "menos",
+                    "margen",
+                    "sobran",
+                    "sobraria",
+                    "sobra",
+                    "falt",
+                    "short",
+                    "enough",
+                    "alcanz",
+                    "cumpl",
+                    "exceed",
+                    "reduc",
+                    "aument",
+                    "increase",
+                    "remain",
+                    "recort",
+                    "cambio",
+                    "change",
+                ],
+            );
         let shared_field = !arithmetic
             && direct.constrained()
             && (intent.literal
@@ -710,6 +730,8 @@ mod tests {
     fn interview_request_for_two_predicates_preserves_both_sides() {
         for raw in [
             "¿Cuántas sedes coordiné en el norte y cuántas tendría a cargo en el nuevo puesto?",
+            "Según el CV y la oferta, ¿por cuántas horas superé el requisito de formación?",
+            "By how many years did my experience surpass the job requirement?",
             "How many locations did my team oversee and how many sites would I lead here?",
             "What did the clients ask for? Which of my projects would demonstrate that?",
         ] {

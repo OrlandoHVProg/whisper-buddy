@@ -549,20 +549,24 @@ fn starts_with_name(sentence: &str, question: &Question) -> bool {
         && question.coverage(second) == 0
 }
 
+// Keep organization phrases and individual labels in the same form.
+pub(super) fn subject_token(token: &str) -> &str {
+    let w = token.trim_matches(|c: char| !c.is_alphanumeric());
+    w.strip_suffix("'s")
+        .or_else(|| w.strip_suffix("’s"))
+        .unwrap_or(w)
+}
+
 // A place, product or project can distinguish two offers from the same
 // employer. Only impose co-occurrence for entities seen in the allowed set.
 pub(super) fn entities(raw: &str) -> Vec<String> {
     let mut labels = Vec::new();
     for token in raw.split_whitespace().skip(1) {
-        let w = token.trim_matches(|c: char| !c.is_alphanumeric());
+        let w = subject_token(token);
         if w.len() < 3 || !w.starts_with(char::is_uppercase) || w == "PDF" {
             continue;
         }
-        let key = fold(
-            w.strip_suffix("'s")
-                .or_else(|| w.strip_suffix("’s"))
-                .unwrap_or(w),
-        );
+        let key = fold(w);
         if !broad(&key) && !labels.contains(&key) {
             labels.push(key);
         }

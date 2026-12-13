@@ -257,7 +257,7 @@ fn named_subjects(query: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut current = Vec::new();
     for token in query.split_whitespace().chain(std::iter::once("")) {
-        let word = token.trim_matches(|c: char| !c.is_alphanumeric());
+        let word = lookup::subject_token(token);
         let connector = !current.is_empty() && matches!(word, "de" | "del" | "of" | "la" | "the");
         if connector
             || (word.len() > 1
@@ -674,7 +674,9 @@ pub(super) fn interview(
         if q.strict
             && q.facts.constrained()
             && text.len() > passage.len()
-            && (!q.facts.supports(&passage) || !q.matches_statement(&passage, name_terms))
+            && (!q.facts.supports(&passage)
+                || !q.matches_statement(&passage, name_terms)
+                || !q.grounded_value(&passage, name_terms))
         {
             if let Some(alternate) = locate_value(&text, &q, name_terms) {
                 passage = alternate;
@@ -991,7 +993,7 @@ pub(super) fn interview(
         && result
             .iter()
             .any(|page| page.document_id != result[0].document_id))
-        || (q.strict && !q.facts.constrained() && !q.intent.literal && result.len() > 1)
+        || (q.strict && !q.facts.constrained() && !q.intent.literal)
     {
         let mut remaining = max_evidence.saturating_sub(size);
         let count = result.len();
@@ -1000,7 +1002,12 @@ pub(super) fn interview(
                 continue;
             };
             let old = page.text.chars().count();
-            let limit = (old + remaining / (count - i)).min(1400);
+            // Single lookups retain their original per-passage limit.
+            let cap = if count == 1 { MAX_CHARS } else { 1400 };
+            let limit = (old + remaining / (count - i)).min(cap);
+            if limit <= old {
+                continue;
+            }
             let longer = expand_excerpt(original, &page.text, limit);
             if let Some(longer) = longer {
                 remaining -= longer.chars().count() - old;
@@ -1078,6 +1085,15 @@ mod context_tests {
         assert!(page.contains(excerpt.trim_matches('…').trim()));
         let no_amount = page.replace("37000 EUR", "reviewed every 6 months");
         assert!(super::locate_value(&no_amount, &q, 0).is_none());
+    }
+
+    #[test]
+    fn interview_english_possessives_preserve_the_full_organization() {
+        for word in ["Vale's", "Vale’s"] {
+            let question = format!("What is Cedar {word} training budget?");
+            assert_eq!(super::named_subjects(&question), ["cedar vale"]);
+            assert_eq!(super::lookup::entities(&question), ["cedar", "vale"]);
+        }
     }
 
     #[test]
