@@ -1,0 +1,174 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Taren Bellmere | Backend engineer. I work on ticketing systems for transport operators. I like following a reservation from the first search to the receipt and asking the people at the counter where they lose time.\nKeelRow Ferries, 2022 to present. I maintain the booking API in Kotlin and PostgreSQL. The terminal on board can lose its connection just as a clerk confirms a cabin, leaving the clerk unsure whether to try again.\nTo make retries safe I stored a unique request key with each booking. A repeated key returns the original cabin assignment. I added a test that drops the first response after the database commit and repeats the call from another terminal.\nI served as the secondary on-call engineer one week in six. The lead took the first call and brought me in for booking issues. My handover notes included a short list of departures that needed a manual count before boarding.\nI paired with operations to replace a spreadsheet of sailing changes with a read-only calendar feed. We ran both versions for a month before retiring the sheet. Two colleagues now use the examples I wrote to help new operators set up their first timetable.",
+        "Earlier work | Chalkwing Coaches, 2019 to 2022. I joined the team that kept the seat map up to date at bus stations. Our biggest queues formed on Friday afternoons when staff sold the last seats on overnight routes.\nI cut median seat lookup time from 410 ms to 160 ms in production. A partial index on available seats let us skip cancelled journeys. We reviewed full weeks on either side of the change to include the Friday rush in both samples.\nI migrated the fare calculator from Java to Kotlin one route at a time. Both implementations ran on the same input while we checked differences in the rounding of group discounts. A colleague from accounts reviewed the remaining discrepancies with me.\nI led a monthly reading group for three new developers. We traced a single receipt through the system and wrote small tests for surprising results. The group eventually took over the documentation for voucher exchanges.\nTraining and languages. I completed the applied computing programme at Birchgate Technical College. I write technical proposals in English and run support workshops in Spanish. I also volunteer at a community theatre where I maintain the seating chart for accessible performances."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Brújula de Sal busca una persona para el equipo de backend de su plataforma de embarque. Trabajamos con cooperativas de transporte fluvial. En temporada alta una familia puede cambiar de muelle con muy poco margen y necesita conservar su reserva.\nNuestra API de reservas debe evitar billetes duplicados si se repite una petición tras un corte de red. En la entrevista nos interesa cómo comprobarías esa garantía cuando dos terminales vuelven a conectarse a la vez.\nEl primer proyecto será migrar el servicio de tarifas de Java a Kotlin. Esperamos que puedas dividir el trabajo en entregas pequeñas y acordar con contabilidad cómo comprobar los importes antes de retirar el cálculo anterior.\nUsamos PostgreSQL para guardar los datos de las travesías. El equipo de producto consulta una réplica para preparar informes semanales de ocupación. Cada cambio del esquema incluye una nota de impacto para las personas que mantienen esos informes.\nValoramos la experiencia de trabajo con personal de taquilla. Una vez al mes acompañamos a un operador durante el primer embarque del día para entender sus problemas. Luego elegimos una mejora concreta que podamos probar en el siguiente turno.",
+        "Condiciones y selección en Brújula de Sal. El contrato es indefinido y el puesto permite trabajar desde casa. Cada trimestre nos reunimos dos días en una de las oficinas de los muelles. La empresa organiza el viaje y cubre el alojamiento.\nLa guardia principal ocupa una semana de cada cuatro. Quien la cubre recibe el primer aviso y coordina la respuesta con el muelle. Las dos primeras rotaciones se hacen en pareja para conocer los puntos de contacto de cada cooperativa.\nLa selección empieza con una conversación breve sobre el recorrido profesional. Después tendrás una sesión técnica con dos integrantes del equipo. Reservamos veinte minutos para el ejercicio de diseño de una cola de embarque y diez para preguntas.\nDurante el ejercicio puedes usar papel o una pizarra compartida. Queremos ver cómo llegas a una decisión y qué consecuencias prevés para quienes venden los billetes. Al final te pediremos que resumas en inglés una de las alternativas descartadas.\nLa última conversación será con la responsable de producto. Hablaremos del plan de incorporación y del presupuesto personal de formación, que asciende a 850 euros al año. Comunicaremos la decisión por escrito durante la semana siguiente."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Notas para la entrevista de Brújula de Sal. Empezar con una escena de taquilla que cualquier persona del equipo pueda imaginar. Dar tiempo a que me pregunten por la parte técnica antes de entrar en detalles sobre el índice.\nRevisar el gráfico de consulta de asientos de Chalkwing. Los 95 ms corresponden a una prueba local con datos sintéticos. Mantener el gráfico de laboratorio en una diapositiva aparte si me preguntan qué otras opciones probé.\nPara explicar el calendario de KeelRow, recordar la última corrección que pidió la jefa de turno. Dos embarcaderos compartían nombre y había que mostrar el código del puerto desde la vista semanal. Llevar un dibujo sencillo de esa pantalla.\nSi me piden un ejemplo de desacuerdo, hablar del momento en que contabilidad quiso revisar a mano todos los recibos de grupo. Contar cómo escogimos una muestra que incluyera descuentos de ida y vuelta y varias monedas.\nAl terminar, preguntar cómo incorporan las sugerencias del personal del muelle. Me interesa saber quién comprueba que una mejora siga funcionando cuando llega el verano. Dejar unos segundos para anotar la respuesta y poder retomarla en la conversación con producto.",
+        "Mock interview | Salt Compass practice group. Use English for the rehearsal so I can practise switching languages when the panel asks for a summary. Ask my practice partner to stop me if I give too much background.\nMy boarding queue design rehearsal ran for 27 minutes. I spent most of the opening drawing a detailed map of the harbour. Next time a single dock and a pair of boats should be enough to explain why the queue can split.\nFor the fare migration story, show the group discount rounding example. Walk through a family travelling together and buying the return trip on a different day. Have a clean copy of the receipt ready so the panel can follow the calculation.\nKeep the last part of the rehearsal for questions about collaboration. A useful prompt from the practice group was how I would explain a late departure to a clerk who is trying to help several passengers at once.\nPack a notebook and check that the diagram is legible on a small laptop screen. I tend to put too many arrows on the first slide. Ask for feedback on whether the handoff between the dock supervisor and the clerk is clear enough."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de candidaturas cerradas | Dársena Naranja. Convocatoria de 2023 para el equipo de venta de abonos de tranvía. La empresa canceló el proceso tras la primera entrevista porque el ayuntamiento aplazó la ampliación de la red.\nLa oferta de Dársena Naranja indicaba un salario bruto anual de 48.000 a 54.000 euros. Las guardias de apoyo se pagaban a 230 euros por semana. Para el turno de madrugada había un servicio de taxi con reserva anticipada.\nEl equipo usaba Kotlin 1.8 y una biblioteca interna para comprobar los títulos de transporte. La práctica consistía en leer un cambio pequeño y señalar qué validaciones faltaban antes de permitir la renovación de un abono.\nLos terminales de prueba retenían el historial de consultas durante 36 horas. Una persona de soporte podía pedir una exportación antes del borrado automático. Los datos del ejercicio eran ejemplos preparados por el equipo de selección.\nRecuerdo que mi explicación del billete familiar fue demasiado larga. Me habría ayudado llevar un dibujo de las zonas de transporte y empezar con un caso simple. Guardé estas notas para practicar si algún día volvía a optar a un puesto de venta de billetes.",
+        "Old workshop handout | Orchard Line training centre, 2021. This was an evening class on operating an imaginary tram network. All service names and figures in the worksheets belonged to the classroom simulation.\nThe instructor gave us a ticket printer that sometimes issued two copies of the same travel card. We traced the problem to a loose switch on the console. For the second run an assistant played the part of a passenger asking for a refund.\nThe release exercise used a route planner for school excursions. We were told to roll back the planner if the error rate exceeded 3 percent for ten minutes. The instructor paused the clock twice so we could discuss the effect on passengers.\nWe then compared two versions of the timetable display. The first took 210 ms to load in the lab. The second version grouped stops by zone and avoided sending a separate request for every station on the route.\nOur final assignment was a twelve minute presentation on service disruptions. I explained how a blocked track can change the order of arrivals at a busy junction. The tutor suggested asking a passenger to describe the impact before showing any charts."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "b8-01",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Before I talk to the recruiter, how much does Brújula de Sal pay for a week on call?",
+      "expected": [],
+      "rubric": "The weekly on-call allowance is unspecified. The archived figure belongs to Dársena Naranja."
+    },
+    {
+      "id": "b8-02",
+      "kind": "absent",
+      "lang": "es",
+      "question": "Me gustaría tener la cifra a mano para la entrevista. ¿Durante cuántas horas guardábamos las claves de petición de las reservas en KeelRow?",
+      "expected": [],
+      "rubric": "No se documenta cuánto duraban las claves. Las 36 horas de Dársena Naranja se refieren a otro historial."
+    },
+    {
+      "id": "b8-03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Para explicar la mejora de las consultas de asientos de Chalkwing, ¿qué mediana conseguí en producción según el CV y de dónde viene el otro tiempo de mis notas de preparación?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I cut median seat lookup time from 410 ms to 160 ms in production"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Los 95 ms corresponden a una prueba local con datos sintéticos"
+        }
+      ],
+      "rubric": "Distinguir la mediana final de 160 ms en producción, antes 410 ms, de los 95 ms de la prueba local con datos sintéticos."
+    },
+    {
+      "id": "b8-04",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué solución de mi CV puedo contar para demostrar que sé evitar el problema de los billetes que menciona la oferta de Brújula de Sal cuando se corta la red?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "evitar billetes duplicados si se repite una petición tras un corte de red"
+        },
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "I stored a unique request key with each booking"
+        }
+      ],
+      "rubric": "Relacionar el requisito de evitar duplicados al reintentar con la clave única guardada por reserva en KeelRow. Puede añadir que se devuelve la asignación original."
+    },
+    {
+      "id": "b8-05",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How many minutes do I need to shave off my boarding queue design rehearsal to fit the exercise in the job posting, keeping the panel's question time intact?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "My boarding queue design rehearsal ran for 27 minutes"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "veinte minutos para el ejercicio de diseño de una cola de embarque"
+        }
+      ],
+      "rubric": "Compare the 27-minute rehearsal with the 20-minute exercise and cut seven minutes. The ten minutes for questions are separate."
+    },
+    {
+      "id": "b8-06",
+      "kind": "absent",
+      "lang": "en",
+      "question": "If they ask about the Chalkwing fare migration, what error-rate threshold did we set for rolling back a release?",
+      "expected": [],
+      "rubric": "The Chalkwing rollback threshold is absent. The 3 percent rule was a classroom instruction for a different application."
+    },
+    {
+      "id": "b8-07",
+      "kind": "absent",
+      "lang": "es",
+      "question": "Para preparar el entorno antes de la entrevista, ¿qué versión exacta de Kotlin utiliza el equipo de Brújula de Sal?",
+      "expected": [],
+      "rubric": "Falta la versión de Kotlin en Brújula de Sal. La 1.8 pertenece al equipo de tranvías de una candidatura anterior."
+    },
+    {
+      "id": "b8-08",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What gross annual salary range did Brújula de Sal advertise for this backend position?",
+      "expected": [],
+      "rubric": "No range is given for this vacancy. The archived salary belongs to a closed application and the training budget is unrelated."
+    },
+    {
+      "id": "b8-09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿En qué coincide la migración de tarifas de mi CV con el primer proyecto de la oferta y qué ejemplo concreto me apunté para enseñar al panel?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I migrated the fare calculator from Java to Kotlin one route at a time"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "migrar el servicio de tarifas de Java a Kotlin"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "show the group discount rounding example"
+        }
+      ],
+      "rubric": "Vincular la migración de Java a Kotlin en el cálculo de tarifas en Chalkwing con la misma transición prevista en la oferta, y usar el ejemplo de redondeo del descuento de grupo que indican las notas."
+    },
+    {
+      "id": "b8-10",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How would the frequency and level of responsibility of my on-call shifts change from KeelRow to the Brújula de Sal job?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "I served as the secondary on-call engineer one week in six"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "La guardia principal ocupa una semana de cada cuatro"
+        }
+      ],
+      "rubric": "Compare secondary on-call one week in six at KeelRow with primary on-call one week in four in the new role."
+    }
+  ]
+}

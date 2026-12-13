@@ -2,7 +2,7 @@
 
 [Español](validacion-mac-0.1.50.md) · 2026-12-13 · macOS Apple Silicon
 
-The subsequent `b340614` revision improved PDF ingestion and retrieval without repeating the generation test. 368 Rust tests passed. The local PDF benchmark ran separately. [Interview PDF retrieval](pdf-retrieval.en.md).
+Revision `271207b` includes local multilingual PDF retrieval. The Rust suite passed 393 tests plus four separate checks with the model installed. The [PDF evaluation](pdf-retrieval.en.md) separates unseen questions, replays and missing facts. The generation test was not repeated.
 
 **Candidate `35482cf` has not passed validation.** Gemini testing was interrupted by usage limits. The thresholds are 24/30 overall and 15/18 for engineering. No full set cleared both.
 

@@ -1,0 +1,179 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Inés Lurán Vela | Analista de datos de movilidad. Trabajo con equipos que deciden dónde trasladar bicicletas y cuándo revisar los puntos de anclaje. Me interesa entender cómo cambia una decisión cuando los registros del servicio llegan tarde.\nEn Rueda Breva, desde 2023, mantengo las consultas SQL del parte de estaciones. Los lectores a veces envían dos veces el mismo cierre de viaje. Bloqueé el parte diario si los cierres duplicados superaban el 3 %. Dejé una vista con los identificadores repetidos para que soporte pudiera revisar cada caso.\nPreparé junto a producto una prueba de recordatorios de devolución. Asigné los mensajes al azar por ciclista y mantuve su grupo en viajes posteriores. Medimos la devolución dentro del plazo y vigilamos si aumentaban las llamadas al equipo de atención.\nEn el panel de Metabase separé las estaciones que acababan de abrir de las que llevaban meses operativas. Así los coordinadores podían comprobar si un cambio de uso coincidía con obras cercanas o con la entrada en servicio de nuevos puntos.\nColaboré con dos mecánicas para revisar la categoría de avería al cerrar cada orden. Comparamos las etiquetas del taller con los avisos de la aplicación y propuse una opción específica para los anclajes que se atascaban con lluvia.",
+        "En Giro de Sal, entre 2020 y 2023, trabajé en la planificación de rutas de reparto. Para prever la demanda de cada barrio combiné el histórico de recogidas con un calendario de festivos. Medí el error absoluto medio en bicicletas por barrio y día.\nPara comprobar la estabilidad de la previsión reservé las últimas seis semanas. Mostré por separado las mañanas de mercado y las tardes de partido. Cada lunes entregaba a los conductores una lista de paradas ordenada por riesgo de quedarse sin bicicletas.\nFui responsable de explicar los cambios de ruta a los equipos de calle. Redactaba una ficha semanal en español para los jefes de turno. Incluía un mapa sencillo y una recomendación que podían aplicar sin consultar el informe técnico.\nCursé el grado en Estadística Aplicada en el Instituto Superior de Brumalta. Mi proyecto final comparó métodos de imputación de trayectos sin hora de llegada. También completé un curso de visualización con datos públicos en la escuela Prado Claro.\nUso Python para validar series temporales y revisar cambios de formato. En inglés participo en reuniones técnicas y reviso documentación de proveedores. Durante mi primera etapa en Giro de Sal organicé sesiones de lectura de gráficos para nuevas incorporaciones."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Spindle Ferry | Data Analyst, Rider Operations. Our shared bicycle network serves small coastal towns. You will work with dispatchers and product managers to keep bikes available throughout the day and help new riders make a second trip.\nYou will own the daily station report and its SQL checks. Hold publication when duplicate trip closures exceed 1%. A support lead will use the exceptions table to identify faulty readers. The analyst on duty explains the impact of a delay to dispatchers.\nOur next field experiment tests signs at the return docks. Randomize the signs by station and track late returns. Agree on a secondary measure with customer care before the trial. Present the results alongside any changes to the layout of the docks.\nThe retention dashboard will track riders who come back after their first rental. For the 28-day return rate, use all first-time renters in the cohort as the denominator. Wait for a complete observation window before publishing a cohort.\nWe need someone who can trace a trip across source tables and explain why totals change. You should be comfortable testing assumptions with colleagues in the field. We welcome examples of work where a conversation at a station led to a better measurement plan.",
+        "Planning and communication at Spindle Ferry. Forecasts guide our morning redistribution routes. Report mean absolute percentage error for daily demand by district. The team expects analysts to flag cases where that metric is hard to interpret and suggest a practical check.\nThe operations group spans three towns. Write a daily brief in English for shift supervisors. Use plain language so a new colleague can decide which docks to visit first. A route map is useful when the road network changes during the summer.\nIn your first month you will shadow a dispatcher and learn how we log missing bicycles. Before taking over the dashboard, reconcile a sample of trip records with station logs and walk a product manager through any differences you find.\nOur hiring process includes a conversation with the analytics lead and a live SQL exercise using a small table of rental events. We will ask you to explain your assumptions aloud. The final discussion is with two members of the operations group.\nWe offer a permanent contract, a bicycle pass and an annual learning allowance of 850 euros. The team meets in the office on the first Wednesday of each month. Travel between service towns during work hours is covered by the company."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Ensayo para la conversación con Spindle Ferry. Empezar por una decisión de reparto en una mañana de lluvia. Dejar que la persona que entrevista elija si quiere ver el mapa o pasar a la consulta que explica de dónde salieron los datos.\nPara el experimento de señalización en los muelles, dibujar dos grupos de usuarios que llegan al mismo punto. Una señal queda a la vista de todos los que devuelven allí la bicicleta. Explicar por qué conviene elegir con cuidado la unidad de asignación y comprobar si hay viajes entre grupos.\nEn mi primer borrador del panel de retención dibujé una cohorte con altas del lunes. Para el retorno a 28 días conté en el denominador solo a quienes activaron avisos. Revisar esta decisión al leer la definición del equipo y comprobar que la última alta tiene seguimiento suficiente.\nLlevar un esquema con tres tablas para explicar la diferencia entre un viaje y un evento del lector. Si aparece una fecha rara, preguntar si indica el cierre de la bicicleta o el instante de recepción del mensaje en el servidor.\nReservar cinco minutos al final del ensayo para practicar preguntas al responsable de analítica. Me gustaría saber qué decisiones siguen tomando por teléfono y qué parte del informe consultan al inicio de cada turno.",
+        "Segundo ensayo con el caso de las rutas. Preparar una tabla pequeña que tenga un barrio de playa y otro junto al mercado. Marcar los festivos locales y comparar el resultado con una regla sencilla que repita el valor del mismo día de la semana anterior.\nPara hablar del error porcentual, llevar el ejemplo del paseo marítimo en invierno. Si la demanda real es cero, el porcentaje exige dividir entre cero. Preguntar cómo documentarían esos días en el informe y enseñar en paralelo la diferencia en número de bicicletas.\nEnsayar la parte de SQL con un reloj de cocina. En casa me doy veinte minutos para escribir la consulta y otros diez para discutir casos límite. Si quedan viajes sin cerrar, separar los que aún están en curso antes de calcular el tiempo de uso.\nCuando me pidan explicar un gráfico en voz alta, empezar por la decisión que debe tomar el equipo. Si hay un salto en las llegadas, comprobar cuándo abrió la última estación. Una línea que muestre ese día puede ahorrar una explicación larga.\nAl terminar, anotar qué preguntas quedaron abiertas sobre los recorridos entre pueblos. Pedir un ejemplo de un cambio de ruta que requiera el visto bueno del taller y de otro que pueda decidir directamente la persona de guardia."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archived vacancy | Copper Gull parcel service, commercial reporting analyst. This recruitment round closed last spring. The successful applicant joined the pricing group to study parcel collections at staffed counters and self-service lockers.\nThe annual base salary for the Copper Gull analyst was 41500 euros. A separate allowance covered train journeys between distribution centres. The team worked from the sorting office on Mondays and could use a shared desk at any depot.\nFor the technical interview we used a parcel ledger with repeated closing events. Candidates had 45 minutes for the live SQL exercise. They could ask a coordinator to clarify the rules for counting return shipments and parcels collected after midnight.\nOur internal Metabase dashboard refreshed every two hours. It showed weekly parcel volume and the share of orders picked up before the deadline. Account managers checked those figures before agreeing to open new counters in existing shops.\nThe spring reminder experiment at Copper Gull enrolled 6400 customers. Each received a collection code on the day of delivery. Half also saw a map of the closest locker in their message. The commercial team measured calls about missing parcels for a week.",
+        "Taller de selección de la cooperativa Nube de Tiza. Este ejemplo de evaluación corresponde a una vacante de prácticas en análisis de pedidos. El material se conserva para explicar a futuros tutores cómo redactar comentarios útiles después de una entrevista.\nLa persona del caso, identificada como aspirante R7, presentó un expediente del grado en Estadística Empresarial de la Escuela del Estero. Su nota media fue de 8,6 sobre 10. En la entrevista explicó un proyecto de inventario para una librería.\nEl ejercicio consistía en estimar la demanda diaria de paquetes por distrito. Se pedía calcular el error cuadrático medio y comentar el efecto de los envíos extraordinarios. Una segunda hoja incluía correcciones de dirección y pedidos anulados.\nPara medir la retención de comercios se tomó una ventana de 60 días desde el primer envío. El denominador incluía todos los locales con contrato anual que habían impreso al menos una etiqueta. Los tutores debatieron cómo tratar los cierres de temporada.\nEl informe de cierre se entregaba en inglés al responsable comercial cada viernes. Una persona del equipo de ventas revisaba los ejemplos y marcaba los términos que podían resultar ambiguos antes de distribuir el documento en las sucursales."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h01",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the duplicate closure threshold you used at Rueda Breva compare with the one in our Spindle Ferry posting for holding the daily station report?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Bloqueé el parte diario si los cierres duplicados superaban el 3 %."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Hold publication when duplicate trip closures exceed 1%."
+        }
+      ],
+      "rubric": "Identify the previous trigger above 3% and the stricter new trigger above 1% for duplicate trip closures."
+    },
+    {
+      "id": "h02",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué salario base anual figura en la oferta de analista de Spindle Ferry?",
+      "expected": [],
+      "rubric": "Indicar que falta el salario base. Los 850 euros son para formación y el sueldo del archivo corresponde a Copper Gull."
+    },
+    {
+      "id": "h03",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many riders took part in your return reminder experiment at Rueda Breva?",
+      "expected": [],
+      "rubric": "Say that the trial size is unspecified. The 6400 customers belong to a parcel collection study."
+    },
+    {
+      "id": "h04",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué cambia entre el sorteo de los recordatorios de tu CV y el de las señales que proponemos en la oferta? ¿Qué motivo apuntaste al preparar la entrevista?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Asigné los mensajes al azar por ciclista y mantuve su grupo en viajes posteriores."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Randomize the signs by station and track late returns."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Una señal queda a la vista de todos los que devuelven allí la bicicleta."
+        }
+      ],
+      "rubric": "Comparar la asignación por ciclista con la asignación por estación. Explicar que todos los usuarios que devuelven en ese punto ven la misma señal."
+    },
+    {
+      "id": "h05",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Compared with your brief for shift supervisors at Giro de Sal, what would change in the language and frequency of the brief at Spindle Ferry?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Redactaba una ficha semanal en español para los jefes de turno."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Write a daily brief in English for shift supervisors."
+        }
+      ],
+      "rubric": "Contrast the weekly Spanish sheet with the daily brief in English for the same audience."
+    },
+    {
+      "id": "h06",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué nota media obtuviste al terminar el grado en Estadística Aplicada en el Instituto Superior de Brumalta?",
+      "expected": [],
+      "rubric": "Señalar que no consta la media de la candidata. El 8,6 del taller es de otra persona y otra escuela."
+    },
+    {
+      "id": "h07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Para medir el retorno a 28 días, ¿a quién incluirías en el denominador según la oferta y a quién dejaste fuera en tu borrador de preparación?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "For the 28-day return rate, use all first-time renters in the cohort as the denominator."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Para el retorno a 28 días conté en el denominador solo a quienes activaron avisos."
+        }
+      ],
+      "rubric": "Incluir a todas las personas que alquilaron por primera vez en la cohorte. El borrador excluía a quienes no activaron avisos."
+    },
+    {
+      "id": "h08",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How often did your Metabase dashboard at Rueda Breva refresh during the day?",
+      "expected": [],
+      "rubric": "State that the refresh interval is unknown. The two-hour refresh belongs to Copper Gull and the daily report does not determine the dashboard schedule."
+    },
+    {
+      "id": "h09",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the forecast error measure on your CV differ from the one our vacancy asks for, and what issue did you flag in your interview notes for days with no rentals?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Medí el error absoluto medio en bicicletas por barrio y día."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Report mean absolute percentage error for daily demand by district."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Si la demanda real es cero, el porcentaje exige dividir entre cero."
+        }
+      ],
+      "rubric": "Contrast mean absolute error in bikes with mean absolute percentage error. Explain that zero actual demand makes the percentage undefined because its denominator is zero."
+    },
+    {
+      "id": "h10",
+      "kind": "absent",
+      "lang": "es",
+      "question": "Según el proceso de selección de Spindle Ferry, ¿cuántos minutos tendrás para resolver la prueba de SQL en directo?",
+      "expected": [],
+      "rubric": "Responder que la oferta no concreta la duración. Distinguir los tiempos del ensayo en casa y la prueba de Copper Gull."
+    }
+  ]
+}

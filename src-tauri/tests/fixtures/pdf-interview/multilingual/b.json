@@ -1,0 +1,174 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Mobile software engineer | Candidate Runa Miroval. I build Android tools for people who work between a service desk and a stockroom. I enjoy taking a bug report from a support call through to a test that runs on a physical handset.\nAt TramaBici I owned the Kotlin app for bicycle rentals. I moved image decoding out of the launch path and delayed the map until the operator asked for it. Cold start p95 fell from 3.2 to 1.8 seconds on the shop handset. We timed launches from a stopped process to the first usable search box.\nSeveral kiosks could lose coverage while checking in a bike. I stored a stable operation ID in SQLite for each offline return. On reconnect the app reused that ID for retries so the server could recognize a duplicate even after a restart.\nI also helped support staff read our local activity log. We replaced terse network errors with a short message that told the operator when a return was waiting to be sent. A separate detail view showed the order of events.\nFor releases I paired with a test engineer to walk through one rental on a busy street and another in a basement. We compared receipts with the device log and wrote down the conditions for any missed update.",
+        "Previous position | Android developer at Reloj de Tiza. The team built a timetable for art schools. I looked after the class list, the substitute teacher flow and a small widget for the next lesson. Most of the work involved changes during the school day.\nA teacher using a screen reader kept losing her place after editing a lesson. I restored TalkBack focus to the edited row after saving. She checked the change on her own phone, then we added the case to our accessibility checklist.\nI mentored two junior Android developers through weekly code reviews. We took turns choosing a change, writing down the expected behaviour and running the smallest test we could find. Both developers eventually ran their own release rehearsals.\nFor schools that shared tablets, I built a preview of the day that hid personal reminders. We kept the selected classroom visible on rotation and cleared any unfinished search when the next teacher picked up the device.\nI completed a part-time course in mobile interaction at Aula Pliegue. My final exercise explored how text resizing affects timetable cards. I later led a workshop in English for the design team and wrote a Spanish guide for support."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Bruma de Papel busca una persona para desarrollar en Android la aplicación de préstamos de su red de bibliotecas móviles. Los vehículos paran en colegios y en plazas pequeñas. Cada parada dura poco y el personal suele tener las manos ocupadas.\nLa aplicación está escrita en Kotlin. En el primer trimestre queremos que el buscador esté disponible en cuanto se abra la aplicación. El objetivo de arranque en frío es un p95 de 1,5 segundos como máximo. Tomamos como referencia un teléfono de la flota con el catálogo descargado.\nEl lector de códigos forma parte de la misma pantalla. Hay que mantener la compatibilidad con Android desde la API 26. Conservamos terminales antiguos en los vehículos de reserva y queremos que cualquier cambio en la cámara se pruebe también en ellos.\nLa persona que se incorpore trabajará con diseño en las fichas de libros y ayudará a simplificar la consulta de reservas. Antes de decidir qué información cabe en pantalla se observará una ruta completa con el personal de préstamo.\nEl equipo publica una versión al mes. Durante la primera semana la usan dos bibliotecas. El resto recibe la actualización cuando los responsables de ruta han comprobado la lectura de etiquetas y la impresión de justificantes.",
+        "Responsabilidades y proceso de selección en Bruma de Papel. El equipo trabaja a distancia y reserva las mañanas de los jueves para resolver dudas con las bibliotecas. Antes de cada salida se comprueba la carga del catálogo en el vehículo.\nLas devoluciones sin conexión deben sincronizarse sin duplicados al recuperar la cobertura. Queremos que el personal pueda cerrar la aplicación en mitad de la ruta sin perder operaciones. Valoramos que sepas explicar qué ocurre cuando falta la confirmación del servidor.\nEn el equipo hay gente que acaba de empezar en desarrollo móvil. El puesto incluye una sesión quincenal de mentoría para tres principiantes. Quien la dirija escogerá una incidencia reciente y compartirá una revisión de código con el grupo.\nEn la entrevista técnica resolveremos en pareja un fallo de la lista de préstamos. El ejercicio se hará en un proyecto de muestra que enviaremos con antelación. Habrá tiempo al final para comentar decisiones y hablar con producto.\nOfrecemos contrato indefinido y un presupuesto personal para formación. El equipo elige entre cursos, libros y talleres. Los desplazamientos para observar una ruta se organizan con la biblioteca anfitriona."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Ensayo para la entrevista de Bruma de Papel. Empezar por una situación que se entienda desde el mostrador. Cuando una persona llega con varios libros, el siguiente paso debe quedar claro aunque la cola crezca y se oiga poco la explicación del personal.\nPara hablar del arranque en frío, llevar la gráfica de TramaBici. La muestra fue de 80 aperturas con el mapa desactivado. Explicar desde qué momento corría el reloj y qué acción era posible al detenerlo. Si cambian las condiciones, proponer repetir la medición en la biblioteca.\nEn la parte de accesibilidad quiero partir de la historia de la profesora. Para la demo con TalkBack voy a editar la tercera reserva y guardar sin mirar la pantalla. Pedir a quien me entreviste que escuche qué elemento anuncia el lector al volver a la lista.\nSi preguntan por diseño, dibujar primero la ficha de un libro con el tamaño de letra habitual. Después ampliar el texto y pedir que elijan qué dos datos necesitan ver antes de pulsar el botón de préstamo.\nLlevar un juego de etiquetas de ejemplo y capturas sin nombres de usuarios. Preparar una explicación corta en inglés para el caso de que se conecte la compañera que coordina los recorridos.",
+        "Technical rehearsal for Bruma de Papel | Personal checklist. Start with a clean copy of the sample app. Make the catalogue small enough to spot a missing title without scrolling through pages of similar entries. Set aside time to run the example twice.\nFor the barcode reader demo, my oldest test phone runs Android API 28. I can borrow an older handset from the mobile lab if the team needs a wider compatibility check. Ask whether they can supply a sample of the labels used on the buses.\nFor the storage discussion, draw the local queue and show how the user can tell which rows are still pending. Mention Room as an option for a future implementation. Keep the example short enough to follow on a shared screen.\nPrepare a simple exercise in which a librarian edits a title just before another colleague checks it out. Use the timeline to talk through the order of events. Explain which decision should be made by the product team before implementing a rule.\nAt the end, ask how the team defines a healthy release. Find out which stability metrics are collected in the field and whether the figures are broken down by handset. Ask how often developers can ride along on a route."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archived report | Farol de Sal, Android team. This report belongs to a discontinued museum guide pilot. It covers the loan phones used by the visitor desk during the spring exhibition. The museum ran the trial with its own staff and a local supplier.\nThe first build used Room 2.5.1 to store a list of exhibits. A migration to schema version 14 added the ability to group objects by gallery. The team recorded the migration time on the same handset before each tour.\nA weekly stability report showed 99.6 percent crash-free users for the museum guide. That figure covered only loan phones that had been returned by the end of each day. The phones kept by the guides overnight were counted in a separate report.\nAn early barcode reader test on Android API 25 struggled with glossy labels. Staff printed a second batch on matte paper and compared readings at the window and in the entrance hall. The result went into a purchasing request for the next exhibition.\nThe supplier offered to maintain the prototype for another season. The museum chose to close the pilot when the exhibition ended. The devices were collected and the remaining labels went back to the print workshop.",
+        "Archivo de selección de Farol de Sal. Convocatoria cerrada para el piloto de la guía de museos. Se buscaba una persona para adaptar el lector de códigos y mantener la base de datos de las salas durante una temporada de visitas guiadas.\nEl ejercicio técnico en pareja duraba 45 minutos. La primera parte consistía en reproducir un cierre inesperado al cambiar de sala. Al final se comentaba el diagnóstico con la persona que había desarrollado el prototipo.\nEl contrato del museo incluía 650 euros anuales por persona para formación. Cada integrante podía comprar manuales o reservar una plaza en los talleres de accesibilidad del recinto. Los gastos de viaje se tramitaban por separado.\nPara acompañar al personal de visitas se organizaban turnos de observación de dos horas. El objetivo era detectar en qué puntos se detenían los grupos y cuánto tardaba el lector en reconocer el código de cada pieza.\nSe acordó repetir la prueba de arranque en frío al terminar la temporada. La medición preliminar fue de 2,1 segundos en la mediana. Solo se conservaron los datos de las visitas sin audioguía, porque el sonido tardaba en cargarse al entrar en la sala principal."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "Z01",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the cold start p95 on my TramaBici CV compare with the target in the Bruma de Papel job posting, and how large was the sample in my interview notes?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Cold start p95 fell from 3.2 to 1.8 seconds"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "un p95 de 1,5 segundos como máximo"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "La muestra fue de 80 aperturas con el mapa desactivado"
+        }
+      ],
+      "rubric": "Compare the achieved 1.8 seconds with the 1.5 second ceiling, a gap of 0.3 seconds. Mention the 80 launches and avoid claiming identical test conditions."
+    },
+    {
+      "id": "Z02",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos euros al año me asignaría Bruma de Papel para formación según la oferta?",
+      "expected": [],
+      "rubric": "La oferta menciona un presupuesto sin cuantificarlo. Los 650 euros anuales corresponden al museo."
+    },
+    {
+      "id": "Z03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué mecanismo usé en TramaBici según mi CV y cómo encaja con lo que pide la oferta para evitar devoluciones duplicadas al recuperar la conexión?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "a stable operation ID in SQLite for each offline return"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Las devoluciones sin conexión deben sincronizarse sin duplicados"
+        }
+      ],
+      "rubric": "Relacionar la reutilización del identificador persistido en SQLite con el requisito de sincronizar una sola vez cada devolución al recuperar la cobertura."
+    },
+    {
+      "id": "Z04",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which version of Room did I use for the offline returns queue at TramaBici?",
+      "expected": [],
+      "rubric": "The CV establishes SQLite usage only. Room is a prospective option in the notes and the library version given for the museum guide does not establish a version at TramaBici."
+    },
+    {
+      "id": "Z05",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What percentage of users had crash-free sessions in the last TramaBici release?",
+      "expected": [],
+      "rubric": "The candidate gives no crash-free figure for TramaBici. The museum stability report covers a separate app."
+    },
+    {
+      "id": "Z06",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How do the number of junior developers and the mentoring frequency on my CV compare with the responsibilities in the Bruma de Papel role?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "two junior Android developers through weekly code reviews"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "una sesión quincenal de mentoría para tres principiantes"
+        }
+      ],
+      "rubric": "Distinguish weekly reviews for two developers from the position's fortnightly mentoring session for three beginners."
+    },
+    {
+      "id": "Z07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué problema de foco con TalkBack resolví para la profesora según mi CV y cómo lo demostraría con las reservas según mis notas de preparación?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I restored TalkBack focus to the edited row after saving"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "editar la tercera reserva y guardar sin mirar la pantalla"
+        }
+      ],
+      "rubric": "Explicar la restitución del foco a la fila editada y la demostración prevista al guardar la tercera reserva y escuchar el anuncio del lector."
+    },
+    {
+      "id": "Z08",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos minutos dura el ejercicio técnico en pareja de la entrevista en Bruma de Papel?",
+      "expected": [],
+      "rubric": "No se concreta la duración. Los 45 minutos son de la convocatoria cerrada de Farol de Sal."
+    },
+    {
+      "id": "Z09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Para el lector de códigos, ¿cubre el teléfono más antiguo de mis notas de preparación el nivel mínimo de API de Android que pide la oferta?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "compatibilidad con Android desde la API 26"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "my oldest test phone runs Android API 28"
+        }
+      ],
+      "rubric": "Contrastar el mínimo de API 26 y el teléfono de API 28. El dispositivo queda dentro del rango compatible, pero no permite probar el límite inferior."
+    },
+    {
+      "id": "Z10",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many hours does Bruma de Papel allocate to observing a full mobile library route?",
+      "expected": [],
+      "rubric": "The job posting mentions observing a complete route without specifying hours. The museum's two-hour observation slots do not apply."
+    }
+  ]
+}

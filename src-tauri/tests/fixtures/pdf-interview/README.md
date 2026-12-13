@@ -2,7 +2,7 @@
 
 [Resultados y metodología en español](../../../../docs/pdf-retrieval.md) · [English results and methodology](../../../../docs/pdf-retrieval.en.md)
 
-Use macOS on Apple Silicon and the [development setup](../../../../docs/DEVELOPMENT.en.md). Install Poppler for `pdftoppm` and ReportLab for Python 3. The runner generates only synthetic documents in a fresh directory. It uses the app's macOS import command, creates an isolated in-memory meeting and applies session-specific PDF permission checks. It does not need a model, API key, audio capture, app launch or network access after dependencies are installed.
+Use macOS on Apple Silicon and the [development setup](../../../../docs/DEVELOPMENT.en.md). Install Poppler for `pdftoppm` and ReportLab for Python 3. The runner generates only synthetic documents in a fresh directory. It uses the app's macOS import command, creates an isolated in-memory meeting and applies session-specific PDF permission checks. The current implementation uses the bundled E5 encoder. No provider API key, audio capture, app launch or network access is needed after staging the dependencies.
 
 From the repository root, build the test executable and use the exact path printed by Cargo. The example uses an isolated Python environment.
 
@@ -13,6 +13,7 @@ OUT="$(mktemp -d)"
 python3 -m venv "$OUT/py"
 "$OUT/py/bin/python" -m pip install reportlab
 source scripts/macos-env.sh
+node scripts/fetch-onnxruntime.mjs
 export MACOSX_DEPLOYMENT_TARGET=14.2
 (cd src-tauri && cargo test --locked --lib --no-run)
 ```

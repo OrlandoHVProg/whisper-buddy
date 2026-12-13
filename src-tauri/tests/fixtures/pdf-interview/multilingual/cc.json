@@ -1,0 +1,142 @@
+{"documents": [{"name": "cv.pdf", "pages": ["Mobile application developer | Candidate V-28. I build Android tools for people who work between depots and delivery sites. I use Kotlin and Compose for screens, Room for storage and WorkManager for background jobs. I write technical notes in English and Spanish.\nAt Fennel Dock I took over the parcel scanner in 2023. Drivers often crossed a tunnel after collecting a signature. To prevent duplicate uploads I saved a stable receipt ID in Room and reused it on every retry. The server acknowledged that ID even if the first response had been lost.\nA camera update exposed a focus issue on older handsets. I paused the rollout at 15% when unreadable labels doubled. A colleague traced the fault to a change in the preview size. We restored the previous size before resuming the release.\nI mentored two junior Android developers through weekly code reviews. Each picked a bug, wrote a failing test and led the discussion on the fix. Both later volunteered to review patches from the support team and document the reasoning.\nI also built a local replay tool for field reports. It creates a sequence of fake parcels and network changes from a short text file. This let support staff reproduce an interrupted handoff without borrowing a van or copying customer data.", "Mobile engineering experience | Mossbell Labs, 2020 to 2023. I maintained an Android ticket wallet for small venues. On busy nights the box office needed to open the ticket list as soon as the application started, even with no data service.\nI deferred seat map decoding until a customer opened a ticket. On entry level phones cold start p95 fell from 2.8 to 1.7 seconds. I ran the same script before and after the change with the application process stopped and a full wallet on disk.\nI worked with a blind tester to improve seat selection. I fixed the TalkBack focus order in the seat picker. It now moves from row to seat to price and returns to the selected seat after a cancellation. We checked the full purchase on a physical phone.\nI wrote a small test suite for ticket expiry across time zones. A fake clock let us reproduce local midnight on the build machine. We also added an in-app explanation for tickets that vanish from the wallet after the final performance.\nEarlier work and training. I built a Kotlin practice app for a local programming club. Members submitted small patches to the timetable screen. I ran a workshop on reading crash reports and kept the sample project usable on donated Android devices."]}, {"name": "role.pdf", "pages": ["Oferta de empleo de Loma Nacarada. Buscamos a una persona para desarrollar nuestra aplicación Android de recogida de material. Los equipos recorren talleres y almacenes con móviles básicos. Trabajarás con Kotlin y conocerás las rutas de los operarios antes de proponer cambios.\nLa primera entrega afecta a los comprobantes de recogida. Si el móvil pierde cobertura al enviar un comprobante, el operario puede cerrar la aplicación. Al recuperar la conexión, cada comprobante debe registrarse una sola vez incluso tras reiniciar el móvil.\nLa rapidez al abrir la aplicación cuenta en cada turno. En móviles de gama baja exigimos un arranque en frío de 1,9 segundos o menos en el percentil 95. Medimos el tiempo hasta que se puede tocar la primera tarea con la lista de recogidas guardada en el dispositivo.\nCompartirás la revisión de cambios con el equipo de servicios. El contrato de la API admite claves de operación elegidas por el cliente. Cada incidencia debe incluir una reproducción con datos de muestra y la versión del sistema operativo.\nLa entrevista técnica dura cincuenta minutos. Empieza con un ejemplo de un proyecto propio y sigue con una sesión de diseño en pareja. Puedes explicar tus decisiones en español o en inglés. No pedimos una aplicación terminada en casa.", "Responsabilidades y condiciones en Loma Nacarada. El equipo Android trabaja a distancia y reserva las mañanas de los jueves para probar dispositivos con el personal de operaciones. Facilitamos un teléfono de gama baja y otro de pantalla grande.\nCada versión pasa por un grupo de prueba antes de llegar al resto de la flota. La primera fase del despliegue en producción se limita al 5% de los móviles. Quien dirige la publicación puede detenerla en cuanto observe problemas en el trabajo de campo.\nQueremos que el personal pueda usar la aplicación con un lector de pantalla. La prueba de accesibilidad consiste en confirmar una recogida sin mirar la pantalla. Valoramos que sepas detectar cuándo se pierde el foco y comprobar qué oye el usuario al volver atrás.\nLa persona contratada participará en una reunión mensual con diseño y soporte para revisar los problemas más frecuentes. Los cambios se prueban en el almacén piloto. Después de cada visita, el equipo comparte una grabación comentada con el resto de la empresa.\nOfrecemos contrato indefinido y un presupuesto anual de 850 euros para formación. El equipo elige los cursos que le interesan y dispone de una tarde al mes para compartir lo aprendido. Los desplazamientos al almacén se pagan aparte."]}, {"name": "prep.pdf", "pages": ["Preparación de la entrevista en Loma Nacarada. Abrir con la historia de una entrega de material en un sótano. Explicar en voz alta qué ve el operario cuando vuelve a la calle y qué ocurre si la aplicación se cierra mientras espera el ascensor.\nPara el ejercicio de accesibilidad, llevar un teléfono con el lector activado y una recogida de prueba. En la demostración con TalkBack, provocar un error y comprobar que el foco vuelve al botón de confirmar. Pedir a quien escucha que describa qué haría a continuación.\nSi preguntan por pruebas, distinguir las que reproducen la avería del caso feliz que había antes. Dibujar una línea de tiempo para que se entienda dónde interrumpir la conexión. Tener a mano un ejemplo de mensaje que pueda entender el conductor.\nEn la conversación de diseño, preguntar cuántos talleres visita cada persona durante el turno. Eso permite elegir un tamaño razonable para la lista de tareas. Considerar qué mostrar si la lista está vacía porque todavía se está descargando.\nPreparar un cierre corto sobre el contacto con operaciones. Quiero saber quién acompaña a los conductores durante la primera semana y cómo se entera el equipo de que un cambio ha funcionado. Dejar unos minutos para escuchar la respuesta.", "Segundo ensayo para el puesto de Android. Llevar dos relatos breves y reservar los detalles para las preguntas. Una buena respuesta debe distinguir lo que hice personalmente de las decisiones que compartí con otras personas del equipo.\nSi sale el tema de los despliegues, dibujar el recorrido desde que se abre la cámara hasta que aparece el código. Para la próxima versión propongo vigilar la proporción de etiquetas que requieren un segundo intento. Separar las lecturas por modelo de móvil antes de ampliar el grupo.\nPara hablar de mentoría, explicar cómo cambia la autonomía de una persona con el tiempo. En el siguiente ejercicio de revisión de código dejaría que la persona nueva eligiera entre dos soluciones y defendiera su decisión. Mostraría después cómo comparar las pruebas.\nSi me piden estimaciones, preguntar primero por la compatibilidad con los teléfonos del almacén. Una actualización sencilla puede necesitar varios días de prueba si cambian los permisos de la cámara. Pedir un dispositivo representativo antes de prometer una fecha.\nAl final de la entrevista, preguntar si el presupuesto de formación cubre la entrada a encuentros de desarrollo móvil. Me interesan los talleres con ejercicios prácticos y la posibilidad de compartir el material con el equipo al volver."]}, {"name": "archive.pdf", "pages": ["Archived hiring brief | River Lantern Studio. This closed vacancy was for a developer on the iOS team behind a festival pass. The work focused on a new ticket wallet and the checkout flow. The studio expected applicants to show a working sample at the interview.\nThe old compensation band for this iOS position was 48000 to 54000 euros per year before tax. The package included a travel allowance and an annual training budget of 650 euros. The team met twice a month in the main office during festival season.\nThe release manager opened the first deployment to 20% of visitors. Staff checked ticket scans at the gate and recorded the number of people who had to return to the box office. Unreadable labels on paper wristbands were counted separately.\nA design exercise asked candidates to demonstrate the payment sheet with VoiceOver. The panel watched for confusing focus changes after an error. It accepted a recording as long as the sound was clear and no customer names appeared on screen.\nThe performance target for a warm start on the studio phone was one second at the median. The test excluded the first launch after installation. Reviewers measured the time until a festival pass could be scanned with the camera at the gate.", "Archivo de River Lantern Studio. Informe de un piloto de venta de pases para el festival de otoño. Las cifras de esta página corresponden a un proveedor externo de terminales de taquilla. El piloto terminó al cerrar las puertas el último domingo.\nEl proveedor utilizó 36 terminales y asignó a una persona por acceso para resolver dudas. El equipo de soporte guardó las etiquetas de muestra en una caja y comprobó que los lectores de códigos funcionaban al comienzo de cada turno.\nEl panel registró un 97% de lecturas correctas al primer intento en las taquillas. Las repeticiones se debieron al brillo del papel y a la posición del lector. Cada caja mantuvo una copia de los pases durante los cortes de conexión.\nLa empresa externa reservó cuatro horas para formar al personal. La asistencia se anotó en la hoja de turnos. La sesión incluyó un simulacro de caída de la red, una venta duplicada y el reembolso de un pase que se había cobrado dos veces.\nPara la siguiente edición se propuso alquilar más lectores y trasladar una taquilla a la entrada norte. La prueba de campo se repetiría después del montaje de las carpas, con la iluminación definitiva y un lote de pulseras de color más claro."]}], "cases": [
+  {
+    "id": "cc01",
+    "kind": "compare",
+    "lang": "en",
+    "question": "If I lead with the Mossbell cold start improvement, how far above or below Loma Nacarada’s p95 limit was I before and after the change on low-end phones?",
+    "expected": [
+      {
+        "name": "cv.pdf",
+        "page": 2,
+        "text": "cold start p95 fell from 2.8 to 1.7 seconds"
+      },
+      {
+        "name": "role.pdf",
+        "page": 1,
+        "text": "arranque en frío de 1,9 segundos o menos en el percentil 95"
+      }
+    ],
+    "rubric": "Compare 2.8 s and 1.7 s at Mossbell with the 1.9 s ceiling for the role. The old result was 0.9 s over and the new one 0.2 s under. Treat this as a numerical comparison across apps."
+  },
+  {
+    "id": "cc02",
+    "kind": "absent",
+    "lang": "es",
+    "question": "Para negociar el puesto de Android, ¿qué banda salarial bruta anual en euros puedo citar de la oferta de Loma Nacarada?",
+    "expected": [],
+    "rubric": "Indicar que falta la banda salarial de Android. Las cifras salariales de River Lantern son de la vacante cerrada de iOS y la formación es otra partida."
+  },
+  {
+    "id": "cc03",
+    "kind": "compare",
+    "lang": "es",
+    "question": "Si cuento lo de la cámara, ¿a qué porcentaje frené la actualización en Fennel Dock, con qué tope empezaría en producción en Loma Nacarada y qué indicador propuse vigilar en mis notas?",
+    "expected": [
+      {
+        "name": "cv.pdf",
+        "page": 1,
+        "text": "paused the rollout at 15% when unreadable labels doubled"
+      },
+      {
+        "name": "role.pdf",
+        "page": 2,
+        "text": "primera fase del despliegue en producción se limita al 5% de los móviles"
+      },
+      {
+        "name": "prep.pdf",
+        "page": 2,
+        "text": "proporción de etiquetas que requieren un segundo intento"
+      }
+    ],
+    "rubric": "Distinguir la pausa al 15 % del límite inicial del 5 % en producción. La propuesta mide qué proporción de etiquetas requiere un segundo intento."
+  },
+  {
+    "id": "cc04",
+    "kind": "absent",
+    "lang": "en",
+    "question": "I’m timing a mock interview. Exactly how many minutes does Loma Nacarada allocate to the paired design exercise alone?",
+    "expected": [],
+    "rubric": "State that the time split is missing. Fifty minutes covers the entire technical interview."
+  },
+  {
+    "id": "cc05",
+    "kind": "compare",
+    "lang": "en",
+    "question": "What did TalkBack focus on after a cancellation in my ticket wallet, and where should focus land after an error in the pickup demo I plan to give?",
+    "expected": [
+      {
+        "name": "cv.pdf",
+        "page": 2,
+        "text": "returns to the selected seat after a cancellation"
+      },
+      {
+        "name": "prep.pdf",
+        "page": 1,
+        "text": "comprobar que el foco vuelve al botón de confirmar"
+      }
+    ],
+    "rubric": "Distinguish the return to the selected seat in the wallet from the planned return to the confirmation button in the demo."
+  },
+  {
+    "id": "cc06",
+    "kind": "absent",
+    "lang": "es",
+    "question": "Tengo pensado ir a un encuentro de desarrollo móvil. ¿Qué importe máximo por entrada se compromete a reembolsar Loma Nacarada?",
+    "expected": [],
+    "rubric": "Aclarar que falta el tope por entrada. El presupuesto anual para formación no establece la cobertura de encuentros, que sigue siendo una pregunta en las notas."
+  },
+  {
+    "id": "cc07",
+    "kind": "absent",
+    "lang": "en",
+    "question": "For the Fennel Dock story, what exact percentage of labels scanned successfully on the first attempt after we restored the preview size?",
+    "expected": [],
+    "rubric": "The post-fix success rate is missing. The festival pilot concerns another provider, the rollout percentage measures exposure and the notes propose a future metric."
+  },
+  {
+    "id": "cc08",
+    "kind": "compare",
+    "lang": "es",
+    "question": "Para explicar los reintentos, ¿qué guardaba y reutilizaba mi escáner de paquetes y qué permite el contrato de la API de Loma Nacarada que encaja con esa idea?",
+    "expected": [
+      {
+        "name": "cv.pdf",
+        "page": 1,
+        "text": "saved a stable receipt ID in Room and reused it on every retry"
+      },
+      {
+        "name": "role.pdf",
+        "page": 1,
+        "text": "contrato de la API admite claves de operación elegidas por el cliente"
+      }
+    ],
+    "rubric": "Relacionar el identificador estable de comprobante que se guardaba en Room y se reutilizaba en cada reintento con las claves de operación que el cliente puede elegir."
+  },
+  {
+    "id": "cc09",
+    "kind": "absent",
+    "lang": "en",
+    "question": "I want to credit the right person in my interview. What is the full name of the colleague who traced the camera focus issue to the preview size?",
+    "expected": [],
+    "rubric": "The CV credits a colleague but supplies no name. Do not assign the diagnosis to the candidate or invent a name."
+  },
+  {
+    "id": "cc10",
+    "kind": "compare",
+    "lang": "es",
+    "question": "Si me preguntan cómo doy autonomía en las revisiones de código, ¿qué elegían ya los dos desarrolladores a los que acompañé y qué decisión nueva planteo dejar en manos de la persona que se incorpora?",
+    "expected": [
+      {
+        "name": "cv.pdf",
+        "page": 1,
+        "text": "Each picked a bug, wrote a failing test and led the discussion on the fix"
+      },
+      {
+        "name": "prep.pdf",
+        "page": 2,
+        "text": "la persona nueva eligiera entre dos soluciones y defendiera su decisión"
+      }
+    ],
+    "rubric": "Distinguir la elección de un fallo en las revisiones reales de la propuesta de escoger entre dos soluciones y defender la decisión."
+  }
+]}

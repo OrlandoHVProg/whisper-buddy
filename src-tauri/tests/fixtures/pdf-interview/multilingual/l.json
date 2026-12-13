@@ -1,0 +1,179 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Alba Rionel, desarrolladora de aplicaciones móviles. Me especializo en herramientas para cuadrillas que pasan buena parte del día sin cobertura. Trabajo en Kotlin y mantengo bibliotecas de captura de datos para tabletas Android.\nEn Salina Nueve desarrollé el cuaderno de campo de los biólogos que recogen muestras de agua. Una tormenta podía cortar la conexión justo cuando el servidor confirmaba un envío. Asigné un identificador fijo a cada muestra para evitar duplicados al reintentar la subida.\nEl mapa de estaciones tardaba demasiado en aparecer al abrir la aplicación. Al cargar solo las teselas visibles, bajé el arranque en frío de 4,8 a 2,7 segundos en el percentil 95. Medimos desde el toque en el icono hasta poder seleccionar una estación.\nCon el laboratorio diseñé un formato de exportación que conserva la unidad original de cada lectura. Añadí pruebas con dos separadores decimales porque algunas estaciones usaban tabletas configuradas en inglés.\nTambién mantuve la pantalla de revisión. Permitía corregir la hora de recogida sin perder el dato anterior. Para comprobar el historial, escribí una prueba que cambiaba el huso horario durante una salida y otra que adelantaba el reloj del dispositivo.",
+        "Antes de Salina Nueve trabajé en Juncal de Tinta, un estudio de software para viveros. Allí mantuve la aplicación de inventario y coordiné las pruebas con encargados de almacén durante la temporada de trasplantes.\nAlgunos operarios llevaban guantes gruesos. Habilité el recuento de plantas con las teclas de volumen sin tocar la pantalla. Los encargados nos pidieron además una vibración distinta al restar una unidad para poder detectar errores sin mirar la tableta.\nAcompañé a dos desarrolladoras en prácticas mediante revisiones de código semanales. Cada una elegía un cambio propio y lo discutíamos en privado antes de abrir la revisión al resto del equipo. Las dos terminaron manteniendo un módulo del inventario.\nPara sustituir el lector de etiquetas, desplegué la nueva versión primero en el 15 % de las tabletas. Hice el seguimiento por modelo de dispositivo porque el enfoque automático variaba mucho entre cámaras. Conservamos el lector anterior durante la transición.\nMi formación incluye un ciclo superior de desarrollo de aplicaciones multiplataforma y un taller de diseño de interfaces para exteriores. En una asociación local doy charlas sobre cómo simular cortes de red con un servidor de pruebas."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Reed Lantern is hiring a senior Android engineer for our coastal survey team. Our crews record observations on shared tablets and return to port after several days at sea. You will work with a designer and the maintainers of our upload service.\nThe first assignment is to replace our sync queue. Repeated submissions must create a single record even if the server response is lost. We need someone who can agree on the retry protocol with the API team and test it across app restarts.\nWe measure cold start from tapping the icon to selecting a station. Our target for the 95th percentile is under 3 seconds. We will ask you to explain which measurements you trust and which differences between devices could change your conclusions.\nField staff often keep their tablets inside protective sleeves. Every observation must be editable with a Bluetooth keypad alone. You will test the full sequence with a member of the crew, including correction of accidental entries.\nOur app is written in Kotlin. We use a local database for observations and keep photos in a separate directory. Applicants should be able to explain how they would investigate a report that a photo was still on the tablet but missing from a sample.",
+        "The senior engineer shares responsibility for releases with the rest of the Android group. The first rollout must cover at most 10% of the fleet. We expect a written recommendation on whether to expand the release once the initial group has completed a trip.\nYou will mentor one junior developer in a weekly pairing session. Their first project will be a simple list of saved searches. We want them to take ownership of design discussions and testing, with a senior colleague available for feedback.\nThe team works remotely with a shared planning call on Wednesdays. A support engineer collects reports from the boats during office hours and sorts them by urgency. Product staff arrange visits to the dock to review changes with crews.\nOur hiring process starts with a conversation about a mobile project you shipped. In the next round you will read a small Kotlin patch with two engineers. We are interested in how you identify assumptions and communicate the cost of a change.\nWe provide a test tablet and a yearly equipment allowance of 850 euros. Your manager will help you choose accessories after your first visit to the dock. The company covers travel to field trials and offers a choice of technical workshops."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Preparación para la entrevista en Reed Lantern. Abrir con la historia de una jornada junto al equipo de muestreo. Llevar un dibujo del recorrido desde el primer aviso del patrón hasta que la oficina recibe una ficha completa.\nSi sale el despliegue gradual, dejar claro qué condición propondría para detenerlo. Mi propuesta es frenar la ampliación si se pierde una sola foto durante el piloto. Explicar cómo compararía el inventario de archivos antes y después de actualizar.\nPara ilustrar la comunicación con soporte, ensayar una explicación oral del problema del reloj. Hacer una pausa antes de contar la solución y preguntar al entrevistador si quiere ver el caso mínimo o prefiere conocer el impacto en el trabajo de campo.\nPreguntar quién puede autorizar una visita a bordo y qué margen hay para acompañar a la tripulación cuando se acerca una entrega. Evitar dar por hecho que la llamada de planificación es el único momento en que coincide todo el equipo.\nRepasar las preguntas para el cierre. Me interesa cómo eligen los talleres de formación y si existe un grupo para practicar presentaciones. Reservar unos minutos para entender el calendario de incorporación y el reparto de los primeros proyectos.",
+        "Notas para la ronda técnica. Preparar una versión del cuaderno con datos inventados que pueda enseñar sin conexión. Comprobar que se vean los nombres completos de las estaciones al compartir la pantalla en horizontal.\nPara hablar del arranque en frío, recordar cómo se hizo la medición de Salina Nueve. Todas las pruebas de rendimiento se hicieron en un único modelo de tableta. Sugerir una segunda medición con dispositivos de distintas generaciones antes de extrapolar el resultado.\nLlevar un esquema del almacenamiento de fotos. Si alguien propone incluir los archivos en la base de datos, preguntar primero cómo se hacen las copias de seguridad y con qué frecuencia recupera el personal de soporte una imagen suelta.\nEnsayar la lectura del parche de Kotlin en voz alta. Explicar la intención del cambio antes de comentar el nombre de las funciones. Si aparece una prueba difícil de interpretar, reconstruir el estado inicial en papel y proponer un ejemplo más pequeño.\nPreparar un ejemplo de desacuerdo con diseño sobre el tamaño de los botones en exteriores. Usar el dibujo de la funda protectora y enseñar las dos variantes que se podrían probar con los operarios. Separar las hipótesis de lo que ya se ha observado."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Closed vacancy from the Lantern Pond museum network. This archived listing describes the desktop software team that maintained the admissions desks at three museums. The contract ended when the network switched to a managed ticketing service.\nThe salary band for the desktop engineer was 48,000 to 54,000 euros per year. Staff also received an equipment allowance for a second monitor. Travel between sites was covered when an engineer needed to repair a ticket printer in person.\nOne engineer joined the weekend on-call rotation every six weeks. The admissions supervisor handled minor incidents and called the duty engineer when a queue formed outside the museum. Staff could exchange shifts through the scheduling office.\nA USB keypad let attendants correct ticket counts while keeping the main window visible. A Bluetooth scanner was tried at the west entrance but returned to the supplier because it could not reliably read tickets printed on recycled paper.\nThe release manager used a pilot group of two desks and waited for the evening reconciliation before updating the rest. The busiest museum sometimes postponed a release for a school visit. All desks had a paper ledger in case the printer failed.",
+        "Apéndice del museo Lantern Pond. El último informe del equipo de taquillas resume las condiciones del contrato de mantenimiento y las pruebas de aceptación. Las cifras se refieren a los puestos de venta de entradas en los museos.\nEra obligatorio conservar las copias de las entradas durante 45 días. El personal de sala podía recuperar una compra a partir del turno y del número del puesto. Al cerrar la exposición se archivaba el catálogo de precios en una carpeta aparte.\nLa prueba de carga simulaba la venta de 320 entradas por minuto. Se repetía dos veces en cada sede y se revisaban los duplicados al terminar. Las devoluciones se ensayaban por separado porque requerían la intervención de un supervisor.\nEl equipo trabajaba con la versión 12 del programa de caja y mantenía dos versiones del controlador de impresión. Un técnico verificaba la compatibilidad con los modelos de cada sede al recibir un lote nuevo de impresoras.\nEl último ejercicio de formación consistía en cerrar una taquilla con un turno pendiente. Cada persona en prácticas recibía una hoja de instrucciones y una muestra de los recibos del día. Un tutor observaba la sesión y anotaba las dudas para el siguiente taller."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "l01",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Which change did you make to uploads at Salina Nueve that would help meet our retry requirement at Reed Lantern, and what outcome do we need?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Asigné un identificador fijo a cada muestra para evitar duplicados al reintentar la subida."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Repeated submissions must create a single record even if the server response is lost."
+        }
+      ],
+      "rubric": "Relate the stable sample identifier to creating just one record even when a server reply is lost."
+    },
+    {
+      "id": "l02",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué versión mínima de Android tendría que admitir para las tabletas de Reed Lantern?",
+      "expected": [],
+      "rubric": "Indicar que falta la versión mínima de Android. La versión del programa de caja del museo es ajena al puesto."
+    },
+    {
+      "id": "l03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Cumple el arranque en frío de Salina Nueve el objetivo de rendimiento de la oferta y qué limitación de la medición anotaste al preparar la entrevista?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Al cargar solo las teselas visibles, bajé el arranque en frío de 4,8 a 2,7 segundos en el percentil 95."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Our target for the 95th percentile is under 3 seconds."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Todas las pruebas de rendimiento se hicieron en un único modelo de tableta."
+        }
+      ],
+      "rubric": "El percentil 95 de 2,7 segundos queda por debajo de los 3 exigidos. Solo se probó un modelo de tableta y la conclusión se limita a ese entorno."
+    },
+    {
+      "id": "l04",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What annual salary range did Reed Lantern advertise for the senior Android engineer?",
+      "expected": [],
+      "rubric": "The salary range is missing. The museum salary concerns a desktop position and the equipment allowance is unrelated."
+    },
+    {
+      "id": "l05",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How many people did you mentor at Juncal de Tinta, and how does that arrangement compare with the weekly mentoring expected in this role?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Acompañé a dos desarrolladoras en prácticas mediante revisiones de código semanales."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "You will mentor one junior developer in a weekly pairing session."
+        }
+      ],
+      "rubric": "Compare weekly code reviews with two interns to weekly pairing with one junior developer."
+    },
+    {
+      "id": "l06",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos días exige Reed Lantern que guardemos las fotos de las muestras en cada tableta?",
+      "expected": [],
+      "rubric": "Indicar que no consta un plazo para las fotos de las muestras. El plazo del archivo solo se aplica a entradas de museo."
+    },
+    {
+      "id": "l07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Si repitieras el despliegue del lector de etiquetas, ¿cómo ajustarías el porcentaje inicial a lo que pide la oferta y qué criterio de parada llevas preparado para el piloto?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Para sustituir el lector de etiquetas, desplegué la nueva versión primero en el 15 % de las tabletas."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "The first rollout must cover at most 10% of the fleet."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Mi propuesta es frenar la ampliación si se pierde una sola foto durante el piloto."
+        }
+      ],
+      "rubric": "Reducir el 15 % anterior al 10 % como máximo. Atribuir a la candidata la propuesta de frenar la ampliación si se pierde una sola foto."
+    },
+    {
+      "id": "l08",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How often would I be on call at weekends if I joined the Android team at Reed Lantern?",
+      "expected": [],
+      "rubric": "Weekend coverage for the Android job is unspecified. The museum rotation and office hours for support do not establish it."
+    },
+    {
+      "id": "l09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué permitían hacer las teclas físicas en tu aplicación del vivero y qué tendría que poder hacer la tripulación con el dispositivo que exige la oferta?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Habilité el recuento de plantas con las teclas de volumen sin tocar la pantalla."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Every observation must be editable with a Bluetooth keypad alone."
+        }
+      ],
+      "rubric": "Distinguir el recuento de plantas mediante las teclas de volumen de la edición de cualquier observación usando solo el teclado Bluetooth."
+    },
+    {
+      "id": "l10",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many sample uploads per minute did you simulate in the load test at Salina Nueve?",
+      "expected": [],
+      "rubric": "The upload rate is undocumented. The ticket sales test in the museum archive provides no evidence for Salina Nueve."
+    }
+  ]
+}

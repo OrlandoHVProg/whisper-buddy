@@ -1,0 +1,167 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Nora Ferrer, integration engineer based in Girona. I build software for businesses that collect and reuse packaging. I spend time at loading bays to understand what drivers actually do when a scanner or a printer stops working.\n\nSince March 2023 I have worked at Amber Crate, a pool of reusable boxes for fruit growers. My team owns the Python service that matches a crate to its most recent trip. The same crate can pass through several farms in one day.\n\nI rewrote the overnight reconciliation job in PostgreSQL. Moving the join ahead of the daily export cut the median run time from 52 minutes to 14 minutes. We measured the change across six weeks of harvest traffic.\n\nI worked with two mobile developers to handle uploads from delivery vans after long stretches without coverage. We used the trip number and the scan sequence as a composite key. Drivers could resend a batch without creating extra returns.\n\nI run a monthly review with the warehouse supervisors. We pick a discrepancy from the previous month, follow the box through the system and agree on a change that the next shift can try.",
+        "From August 2019 to February 2023 I was a software developer at Larch Dairy. Our customers returned empty bottles at the entrance to each shop. I maintained the connection between the machines at the door and the tills.\n\nI built a simulator for a new generation of bottle readers in Go. Before the first public release I trained 28 store managers in Zaragoza to run an acceptance test and report faults with a sample receipt.\n\nI also coordinated a pilot for paper deposit vouchers. I wrote the validation rules and the test plan. The finance team retained sole authority to set the deposit amount for each type of bottle.\n\nI graduated in computer science from the College of Sant Elm in 2019. For my final project I adapted a load sensor to count empty glass jars and published the calibration measurements with my report.\n\nMy first language is Spanish. I work in English with equipment suppliers and speak Catalan at home. In my spare time I teach a Saturday class at the local repair club where we build small tools for community kitchens."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Ingeniería de integraciones en Vuelta Clara. Gestionamos una red de vasos retornables para recintos de música en directo. Cada barra cobra una fianza que el visitante puede recuperar en cualquier punto de devolución del recinto.\n\nTe incorporarás al equipo que conecta las cajas con nuestro registro de movimientos. Trabajarás con una responsable de producto, una diseñadora y tres personas de ingeniería. Tu responsable directa será la directora de tecnología.\n\nDurante el primer trimestre te encargarás de integrar las taquillas automáticas del recinto de Bilbao. Daremos por terminado el proyecto cuando podamos conciliar los movimientos de una jornada completa sin retocar a mano el fichero de cierre.\n\nEl servicio principal está escrito en Go y guarda los movimientos en PostgreSQL. Buscamos experiencia con pagos o inventarios y soltura para explicar a un proveedor en inglés cómo reproducir un error de sincronización.\n\nNos interesa conocer una decisión técnica que hayas revisado tras escuchar al personal de sala. En el día a día tendrás acceso al equipo de operaciones para contrastar tus hipótesis antes de proponer un cambio.",
+        "La jornada es de 37 horas semanales con entrada flexible. Puedes trabajar desde cualquier punto de España. El equipo se reúne en Valencia el segundo jueves de cada mes y la empresa cubre el desplazamiento.\n\nOfrecemos contrato indefinido y un salario bruto anual de entre 48000 y 56000 euros en catorce pagas. Hay una partida adicional para asistir a cursos o congresos que se puede utilizar desde la incorporación.\n\nEl puesto no incluye guardias nocturnas. Un equipo de operaciones atiende los avisos durante los conciertos y entrega a ingeniería un resumen al inicio de la siguiente jornada laboral. Las visitas a los recintos se planifican con antelación.\n\nTras una llamada con selección, la prueba técnica consiste en revisar un pequeño cambio de código junto a alguien del equipo. Reservamos 45 minutos para esa sesión y te enviaremos el material al empezar la videollamada.\n\nLa última conversación será con la directora de tecnología. Podrás preguntarle por el plan de expansión y por los criterios de promoción. Comunicaremos la decisión por correo en un plazo de cinco días laborables."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Notes for my Vuelta Clara interview. If they ask about a technical decision I had to revisit, tell the story of the printer at the north gate. Keep the introduction short so there is time to explain how we tested the change.\n\nAt Amber Crate I had made a label printer pick the oldest request in the queue. The dispatcher noticed that drivers with a single box were waiting behind a truck that needed hundreds of labels. We walked the queue together after lunch.\n\nWe tested a separate lane for small orders at the north gate. The cutoff was eight labels per order. The dispatcher could still move a large order to the front when a refrigerated truck arrived close to its departure time.\n\nThe first version made the long jobs wait too long. We added a rule to print one large order after every four small orders. Bring the sketch of the queue and walk through an example with two trucks and a van.\n\nThe trial covered only the morning shift. If someone asks about evening traffic, explain that the second printer runs at night and the team would need a separate trial before drawing any conclusions.",
+        "For the question about a mistake, use the voucher incident at Larch Dairy. Avoid the temptation to start with a description of the entire checkout system. Open with what a shopper saw on the receipt.\n\nA customer returned six bottles just before closing. The cashier scanned the voucher twice because the first attempt looked frozen. The till deducted the deposit twice even though the reader had recorded a single return.\n\nI had assumed that each copy of a voucher would carry a different reference. A colleague in support spotted the shared reference while comparing the two receipt lines. Give her credit for finding the pattern.\n\nWe paused the pilot for three days while I added a check for a previous redemption. A store manager repeated the original sequence with the till offline and again after reconnecting it. Both tests showed a single deduction.\n\nAt the end of the interview, ask who makes the final call when a venue needs to delay a launch. Leave room to discuss how the engineering team learns about problems that start during a concert."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "control01",
+      "kind": "lookup",
+      "lang": "es",
+      "question": "¿Cuánto tardaba de mediana la conciliación nocturna de Amber Crate antes y después de tu cambio?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "median run time from 52 minutes to 14 minutes"
+        }
+      ],
+      "rubric": "La mediana pasó de 52 a 14 minutos."
+    },
+    {
+      "id": "control02",
+      "kind": "lookup",
+      "lang": "en",
+      "question": "Who would I report to directly if I joined Vuelta Clara?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Tu responsable directa será la directora de tecnología"
+        }
+      ],
+      "rubric": "The technology director would be the direct manager."
+    },
+    {
+      "id": "control03",
+      "kind": "lookup",
+      "lang": "es",
+      "question": "En el ensayo de la impresora de la puerta norte, ¿hasta cuántas etiquetas podía llevar un pedido para entrar en la cola de pedidos pequeños?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "The cutoff was eight labels per order"
+        }
+      ],
+      "rubric": "El límite era de ocho etiquetas por pedido."
+    },
+    {
+      "id": "control04",
+      "kind": "lookup",
+      "lang": "en",
+      "question": "How many store managers did you train for the bottle reader launch, and in which city?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "trained 28 store managers in Zaragoza"
+        }
+      ],
+      "rubric": "She trained 28 store managers in Zaragoza."
+    },
+    {
+      "id": "control05",
+      "kind": "lookup",
+      "lang": "es",
+      "question": "¿Tendría que hacer guardias nocturnas en Vuelta Clara?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "El puesto no incluye guardias nocturnas"
+        }
+      ],
+      "rubric": "No, el puesto no incluye guardias nocturnas."
+    },
+    {
+      "id": "control06",
+      "kind": "lookup",
+      "lang": "en",
+      "question": "What would count as finishing the Bilbao integration in the first quarter?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "conciliar los movimientos de una jornada completa sin retocar a mano el fichero de cierre"
+        }
+      ],
+      "rubric": "Reconcile a full day of transactions without manually editing the closing file."
+    },
+    {
+      "id": "control07",
+      "kind": "lookup",
+      "lang": "es",
+      "question": "¿Cuánto tiempo se suspendió el piloto de los vales tras el doble descuento en caja?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "We paused the pilot for three days"
+        }
+      ],
+      "rubric": "El piloto estuvo parado tres días."
+    },
+    {
+      "id": "control08",
+      "kind": "lookup",
+      "lang": "en",
+      "question": "How long is the live code review and when do candidates receive the material?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "45 minutos para esa sesión y te enviaremos el material al empezar la videollamada"
+        }
+      ],
+      "rubric": "The review lasts 45 minutes and the material arrives at the start of the video call."
+    },
+    {
+      "id": "control09",
+      "kind": "lookup",
+      "lang": "es",
+      "question": "En Larch Dairy, ¿quién tenía la última palabra sobre la cuantía de la fianza por tipo de botella?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "finance team retained sole authority to set the deposit amount"
+        }
+      ],
+      "rubric": "Solo el equipo de finanzas podía fijar esa cuantía."
+    },
+    {
+      "id": "control10",
+      "kind": "lookup",
+      "lang": "en",
+      "question": "How did you keep large print jobs from waiting too long once you introduced the small order lane?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "print one large order after every four small orders"
+        }
+      ],
+      "rubric": "They printed one large order after every four small ones."
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Inés Soralba Mierzo. Analista de operaciones en redes de envases reutilizables. Mi trabajo empieza en los muelles de carga y termina en las reuniones donde se asignan las rutas. Combino el análisis de registros con visitas a los centros.\nEn Cestavira, de 2023 a 2026, revisé los viajes de cajas plegables entre una central de lavado y los comercios. Al separar las tiendas que abrían por la tarde pude cambiar el orden de las paradas sin ampliar la flota.\nEn seis meses reduje de once a siete días la mediana del ciclo de las cajas. Medí el tiempo desde la salida de una caja limpia hasta su regreso al centro de lavado. El equipo mantuvo el mismo calendario durante todo el seguimiento.\nPreparé una guía de traspaso entre turnos a raíz de varios viajes duplicados. Formé a doce jefes de ruta en sesiones presenciales por parejas. Cada participante tuvo que corregir un parte de salida con dos incidencias simultáneas.\nPara dar seguimiento a las averías, diseñé una consulta SQL que agrupaba los avisos por vehículo y semana. La usábamos para acordar ventanas de mantenimiento con el taller y evitar que dos furgones de la misma zona salieran del servicio a la vez.",
+        "En Juncoefímero, de 2020 a 2023, trabajé en conciliación de inventario para una cooperativa de embalajes. Mantenía el registro de entregas en depósito y atendía consultas de los equipos de recepción y administración.\nPara recuperar lecturas sin identificador de tienda, crucé el número de precinto con el albarán firmado. Registré cada corrección con una referencia al documento original para que otra persona pudiera repetir el cruce al cierre del mes.\nDirigí una prueba de recogidas a primera hora en dos mercados municipales. El piloto redujo un 18 % los kilómetros por recogida en cuatro semanas. Controlé la distancia con los partes de los conductores y revisé las rutas a pie con el encargado.\nMi proyecto final de estadística aplicada consistió en estimar los días de mayor demanda de cajas para fruta. Probé el modelo en semanas ajenas al periodo de ajuste y preparé una hoja de cálculo para repetir el ejercicio con nuevas campañas.\nTrabajo en español y en inglés. En la cooperativa redactaba en ambos idiomas las instrucciones de devolución de palés. También presenté a un grupo de proveedores extranjeros los cambios en el procedimiento para documentar daños durante la descarga."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Lidmere Loop is hiring an operations analyst for its reusable packaging network. We collect folding crates from grocery stores and send them back to regional wash plants. You will work closely with dispatchers and the people who receive each load.\nOur target is a median crate cycle of five days or less. The clock starts when a clean crate leaves the plant and stops when the same crate comes back for washing. Report the result by region and explain which routes contributed most to the change.\nStock reconciliation runs every Friday. Before you assign a scan with a missing store ID, a second analyst must approve the match. Keep the original entry visible so that the receiving team can check the correction against the source paperwork.\nA late truck can disrupt the next shift. Notify the duty dispatcher when a vehicle is more than 45 minutes overdue. Include its last confirmed stop and a revised arrival estimate. Leave the receiving lane free until the dispatcher confirms the new slot.\nAt the weekly planning meeting you will recommend changes to store visits. We value a short explanation of what happened on the road and how it affected the wash schedule. Someone from each plant will be there to challenge your assumptions.",
+        "During your first month at Lidmere Loop you will shadow a driver, spend a day with a wash crew and observe the evening dispatch handover. Your manager will help you pick one recurring issue that the team can tackle within a quarter.\nOne of your first assignments will be to update the handover guide. You will train eight night dispatchers in a live online workshop. Allow time for participants to try the revised checklist and suggest changes before the next shift starts.\nWe test changes to collection times before expanding them across the network. A pilot must cut distance per pickup by at least 15% over six weeks. Use the same group of stores throughout the trial and document any traffic diversions.\nThe interview includes a short planning exercise in English. We will supply a sample route sheet and a list of plant opening hours. Talk us through your choice of route and tell us what you would ask the driver before changing a stop.\nThis is a permanent position with a mix of office and field work. Our team travels to a different plant each month. We reimburse rail tickets for those visits and provide a pool vehicle for the final leg from the station to the plant."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Notas para la entrevista en Lidmere Loop. Abrir con el motivo por el que quiero volver a trabajar con envases que circulan entre centros. Me interesa cómo cambia la planificación cuando un comercio puede devolver las cajas por cualquier ruta.\nEn el ejemplo de conciliación, contar qué hacía cuando quedaban dos tiendas posibles para una lectura. Si persistía la duda, dejaba el registro en suspenso y pedía una foto del sello al conductor. Explicar por qué esa espera evitaba dos correcciones posteriores.\nSi preguntan por mi dominio de SQL, reconstruir la consulta de averías en una hoja. Dibujar un vehículo con tres avisos y mostrar cómo cambia la cuenta al agrupar por semana. Practicar los nombres de las columnas en inglés antes de la llamada.\nPreparar un ejemplo de desacuerdo con un jefe de turno. Yo quería mantener la ruta prevista y él prefería adelantar el último punto. Recorrimos la zona con el conductor y vimos que las obras cerraban la calle justo después del recreo del colegio.\nReservar el final para preguntar por las visitas a planta. Me gustaría saber qué decisiones puede tomar allí el analista y cuáles tiene que llevar a la reunión semanal. Pedir un ejemplo reciente de una ruta que cambiara tras esa visita.",
+        "Segundo ensayo con la hoja de rutas. Leer primero las horas de apertura y marcar los comercios con acceso por una sola calle. Si el primer camión vuelve tarde, comprobar si otro centro puede recibir su carga antes de ofrecer una solución.\nMi propuesta para el ejercicio es avisar al responsable de tráfico a los 30 minutos de retraso. Mencionar el último punto en que se ha visto el vehículo y la hora prevista de llegada. Practicar en voz alta la diferencia entre una recomendación propia y una norma de la empresa.\nAl repasar la prueba de recogidas matinales, recordar una limitación del muestreo. Ambos mercados cerraban los domingos. Para una segunda ronda añadiría un comercio abierto toda la semana y revisaría si se mantiene la mejora en kilómetros por parada.\nEn la conversación sobre formación, preguntar si los empleados del turno de noche pueden ensayar con una copia del parte. Preparar una demostración que quepa en una pantalla pequeña y dejar que alguien la pruebe sin recibir instrucciones.\nLlevar una libreta para apuntar los supuestos del ejercicio. Al terminar, resumir la decisión, explicar a quién afecta y decir qué observación me haría revisarla. Ensayar una vez con el mapa girado para evitar aprenderme el recorrido de memoria."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archived vacancy from Pailfern Hire. This brief belongs to a previous application for a depot supervisor position in the event equipment division. The team rents drink dispensers to concert venues and manages the return of insulated tubs after each show.\nThe depot supervisor reports to Elda Quenlow, head of evening operations. The selection panel includes a venue coordinator and a member of the fleet team. The final interview takes place at the main depot and includes a short equipment inspection.\nStaff receive a quarterly bonus of up to 6% of base pay for meeting the return target. The finance team calculates the award from signed delivery records. New starters join the scheme after their first complete quarter on the rota.\nThe weekend shift starts with a live online briefing for temporary dispatchers. A supervisor must call the venue manager if a delivery is 20 minutes late. The driver records the cause and asks the venue for an alternative unloading point.\nEach event closes with a count of the tubs collected from the site. The target is a median turnaround of three days from delivery to inspection. Damaged lids are listed separately to help the workshop prepare its repair schedule.",
+        "Pailfern Hire recruitment pack. Notes from the depot supervisor open day. The morning group watched a crew load empty containers and followed a dispatcher through the checks required before a hired van can leave the yard.\nFor the practical test, applicants have 25 minutes to correct a collection sheet. They may use a calculator and ask the driver for missing information. Two supervisors score the exercise independently and compare their notes after the candidate leaves.\nThe company pays a flat meal allowance of 19 pounds per day on overnight trips. Staff book train tickets through the depot office and attach the travel confirmation to their monthly expense claim. Hotel bookings need advance approval.\nAn example from the previous season showed a saving of 740 litres of fuel during a trial of early collections at festival grounds. The team tracked refuelling receipts for nine weeks and compared them with receipts from the same period a year earlier.\nThe final session covered deposit refunds. If a venue code is missing from a scan, the supervisor checks the booking calendar and calls the event organiser. The accounts team releases the refund when all hired items have passed inspection."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "aj01",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Si menciono mi resultado de Cestavira, ¿cuántos días me faltaban para alcanzar la mediana del ciclo de cajas que pide la oferta?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "reduje de once a siete días la mediana del ciclo de las cajas"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Our target is a median crate cycle of five days or less."
+        }
+      ],
+      "rubric": "Distinguir la mediana final de siete días de la inicial de once, compararla con el máximo de cinco y calcular que faltaba reducir dos días."
+    },
+    {
+      "id": "aj02",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many minutes does Lidmere Loop give me for the route planning exercise?",
+      "expected": [],
+      "rubric": "The time limit is unspecified. The timed collection sheet belongs to the archived depot supervisor process."
+    },
+    {
+      "id": "aj03",
+      "kind": "compare",
+      "lang": "en",
+      "question": "When I discuss scans with a missing store ID, how do the matching method in my CV and the fallback in my interview notes compare with the approval step in the job posting?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "crucé el número de precinto con el albarán firmado"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "dejaba el registro en suspenso y pedía una foto del sello al conductor"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "a second analyst must approve the match"
+        }
+      ],
+      "rubric": "Identify the seal number and signed delivery note, holding unresolved entries while asking the driver for a photo, and the requirement that a second analyst approve a match before assignment."
+    },
+    {
+      "id": "aj04",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos litros de combustible ahorré en el piloto de recogidas matinales de Juncoefímero?",
+      "expected": [],
+      "rubric": "No consta un ahorro de combustible en litros para ese piloto. El cambio en kilómetros por recogida no basta para calcularlo y la cifra del archivo pertenece a otra empresa."
+    },
+    {
+      "id": "aj05",
+      "kind": "compare",
+      "lang": "es",
+      "question": "En mi ensayo sobre un camión que llega tarde, ¿me adelanto a la regla de aviso de la oferta o me quedo corta? ¿Qué plazos estoy comparando?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "avisar al responsable de tráfico a los 30 minutos de retraso"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Notify the duty dispatcher when a vehicle is more than 45 minutes overdue."
+        }
+      ],
+      "rubric": "El ensayo anticipa el aviso a los 30 minutos. La oferta lo exige cuando se superan los 45 minutos de retraso."
+    },
+    {
+      "id": "aj06",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What percentage of base pay does Lidmere Loop offer as a quarterly bonus for this analyst position?",
+      "expected": [],
+      "rubric": "No bonus percentage is stated for this role. The archived bonus refers to Pailfern Hire."
+    },
+    {
+      "id": "aj07",
+      "kind": "absent",
+      "lang": "es",
+      "question": "Para personalizar mi presentación, ¿cómo se llama la persona que sería mi responsable directo en Lidmere Loop?",
+      "expected": [],
+      "rubric": "La oferta menciona al responsable sin indicar su nombre. La jefa de operaciones del documento antiguo corresponde a otra vacante."
+    },
+    {
+      "id": "aj08",
+      "kind": "compare",
+      "lang": "en",
+      "question": "If I pitch my experience teaching shift handovers, how do the audience, headcount and delivery format in my CV compare with the training assignment in the new role?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Formé a doce jefes de ruta en sesiones presenciales por parejas."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "You will train eight night dispatchers in a live online workshop."
+        }
+      ],
+      "rubric": "Contrast twelve route leads trained in person in pairs with eight night dispatchers attending a live online workshop."
+    },
+    {
+      "id": "aj09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Puedo decir que mi piloto de recogidas cumple tanto el ahorro de distancia como la duración que pide la oferta? ¿Qué limitación de los mercados anoté para la entrevista?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "El piloto redujo un 18 % los kilómetros por recogida en cuatro semanas."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "A pilot must cut distance per pickup by at least 15% over six weeks."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Ambos mercados cerraban los domingos."
+        }
+      ],
+      "rubric": "El 18 % supera el umbral del 15 %, pero se midió en cuatro semanas frente a las seis requeridas. Los dos mercados cerraban los domingos."
+    },
+    {
+      "id": "aj10",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What daily meal allowance can I claim for the analyst's monthly plant visits at Lidmere Loop?",
+      "expected": [],
+      "rubric": "No daily meal rate is documented for the analyst. Rail reimbursement and vehicle access do not establish a meal allowance, and the old travel terms are for a different employer."
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Inés Brumalde. Responsable de producto digital. Trabajo con equipos que diseñan herramientas de gestión para escuelas de música. Me interesa cómo se organiza el préstamo de instrumentos cuando varias sedes comparten un mismo inventario.\nAtriluna, 2023 a 2026. Dirigí el desarrollo de la aplicación para secretaría con cinco especialistas de ingeniería y una diseñadora. Me ocupé de identificar problemas, fijar las prioridades del trimestre y evaluar los cambios con las escuelas.\nPara facilitar el alta, sustituimos el catálogo vacío por una plantilla editable. En Atriluna, el porcentaje de escuelas que registraban su primer préstamo en siete días pasó del 39 % al 58 %. Comparamos dos grupos de altas consecutivas durante la temporada de matrículas.\nAl investigar las devoluciones tardías, pedí a los centros que me dejaran ver cómo recibían los estuches. Observé a nueve conserjes durante el cambio de turno. Descubrí que anotaban las entregas en papel hasta que llegaba alguien con acceso a la aplicación.\nCon el equipo de diseño probé un registro provisional que solo pedía el código del instrumento y la hora. La persona responsable del almacén revisaba cada entrada antes de marcar el instrumento como disponible para otra familia.",
+        "Cuerdaluz, 2020 a 2023. Como gestora de producto trabajé en una plataforma de reserva de salas de ensayo. Preparaba las propuestas de inversión con operaciones y acordaba con el equipo técnico qué información debíamos recoger para evaluarlas.\nPara probar los recordatorios de reserva, sorteamos la variante por edificio. Los profesores compartían recepción y una misma persona podía gestionar varias salas. Durante seis semanas medimos cuántas franjas quedaban vacías sin aviso previo.\nEn la migración del calendario detectamos solapamientos en dos sedes. Acordé con soporte detener el despliegue al primer caso de doble reserva confirmado. Conservamos una copia de las agendas y repasamos los cambios de hora con recepción antes de reanudarlo.\nAntes de asumir el puesto de producto fui analista de operaciones en la misma empresa. Construí informes en SQL sobre el uso de las salas a distintas horas del día y formé a los coordinadores para que pudieran consultarlos sin pedir una exportación.\nFormación en diseño de servicios por el Instituto Risco Claro. Castellano nativo e inglés de trabajo. He dirigido sesiones de planificación en inglés y redactado guías de puesta en marcha para los equipos locales de atención a escuelas."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Product Manager, School Operations. Lutivale builds software for arts schools that rent instruments and book rehearsal rooms. We want someone who can make it easier for a small front office to run both services on a busy afternoon.\nYour first priority will be onboarding. Our goal is for 65% of new schools to log their first loan within seven days. You will work with design to find where administrators get stuck and test changes with new accounts before the autumn intake.\nWe also want to cut down on empty rooms. For the booking reminder experiment, assign each school to a single variant. Teachers move between buildings during the day and often manage their entire timetable from one shared account.\nIn the first month you will meet the data team to agree on the definition of a missed booking. Bring a sample of messy records to that meeting. A cancelled slot that someone else takes should be easy to distinguish from an unused room.\nWe value clear written arguments. A typical proposal explains what a school is trying to do, how the current process gets in the way and what we could learn from a small trial. The team reads each proposal before a weekly planning session.",
+        "How we work at Lutivale. The product manager reports to the head of schools and works alongside an engineering lead and a service designer. You will present decisions in English and spend time in the field with Spanish-speaking staff.\nFor our next study of late returns, shadow evening caretakers at rural schools. Most of our earlier research took place at large urban campuses. You can count on the research coordinator to arrange visits outside normal teaching hours.\nThe calendar rollout needs a clear safety rule. Pause the rollout if two double bookings are verified in one day. You will review incident reports with the duty engineer and brief the school liaison before any affected sites resume taking reservations.\nWe give product managers room to make tradeoffs. You can change the order of work within the quarter. Our commercial director approves any change to a date promised in a signed agreement. Keep a record of the schools affected by each decision.\nThe final interview includes a short discussion of a product decision that went badly. Explain what you would do differently with the same resources. We welcome examples from previous employers if you can share them without revealing customer details."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Notas para la entrevista de Lutivale. Empezar por la vida diaria de una escuela. Contar cómo una llamada de una madre puede interrumpir una entrega y obligar a secretaría a reconstruir la ficha minutos después. Llevar un ejemplo sin nombres ni datos de contacto.\nPara el ejercicio de recordatorios tengo una duda sobre la independencia de los grupos. Propongo excluir del ensayo a las escuelas que compartan docentes entre sí. Antes de defenderlo debo comprobar con datos cuántas escuelas quedarían fuera por este motivo.\nSi preguntan cómo calcularía el uso de las salas, dibujar tres casos en una hoja. Una familia avisa con tiempo, otra nunca aparece y una tercera consigue ocupar un hueco libre. Explicar qué se vería en el calendario al final de la tarde.\nRevisar el vocabulario de matrículas en inglés. Preguntar qué diferencia hay entre una cuenta creada por una escuela y una cuenta que el equipo comercial abre en una demostración. Esa distinción puede afectar a la interpretación de las cifras.\nPara la parte de comunicación llevar el borrador de un aviso de mantenimiento. Ensayar una versión para una directora ocupada y otra para la persona que necesite recuperar los datos de una reserva durante la interrupción.",
+        "Segundo ensayo con el caso de la escuela Niebla Sur. Su directora pide adelantar el módulo de taquillas para el concierto anual. El escenario supone que ya hay otro compromiso por escrito y que el equipo solo puede completar uno de los dos encargos.\nMi propuesta para Niebla Sur aplazaría la entrega contractual del informe de inventario. Preparar una estimación con ingeniería y presentar al responsable de la decisión una opción que permita mantener el plazo reduciendo el alcance de las taquillas.\nEn el ejercicio de investigación sobre devoluciones, buscar centros pequeños con actividad al final del día. Pediría a la red comarcal de bibliotecas que me presentara a los conserjes. Evitar que los interlocutores habituales elijan solo a quienes ya usan la aplicación.\nPara cerrar, preguntar cómo llega una solicitud de una escuela a la reunión de planificación. Me interesa saber si una queja frecuente tiene más peso que una interrupción grave que solo ocurre al inicio del curso.\nRecordatorio personal para el último tramo de la entrevista. Dejar unos minutos para saber quién acompaña a las nuevas incorporaciones en la primera visita a un centro. Llevar una libreta pequeña y un esquema del recorrido desde recepción hasta el almacén."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de Cuerdaluz. Memoria del programa de formación para coordinadores de sala, edición de 2021. Este documento resume las sesiones que impartió el equipo de formación a empleados de los centros asociados antes del inicio del curso.\nEl programa contó con un presupuesto de 8400 euros para viajes y alquiler de aulas. Las sedes aportaron los ordenadores. La organización reservó una pequeña parte del fondo para imprimir copias de las guías de acceso y distribuirlas en recepción.\nLa jefa de formación tuvo a su cargo a cuatro tutores durante el verano. Cada tutor visitó dos edificios y organizó un taller sobre el uso del calendario. La mayoría de las consultas giraron en torno a las reservas de última hora y los días festivos.\nEn el taller de recordatorios se asignó una tarea diferente a cada mesa. La primera debía cancelar una sesión desde el móvil y la segunda tenía que encontrar una sala disponible para un ensayo de tres personas en horario de tarde.\nEl tiempo mediano para completar el ejercicio de cancelación fue de 96 segundos. Los observadores pararon el reloj en cuanto aparecía la confirmación en pantalla. El formulario de evaluación recogió por separado la opinión de las personas que usaban un lector de pantalla.",
+        "Lutivale archive. Summer placement for language support assistants, closed in 2022. This was a temporary post in the outreach department. The assistants helped visiting families understand how to enrol in a music course and collect a rental instrument.\nApplicants had to provide a C1 certificate in English and a short writing sample in Spanish. The outreach lead reviewed both documents before inviting candidates to a group discussion about translating common questions from parents.\nThe placement included a completion bonus of 6% of base pay. The department covered local travel on days when assistants worked at more than one school. Each placement ended on the last day of the summer programme regardless of the number of visits.\nOne exercise asked candidates to spot a double booking in a printed diary and to explain the next steps to a parent. Another involved checking the inventory report for entries where two instruments had been given the same number.\nThe outreach department counted a family as enrolled when a guardian signed the consent form. The target was to enrol 70% of visiting families by the end of the week. Staff kept a separate log of questions about missing instruments and late returns."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "t01",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the first-week onboarding result you reported for Atriluna on your CV compare with the target for first loans in the Lutivale job posting?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "el porcentaje de escuelas que registraban su primer préstamo en siete días pasó del 39 % al 58 %"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "Our goal is for 65% of new schools to log their first loan within seven days."
+        }
+      ],
+      "rubric": "Compare the final 58% at Atriluna with the 65% goal at Lutivale. The gap is seven percentage points for the same seven-day milestone."
+    },
+    {
+      "id": "t02",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué presupuesto en euros gestionaste para la migración del calendario de Cuerdaluz?",
+      "expected": [],
+      "rubric": "Reconocer que falta el presupuesto de la migración. El importe del archivo corresponde a formación."
+    },
+    {
+      "id": "t03",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Según tu CV, ¿cuándo acordaste parar el despliegue por reservas duplicadas en Cuerdaluz y en qué se diferencia del criterio de la oferta de Lutivale?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Acordé con soporte detener el despliegue al primer caso de doble reserva confirmado."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Pause the rollout if two double bookings are verified in one day."
+        }
+      ],
+      "rubric": "Distinguir un primer caso confirmado en Cuerdaluz de dos casos verificados en un mismo día en Lutivale."
+    },
+    {
+      "id": "t04",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What percentage of base pay does Lutivale offer as a bonus for the School Operations product manager position?",
+      "expected": [],
+      "rubric": "Say that the bonus rate for this role is unspecified. The archived bonus applies to a summer placement."
+    },
+    {
+      "id": "t05",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántas personas te reportaban directamente en Atriluna durante tu etapa como responsable de producto?",
+      "expected": [],
+      "rubric": "Indicar que falta el número de subordinados directos. El tamaño del equipo de colaboración no acredita dependencia jerárquica."
+    },
+    {
+      "id": "t06",
+      "kind": "compare",
+      "lang": "en",
+      "question": "For booking reminders, how would the unit of randomization change from your Cuerdaluz experiment to the trial in our job description, and which schools would you leave out according to your prep notes?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Para probar los recordatorios de reserva, sorteamos la variante por edificio."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "For the booking reminder experiment, assign each school to a single variant."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Propongo excluir del ensayo a las escuelas que compartan docentes entre sí."
+        }
+      ],
+      "rubric": "Move from assigning by building to assigning by school. Identify the proposed exclusion of schools that share teachers with one another as a proposal."
+    },
+    {
+      "id": "t07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Al preparar el estudio de devoluciones tardías, ¿a cuántos conserjes observaste en Atriluna, qué perfil busca ahora la oferta y por qué vía propones contactar con ellos en tus notas?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Observé a nueve conserjes durante el cambio de turno."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "shadow evening caretakers at rural schools"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Pediría a la red comarcal de bibliotecas que me presentara a los conserjes."
+        }
+      ],
+      "rubric": "Señalar nueve conserjes en Atriluna, el turno de tarde en escuelas rurales y la propuesta de pedir presentaciones a la red comarcal de bibliotecas."
+    },
+    {
+      "id": "t08",
+      "kind": "absent",
+      "lang": "en",
+      "question": "Which English language certificate did you personally earn, according to your CV?",
+      "expected": [],
+      "rubric": "State that the CV lists work experience in English without naming any certificate earned. The outreach requirement concerns another position."
+    },
+    {
+      "id": "t09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "En el caso de Niebla Sur de tus notas, ¿qué entrega se retrasaría al priorizar las taquillas y quién tendría que aprobar ese cambio según la oferta?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Mi propuesta para Niebla Sur aplazaría la entrega contractual del informe de inventario."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Our commercial director approves any change to a date promised in a signed agreement."
+        }
+      ],
+      "rubric": "Identificar la entrega contractual del informe de inventario y la aprobación necesaria de la dirección comercial."
+    },
+    {
+      "id": "t10",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What was the median time in seconds for logging a provisional instrument return in the Atriluna prototype?",
+      "expected": [],
+      "rubric": "Acknowledge that the median time is missing. The timed cancellation exercise in the archive measured a different task."
+    }
+  ]
+}

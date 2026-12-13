@@ -1,0 +1,174 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Lía Verrón, diseñadora de producto digital. Me ocupo de las herramientas que usan los equipos de mantenimiento cuando reciben un aviso, mandan a alguien al lugar y comprueban que la reparación ha terminado.\nBramaluz, de 2023 a 2026. Rediseñé la reasignación de avisos en la consola de operaciones. Medimos el tiempo desde que se abría la ficha hasta que el nuevo técnico aceptaba el trabajo. La mediana de reasignación bajó de 14 a 9 minutos en seis semanas.\nAl revisar las llamadas con soporte vi que dos personas podían cambiar al técnico a la vez. Propuse enseñar el nombre de la última persona que había editado la ficha y pedir una nueva confirmación si se detectaba un cambio.\nEn la aplicación móvil me encargué del parte de reparación. Para las visitas sin cobertura guardé las fotos en una cola local. Una miniatura con la hora de captura permitía revisar el contenido pendiente incluso en un sótano.\nProbé los primeros bocetos con técnicos habituados al papel. En la primera ronda varios entendieron que el icono de nube significaba lluvia. Cambié el dibujo por una frase que indicaba cuántas fotos quedaban en el teléfono y repetí la tarea en exteriores.",
+        "Cauce Breve, de 2020 a 2023. Diseñé el portal de reservas de salas para una red de centros culturales. Los conserjes copiaban las peticiones del correo al calendario y resolvían las solicitudes que se solapaban.\nDurante una prueba con usuarios de teclado descubrí que al cerrar el selector de fecha se perdía el punto de lectura. Corregí el retorno del foco al día elegido y validé el recorrido con cuatro conserjes. Documenté el orden de tabulación en el prototipo.\nCoordiné el catálogo de componentes con los equipos de reservas y facturación. Antes de admitir una variante exigíamos dos usos reales y una revisión conjunta con desarrollo. El primer ejemplo fue un campo de importe que aceptaba tanto coma como punto decimal.\nOrganicé sesiones quincenales de crítica para diseñadores en prácticas. Cada persona traía una duda, enseñaba el intento que había descartado y pedía comentarios sobre una sola decisión. Preparé una guía para quien moderaba por primera vez.\nEstudié diseño de interacción en el Instituto Talurluz. Mi proyecto final fue un directorio de talleres de barrio con filtros por horario. Completé después un curso breve sobre redacción de avisos de error y confirmaciones de pago."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Nudoalba is hiring a senior product designer for its repair service. We build mobile tools for technicians and a shared dispatch board for the people who plan visits. A crew may change halfway through a job.\nYour first assignment is to help dispatchers transfer unfinished jobs between shifts. We want to cut the median handover time by 25% in the first quarter. Our analysts measure from the end of one shift until the incoming dispatcher acknowledges the job.\nField research is part of the role. During your first month, shadow two night crews at their depots. Learn how they decide which repairs can wait until morning. You will have a travel allowance and an operations partner to arrange site access.\nBring the insights back to a small team of engineers, a product manager and a service writer. Design a simple trial before we commit to a new workflow. We would like to hear how you would choose the sites and capture any disruption to normal work.\nOur teams use English for written proposals and Spanish for many calls with technicians. We welcome examples of how language changed your assumptions about a familiar task or led you to reconsider a label.",
+        "Nudoalba design practice and interview guide. Our dispatchers often work with a keyboard while reading out instructions over the phone. Every dialog must restore focus to the control that opened it. Please bring a case where you tested keyboard navigation with users.\nYou will help maintain the shared component library. A new component needs evidence from three product teams and approval from an accessibility reviewer. We keep rejected proposals so future contributors can see which alternatives we explored.\nDuring the portfolio conversation, walk us through a decision that changed after a technical review. A few early sketches can help us understand what you were trying to learn. Take care to remove confidential information from any examples.\nThe next conversation is a live exercise with a product manager. We will give you a fictional maintenance request and ask you to sketch the first interaction. You can draw on paper or share a digital canvas. We will discuss one alternative together.\nThe final meeting is with the design director. You can use that time to ask how projects are staffed and how designers work with dispatchers. We cover travel to the depot for the new hire and provide a loan phone for field testing."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Notas para preparar la entrevista con Nudoalba. Abrir con el trabajo en Bramaluz y enseñar un aviso que cambia de manos. Dibujar dos momentos en la pizarra para dejar claro dónde empieza y dónde acaba el cronómetro.\nSi sale la cifra de reasignación, explicar qué más ocurrió en esas semanas. El cambio coincidió con la incorporación de un operador de refuerzo por las tardes. Solo tengo una comparación antes y después, así que debo evitar atribuirme todo el ahorro.\nPara el trabajo de campo, recordar el ejercicio de selección de participantes. Si el turno va justo de personal, propondría un diario de voz al terminar la jornada. Preguntaría por la última reparación aplazada y qué señal inclinó la decisión.\nLlevar un boceto de la cola de trabajo para practicar la conversación en español. Una persona del equipo puede fingir que recibe una llamada y otra leer las instrucciones de la ficha. Escuchar en qué punto se interrumpe el relato.\nCerrar con una pregunta sobre la relación entre diseño y operaciones. Me interesa saber quién recoge los comentarios de los turnos de noche cuando ya se ha enviado una versión y cómo se decide qué cambio merece una segunda visita.",
+        "Rehearsal notes for the English portfolio session. Start with a floor plan of a basement and a technician trying to send proof of a repair. Keep the device in view so the panel can see exactly when the connection drops.\nFor the offline photo demo, switch the network back on halfway through an upload. Check that the same picture appears only once on the server after a retry. Label this as a test I would run in the next iteration. The recording ends before that point.\nKeep the older calendar prototype in reserve. Show the difference between selecting a date and dismissing the picker without making a selection. Slow down before the second action so the panel has time to follow the cursor.\nIn the discussion about reusable patterns, draw the proposed amount field in two contexts. Explain why the billing team wanted a separate currency symbol and how the reservations team checked the field on a narrow device.\nSave a few minutes to ask who will be available for research after dark. I would like to know whether a dispatcher can join the visit and how the team usually gets permission to bring recording equipment into a depot."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de candidaturas cerradas. Esta ficha corresponde al proceso de Trama Hiedra para rediseñar una aplicación de alquiler de instrumentos. El equipo archivó la oferta cuando dos tiendas decidieron compartir su servicio de atención.\nLa prueba en directo de Trama Hiedra duraba 45 minutos e incluía una pausa para aclarar dudas. El equipo entregaba una hoja de reservas duplicadas. La persona candidata debía dibujar una solución que funcionase también con teclado.\nEl ejercicio pedía comparar los avisos pendientes de cada tienda y transferir una reserva entre turnos. El objetivo del ejemplo era bajar la espera de 12 a 8 minutos. Las cifras eran simuladas y se entregaban junto al enunciado.\nEl anuncio ofrecía un salario base de 49.000 a 54.000 euros brutos al año y una ayuda para viajes. El puesto incluía la evaluación de dos diseñadores junior y la revisión de sus objetivos de aprendizaje cada tres meses.\nEn la conversación de cierre se habló de cómo integrar la biblioteca de componentes con el catálogo de instrumentos. Se aceptaban cambios si una tienda demostraba la necesidad con un vídeo corto de un ensayo. El equipo de marca daba el visto bueno.",
+        "Trama Hiedra research appendix. This exercise used sample data from an imaginary shop called Pluma Azul. The handout described a trial in which customers could upload a picture of a broken instrument at the end of a rental.\nThe shop stored photos on a tablet when its network was down. Staff used a desktop dashboard to count duplicate uploads after a retry. In the example, duplicates fell from 11% to 3% after the team added a receipt code to each picture.\nFor the keyboard study, the shop recruited six clerks through a local music school. Each clerk received a voucher worth 35 euros for a session. The facilitator asked them to cancel a booking and return the deposit without using a mouse.\nThe shop manager tracked the time it took to reassign rental requests and surveyed customers at checkout. The sample Net Promoter Score rose from 31 to 46 after a new form went live. These numbers were provided for a chart design exercise.\nAt the end of the session the panel asked for one change that could make the chart easier to read on a phone. An optional follow-up covered the choice between a weekly summary and a separate message for every rejected photograph."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "af01",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Cómo compararías tu resultado de reasignación en Bramaluz con el objetivo de traspaso entre turnos de Nudoalba y qué otro cambio pudo influir en tu cifra?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "La mediana de reasignación bajó de 14 a 9 minutos en seis semanas."
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "We want to cut the median handover time by 25% in the first quarter."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "El cambio coincidió con la incorporación de un operador de refuerzo por las tardes."
+        }
+      ],
+      "rubric": "Contrastar la bajada de 14 a 9 minutos en seis semanas con la meta del 25% en el primer trimestre. Distinguir las dos tareas y reconocer el posible efecto del refuerzo de tardes."
+    },
+    {
+      "id": "af02",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How much time will Nudoalba give me for the live sketching exercise?",
+      "expected": [],
+      "rubric": "The duration is unspecified. The 45 minutes apply to the archived Trama Hiedra exercise."
+    },
+    {
+      "id": "af03",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the focus behavior you tested in the Cauce Breve date picker compare with our keyboard requirement for dialogs at Nudoalba?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Corregí el retorno del foco al día elegido y validé el recorrido con cuatro conserjes."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Every dialog must restore focus to the control that opened it."
+        }
+      ],
+      "rubric": "Identify the selected day tested with four caretakers and the requirement to return to the opening control. Do not assume those targets always coincide."
+    },
+    {
+      "id": "af04",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué banda de salario base anual ofrece Nudoalba para este puesto de diseño de producto?",
+      "expected": [],
+      "rubric": "La banda de Nudoalba no figura en los documentos. Las cantidades en euros del anuncio archivado pertenecen a Trama Hiedra."
+    },
+    {
+      "id": "af05",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What was the Net Promoter Score at Bramaluz after you redesigned reassignment?",
+      "expected": [],
+      "rubric": "The Bramaluz result concerns time. The only Net Promoter Score is for the imaginary rental shop."
+    },
+    {
+      "id": "af06",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Si faltara personal, ¿qué alternativa llevas preparada para la investigación de campo y en qué se diferencia de lo que pide Nudoalba el primer mes?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "During your first month, shadow two night crews at their depots."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "Si el turno va justo de personal, propondría un diario de voz al terminar la jornada."
+        }
+      ],
+      "rubric": "Distinguir la observación directa de dos equipos nocturnos en sus bases de un diario de voz retrospectivo al terminar la jornada."
+    },
+    {
+      "id": "af07",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué incentivo económico recibieron los conserjes de Cauce Breve por participar en las pruebas con teclado?",
+      "expected": [],
+      "rubric": "Falta el importe o la existencia de un incentivo para esos participantes. Los vales de la tienda de instrumentos corresponden a otra prueba."
+    },
+    {
+      "id": "af08",
+      "kind": "compare",
+      "lang": "en",
+      "question": "In the Bramaluz offline photo case, what did you actually design for loss of coverage, and what check did you save for a future iteration in your rehearsal notes?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Para las visitas sin cobertura guardé las fotos en una cola local."
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "Check that the same picture appears only once on the server after a retry."
+        }
+      ],
+      "rubric": "Separate the local queue for photos from a proposed check for duplicate server uploads after reconnecting and retrying. Do not present the check as a measured result."
+    },
+    {
+      "id": "af09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué pruebas de uso y qué aprobación pedíais en Cauce Breve para aceptar una variante y qué pide Nudoalba para un componente nuevo?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Antes de admitir una variante exigíamos dos usos reales y una revisión conjunta con desarrollo."
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "A new component needs evidence from three product teams and approval from an accessibility reviewer."
+        }
+      ],
+      "rubric": "Diferenciar dos usos reales y revisión conjunta con desarrollo de evidencias de tres equipos de producto y aprobación de una persona especialista en accesibilidad."
+    },
+    {
+      "id": "af10",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many designers reported directly to you when you ran the critique sessions at Cauce Breve?",
+      "expected": [],
+      "rubric": "The résumé identifies a mentoring activity but gives no direct report count. The two junior designers belong to a separate archived vacancy."
+    }
+  ]
+}

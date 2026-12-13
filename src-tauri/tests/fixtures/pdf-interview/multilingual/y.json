@@ -1,0 +1,179 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Lía Narevo | Supply chain systems consultant. I help distributors replace warehouse software while orders are still moving. I work with depot managers and integration engineers to agree on a test that both groups can repeat before a release.\nOrvinda Systems, 2022 to present. I led the inventory migration for the Brisalta spare parts network. A scanner update had given returned goods two location codes. I paired the returns desk with a stock controller to settle which code should survive.\nAt Brisalta the final stock mismatch rate was 0.6% of bins. We compared the physical count with the new system after the last truck left. The supervisor kept the signed count sheets for the next shift and repeated the check before opening.\nFor the Nuvarel carrier rollout, the dispatch team argued that the loading screen was too slow. I traced the delay to duplicate label requests and introduced a shared request key. We cut the median wait for a label from 14 seconds to 5.\nI ran a weekly design clinic for each customer. We published decisions in English and Spanish and gave shift leads one working day to flag a missing exception. The client retained ownership of all changes to the picking process.",
+        "Solbría Digital, 2019 to 2022. As a functional analyst on the Torreva wholesale account, I reviewed the steps between accepting a customer return and releasing a credit note. I worked on the integration team during two peak seasons.\nI mapped inbound messages to the warehouse ledger. For Torreva I added an optional reason code to the returns API. Existing clients could omit it and still complete a return. I published sample payloads and checked them with the billing team.\nTraining was part of my delivery work. I taught 16 shift leaders to reconcile damaged goods. They worked in pairs on a training copy of the ledger. A supervisor checked whether each pair could spot a duplicate and explain the correction.\nIn my first year I helped prepare a bid for a cold storage operator. I estimated effort by counting the interfaces we could reuse. An account director negotiated fees while I answered questions about migration windows and training materials.\nEducation and languages. I earned a degree in information systems at the Institute of Valdoria. My final project studied how warehouse teams record partial deliveries. I conduct process interviews in Spanish and write integration guides in English."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Consultoría de sistemas logísticos en Dársena Nival. Buscamos a una persona que ayude a distribuidores regionales a cambiar de software de almacén. Trabajará con operaciones y desarrollo desde la primera visita hasta el cierre del periodo de soporte.\nLa primera implantación abarca el almacén central de repuestos de un cliente nuevo. El recuento final se compara con el inventario importado. El límite de discrepancias de stock es el 0,8% de las ubicaciones. Si se supera, se aplaza la apertura.\nNecesitamos experiencia en diseño de interfaces. En la API de devoluciones habrá que admitir clientes que usen la versión anterior. La persona responsable acordará con facturación qué información se puede omitir y qué hacer cuando falte.\nEn la entrevista técnica se revisará un diagrama de entradas y salidas de mercancía. Pediremos que identifiques una dependencia entre dos equipos y que expliques cómo comprobarías un supuesto antes de presentar la propuesta a dirección.\nLa dirección de proyecto aprobará los cambios de alcance con el cliente. La consultora recogerá el impacto sobre el calendario y las pruebas ya realizadas. Una persona del almacén revisará cada cambio que afecte al trabajo de los turnos de noche.",
+        "Condiciones y primeros encargos en Dársena Nival. El equipo trabaja a distancia durante la fase de análisis y se desplaza para los ensayos con los operarios. El puesto exige viajar hasta seis noches al mes. La empresa reserva el alojamiento cerca del almacén.\nDurante el primer trimestre te encargarás de la formación de los mandos de turno. El primer grupo tendrá 20 jefes de turno. Cada participante debe resolver una incidencia sin ayuda antes de formar a sus compañeros del almacén.\nEl equipo de soporte recogerá las dudas que queden abiertas tras la sesión. Los responsables de zona decidirán qué temas conviene repetir con el siguiente grupo. Una especialista en documentación preparará la guía a partir de los ejemplos del taller.\nLas reuniones de seguimiento serán en español y las demostraciones para la filial de exportación, en inglés. La persona que se incorpore presentará cada mes una decisión técnica ante el comité del cliente y recogerá las objeciones por escrito.\nLa selección incluye una conversación con operaciones y una sesión práctica en remoto. Compartiremos una copia del esquema de almacén el día anterior. El ejercicio permite consultar notas personales y hacer preguntas sobre la operativa."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Dársena Nival interview notes. Start by asking what the new depot ships and which customers collect in person. Sketch the path of a rush order and check where an operator might have to wait for a supervisor before releasing the goods.\nTravel is the one condition I need to discuss early. I can spend four nights a month away from home. I could run some of the follow-up meetings by video and visit two branches on the same trip if the client agrees to cluster the dates.\nFor the shift leader workshop I would split the class into groups of five. Each team gets a tray with one damaged item and two identical receipts. Ask a different person to operate the scanner each time. Allow a short break between rounds.\nIf the panel asks how I would measure learning, give each person a fresh receipt at the end and ask them to reverse a mistaken entry. Keep the exercise independent of the client system so an outage cannot affect the assessment.\nBefore finishing, ask who updates the examples when the warehouse layout changes. Find out whether the remote teams use the same equipment and who can check the screen labels in each language. Leave time to discuss how the first week would run.",
+        "Notas para la conversación técnica. Empezar por una decisión que se pueda explicar con un ejemplo de almacén. Dibujar solo los sistemas que intervienen en el caso y reservar un hueco en la hoja para la pregunta del responsable de operaciones.\nEn el caso de las etiquetas de Nuvarel, aclarar el alcance de la medición. La prueba excluyó los envíos internacionales. La aduana añadía una consulta externa y los tiempos variaban según el país. Tener a mano el esquema del puesto de expedición.\nPara la API de devoluciones propondría repetir una solicitud antigua sin el campo nuevo. Comprobar que se genera un único abono por el importe original. Si queda tiempo, probar otro mensaje con un motivo que el almacén todavía no reconoce.\nPara explicar el inventario de Brisalta, preparar un ejemplo con una estantería y dos cajas. Aclarar quién hizo el recuento y cómo se resolvió el desacuerdo entre turnos. Preguntar qué equipo del nuevo cliente conserva los justificantes.\nAl cerrar la sesión, pedir una descripción de la primera visita. Conviene saber si habrá ocasión de observar la recepción de mercancías y hablar con quienes revisan los daños antes de proponer un cambio de proceso."
+      ]
+    },
+    {
+      "name": "archive.pdf",
+      "pages": [
+        "Archivo de ofertas cerradas. Esta ficha corresponde al proceso de selección de Miralce Consultores para una plaza de preventa industrial. La candidatura quedó archivada en 2021 cuando el cliente paralizó la ampliación del centro de frío.\nLa oferta de Miralce incluía un sueldo fijo de 47.500 euros brutos anuales y un incentivo del 6% por renovación de contratos. El calendario de visitas permitía hasta ocho noches al mes fuera de casa durante la puesta en marcha de la planta.\nEl equipo de preventa debía presentar una propuesta de formación para 24 responsables de turno. La demostración interna duraba 45 minutos e incluía una ronda de objeciones sobre el coste de sustituir los escáneres en todas las puertas.\nEl cliente de la cámara de congelados pedía un piloto en dos naves. El recuento inicial situaba las discrepancias en el 1,2% de las ubicaciones. Se acordó repetir la prueba una semana después de etiquetar las estanterías de la zona de carga.\nLa invitación a la entrevista llegaba con un plano y una hoja de costes de ejemplo. Una nota del equipo comercial recordaba que las tarifas del instalador cambiaban en verano y que la propuesta debía especificar hasta cuándo seguían vigentes.",
+        "Miralce training archive. The following figures come from a sample bid used in a sales course. Participants were given the files of an imaginary frozen food exporter, Frigúmbar, and asked to choose which depot to visit first.\nThe case study described a fleet of 32 scanners at three depots. The largest site processed 6,400 returns a month through a web form. Clerks had to retype the customer address when they printed an international shipping label.\nIn the worked example the export team saved 11,000 euros a year on label printing. The trainer asked each participant to identify a hidden cost and name someone who could check the forecast against an invoice before the next meeting.\nThe example returns API required a reason and a photograph of the parcel. The mock support contract offered a response within 90 minutes for a failed refund. Only the regional operations lead could call the night shift for help.\nCourse participants had to present a fixed price for the work in the final round. The sample project budget was 185,000 euros including travel and the first month of support. The instructor kept a separate sheet for rental equipment and spare scanners."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "y01",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Cómo se compara el porcentaje final de discrepancias de stock en Brisalta con el límite de la oferta de Dársena Nival y habría permitido abrir el almacén?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "the final stock mismatch rate was 0.6% of bins"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "El límite de discrepancias de stock es el 0,8% de las ubicaciones"
+        }
+      ],
+      "rubric": "Sí. El CV indica un 0,6% de ubicaciones con discrepancias frente al máximo del 0,8% de la oferta. La diferencia es de 0,2 puntos porcentuales."
+    },
+    {
+      "id": "y02",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What was the total project budget in euros for your inventory migration at Brisalta?",
+      "expected": [],
+      "rubric": "The Brisalta budget is unknown. The sample project budget belongs to a fictional cold storage bid."
+    },
+    {
+      "id": "y03",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the number of shift leaders you trained on damaged goods compare with our first class at Dársena Nival, and how many groups would your workshop plan give us?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I taught 16 shift leaders to reconcile damaged goods"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "El primer grupo tendrá 20 jefes de turno"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "split the class into groups of five"
+        }
+      ],
+      "rubric": "The CV records 16 trained leaders. The opening calls for 20, four more than before. Groups of five in the interview plan would make four groups."
+    },
+    {
+      "id": "y04",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué sueldo fijo bruto anual figura en la oferta de consultoría de Dársena Nival?",
+      "expected": [],
+      "rubric": "No consta la retribución fija de Dársena Nival. El sueldo del archivo corresponde a la vacante de preventa de Miralce."
+    },
+    {
+      "id": "y05",
+      "kind": "compare",
+      "lang": "en",
+      "question": "At Nuvarel, how did the median wait for a label change, and what type of shipment did your interview notes say was left out of that test?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "cut the median wait for a label from 14 seconds to 5"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "La prueba excluyó los envíos internacionales"
+        }
+      ],
+      "rubric": "The median fell from 14 seconds to 5. The notes exclude international shipments, so the result cannot be presented as a measurement for those shipments."
+    },
+    {
+      "id": "y06",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuántos escáneres se actualizaron en la red de repuestos de Brisalta durante la migración?",
+      "expected": [],
+      "rubric": "El CV menciona una actualización sin indicar el número de dispositivos. La flota del ejercicio de Frigúmbar corresponde a otro caso."
+    },
+    {
+      "id": "y07",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Si el cliente de Dársena Nival pide el máximo de viajes previsto en la oferta, ¿cuántas noches al mes te faltarían según la disponibilidad que anotaste?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "El puesto exige viajar hasta seis noches al mes"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "I can spend four nights a month away from home"
+        }
+      ],
+      "rubric": "La oferta llega a seis noches mensuales y las notas indican disponibilidad para cuatro. Faltarían dos noches al mes."
+    },
+    {
+      "id": "y08",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many returns per month did Torreva process through the returns API while you worked on the integration?",
+      "expected": [],
+      "rubric": "There is no monthly volume for Torreva. The course example counts returns via a web form at a different company."
+    },
+    {
+      "id": "y09",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué cambio de la API de devoluciones de Torreva te sirve para explicar el requisito de compatibilidad de la oferta y qué prueba propones en tus notas?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "I added an optional reason code to the returns API"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "admitir clientes que usen la versión anterior"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "repetir una solicitud antigua sin el campo nuevo"
+        }
+      ],
+      "rubric": "El CV recoge un código de motivo opcional. Dársena Nival exige mantener la versión anterior para los clientes que la usen. Las notas proponen repetir una solicitud antigua sin el nuevo campo."
+    },
+    {
+      "id": "y10",
+      "kind": "absent",
+      "lang": "en",
+      "question": "How many minutes has Dársena Nival set aside for the remote practical interview?",
+      "expected": [],
+      "rubric": "The duration of the remote exercise is unspecified. The archived internal demonstration involved a different employer."
+    }
+  ]
+}

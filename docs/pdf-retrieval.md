@@ -2,9 +2,26 @@
 
 [English](pdf-retrieval.en.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
+## Búsqueda entre idiomas en `271207b`
+
+En los dos últimos exámenes ciegos con PDF de texto, la búsqueda acertó **9/10 y 7/10**. Con `f438384` se obtuvieron 8/20 en los mismos casos. En 8/10 comparaciones se recuperaron todos los fragmentos exigidos, cada uno en su archivo y página física. Con los tres primeros pasajes habrían sido 5/10. En 8/10 consultas sin respuesta no se devolvió ningún pasaje. Otro control con diez preguntas que sí tenían respuesta dio 8/10. Esta prueba local no usó Gemini.
+
+| Formato | Comparaciones completas | Ausencias sin pasajes |
+| --- | ---: | ---: |
+| Texto | 8/10 | 8/10 |
+| Dos columnas | 8/10 | 8/10 |
+| Imagen | 6/10 | 8/10 |
+| Imagen y pie digital | 7/10 | 8/10 |
+
+Los dos últimos exámenes (cc y dd) reutilizaron los archivos de 4 y f, sorteados antes de redactar las preguntas. Comprobamos que no había duplicados literales. Se puntuó el ejecutable final una sola vez en ese par. Hubo 20 rondas con distintas revisiones y se detuvo la prueba en la primera que logró 8/10 en cada categoría. Una de las dos tandas quedó por debajo de ocho. Cada examen combinó cinco comparaciones entre idiomas y cinco datos ausentes. Revisores independientes prepararon documentos ficticios y preguntas sin ver la implementación ni pruebas anteriores. Los archivos y el ejecutable quedaron fijados antes de puntuar. Las consultas escritas y las intervenciones seleccionadas dieron los mismos totales. No se cuentan dos veces ni los turnos repetidos ni los formatos. En las 20 consultas escritas sobre texto la mediana fue de 57,9 ms y el máximo de 1984,4 ms. Se incluye el primer uso en un proceso nuevo de prueba por examen. Se excluyen la importación, la generación y la interfaz.
+
+**Alcance del resultado.** Se probaron varias revisiones consecutivas. Los [primeros intentos](../src-tauri/tests/fixtures/pdf-interview/multilingual/first-pass.csv) sumaron 255/400 entre versiones. Al repetir [todos los casos](../src-tauri/tests/fixtures/pdf-interview/multilingual/README.md) con el código final se acertaron 149/200 comparaciones y 138/200 ausencias. Con `f438384` fueron 84/200 y 76/200. En total, la revisión final acertó 287/400 (71,75 %) frente a 160/400 de la inicial. Con los tres primeros pasajes recuperó 130/200 comparaciones completas. El último par por sí solo no demuestra un 80 % sostenido. En los 140 casos de texto anteriores, la recuperación completa bajó de 95 a 87 de 98 preguntas con respuesta, incluidas las comparaciones, que pasaron de 52 a 48 de 55. Las ausencias correctas pasaron de 40 a 38 de 42.
+
+Entrevista ordena los pasajes autorizados con un modelo multilingüe incluido en la app. Si no carga, sigue buscando por palabras. Una comparación puede añadir dos extractos con un máximo total de 4.200 caracteres. Las consultas directas comprueban si la fuente contiene el valor solicitado. Aún se puede perder un matiz al cambiar de idioma o recuperar un dato que corresponde a otra cosa. [Arquitectura](ARCHITECTURE.md).
+
 ## Comparaciones y datos ausentes en `f438384`
 
-En el **último control ciego** se acertaron 5 de 10 búsquedas frente a 1 de 10 con `b340614`. La prueba usó diez preguntas nuevas sobre documentos ya conocidos, con el ejecutable congelado antes de leerlas. Se recuperaron todos los pasajes necesarios en 2 de 5 comparaciones. En 3 de 5 preguntas sin respuesta la búsqueda no devolvió pasajes. Son resultados de recuperación local. Gemini Flash devolvió HTTP 429 al pedirle que respondiera con citas, así que no hay una medición de precisión ni de tiempo de respuesta del modelo.
+En el **control ciego de `f438384`** se acertaron 5 de 10 búsquedas frente a 1 de 10 con `b340614`. La prueba usó diez preguntas nuevas sobre documentos ya conocidos, con el ejecutable congelado antes de leerlas. Se recuperaron todos los pasajes necesarios en 2 de 5 comparaciones. En 3 de 5 preguntas sin respuesta la búsqueda no devolvió pasajes. Son resultados de recuperación local. Gemini Flash devolvió HTTP 429 al pedirle que respondiera con citas, así que no hay una medición de precisión ni de tiempo de respuesta del modelo.
 
 Se añadieron 74 preguntas a las 66 de la prueba anterior. El total combina casos de ajuste y controles. Cada caso se ejecutó por escrito y como intervención seleccionada en cuatro formatos, con los mismos documentos para cada versión. Ambos modos dieron los mismos aciertos. La tabla muestra tiempos de búsqueda manual en milisegundos, sin importación, red, generación ni interfaz.
 

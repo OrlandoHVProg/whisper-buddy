@@ -2,7 +2,7 @@
 
 [English](validacion-mac-0.1.50.en.md) · 2026-12-13 · macOS Apple Silicon
 
-La revisión posterior `b340614` mejoró la lectura y búsqueda de PDF sin repetir la prueba de generación. Pasaron 368 pruebas de Rust. El ensayo local de PDF se ejecutó por separado. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
+La revisión `271207b` incorpora búsqueda multilingüe local en PDF. Pasaron 393 pruebas de Rust y cuatro comprobaciones adicionales con el modelo instalado. La [evaluación de PDF](pdf-retrieval.md) distingue preguntas inéditas, repeticiones y datos ausentes. No se repitió la prueba de generación.
 
 **La candidata `35482cf` no ha superado la validación.** Las pruebas con Gemini se interrumpieron por límites de uso. La meta exige 24/30 en total y 15/18 en ingeniería. Ninguna batería completa cumplió ambas condiciones.
 

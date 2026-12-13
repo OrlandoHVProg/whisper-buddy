@@ -2,9 +2,26 @@
 
 [Español](pdf-retrieval.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
+## Cross-language search in `271207b`
+
+The last two blind sets scored **9/10 and 7/10** on text PDFs, compared with 8/20 combined for `f438384`. All 8/10 successful comparisons had every required excerpt in the correct file and on the correct physical page. Keeping only the first three passages would have passed 5/10. Search returned no PDF passages in 8/10 unanswerable cases. A separate set with ten answerable questions passed 8/10. No Gemini calls were made in this evaluation.
+
+| Layout | Complete comparisons | No passage when absent |
+| --- | ---: | ---: |
+| Text | 8/10 | 8/10 |
+| Two columns | 8/10 | 8/10 |
+| Scan | 6/10 | 8/10 |
+| Scan and digital footer | 7/10 | 8/10 |
+
+The last pair (cc and dd) reused the files of sets 4 and f, drawn before writing the questions. We checked for verbatim duplicates and found none. The final executable was tested on this pair once. We ran 20 rounds with different revisions and stopped at the first pair to reach 8/10 in each category. One individual set still fell short of eight. Each new set used five cross-language comparisons and five absent facts. Independent authors prepared synthetic documents and questions without access to the implementation or previous tests. The inputs and binary were fixed before scoring. The typed and selected-turn paths produced the same totals. Layouts and repeated turns do not count as additional questions. For the 20 typed text cases, median retrieval was 57.9 ms and the slowest took 1984.4 ms, including first use in a fresh test process per set. This excludes PDF import, generation and display.
+
+**How representative is this?** We tested several revisions in sequence. The [first runs](../src-tauri/tests/fixtures/pdf-interview/multilingual/first-pass.csv) passed 255/400 across versions. Replaying all [sets](../src-tauri/tests/fixtures/pdf-interview/multilingual/README.md) with the final code passed 149/200 comparisons and 138/200 absent facts. The same questions with `f438384` scored 84/200 and 76/200. In total the final code scored 287/400 (71.75%), compared with 160/400 for the starting revision. With just the first three passages it found 130/200 complete comparisons. The final pair alone cannot establish a sustained 80% rate. On the earlier 140 text cases, complete retrieval fell from 95 to 87 of 98 answerable questions, including a change from 52 to 48 of 55 comparisons. Correct empty results went from 40 to 38 of 42.
+
+Interview mode ranks authorized excerpts with a bundled multilingual model and falls back to keyword search if unavailable. A comparison can use two extra excerpts within a total of 4,200 characters. Direct lookups check that the source states the requested value. This can still miss a translated qualifier or retrieve an unrelated detail. [Architecture](ARCHITECTURE.en.md).
+
 ## Comparisons and missing facts in `f438384`
 
-The **last blind check** passed 5 of 10 retrieval cases, up from 1 of 10 with `b340614`. Ten new questions used previously seen documents. The executable was frozen before reviewing them. Search returned every required excerpt for 2 of 5 comparisons and no excerpts for 3 of 5 unsupported questions. Gemini Flash returned HTTP 429 when asked for cited answers. The test provides no estimate of model accuracy or response time.
+The **blind check for `f438384`** passed 5 of 10 retrieval cases, up from 1 of 10 with `b340614`. Ten new questions used previously seen documents. The executable was frozen before reviewing them. Search returned every required excerpt for 2 of 5 comparisons and no excerpts for 3 of 5 unsupported questions. Gemini Flash returned HTTP 429 when asked for cited answers. The test provides no estimate of model accuracy or response time.
 
 We added 74 questions to the original 66. The totals combine tuning cases and controls. Each version used identical inputs across four layouts, both as typed questions and as selected turns. The two paths produced the same success counts. Manual search time in milliseconds excludes import, network, generation and display.
 
