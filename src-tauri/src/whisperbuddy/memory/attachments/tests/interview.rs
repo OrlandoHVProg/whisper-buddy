@@ -490,3 +490,25 @@ fn a_translation_without_keyword_overlap_still_obeys_live_pdf_consent() {
         .iter()
         .all(|s| s.document_id.as_ref() != Some(&cv.id)));
 }
+
+#[test]
+fn a_label_or_neighboring_number_is_not_a_value_but_a_denial_can_be_cited() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(&mut db,&m,"posting.pdf",&[
+        "Lake Loom. Annual salary review in 2024. The launch budget is 20000 EUR. Contact email. Telephone number 555 017 1234.",
+        "Lake Loom. No bonus is offered. Base salary is 32000 EUR per year."
+    ],true);
+    for q in [
+        "What is the salary at Lake Loom?",
+        "¿Cuál es el bono de Lake Loom?",
+    ] {
+        let pages = ask(&mut db, &m, q);
+        assert_eq!(
+            pages.iter().map(|p| p.page).collect::<Vec<_>>(),
+            [Some(2)],
+            "{q}"
+        );
+    }
+    assert!(ask(&mut db, &m, "What is the contact email at Lake Loom?").is_empty());
+}

@@ -165,8 +165,12 @@ const LENGTH: &[&str] = &[
     "anos", "year", "semana", "week", "term", "plazo",
 ];
 
+mod value;
+use value::Value;
+
 pub(super) struct Facts {
     fields: Vec<&'static [&'static str]>,
+    value: Option<Value>,
     date: bool,
     start: bool,
     measure: Option<Measure>,
@@ -332,6 +336,7 @@ impl Facts {
                 .collect()
         };
         Self {
+            value: if compare { None } else { Value::requested(q) },
             qualifiers,
             fields,
             amount,
@@ -390,6 +395,19 @@ impl Facts {
         let text = fold(passage);
         if !self.qualifiers.iter().all(|u| contains_field(&text, u)) {
             return false;
+        }
+        if let Some(value) = self.value {
+            let present = text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
+                (self.fields.is_empty()
+                    || self
+                        .fields
+                        .iter()
+                        .any(|f| contains_field(s, f) || f.contains(&"email") && s.contains('@')))
+                    && value.accepts(s)
+            });
+            if !present {
+                return false;
+            }
         }
         if !self.constrained() {
             return true;

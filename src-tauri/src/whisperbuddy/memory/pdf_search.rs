@@ -991,10 +991,9 @@ pub(super) fn interview(
         }
         if q.strict && !q.supports_focus(&passage) {
             let other = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
-            if (other == 0 && !scope.is_empty())
-                || q.intent.literal
-                || q.roles.is_empty() && !scope.is_empty()
-            {
+            // Recover a paraphrase only when there are two independent
+            // concept families besides the named entity.
+            if other.count_ones() < 2 || q.intent.literal {
                 continue;
             }
         }
@@ -1005,7 +1004,7 @@ pub(super) fn interview(
         // An explicitly named past project is still searchable.
         if role == Some(ARCHIVE)
             && !q.historical
-            && !q.compare
+            && (!q.compare || q.strict)
             && (known == 0
                 || scoped == 0
                 || doc_entities
@@ -1024,7 +1023,7 @@ pub(super) fn interview(
         {
             continue;
         }
-        if q.facts.constrained()
+        if (q.facts.constrained() || q.strict && q.intent.literal)
             && !q.compare
             && q.roles.len() == 1
             && role.is_some()
@@ -1034,9 +1033,9 @@ pub(super) fn interview(
         }
         // Prefer the named organization at the document level. Repeating
         // its heading on every line does not earn extra passage points.
-        let bonus = 16 * usize::from(q.preferred(role))
+        let bonus = 20 * usize::from(q.preferred(role))
             + 36 * usize::from(q.compare && named)
-            + 12 * lookup::entity_mask(&text, &scope).count_ones() as usize
+            + 16 * lookup::entity_mask(&text, &scope).count_ones() as usize
             + 48 * usize::from(q.historical && role == Some(ARCHIVE));
         let body = fold(&text).split_whitespace().collect::<Vec<_>>().join(" ");
         let entities = names
