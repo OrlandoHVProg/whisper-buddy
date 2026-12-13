@@ -322,6 +322,16 @@ impl Facts {
                     "no more",
                 ],
                 &["remote", "teletrabaj", "remot", "from home", "desde casa"],
+                &[
+                    "presencial",
+                    "on site",
+                    "on-site",
+                    "onsite",
+                    "in person",
+                    "in-person",
+                    "in the office",
+                    "en la oficina",
+                ],
                 &["ahorr", "saving", "saved", "economiz"],
                 &[
                     "factur", "invoiced", "charged", "billed", "cobro", "cobraron", "charge",
@@ -468,7 +478,13 @@ impl Facts {
         }
         if let Some(measure) = &self.measure {
             if !self.contract_length && !self.date {
-                return measure.supports(&text);
+                // Do not borrow the unit from a different benefit or schedule.
+                // Keep abbreviations and decimal values inside their sentence.
+                return text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
+                    (self.fields.is_empty() || self.fields.iter().any(|f| contains_field(s, f)))
+                        && self.qualifiers.iter().all(|u| contains_field(s, u))
+                        && measure.supports(s)
+                });
             }
         }
         // "Date of X" needs a date tied to X; a date or X alone
@@ -536,8 +552,6 @@ fn has_date(text: &str) -> bool {
     if any(
         text,
         &[
-            "fecha",
-            "date",
             "enero",
             "febrer",
             "marzo",
@@ -617,7 +631,39 @@ impl Measure {
             .iter()
             .position(|t| matches!(*t, "cuantas" | "cuantos" | "many"))
             .and_then(|i| {
-                terms[i + 1..].iter().copied().find(|t| {
+                // In "how many paid vacation days", days is the unit.
+                // Keep the modifier as a separate field or qualifier.
+                let following = &terms[i + 1..];
+                if let Some(unit) = following
+                    .iter()
+                    .take(4)
+                    .copied()
+                    .take_while(|w| {
+                        !matches!(
+                            *w,
+                            "in" | "en"
+                                | "of"
+                                | "de"
+                                | "per"
+                                | "por"
+                                | "a"
+                                | "for"
+                                | "are"
+                                | "is"
+                                | "do"
+                                | "did"
+                        )
+                    })
+                    .find(|w| {
+                        matches!(
+                            *w,
+                            "hours" | "days" | "weeks" | "months" | "years" | "minutes" | "seconds"
+                        )
+                    })
+                {
+                    return Some(unit);
+                }
+                following.iter().copied().find(|t| {
                     !matches!(
                         *t,
                         "working"

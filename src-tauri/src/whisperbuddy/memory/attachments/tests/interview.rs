@@ -617,3 +617,51 @@ fn an_unrelated_percentage_cannot_be_attributed_to_a_nearby_event() {
     assert_eq!(pages.len(), 1);
     assert_eq!(pages[0].document_id.as_ref(), Some(&record.id));
 }
+
+#[test]
+fn a_duration_in_another_sentence_does_not_quantify_a_benefit() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &["Vacation days follow company policy. Training lasts 14 days."],
+        true,
+    );
+    let query = "How many vacation days does the job offer?";
+    assert!(ask(&mut db, &m, query).is_empty());
+    let record = attach(
+        &mut db,
+        &m,
+        "offer.pdf",
+        &["La oferta incluye 25 días de vacaciones."],
+        true,
+    );
+    let pages = ask(&mut db, &m, query);
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[0].document_id.as_ref(), Some(&record.id));
+}
+
+#[test]
+fn a_date_label_is_not_a_calendar_value() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let query = "What is the start date?";
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &["Start date: ______. Training includes 20 exercises."],
+        true,
+    );
+    assert!(ask(&mut db, &m, query).is_empty());
+    attach(
+        &mut db,
+        &m,
+        "offer.pdf",
+        &["Fecha de inicio: 2027-01-12."],
+        true,
+    );
+    assert_eq!(ask(&mut db, &m, query).len(), 1);
+}
