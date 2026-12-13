@@ -51,6 +51,7 @@ char *wb_native_word_classes(const char *query) {
                               scheme:NLTagSchemeLexicalClass
                              options:NLTaggerOmitPunctuation | NLTaggerOmitWhitespace
                           usingBlock:^(NLTag tag, NSRange range, BOOL *stop) {
+            (void)stop;
             [words addObject:@[[text substringWithRange:range], tag ?: @""]];
         }];
         return wb_json(words, nil);

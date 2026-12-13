@@ -286,6 +286,14 @@ impl Question {
         // A posting can use "my" without requiring the candidate's history.
         // Separate genuine arithmetic from the choice to diversify sources.
         let derived = comparative
+            || roles.len() >= 2
+                && !any(
+                    &q,
+                    &[
+                        "exact", "specific", "cuant", "how many", "how much", "fecha", "date",
+                        "when",
+                    ],
+                )
             || compare && (compound || external && personal || historical)
             || compare
                 && any(
@@ -365,30 +373,14 @@ impl Question {
         // Match a family once regardless of how often the question repeats it.
         let mut strong = Vec::new();
         for (mut alternatives, _) in terms.terms.clone() {
-            if !alternatives.iter().any(|term| {
-                !any(
-                    term,
-                    &[
-                        "experien",
-                        "laboral",
-                        "recomend",
-                        "entrevist",
-                        "interview",
-                        "question",
-                        "pregunt",
-                        "trabaj",
-                        "practice",
-                        "example",
-                        "ejemplo",
-                        "responsab",
-                        "responsib",
-                        "process",
-                    ],
-                ) && CONCEPTS.iter().any(|g| g.contains(&term.as_str()))
-            }) && alternatives
-                .iter()
-                .all(|w| [CV, PREP, JOB, GENERIC].iter().any(|set| any(w, set)) && w != "listen")
-            {
+            // Stop words are prefixes, but a longer compound may
+            // itself name a concrete, translatable concept.
+            if alternatives.iter().all(|w| {
+                [CV, PREP, JOB, GENERIC].iter().any(|set| any(w, set))
+                    && !CONCEPTS
+                        .iter()
+                        .any(|g| g.contains(&w.as_str()) && g.iter().all(|v| !GENERIC.contains(v)))
+            }) {
                 continue;
             }
             if let Some(group) = CONCEPTS.iter().find(|g| {
@@ -492,7 +484,7 @@ fn weight(mut mask: u32, weights: &[usize; 32]) -> usize {
 
 fn passage(
     text: &str,
-    timed: bool,
+    q: &Question,
     hits: &[(usize, u32)],
     weights: &[usize; 32],
     meaning: semantic::Match,
@@ -500,7 +492,7 @@ fn passage(
     let tokens: Vec<_> = text.split_whitespace().collect();
     // A concrete time is better evidence for a duration question than
     // "meeting time" in an unrelated section, especially after OCR.
-    let durations: Vec<_> = if timed {
+    let durations: Vec<_> = if q.timed {
         tokens
             .iter()
             .enumerate()
@@ -551,24 +543,49 @@ fn passage(
         }
     }
     let score = best.unwrap_or_default();
-    if best.is_none() && meaning.boost < 24 {
+    // A requirement and its numerical qualification can straddle two
+    // spans. Extend only toward a second signal in a comparison and never
+    // across a large gap. Ordinary lookups keep the shorter excerpt.
+    let mut window = WINDOW;
+    let mut max_chars = MAX_CHARS;
+    if q.compare && score > 0 && meaning.boost >= 28 {
+        let center = meaning.center;
+        let outside = center
+            .saturating_sub(start + WINDOW - 22)
+            .max((start + 22).saturating_sub(center));
+        if (1..=64).contains(&outside) {
+            window += 48;
+            max_chars += 300;
+            if center < start + 22 {
+                start = start.saturating_sub(48);
+            }
+            start = start.min(tokens.len().saturating_sub(window));
+        }
+    }
+    if best.is_none() && meaning.boost < 14 {
         return None;
     }
-    if best.is_none() || (meaning.boost >= 36 && score < 20) {
+    if best.is_none() || (window == WINDOW && meaning.boost >= 36 && score < 20) {
         start = meaning
             .center
             .saturating_sub(WINDOW / 2)
             .min(tokens.len().saturating_sub(WINDOW));
     }
-    let score = score + meaning.boost.min(90) / 2;
+    // Rescue a translated page without displacing a tight cluster of
+    // literal evidence. Score increases with agreement between signals.
+    let score = if score < 20 {
+        score + meaning.boost.min(110) / 2
+    } else {
+        score + meaning.boost.min(90) / if q.roles.len() >= 3 { 2 } else { 5 }
+    };
     // split_whitespace returns slices of the original string. Keep its
     // punctuation and line breaks rather than synthesizing a quotation.
     let first = tokens[start].as_ptr() as usize - text.as_ptr() as usize;
     // Avoid ending immediately before the figure or qualification in
     // the last sentence. The character budget still applies.
-    let mut stop = (start + WINDOW).min(tokens.len());
+    let mut stop = (start + window).min(tokens.len());
     while stop < tokens.len()
-        && stop < start + WINDOW + 24
+        && stop < start + window + 24
         && !tokens[stop - 1].ends_with(['.', '!', '?'])
     {
         stop += 1;
@@ -577,7 +594,7 @@ fn passage(
         .get(stop)
         .map_or(text.len(), |t| t.as_ptr() as usize - text.as_ptr() as usize);
     let slice = &text[first..end];
-    let mut body: String = slice.chars().take(MAX_CHARS).collect();
+    let mut body: String = slice.chars().take(max_chars).collect();
     if body.len() < slice.len() {
         if let Some(at) = body.rfind(char::is_whitespace) {
             body.truncate(at);
@@ -878,13 +895,17 @@ pub(super) fn interview(
             }
         }
     }
-    let mut weights = counts.map(|n| 2 + shortlist.len() / (1 + n));
+    let relevant = shortlist
+        .iter()
+        .filter(|(_, hits)| !hits.is_empty())
+        .count();
+    let mut weights = counts.map(|n| 2 + relevant / (1 + n));
     // Domain nouns carry more information than boilerplate about a
     // job interview. Keep document frequency for ranking within a topic.
     for (_, mask) in q.matches(&q.intent.topic).into_iter().filter(|_| q.compare) {
         for (i, w) in weights.iter_mut().enumerate() {
             if mask & (1 << i) != 0 {
-                *w += 3;
+                *w += 1;
             }
         }
     }
@@ -947,14 +968,10 @@ pub(super) fn interview(
         };
     let mut candidates = Vec::new();
     for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
-        let Some((score, passage)) = passage(&text, q.timed, &hits, &weights, meaning) else {
+        let Some((score, passage)) = passage(&text, &q, &hits, &weights, meaning) else {
             continue;
         };
-        let score = if q.compare {
-            score + meaning.boost.min(90) / 4
-        } else {
-            score
-        };
+
         let named = linked.contains(&id);
         let scoped = doc_entities.get(&id).copied().unwrap_or_default();
         let role = first_roles
@@ -963,6 +980,7 @@ pub(super) fn interview(
             .or_else(|| document_role(&name, &text));
         if q.strict
             && known != scoped
+            && (q.facts.constrained() || q.intent.literal || known.count_ones() >= 2)
             && !(q.roles.len() == 1
                 && q.preferred(role)
                 && !doc_entities
@@ -973,7 +991,10 @@ pub(super) fn interview(
         }
         if q.strict && !q.supports_focus(&passage) {
             let other = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
-            if other == 0 || q.intent.literal || q.roles.is_empty() && !scope.is_empty() {
+            if (other == 0 && !scope.is_empty())
+                || q.intent.literal
+                || q.roles.is_empty() && !scope.is_empty()
+            {
                 continue;
             }
         }
@@ -984,6 +1005,7 @@ pub(super) fn interview(
         // An explicitly named past project is still searchable.
         if role == Some(ARCHIVE)
             && !q.historical
+            && !q.compare
             && (known == 0
                 || scoped == 0
                 || doc_entities
@@ -1014,7 +1036,7 @@ pub(super) fn interview(
         // its heading on every line does not earn extra passage points.
         let bonus = 16 * usize::from(q.preferred(role))
             + 36 * usize::from(q.compare && named)
-            + 18 * lookup::entity_mask(&text, &scope).count_ones() as usize
+            + 12 * lookup::entity_mask(&text, &scope).count_ones() as usize
             + 48 * usize::from(q.historical && role == Some(ARCHIVE));
         let body = fold(&text).split_whitespace().collect::<Vec<_>>().join(" ");
         let entities = names
@@ -1029,12 +1051,34 @@ pub(super) fn interview(
                 }
             });
         candidates.push((
-            score + bonus,
+            (score + bonus)
+                .saturating_sub(usize::from(role == Some(ARCHIVE) && !q.historical) * 46),
             source(id, name, page, passage),
             role,
             entities,
             meaning.clauses,
         ));
+    }
+    // Evaluate the connection in both directions, before locking in the
+    // first page. It must distinguish pages of the two documents.
+    if q.roles.contains(&PREP) && q.roles.contains(&CV) {
+        let mut related = vec![0usize; candidates.len()];
+        for (i, (_, left, role, ..)) in candidates.iter().enumerate() {
+            if *role != Some(CV) {
+                continue;
+            }
+            for (j, (_, right, kind, ..)) in candidates.iter().enumerate() {
+                if *kind == Some(PREP) && lookup::cross_reference(&left.text, &right.text) {
+                    related[i] += 1;
+                    related[j] += 1;
+                }
+            }
+        }
+        for ((score, ..), links) in candidates.iter_mut().zip(related) {
+            if links == 1 {
+                *score += 32;
+            }
+        }
     }
     candidates.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));
     if let Some(&(top, ..)) = candidates.first() {
@@ -1068,12 +1112,12 @@ pub(super) fn interview(
                     false
                 };
                 let gain = score
-                    + 24 * usize::from(preferred)
+                    + 16 * usize::from(preferred)
                     + 56 * usize::from(related)
                     + 48 * usize::from(new_role && q.historical && *role == Some(JOB))
                     + 40 * (mask & !entities).count_ones() as usize
-                    + 12 * (covered & !clauses).count_ones() as usize
-                    + 180 * usize::from(new_role)
+                    + 8 * (covered & !clauses).count_ones() as usize
+                    + 140 * usize::from(new_role)
                     + 38 * usize::from(new_doc && (next == 1 || q.multiple));
                 if gain > high {
                     best = i;

@@ -58,7 +58,17 @@ fn spans(text: &str, page: usize) -> Vec<Span<'_>> {
     let mut parts = Vec::new();
     let mut start = 0;
     while start < words.len() {
-        let stop = (start + WIDTH).min(words.len());
+        let limit = (start + WIDTH).min(words.len());
+        // Align the end with an actual sentence to avoid mixing two
+        // unrelated requirements. Keep overlap for OCR without punctuation.
+        let stop = if limit == words.len() {
+            limit
+        } else {
+            (start + STRIDE..limit)
+                .rev()
+                .find(|&j| words[j].ends_with(['.', '!', '?']))
+                .map_or(limit, |j| j + 1)
+        };
         let offset = |i: usize| {
             words
                 .get(i)
@@ -72,7 +82,7 @@ fn spans(text: &str, page: usize) -> Vec<Span<'_>> {
         if stop == words.len() {
             break;
         }
-        start += STRIDE;
+        start = stop - (WIDTH - STRIDE);
     }
     parts
 }
@@ -109,7 +119,7 @@ pub(super) fn rank(query: &str, pages: &[&str], names: &[String], topic: &str) -
     }
     // A translated CV may have no exact matches and no explicit reference
     // to the job. Score the topic separately from the wording of the request.
-    if qs.len() < 3 && !topic.is_empty() && topic != clean {
+    if !topic.is_empty() && topic != clean {
         qs.push(topic);
     }
     let snippets: Vec<_> = batch.iter().map(|s| s.text).collect();
