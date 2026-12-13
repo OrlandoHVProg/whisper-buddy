@@ -12,6 +12,7 @@ import { assistanceRoute, holdQuestion, replyTarget, turnInstruction, type Defer
 import { AnswerText } from "./AnswerText";
 import { PinAnswer } from "./PinnedAnswers";
 import { BrandIcon } from "./BrandIcon";
+import { WhisperDevLink } from "./WhisperDevLink";
 import { CalendarPicker } from "./CalendarPicker";
 import { GeminiLocalStorageSetting } from "./GeminiLocalStorageSetting";
 import { DialogFeedback, Modal, TranscriptCitation, type Feedback } from "./Dialog";
@@ -1696,6 +1697,7 @@ export function Workspace() {
           <div className="topbar-heading">
             <div className="topbar-context">
               <div className="brand"><BrandIcon className="brand-icon" /><span>Whisper<span className="brand-end">Buddy</span></span></div>
+              {!record && <WhisperDevLink compact />}
               {record && <button type="button" className="library-return" onClick={() => {
                 currentId.current = "";
                 setRecord(undefined);
@@ -2077,7 +2079,7 @@ export function Workspace() {
         <button type="button" className="danger" onClick={() => finishSetupExit(setupExit.meeting)}>{t("Descartar preparación", "Discard setup")}</button>
       </div>
     </Modal>}
-    {modal === "settings" && <SettingsDialog busy={Boolean(busy)} error={failure} close={() => setModal(undefined)}
+    {modal === "settings" && <SettingsDialog busy={Boolean(busy)} error={failure} close={() => setModal(undefined)} showAbout={!live}
       session={record && {
         status: live ? t("En directo", "Live") : meetingStatus(record.meeting, t),
         needsAudio: live && Boolean(sourceDraft || reconnectSource),

@@ -4,6 +4,7 @@ import type { CaptureOptions, Device, LocalSource, MeetingRecord, ScreenshotInfo
 import { Modal } from "./Dialog";
 import { useI18n } from "./i18n";
 import { countLocalSources } from "./LocalSources";
+import { WhisperDevLink } from "./WhisperDevLink";
 import "./settings.css";
 
 const preferences = ["audio", "transcript", "assistant", "window", "publishing"] as const;
@@ -15,12 +16,14 @@ interface Props {
   close: () => void;
   error: string;
   footer: ReactNode;
+  showAbout: boolean;
+  updates?: ReactNode;
   session?: { status: string; content: ReactNode; needsAudio: boolean };
   children: Record<Preference, ReactNode>;
   details: Record<Preference, string>;
 }
 
-export function SettingsDialog({ busy, close, error, footer, children, details, session }: Props) {
+export function SettingsDialog({ busy, close, error, footer, showAbout, updates, children, details, session }: Props) {
   const { t } = useI18n();
   const id = useId();
   const sections: readonly Section[] = session ? ["session", ...preferences] : preferences;
@@ -80,6 +83,10 @@ export function SettingsDialog({ busy, close, error, footer, children, details, 
             {key === "session" ? session?.content : <div className="form-grid">{children[key]}</div>}
           </section>}
         </div>)}
+        {showAbout && <footer className="settings-about">
+          <WhisperDevLink />
+          {updates}
+        </footer>}
         {footer}
       </div>
     </div>

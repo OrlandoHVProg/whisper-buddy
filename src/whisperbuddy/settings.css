@@ -134,6 +134,15 @@
 .settings-shortcuts dl, .settings-shortcuts dd { margin: 0; }
 .settings-shortcuts dl > div { display: flex; justify-content: space-between; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); line-height: 2; }
 .settings-shortcuts kbd { font-family: -apple-system, system-ui, sans-serif; letter-spacing: .12em; color: var(--text); }
+.settings-about {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px var(--inset);
+  border-top: 1px solid var(--line);
+}
 .settings-source-apply {
   display: flex;
   gap: 8px;

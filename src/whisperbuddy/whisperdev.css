@@ -1,0 +1,27 @@
+.whisperdev-credit {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.whisperdev-credit button {
+  color: var(--accent);
+  min-height: 32px;
+  padding: 3px 4px;
+  margin-inline: -4px;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  border-radius: 5px;
+  font-size: inherit;
+}
+.whisperdev-credit button:hover:not(:disabled), .whisperdev-credit button:focus-visible {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.whisperdev-credit [role="alert"] { flex-basis: 100%; color: var(--warning); }
+.topbar[data-record="false"] .topbar-context { column-gap: 8px; }
