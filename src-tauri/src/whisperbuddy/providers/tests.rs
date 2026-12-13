@@ -2624,3 +2624,33 @@ fn execution_checks_stay_with_their_numbered_excerpt() {
     assert!(data[1].get("check_if_relevant").is_none());
     assert!(!prompt.instructions.contains("Array.sort"));
 }
+
+#[test]
+fn standalone_depth_requires_file_backed_code_and_respects_user_choices() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.response_length = ResponseLength::Standard;
+    let mut p = ProviderPrompt {
+        flash_mode: Some(flash_code::Mode::Design), instructions: String::new(), lookup: None,
+        evidence: json!({"question":"How would you fix it?", "sources":[
+            {"kind":"git", "file":{"lines":[10,20]}},
+            {"kind":"obsidian","file":{"lines":[1,6]}}
+        ]}),
+    };
+    let level = |p: &ProviderPrompt, a: &Ask| {
+        flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, p, a)["thinkingConfig"]["thinkingLevel"].clone()
+    };
+    assert_eq!(level(&p, &ask), "LOW");
+    ask.response_length = ResponseLength::Detailed;
+    assert_eq!(level(&p, &ask), "HIGH");
+    ask.response_length = ResponseLength::Standard;
+    for key in ["prior_exchange", "brief"] {
+        p.evidence[key] = json!("other evidence");
+        assert_eq!(level(&p, &ask), "MEDIUM");
+        p.evidence.as_object_mut().unwrap().remove(key);
+    }
+    p.evidence["sources"][0]["kind"] = json!("obsidian");
+    assert_eq!(level(&p, &ask), "MEDIUM");
+    p.evidence["sources"][0]["kind"] = json!("git");
+    p.evidence["sources"][1] = json!({"kind":"transcript", "text":"a meeting"});
+    assert_eq!(level(&p, &ask), "MEDIUM");
+}

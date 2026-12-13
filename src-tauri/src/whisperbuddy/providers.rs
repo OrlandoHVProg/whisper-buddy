@@ -1634,6 +1634,24 @@ fn gemini_generation_config(prompt: &ProviderPrompt, output_tokens: u32) -> Valu
     config
 }
 
+// A stand-alone code question already has numbered, file-backed excerpts.
+// Reserve the extra thinking time for integrating several kinds of evidence
+// (including a meeting or a previous turn) and for explicit detailed review.
+fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
+    let data = &prompt.evidence;
+    prompt.flash_mode.is_some()
+        && data.get("prior_exchange").is_none()
+        && data.get("brief").is_none()
+        && data["sources"].as_array().is_some_and(|sources| {
+            sources.iter().any(|s| s["kind"] == "git")
+                && sources.iter().all(|s| {
+                    matches!(s["kind"].as_str(), Some("git" | "obsidian"))
+                        && s.pointer("/file/lines").is_some_and(Value::is_array)
+                        && s.get("previous_meeting").is_none()
+                })
+        })
+}
+
 fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask) -> Value {
     let tokens = ask.response_length.output_tokens(ask.automatic);
     let mut config = gemini_generation_config(prompt, tokens);
@@ -1650,6 +1668,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask) -> Value
                 && prompt.evidence["sources"].as_array().is_some_and(|sources|
                     !sources.is_empty() && sources.iter().all(|s| s["kind"] == "git"))
                 && ask.question.split_whitespace().count() <= 22 => ("LOW", 1024),
+            (ResponseLength::Standard, _) if standalone_code_context(prompt) => ("LOW", 1536),
             (ResponseLength::Standard, _) => ("MEDIUM", 1536),
             (ResponseLength::Detailed, _) => ("HIGH", 3072),
         };
@@ -2459,7 +2478,7 @@ pub async fn wb_ask(
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":8,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":9,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
