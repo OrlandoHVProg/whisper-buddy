@@ -5,6 +5,7 @@ pub(super) const CONCEPTS: &[&[&str]] = &[
         "length", "segund", "second", "minut", "hora", "hour", "duracion", "duration", "duro",
         "lasted", "lasts",
     ],
+    &["documentation", "documentacion", "documentac", "documentat"],
     &["presenta", "introduc", "pitch"],
     &["instrucc", "instruct"],
     &[

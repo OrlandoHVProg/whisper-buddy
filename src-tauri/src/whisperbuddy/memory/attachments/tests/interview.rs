@@ -512,3 +512,49 @@ fn a_label_or_neighboring_number_is_not_a_value_but_a_denial_can_be_cited() {
     }
     assert!(ask(&mut db, &m, "What is the contact email at Lake Loom?").is_empty());
 }
+
+#[test]
+fn compound_comparisons_can_keep_distinct_evidence_without_duplicate_or_private_pages() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let duty = "Job description. Documentation is mandatory.";
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &[duty, duty, "Required training in inspection and reporting."],
+        true,
+    );
+    let cv = attach(
+        &mut db,
+        &m,
+        "cv.pdf",
+        &[
+            "Prepared documentation for grants.",
+            "Delivered training on inspection and reporting.",
+        ],
+        true,
+    );
+    let prep = attach(
+        &mut db,
+        &m,
+        "guide.pdf",
+        &["Rehearse the inspection story and name the grants."],
+        true,
+    );
+    let q="Compare my CV and job posting for documentation, training, inspection and reporting with the rehearsal guide.";
+    let pages = ask(&mut db, &m, q);
+    assert!(
+        (4..=5).contains(&pages.len()),
+        "{:?}",
+        pages.iter().map(|p| &p.text).collect::<Vec<_>>()
+    );
+    assert!(pages.iter().map(|p| p.text.chars().count()).sum::<usize>() <= 4200);
+    assert_eq!(pages.iter().filter(|p| p.text == duty).count(), 1);
+    set_consent(&db, &m.id, &prep.id, false).unwrap();
+    set_consent(&db, &m.id, &cv.id, false).unwrap();
+    let remaining = ask(&mut db, &m, q);
+    assert!(remaining
+        .iter()
+        .all(|p| p.document_name.as_deref() == Some("posting.pdf")));
+}

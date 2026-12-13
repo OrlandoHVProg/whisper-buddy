@@ -775,9 +775,46 @@ pub(super) fn interview(
             clauses |= rest[0].4;
         }
     }
-    Ok(candidates
-        .into_iter()
-        .take(PAGE_LIMIT)
-        .map(|(_, s, ..)| s)
-        .collect())
+    // Do not fill the context with the next N pages indiscriminately.
+    // Keep the original three in order. A compound question can use a
+    // complementary excerpt or a close alternative for an ambiguous role.
+    const MAX_EVIDENCE: usize = 4200;
+    const MAX_SUPPLEMENTARY: usize = 2;
+    let mut result = Vec::<Source>::new();
+    let mut covered = 0u32;
+    let mut size = 0;
+    let mut best_by_role = std::collections::HashMap::new();
+    for (i, (score, source, role, ..)) in candidates.into_iter().enumerate() {
+        let terms = q
+            .matches(&source.text)
+            .iter()
+            .fold(0, |mask, (_, m)| mask | m);
+        let len = source.text.chars().count();
+        if i >= PAGE_LIMIT {
+            if !q.multi || result.len() >= PAGE_LIMIT + MAX_SUPPLEMENTARY {
+                break;
+            }
+            if size + len > MAX_EVIDENCE
+                || role == Some(ARCHIVE) && !q.historical
+                || result.iter().any(|s| s.text == source.text)
+            {
+                continue;
+            }
+            let fills_gap = terms & !covered & !name_terms != 0;
+            let competitive = best_by_role
+                .get(&role)
+                .is_some_and(|best| score * 3 >= *best);
+            if !fills_gap
+                && !(competitive && q.preferred(role))
+                && !(q.preferred(role) && !best_by_role.contains_key(&role))
+            {
+                continue;
+            }
+        }
+        best_by_role.entry(role).or_insert(score);
+        size += len;
+        covered |= terms;
+        result.push(source);
+    }
+    Ok(result)
 }
