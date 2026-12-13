@@ -177,6 +177,7 @@ MOCK = r"""
     })[options.provider],
   });
   const handlers = {
+    wb_open_whisperdev: () => { if (window.fixture.failWebsite) throw new Error("offline"); },
     wb_set_ui_locale: () => {},
     wb_set_overlay_mode: () => {},
     wb_start_overlay_resize: () => {},
@@ -515,6 +516,52 @@ def check(results, name, begin):
     print(f"{name}: PASS {elapsed_ms:.1f} ms", flush=True)
 
 
+def check_whisperdev_credit(browser, url, artifacts, results):
+    start = perf_counter()
+    session = {"id": "test-history", "title": "Project Aster", "profile": "meeting",
+               "language": "auto", "createdAt": "2026-11-13T12:00:00Z", "endedAt": "2026-11-13T12:50:00Z"}
+    for locale, settings, byline in [("es-ES", "Ajustes", "Una app de"), ("en-US", "Settings", "An app by")]:
+        for saved in (False, True):
+            page = browser.new_page(locale=locale, viewport={"width": 760, "height": 580})
+            try:
+                data = {"turns": [], "controls": [], "savedMeetings": [session] if saved else []}
+                page.add_init_script(f"({MOCK})({json.dumps(data)})")
+                page.goto(url, wait_until="networkidle")
+                expect(page.locator(".library-list" if saved else ".first-meeting")).to_be_visible()
+                link = page.get_by_role("link", name=re.compile("^WhisperDev"))
+                expect(link).to_be_in_viewport(ratio=1)
+                assert page.locator(".topbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+                calls = "fixture.calls.filter(c => c.name === 'wb_open_whisperdev')"
+                assert not page.evaluate(calls)
+                if artifacts:
+                    artifacts.mkdir(parents=True, exist_ok=True)
+                    kind = "history" if saved else "empty"
+                    page.screenshot(path=artifacts / f"whisperdev-{kind}-{locale}.png")
+                page.keyboard.press("Tab")
+                expect(link).to_be_focused()
+                page.keyboard.press("Enter")
+                assert len(page.evaluate(calls)) == 1
+                page.get_by_role("button", name=settings, exact=True).click()
+                footer = page.locator(".settings-about")
+                expect(footer).to_contain_text(byline)
+                website = footer.get_by_role("link", name=re.compile("^WhisperDev"))
+                expect(website).to_be_in_viewport(ratio=1)
+                if artifacts and not saved:
+                    page.screenshot(path=artifacts / f"whisperdev-settings-{locale}.png")
+                page.evaluate("fixture.failWebsite = true")
+                website.click()
+                expect(footer.get_by_role("alert")).to_contain_text("whisperdev.es")
+                page.evaluate("fixture.failWebsite = false")
+                website.press("Enter")
+                expect(footer.get_by_role("alert")).to_have_count(0)
+                requests = page.evaluate(calls)
+                assert len(requests) == 3 and all(not call.get("args") for call in requests)
+                assert len(page.context.pages) == 1 and page.url.rstrip("/") == url.rstrip("/")
+            finally:
+                page.close()
+    check(results, "WhisperDev credit, keyboard, fixed destination and retry in both languages at 760 × 580", start)
+
+
 def check_ui_languages(browser, manifest, url, artifacts, results):
     meeting_id = "language-fixture"
     title = "Aster · Reunión de prueba"
@@ -585,6 +632,7 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
         expect(page.get_by_role("heading", name="Assistant", exact=True)).to_be_visible()
         page.locator(".live-toolbar").get_by_role("button", name="Settings", exact=True).click()
         page.get_by_role("tab", name="Window & language", exact=True).click()
+        expect(page.locator(".whisperdev-credit")).to_have_count(0)
         language_picker.select_option("es")
         expect(document).to_have_attribute("lang", "es")
         language_picker.select_option("en")
@@ -598,6 +646,7 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
         button("Compact mode").click()
         page.set_viewport_size({"width": 510, "height": 410})
         expect(page.locator(".workspace")).to_have_class(re.compile("compact-mode"))
+        expect(page.locator(".whisperdev-credit")).to_have_count(0)
         toolbar = page.locator(".live-toolbar")
         expect(toolbar.get_by_role("button", name="Assistant", exact=True)).to_be_visible()
         expect(toolbar.get_by_role("button", name="Transcript", exact=True)).to_be_visible()
@@ -2637,6 +2686,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
+            check_whisperdev_credit(browser, args.url, args.artifacts, results)
             check_ui_languages(browser, manifest, args.url, args.artifacts, results)
             check_live_capture_context(browser, manifest, args.url, args.artifacts, results)
             check_audio_preferences(browser, manifest, args.url, results)
