@@ -76,3 +76,9 @@ Los datos locales están en `~/Library/Application Support/com.orlandohurtado.wh
 `integrations_macos.m` conecta PDFKit y Vision para PDFs y OCR, EventKit para la lectura del calendario y ScreenCaptureKit para el selector de pantalla. El archivo privado opcional de `deploy/` recibe únicamente reuniones que se publican desde la app. [Integraciones](integrations.md) · [Copia del Mac](whisperbuddy.md#datos-y-copia-del-mac) · [Archivo privado](self-hosted.md).
 
 El borrado confirma primero la eliminación de la sesión y registra la limpieza pendiente. El índice local revoca los permisos de esa sesión y retira los fragmentos de las rutas que ya no tienen permisos. Las retiradas de al menos 5.000 fragmentos reconstruyen FTS5 en una transacción. La limpieza elimina después los archivos propios de la sesión y, si queda interrumpida, se reintenta al abrir la app. [Validación del borrado](validacion-mac-0.1.44.md).
+
+## Actualizaciones de escritorio
+
+`Updates.tsx` comprueba la última versión estable al montar la biblioteca y guarda la desactivación local en `whisperbuddy.updates.disabled`. Solo se comunica la etiqueta elegida al solicitar la instalación. `updates.rs` consulta de nuevo GitHub, comprueba los adjuntos de la versión y restringe los destinos a rutas fijas del repositorio. La edición privada y los paquetes con firma propia permanecen en la vía manual.
+
+El actualizador nativo de Tauri exige la firma del archivo y la versión firmada. Una exclusión mutua evita instalaciones simultáneas. Se verifica el estado de captura antes de la descarga y se bloquea el inicio de una captura durante el intercambio del paquete y la petición de reinicio. [Distribución y ensayo](DEVELOPMENT.md#preparar-las-actualizaciones-comunitarias).

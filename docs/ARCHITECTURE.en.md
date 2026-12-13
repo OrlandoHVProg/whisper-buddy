@@ -76,3 +76,9 @@ Local data lives in `~/Library/Application Support/com.orlandohurtado.whisperbud
 `integrations_macos.m` uses PDFKit and Vision for PDFs and OCR, EventKit to read the calendar, and ScreenCaptureKit for the screen picker. The optional private archive in `deploy/` receives only meetings published from the app. [Integrations](integrations.en.md) · [Mac backups](whisperbuddy.en.md#data-and-backups) · [Private archive](self-hosted.en.md).
 
 Deletion commits the removal of the session first and records pending cleanup. The local index revokes the session's permissions and removes fragments for paths with no permissions left. If at least 5,000 fragments are removed, FTS5 is rebuilt in the same transaction. Cleanup then removes the session's own files. If interrupted, the app retries cleanup at startup. [Deletion validation](validacion-mac-0.1.44.en.md).
+
+## Desktop updates
+
+`Updates.tsx` checks the latest stable release when the library mounts and records the local opt-out in `whisperbuddy.updates.disabled`. The app passes only the selected version to the install command. `updates.rs` queries GitHub again, checks the release assets and restricts destinations to fixed repository paths. Private and custom-signed builds stay on the manual path.
+
+The native Tauri updater requires both an archive signature and a signed version. A mutex prevents concurrent installations. The app checks capture state before downloading and blocks new capture starts during the bundle swap and restart request. [Distribution and rehearsal](DEVELOPMENT.en.md#prepare-community-updates).

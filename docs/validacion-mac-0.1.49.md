@@ -4,6 +4,25 @@
 
 La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
+## Búsqueda en español y actualizaciones · `fd88221`
+
+En las diez consultas nuevas de la última comparación, **cuatro devolvieron evidencia suficiente para responder**, frente a tres en la base. El código reconoce mejor operaciones ejecutables, llamadas asíncronas contiguas y expresiones sobre tipos, colecciones y límites. No se puede asumir que entienda cualquier pregunta sobre un repositorio.
+
+Se compararon los ejecutables anterior y actual sobre los mismos archivos de cada proyecto. Se fijaron la pregunta, el archivo y la línea antes de buscar. Un acierto exacto exige esa línea entre los cinco primeros pasajes. Para la valoración de evidencia suficiente también se admite una explicación explícita en otra cita. No se generaron respuestas de un proveedor. Las búsquedas sin permiso para la nube no devolvieron pasajes para ese destino.
+
+| Consultas en español | Línea exacta anterior → actual | Evidencia suficiente anterior → actual |
+| --- | ---: | ---: |
+| WhisperBuddy, cinco inéditas | 2 → 2 | 3 → 3 |
+| serde_json 1.0.157, cinco inéditas | 0 → 1 | 0 → 1 |
+| WhisperBuddy, diez ya estudiadas | 1 → 5 | 2 → 5 |
+| serde_json 1.0.157, diez ya estudiadas | 1 → 5 | 2 → 7 |
+
+La ganancia en la muestra inédita fue una consulta en el segundo proyecto. En una comparación adicional, el control de 58 preguntas conocidas pasó de 45 a 50 líneas exactas. De ellas, las diez preguntas que eran inéditas en `ceab934` pasaron de 4 a 9, y las ocho en español de 2 a 7. Estos casos ya se usaron durante el ajuste. Los resultados históricos de abajo identifican la compilación probada.
+
+Pasaron 176 pruebas de frontend, con una omitida, y 288 de Rust, con 21 opcionales excluidas de la ejecución normal. En Chromium se comprobaron la biblioteca, la autoría de WhisperDev, Ajustes y los flujos de actualización en español e inglés con el puente Tauri simulado. La consulta nativa a GitHub detectó la etiqueta pública `v0.1.48`. En el ensayo del [actualizador](DEVELOPMENT.md#preparar-las-actualizaciones-comunitarias) el plugin real descargó el paquete firmado desde un servidor local, rechazó bytes alterados y una versión distinta de la firmada y sustituyó una app temporal por la válida. La descarga de una versión posterior publicada y el reinicio en otro Mac quedan sin probar.
+
+El piloto de esta compilación de pruebas conservó 11/12 referencias en el repositorio y las notas, 43/43 en las fuentes ficticias y todas las exclusiones. Indexar 10.000 notas tardó 4,81 s, con un percentil 95 de 9,97 ms por búsqueda. Ollama recuperó y citó la nota y el código correctos en 11,55 s durante la compilación. Se verificaron ambos DMG, la carga de ONNX y nueve comprobaciones nativas en cada imagen. La instalación privada se abrió con el historial y los permisos anteriores. El enlace de autoría abrió el sitio de WhisperDev.
+
 ## Búsqueda en `ceab934`
 
 La selección de pasajes autorizados ahora considera los filtros SQL y las condiciones en fragmentos contiguos. El índice carga el texto después de ordenar los candidatos. Se mantuvieron los permisos y las exclusiones.

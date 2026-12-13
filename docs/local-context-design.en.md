@@ -27,6 +27,8 @@ In 0.1.49 refresh older repositories to index the words in compound identifiers 
 
 Refresh sources indexed by older versions to include omitted text. Lines over 1,450 characters are indexed in several passages with independent citations pointing to the same physical line. When looking for a caller, include the exact function name and, if possible, the file path. For example, try `Who calls retryInvoice in production?`.
 
+Spanish questions can use type and collection names even when identifiers are in English. Ranking rewards concepts that occur together in an operation or adjacent asynchronous calls. Term frequencies come only from authorized candidates. To check a specific condition, include the module or function name and open the cited line. [Results on unseen questions](validacion-mac-0.1.49.en.md).
+
 ## Graphify and citation verification
 
 In a repo with a compatible Graphify artifact, WhisperBuddy can follow relationships for architecture queries. The source must still match the revision described by the graph. When the graph is missing or stale, search continues with FTS5. The app checks citations against the current file before including an excerpt.

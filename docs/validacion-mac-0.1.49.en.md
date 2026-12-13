@@ -4,6 +4,25 @@
 
 This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
+## Spanish retrieval and updates · `fd88221`
+
+Of the ten unseen questions in the last comparison, **four returned enough evidence to answer**, up from three in the baseline. The code now recognizes executable operations, adjacent asynchronous calls and questions about types, collections and limits. It still misses decisive conditions in natural-language questions.
+
+Both builds searched the same files for each project. We fixed the question, file and line before measuring. An exact match requires that line in the first five passages. The sufficient evidence score also accepts an explicit explanation in another citation. These tests did not generate model answers. Searches without permission to send passages to the cloud returned none for that destination.
+
+| Spanish questions | Exact line, previous → current | Sufficient evidence, previous → current |
+| --- | ---: | ---: |
+| WhisperBuddy, five unseen | 2 → 2 | 3 → 3 |
+| serde_json 1.0.157, five unseen | 0 → 1 | 0 → 1 |
+| WhisperBuddy, ten used in tuning | 1 → 5 | 2 → 5 |
+| serde_json 1.0.157, ten used in tuning | 1 → 5 | 2 → 7 |
+
+The gain on unseen questions came from a single query in the second project. In a separate comparison the 58 known questions improved from 45 to 50 exact hits. The ten questions that were unseen in `ceab934` went from 4 to 9, including 2 to 7 of the eight in Spanish. We used these questions during tuning. The historical results below identify each build tested.
+
+The frontend passed 176 tests with one skipped. Rust passed 288 tests with 21 optional cases excluded from the standard run. Chromium checks exercised the library, WhisperDev attribution, Settings and the update flow in English and Spanish using a simulated Tauri bridge. The native GitHub request detected the public tag `v0.1.48`. In the [updater rehearsal](DEVELOPMENT.en.md#prepare-community-updates), the actual plugin downloaded a signed archive from a local server, rejected altered bytes and a mismatched version, then replaced a temporary app with the valid build. Downloading a later published version and relaunching on a second Mac remain untested.
+
+The test build retained 11/12 references across project notes and the repository, 43/43 on synthetic sources and all exclusions. Indexing 10,000 notes took 4.81 s with a 95th percentile of 9.97 ms per query. Ollama retrieved and cited the right note and code in 11.55 s during compilation. Both DMGs passed verification, ONNX loaded and nine native checks passed on each image. The private installation opened with the existing history and permissions. The attribution link opened WhisperDev’s website.
+
 ## Retrieval in `ceab934`
 
 The search now considers SQL filters and conditions in adjacent passages. The index loads text after ranking authorized candidates. Permissions and exclusions still apply.

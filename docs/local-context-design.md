@@ -27,6 +27,8 @@ En **Aclarar** y **Contrastar**, la búsqueda usa el asunto de la intervención 
 
 Actualiza el índice de las fuentes antiguas para recuperar texto omitido. Las líneas que superan los 1.450 caracteres se dividen en pasajes con citas independientes que apuntan a la misma línea. Para averiguar quién llama a una función, incluye el nombre exacto y, si lo sabes, el archivo. Prueba con `¿Quién llama a retryInvoice en producción?`.
 
+Las preguntas en español pueden usar términos de tipos y colecciones aunque los identificadores estén en inglés. La búsqueda valora que varios conceptos aparezcan en una misma operación o en llamadas asíncronas consecutivas. Calcula la frecuencia de los términos solo entre los candidatos permitidos. Si necesitas verificar una condición concreta, añade el nombre del módulo o la función y abre la línea citada. [Resultados con preguntas inéditas](validacion-mac-0.1.49.md).
+
 ## Graphify y comprobación de citas
 
 En un repo que ya tenga un artefacto Graphify compatible, WhisperBuddy puede seguir relaciones para consultas de arquitectura. La fuente debe seguir en la revisión que describe el grafo. Cuando falta el grafo o está desactualizado, la búsqueda sigue con FTS5. La cita se verifica contra el archivo actual antes de incorporar el pasaje.
