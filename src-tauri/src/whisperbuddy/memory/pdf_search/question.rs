@@ -610,7 +610,9 @@ impl Question {
         let synthesis_task = !intent.literal
             && (synthesis
                 || narrative && joint
-                || comparative && !multiple && (joint || !direct.needs_value())
+                || comparative
+                    && !multiple
+                    && (joint || !direct.needs_value() || external || personal)
                 || relational && !direct.needs_value() && (personal || joint));
         let lookup = !clauses
             && !synthesis_task

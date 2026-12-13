@@ -220,6 +220,36 @@ fn passage(
     Some((score, format!("{before}{}{after}", body.trim())))
 }
 
+// A page can start with a prominent project heading and put the
+// requested measurement elsewhere. When the best lexical window lacks
+// proof, re-centre it on the best supporting sentence on that same page.
+// All the original eligibility and subject checks still apply afterwards.
+fn locate_value(text: &str, q: &Question, names: u32) -> Option<String> {
+    let topics = q.coverage(&q.intent.topic) & !names;
+    let labels = &q.intent.subjects;
+    let mut ranked = Vec::new();
+    for sentence in text.split(". ").flat_map(|s| s.split(".\n")).map(str::trim) {
+        if sentence.is_empty()
+            || sentence.chars().count() > MAX_CHARS - 4
+            || !q.facts.supports(sentence)
+        {
+            continue;
+        }
+        let hits = q.coverage(sentence) & !names;
+        let score = (hits & topics).count_ones() * 3
+            + hits.count_ones()
+            + lookup::entity_mask(sentence, labels).count_ones() * 2;
+        if score > 0 {
+            ranked.push((score, sentence));
+        }
+    }
+    ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    ranked.into_iter().take(3).find_map(|(_, sentence)| {
+        let span = expand_excerpt(text, sentence, MAX_CHARS)?;
+        (q.matches_statement(&span, names) && q.grounded_value(&span, names)).then_some(span)
+    })
+}
+
 // Names are local disambiguation hints, never evidence. When an employer
 // is mentioned on one of the eligible pages, do not borrow a sensitive
 // fact from a different offer just because it repeats the job title.
@@ -620,7 +650,7 @@ pub(super) fn interview(
     let mut originals = std::collections::HashMap::new();
     let mut candidates = Vec::new();
     for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
-        let Some((score, passage)) = passage(&text, &q, &hits, &weights, meaning) else {
+        let Some((score, mut passage)) = passage(&text, &q, &hits, &weights, meaning) else {
             continue;
         };
 
@@ -640,6 +670,15 @@ pub(super) fn interview(
                     .any(|(doc, m)| first_roles.get(doc).copied() == role && *m == known))
         {
             continue;
+        }
+        if q.strict
+            && q.facts.constrained()
+            && text.len() > passage.len()
+            && (!q.facts.supports(&passage) || !q.matches_statement(&passage, name_terms))
+        {
+            if let Some(alternate) = locate_value(&text, &q, name_terms) {
+                passage = alternate;
+            }
         }
         let page_scope = lookup::entity_mask(&text, scope);
         // Locations and employer names can be on different lines or
@@ -1025,6 +1064,22 @@ fn expand_excerpt(text: &str, excerpt: &str, limit: usize) -> Option<String> {
 #[cfg(test)]
 mod context_tests {
     use super::expand_excerpt;
+    #[test]
+    fn interview_value_search_recentres_on_evidence_and_respects_the_text_limit() {
+        let q = super::Question::new("What is the annual salary?");
+        let page = format!(
+            "Annual salary review. {} Annual salary is 37000 EUR. {}",
+            "Background information. ".repeat(100),
+            "More background. ".repeat(100)
+        );
+        let excerpt = super::locate_value(&page, &q, 0).unwrap();
+        assert!(excerpt.contains("Annual salary is 37000 EUR"));
+        assert!(excerpt.chars().count() <= super::MAX_CHARS);
+        assert!(page.contains(excerpt.trim_matches('…').trim()));
+        let no_amount = page.replace("37000 EUR", "reviewed every 6 months");
+        assert!(super::locate_value(&no_amount, &q, 0).is_none());
+    }
+
     #[test]
     fn interview_context_preserves_utf8_and_the_selected_span() {
         let text = "Árbol 🧭 validación mensual. Las cifras de revisión incluyen 68 plazas para el grupo de tarde.";

@@ -488,9 +488,19 @@ impl Question {
             return true;
         }
         let minimum = wanted.div_ceil(2).min(3);
+        // A named project or a concrete quantity may be introduced
+        // by a short heading before its supporting sentence.
+        let mut previous = 0u32;
         passage.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
-            let hits = (self.coverage(s) & topics).count_ones();
-            hits >= minimum && self.facts.supports(s)
+            let hits = self.coverage(s) & topics;
+            let evidence = previous | hits;
+            previous =
+                if is_title(s) || s.split_whitespace().count() <= 6 && !self.facts.supports(s) {
+                    hits
+                } else {
+                    0
+                };
+            hits != 0 && evidence.count_ones() >= minimum && self.facts.supports(s)
         })
     }
 
