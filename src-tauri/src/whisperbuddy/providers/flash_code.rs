@@ -226,20 +226,42 @@ A missing definition proves nothing. Say what is unknown. Use earlier meetings o
 const TRACE: &str = "\
 Give each requested result first. Trace the actual code in execution order with the given inputs, guards, units and exact return values. \
 Keep the original comparison operators, substitute numbers and check equality before concluding. \
-When comparing code, decisions and pending ideas, evaluate each separately on the same input and cite each. \
+When comparing code, decisions and pending ideas, check all relevant notes. State each result separately for the same input and cite each. Include unresolved alternatives and their status. \
 Give only the decisive calculation or condition. No unsolicited redesign or test plan. ";
 
 const DESIGN: &str = "\
-Start the ENTIRE response with exactly PROPUESTA: and one actionable recommendation in the first person. \
-Solve the problem even when the solution is absent from the sources. Use general engineering knowledge. \
-Give the decisive existing behavior and constraint with citations, then your change and one adversarial test with its expected outcome. \
-Only cite observed facts. Never put citations on your own design or test. Identify assumptions and unresolved choices explicitly. \
-For concrete inputs show the failing result, corrected result and general rule, including invalid or impossible inputs. \
-When a required value differs from code, state both and say what to change. Check the proposed guarantee against failure before answering. ";
+Start the ENTIRE response with exactly PROPUESTA: followed by one actionable recommendation, never a promise to perform it. \
+Solve the whole problem using engineering knowledge, even if the fix is absent from the sources. \
+Explain why the current code fails by tracing the actual operations, including what it never checks [n]. \
+Cite applicable requirements separately. Then give a concrete algorithm and a counterexample with expected outcome. \
+Only cite observed facts. Do not invent filters, APIs, measurements or existing guarantees. \
+Use the user's numbers, check the boundary and handle impossible inputs when relevant. ";
 
+// The failure mode determines what needs to be established. In particular,
+// a request for an estimate is not a request to implement a new threshold.
 fn design_checks(question: &str, output: &mut String) {
     let q = words(question);
-    if has(
+    let restart = has(
+        &q,
+        &[
+            "reinici",
+            "restart",
+            "reanuda",
+            "resume ",
+            "persist",
+            "recovery",
+            "interrump",
+            "recupera",
+            "al arrancar",
+            "startup",
+            "crash",
+            "corte de",
+            "se corta",
+            "power loss",
+            "outage",
+        ],
+    );
+    let replay = has(
         &q,
         &[
             "duplic",
@@ -260,10 +282,14 @@ fn design_checks(question: &str, output: &mut String) {
             "acknowledg",
             "reenv",
             "repetid",
+            "se repit",
         ],
-    ) {
-        output.push_str("For repeated effects specify the stable operation key and recipient scope, atomic claim and durable pending state. \
-Explain safe replay after a crash before or after dispatch. Require idempotency at the destination or name the remaining gap. A cache or marking done before delivery can lose work. ");
+    );
+    if restart || replay {
+        output.push_str("For recovery name the exact two operations a crash could separate and the effect on retry. \
+Give durable states and restart actions for each. For external effects record intent BEFORE dispatch, \
+skip completed operations, and reconcile uncertain ones or defer for review. \
+Only promise deduplication with an atomic claim and an idempotent recipient keyed per logical effect. ");
     }
     if has(
         &q,
@@ -280,11 +306,10 @@ Explain safe replay after a crash before or after dispatch. Require idempotency 
             "compiten",
             "mientras",
             "stale",
-            "concurrent",
             "while ",
         ],
     ) {
-        output.push_str("Show the competing operations. Protect the full read-check-write or use a conditional write. Specify lock scope and what happens to the loser. ");
+        output.push_str("Show competing operations, protect the full read-check-write or use a conditional write. Specify scope and what happens to the loser. ");
     }
     if has(
         &q,
@@ -296,33 +321,40 @@ Explain safe replay after a crash before or after dispatch. Require idempotency 
             "estim",
             "measure",
             "how much",
+            "how many",
             "percent",
             "metric",
             "reduccion",
+            "impact",
+            "forecast",
         ],
     ) {
-        output.push_str("For estimates define the actual target population, exclusions, units, denominator and time window. \
-For a rule change replay the same events under both rules and calculate the requested difference from baseline. \
-For causal effects, replay only measures eligibility. Compare outcomes against a randomized control, account for exposure and uncertainty. \
-State missing data instead of guessing. ");
+        output.push_str("If asked to estimate, the METHOD is the answer. State what is unknown and give the calculation \
+with eligible population, exclusions, denominator, baseline, units and period. For deterministic savings replay the same events under both rules without writes. \
+For causal impact give a pilot with comparable groups or randomized control, log opportunities and outcomes, \
+and estimate incremental outcomes as rate DIFFERENCE times exposed population. Eligibility alone cannot establish impact. ");
     }
     if has(
         &q,
         &[
-            "reinici",
-            "restart",
-            "reanuda",
-            "resume ",
-            "persist",
-            "recovery",
-            "interrump",
-            "recupera",
-            "al arrancar",
-            "startup",
-            "crash",
+            "informe",
+            "recuento",
+            "conteo",
+            "contando",
+            "contabil",
+            "consumo",
+            "consumid",
+            "report",
+            "counter",
+            "usage",
+            "metric",
+            "dashboard",
+            "totaliz",
+            "estadistic",
         ],
     ) {
-        output.push_str("Specify durable per-entity state, transitions, restart behavior and how to avoid repeated transitions. Explicitly flag any terminal policy left undecided. ");
+        output.push_str("For aggregates trace the exact inputs and filters. Distinguish intended from actual events. \
+Define the instrument, event identity, time window and aggregation. Cover partial work, all relevant categories and duplicate events. ");
     }
     if has(
         &q,
@@ -331,9 +363,10 @@ State missing data instead of guessing. ");
             "orden", "order", "desempat", "tie ",
         ],
     ) {
-        output.push_str("For ordering, preserve eligibility and existing precedence. Only if breaking ties, use a unique key with a locale-independent total order. \
-If asked for fairness, bound the wait and ensure progress under continuous arrivals. ");
+        output.push_str("For ordering, preserve eligibility and existing precedence. For ties give a stable, shared total order. \
+For starvation bound the wait even under continuous arrivals and describe the state needed. ");
     }
+    output.push_str("Lead with the most important missing mechanism. Skip boilerplate and unneeded assumptions. ");
 }
 
 pub(super) fn prompt(
@@ -366,7 +399,7 @@ pub(super) fn prompt(
         (ResponseLength::Brief, _) => "Use at most 50 words. ",
         (ResponseLength::Standard, Mode::Trace) => "Aim for 70 words or fewer. ",
         (ResponseLength::Standard, Mode::Design) => {
-            "Aim for 100 words or fewer. Skip headings and repeated requirements. "
+            "Use about 100 words of natural speech. Prioritize a correct mechanism over brevity. "
         }
         (ResponseLength::Detailed, _) => {
             "Explain the relevant branches, limits and failure cases in detail. "

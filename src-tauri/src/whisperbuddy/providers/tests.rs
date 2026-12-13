@@ -2277,6 +2277,25 @@ fn engineering_routing_preserves_the_request_and_keeps_facts_separate() {
 }
 
 #[test]
+fn flash_engineering_checks_follow_the_failure_mode_not_the_reference_text() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "retry the aggregate report", 0);
+    repo.kind = SourceKind::Git;
+    for (q, present, absent) in [
+        ("A worker crashed. How would you resume the import?", "BEFORE dispatch", "event identity"),
+        ("Las estadísticas mezclan usuarios. ¿Cómo las corregirías?", "event identity", "BEFORE dispatch"),
+        ("¿Qué cambiarías para preservar la prioridad?", "existing precedence", "event identity"),
+    ] {
+        let sources = std::slice::from_ref(&repo);
+        let mode = flash_code::mode(&ask, q, sources).unwrap();
+        assert_eq!(mode, flash_code::Mode::Design);
+        let prompt = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), sources, None);
+        assert!(prompt.instructions.contains(present), "{q}");
+        assert!(!prompt.instructions.contains(absent), "{q}");
+    }
+}
+
+#[test]
 fn flash_estimates_distinguish_eligibility_from_actual_impact() {
     let ask = policy_test_ask(Provider::GeminiFlash, false);
     let q = "How would you measure the impact of a new retry rule in our API client?";
