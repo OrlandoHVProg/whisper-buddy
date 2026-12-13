@@ -1046,13 +1046,14 @@ impl Measure {
                         .take_while(|t| {
                             // A count before a possessive phrase belongs to
                             // the other noun ("tres integrantes del equipo").
-                            !(count_units.is_some()
-                                && matches!(**t, "de" | "del" | "por" | "of" | "per" | "in" | "en"))
-                                && !value::time_unit(t)
-                                && !any(
+                            let boundary = count_units.is_some()
+                                && matches!(**t, "de" | "del" | "por" | "of" | "per" | "in" | "en");
+                            !(boundary
+                                || value::time_unit(t)
+                                || any(
                                     t,
                                     &["eur", "euro", "dollar", "dolar", "porcent", "percent"],
-                                )
+                                ))
                         })
                         .enumerate()
                         .any(|(offset, t)| {
