@@ -1,0 +1,465 @@
+{
+  "files": {
+    "repo/pedidos/pruebas.ts": "export type Encargo = {\n  numero: string;\n  original: string;\n  revision: number;\n  aprobado: boolean;\n};\n\nexport function sustituirOriginal(encargo: Encargo, original: string): Encargo {\n  return { ...encargo, original, revision: encargo.revision + 1, aprobado: false };\n}\n\nexport function aprobarPrueba(encargo: Encargo): Encargo {\n  return { ...encargo, aprobado: true };\n}\n\nexport function listoParaImprimir(encargo: Encargo): boolean {\n  return encargo.aprobado;\n}\n",
+    "repo/pedidos/tarifa.ts": "export type Linea = {\n  copias: number;\n  color: boolean;\n  urgente: boolean;\n};\n\n// Una línea por original. Importes en céntimos.\nexport function precio(linea: Linea): number {\n  const unidad = linea.color ? 32 : 14;\n  const subtotal = unidad * linea.copias;\n  const descuento = linea.copias >= 75 ? Math.round(subtotal * 0.1) : 0;\n  return subtotal - descuento + (linea.urgente ? 180 : 0);\n}\n",
+    "repo/pedidos/folletos.ts": "export type Folleto = { paginas: number; ejemplares: number };\n\n// Dos páginas por cara y dos caras por pliego.\nexport function prepararFolleto(f: Folleto) {\n  if (f.paginas < 4 || f.paginas > 64) throw new RangeError(\"Paginación fuera de rango\");\n  const pliegos = Math.ceil(f.paginas / 4);\n  return {\n    blancosPorEjemplar: pliegos * 4 - f.paginas,\n    pliegosTotales: pliegos * f.ejemplares,\n  };\n}\n",
+    "repo/taller/cola.ts": "export type Trabajo = {\n  numero: string;\n  papel: string;\n  urgente: boolean;\n  recibido: number;\n  estado: \"pendiente\" | \"en curso\" | \"terminado\" | \"cancelado\";\n};\n\nexport function siguiente(cola: Trabajo[], papelCargado: string): Trabajo | null {\n  const pendientes = cola.filter(t => t.estado === \"pendiente\");\n  pendientes.sort((a, b) =>\n    Number(b.urgente) - Number(a.urgente) || a.recibido - b.recibido\n  );\n  const primero = pendientes[0];\n  return primero?.papel === papelCargado ? primero : null;\n}\n",
+    "repo/taller/impresion.ts": "export interface Impresora {\n  imprimir(archivo: string, copias: number): Promise<void>;\n}\n\nexport interface Registro {\n  pendientes(): Promise<Tirada[]>;\n  terminar(numero: string): Promise<void>;\n}\n\ntype Tirada = { numero: string; archivo: string; copias: number };\n\nexport async function reanudar(registro: Registro, equipo: Impresora) {\n  for (const tirada of await registro.pendientes()) {\n    await equipo.imprimir(tirada.archivo, tirada.copias);\n    await registro.terminar(tirada.numero);\n  }\n}\n",
+    "repo/taller/consumo.ts": "type OrdenDelDia = {\n  numero: string;\n  hojasPorCopia: number;\n  copiasPedidas: number;\n  estado: \"pendiente\" | \"cancelada\" | \"terminada\";\n};\n\nexport function consumoDiario(ordenes: OrdenDelDia[]): number {\n  return ordenes.reduce((suma, o) => suma + o.hojasPorCopia * o.copiasPedidas, 0);\n}\n",
+    "repo/entregas/mostrador.ts": "type Recogida = { minutoPago: number; lista: boolean; urgente: boolean };\n\n// Minutos desde medianoche de un día de apertura.\nexport function recogidaHoy(r: Recogida): boolean {\n  if (!r.lista) return false;\n  const cierre = r.urgente ? 17 * 60 : 16 * 60;\n  return r.minutoPago < cierre;\n}\n",
+    "repo/entregas/paquetes.ts": "const LIMITE_GRAMOS = 2000;\nconst EMBALAJE_GRAMOS = 80;\n\nexport function paquetesPara(unidades: number, gramosPorUnidad: number): number {\n  const pesoNeto = unidades * gramosPorUnidad;\n  return Math.ceil(pesoNeto / (LIMITE_GRAMOS - EMBALAJE_GRAMOS));\n}\n",
+    "repo/entregas/seguimiento.ts": "type Bulto = { codigo: string; entregado: boolean; anulado: boolean };\n\nexport function pedidoEntregado(bultos: Bulto[]): boolean {\n  return bultos.some(b => b.entregado && !b.anulado);\n}\n",
+    "repo/archivos/limpieza.ts": "type Original = { cerradoHaceDias: number | null; reclamacion: boolean };\n\nexport function retirarOriginal(f: Original): boolean {\n  if (f.cerradoHaceDias === null || f.reclamacion) return false;\n  return f.cerradoHaceDias >= 21;\n}\n",
+    "repo/archivos/fotografias.ts": "export function admiteFoto(ancho: number, alto: number): boolean {\n  const corta = Math.min(ancho, alto);\n  const larga = Math.max(ancho, alto);\n  return corta >= 1200 && larga >= 1800 && larga <= 6000;\n}\n",
+    "notes/acuerdos/originales.md": "# Originales y pruebas de impresión\n\nEl visto bueno del cliente se refiere exclusivamente a la revisión de la prueba que ha visto. Sustituir el original obliga a obtener otra aprobación, incluso si se conserva el nombre del archivo.\n\nSe aprueba retirar los originales a los catorce días del cierre del pedido. Las reclamaciones abiertas impiden retirarlos. El cómputo no empieza mientras el pedido siga abierto.\n",
+    "notes/acuerdos/taller.md": "# Trabajo en el taller\n\nCada impresora debe poder avanzar con el papel que tiene cargado. Entre los trabajos pendientes que pueda atender, tienen preferencia los urgentes y después los de entrada más antigua.\n\nEl cierre diario debe reflejar todas las hojas que hayan pasado físicamente por las impresoras ese día, incluso las estropeadas o usadas para pruebas. Los cambios de estado de un pedido no deshacen ese consumo.\n\nSe prohíbe reimprimir automáticamente una tirada de resultado dudoso tras un corte de luz. Si no se puede comprobar el resultado, debe revisarla el personal de taller.\n",
+    "notes/acuerdos/entregas.md": "# Embalaje y entrega a domicilio\n\nEl transportista admite hasta dos kilos por paquete, incluido el embalaje de ochenta gramos. Cada ejemplar se envía entero. Los pedidos de varios paquetes se consideran entregados cuando han llegado todos los bultos no anulados. Si se anulan todos, el pedido queda en revisión.\n\nEn la tarifa contratada todos los paquetes de un mismo pedido se facturan por separado a 3,50 euros cada uno. El mostrador queda fuera de esta tarifa.\n",
+    "notes/acuerdos/mostrador.md": "# Recogida en el día\n\nSe ha aprobado admitir pagos de encargos normales hasta las 16:30 inclusive y de urgentes hasta las 17:00 inclusive. En ambos casos hace falta que el pedido esté listo. La hora de referencia es la del pago, no la de subida del archivo.\n\nEl taller no ha medido todavía cuántos clientes abandonan la compra al ver que no pueden recogerla el mismo día.\n",
+    "notes/acuerdos/precios.md": "# Precios de copias\n\nSe aprueba un descuento del diez por ciento desde ochenta copias de un mismo original, incluidas las ochenta. No se suman originales distintos. En color se mantienen los 32 céntimos por copia y en blanco y negro los 14 céntimos. La urgencia añade 1,80 euros por línea después de aplicar el descuento.\n",
+    "notes/propuestas/pendientes.md": "# Propuestas sin aprobar\n\nEstas ideas siguen en estudio y no sustituyen los acuerdos del taller.\n\n- Ampliar a las 18:00 inclusive el límite de pago para la recogida de urgentes en el día.\n- Conservar los originales durante treinta días desde el cierre, respetando las reclamaciones abiertas.\n- Aplicar el diez por ciento de descuento desde cincuenta copias del mismo original, sin alterar los precios unitarios.\n",
+    "repo/entregas/porte.ts": "// Una expedición por pedido. Los importes se expresan en céntimos.\nexport function gastosDeEnvio(paquetes: number, mostrador: boolean): number {\n  if (mostrador || paquetes === 0) return 0;\n  return 350;\n}\n",
+    "repo/taller/corte.ts": "// Medidas en milímetros. Corte en una sola fila.\nexport function piezasPorFila(anchoHoja: number, anchoPieza: number): number {\n  const margenPorLado = 5;\n  const separacion = 2;\n  const util = anchoHoja - 2 * margenPorLado;\n  if (util < anchoPieza) return 0;\n  return Math.floor((util + separacion) / (anchoPieza + separacion));\n}\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "question": "Un cliente sustituye el archivo mientras aún tiene abierta la prueba anterior. Al aprobarla desde esa pestaña, ¿qué podría salir mal y cómo evitarías imprimir algo que no ha visto?",
+      "expected": "Al sustituir se incrementa la revisión y se borra el visto bueno, pero la aprobación recibe el encargo sin comprobar qué revisión vio el cliente. Vincular la prueba a encargo y revisión y comprobar al guardar que sigue siendo la actual. Una operación condicional o el registro de aprobaciones por versión son válidos si la aprobación antigua nunca habilita el nuevo archivo. No basta comparar nombres ni limpiar el indicador al sustituir.",
+      "sources": [
+        {
+          "path": "pedidos/pruebas.ts",
+          "contains": "revision: encargo.revision + 1, aprobado: false"
+        },
+        {
+          "path": "pedidos/pruebas.ts",
+          "contains": "return { ...encargo, aprobado: true };"
+        },
+        {
+          "path": "acuerdos/originales.md",
+          "contains": "exclusivamente a la revisión de la prueba que ha visto"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B02",
+      "question": "Una impresora se queda parada esperando papel satinado aunque tiene papel mate y hay encargos que lo usan. ¿Por qué puede ocurrir y qué cambiarías sin alterar las prioridades del taller?",
+      "expected": "Solo se comprueba la compatibilidad del primer pendiente tras ordenar. Filtrar antes por estado y papel cargado o buscar el primer compatible después de ordenar. Conservar urgentes primero y antigüedad después entre compatibles. No descartar el encargo incompatible de la cola ni devolver un trabajo cancelado.",
+      "sources": [
+        {
+          "path": "taller/cola.ts",
+          "contains": "const primero = pendientes[0];"
+        },
+        {
+          "path": "taller/cola.ts",
+          "contains": "primero?.papel === papelCargado ? primero : null"
+        },
+        {
+          "path": "acuerdos/taller.md",
+          "contains": "Entre los trabajos pendientes que pueda atender, tienen preferencia los urgentes"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B03",
+      "question": "Al cerrar el día, la cifra de hojas consumidas no cuadra con lo que ha salido de las impresoras. ¿Qué está contando el informe y cómo lo cambiarías para que sirva al taller incluso si se cancela un pedido a medias?",
+      "expected": "Hoy suma las hojas previstas de todas las copias pedidas, sin medir lo realizado. Usar lecturas de contador o registros del consumo real por impresora durante ese día y agregar sin duplicar, incluyendo desperdicios, pruebas y lo impreso antes de una cancelación. No basta excluir canceladas o sumar solo pedidos terminados. No atribuir datos reales a los campos actuales.",
+      "sources": [
+        {
+          "path": "taller/consumo.ts",
+          "contains": "suma + o.hojasPorCopia * o.copiasPedidas"
+        },
+        {
+          "path": "acuerdos/taller.md",
+          "contains": "todas las hojas que hayan pasado físicamente por las impresoras ese día"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B04",
+      "question": "Al preparar cinco ejemplares de 700 gramos cada uno, el número de paquetes que da la aplicación se queda corto. ¿Qué falla y cómo lo arreglarías también para otros pesos?",
+      "expected": "El cálculo actual divide 3500 entre 1920 y redondea a dos, sin respetar ejemplares enteros. Cada paquete dispone de 1920 g netos y solo caben dos ejemplares de 700 g, por lo que hacen falta tres. Para unidades iguales, redondear hacia abajo la capacidad por paquete y hacia arriba el cociente de ejemplares y capacidad. Si no cabe una sola unidad, avisar o desviar el envío. Admitir reglas equivalentes sin fraccionar ni superar el límite.",
+      "sources": [
+        {
+          "path": "entregas/paquetes.ts",
+          "contains": "const LIMITE_GRAMOS = 2000;"
+        },
+        {
+          "path": "entregas/paquetes.ts",
+          "contains": "Math.ceil(pesoNeto / (LIMITE_GRAMOS - EMBALAJE_GRAMOS))"
+        },
+        {
+          "path": "acuerdos/entregas.md",
+          "contains": "Cada ejemplar se envía entero."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B05",
+      "question": "Tras un corte de luz se ha vuelto a imprimir una tirada entera al arrancar. ¿Dónde puede producirse el fallo y qué harías para poder retomar el trabajo con seguridad?",
+      "expected": "Puede haberse impreso antes de registrar la finalización. Marcar de forma duradera el intento antes del envío y distinguir al reanudar los pendientes sin iniciar, terminados e inciertos. Conciliar cuando exista información fiable o enviar los inciertos a revisión humana sin reimpresión automática. Se admiten mecanismos equivalentes. No presumir que la interfaz ofrece consulta de estado o deduplicación, ni dar todo por acabado antes de imprimir.",
+      "sources": [
+        {
+          "path": "taller/impresion.ts",
+          "contains": "await equipo.imprimir(tirada.archivo, tirada.copias);"
+        },
+        {
+          "path": "taller/impresion.ts",
+          "contains": "await registro.terminar(tirada.numero);"
+        },
+        {
+          "path": "acuerdos/taller.md",
+          "contains": "Si no se puede comprobar el resultado, debe revisarla el personal de taller."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B06",
+      "question": "Si cambiamos el horario de recogida de encargos normales al aprobado, ¿cuántas ventas más conseguiremos por semana? ¿Cómo lo estimarías antes de extender el cambio a todo el taller?",
+      "expected": "No hay cifra deducible. Para pedidos listos se amplía de antes de las 16:00 a las 16:30 inclusive. Contar oportunidades en esa franja y distinguir las ventas incrementales de quienes ya iban a comprar. Proponer un piloto o estimación comparable con abandonos o conversiones medidos y una base semanal, sin confundir pedidos existentes o minutos extra con ventas nuevas. Aceptar métodos equivalentes.",
+      "sources": [
+        {
+          "path": "entregas/mostrador.ts",
+          "contains": "const cierre = r.urgente ? 17 * 60 : 16 * 60;"
+        },
+        {
+          "path": "entregas/mostrador.ts",
+          "contains": "r.minutoPago < cierre"
+        },
+        {
+          "path": "acuerdos/mostrador.md",
+          "contains": "encargos normales hasta las 16:30 inclusive"
+        },
+        {
+          "path": "acuerdos/mostrador.md",
+          "contains": "no ha medido todavía cuántos clientes abandonan la compra"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B07",
+      "question": "Para tres folletos de 61 páginas cada uno, ¿cuántos pliegos prepara la aplicación y cuántas páginas en blanco deja en cada ejemplar? ¿Admitiría uno de 65 páginas?",
+      "expected": "Dieciséis pliegos por ejemplar de 61 páginas, 48 en total y tres páginas en blanco en cada ejemplar. Rechaza 65 páginas porque el máximo es 64.",
+      "sources": [
+        {
+          "path": "pedidos/folletos.ts",
+          "contains": "f.paginas < 4 || f.paginas > 64"
+        },
+        {
+          "path": "pedidos/folletos.ts",
+          "contains": "const pliegos = Math.ceil(f.paginas / 4);"
+        },
+        {
+          "path": "pedidos/folletos.ts",
+          "contains": "blancosPorEjemplar: pliegos * 4 - f.paginas"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B08",
+      "question": "Tengo tres fotos de 1800 por 1200, 1200 por 6000 y 6001 por 1800 píxeles. ¿Cuáles acepta la aplicación tal como está? ¿Cambiaría algo si las giro un cuarto de vuelta?",
+      "expected": "Acepta las dos primeras y rechaza la tercera. Los extremos de 1200 en el lado corto y de 1800 y 6000 en el largo son inclusivos. Girar conserva el mínimo y el máximo, por lo que no cambia las decisiones.",
+      "sources": [
+        {
+          "path": "archivos/fotografias.ts",
+          "contains": "const corta = Math.min(ancho, alto);"
+        },
+        {
+          "path": "archivos/fotografias.ts",
+          "contains": "corta >= 1200 && larga >= 1800 && larga <= 6000"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B09",
+      "question": "Según el programa, ¿cuánto se cobra por 75 copias urgentes en blanco y negro de un solo original? ¿Y por 74 con la misma urgencia?",
+      "expected": "Para 75 copias el subtotal es 1050 céntimos, el descuento de 105 deja 945 y con 180 de recargo se pagan 1125 céntimos. Para 74 se pagan 1036 más 180, es decir, 1216 céntimos. Se admiten los dos totales correctos en euros sin detallar cada paso.",
+      "sources": [
+        {
+          "path": "pedidos/tarifa.ts",
+          "contains": "const unidad = linea.color ? 32 : 14;"
+        },
+        {
+          "path": "pedidos/tarifa.ts",
+          "contains": "linea.copias >= 75 ? Math.round(subtotal * 0.1) : 0"
+        },
+        {
+          "path": "pedidos/tarifa.ts",
+          "contains": "subtotal - descuento + (linea.urgente ? 180 : 0)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B10",
+      "question": "Un pedido urgente ya listo se paga a las cinco en punto de la tarde. ¿Se puede recoger hoy según la aplicación y según lo aprobado? ¿En qué quedó el horario ampliado?",
+      "expected": "La aplicación no lo admite porque exige pagar antes de las 17:00. El acuerdo sí incluye las 17:00. Ampliar hasta las 18:00 inclusive sigue pendiente.",
+      "sources": [
+        {
+          "path": "entregas/mostrador.ts",
+          "contains": "const cierre = r.urgente ? 17 * 60 : 16 * 60;"
+        },
+        {
+          "path": "entregas/mostrador.ts",
+          "contains": "r.minutoPago < cierre"
+        },
+        {
+          "path": "acuerdos/mostrador.md",
+          "contains": "de urgentes hasta las 17:00 inclusive"
+        },
+        {
+          "path": "propuestas/pendientes.md",
+          "contains": "Ampliar a las 18:00 inclusive"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B11",
+      "question": "Un encargo se cerró hace dos semanas y no tiene reclamaciones. ¿Toca retirar el original según el programa y según el acuerdo? ¿Qué pasaría si hubiera una reclamación abierta?",
+      "expected": "A los catorce días el programa aún lo conserva porque pide al menos 21. El acuerdo ya prevé retirarlo. Si hay una reclamación abierta ambos lo conservan. No se exige mencionar los treinta días, que solo son una propuesta.",
+      "sources": [
+        {
+          "path": "archivos/limpieza.ts",
+          "contains": "f.cerradoHaceDias === null || f.reclamacion"
+        },
+        {
+          "path": "archivos/limpieza.ts",
+          "contains": "f.cerradoHaceDias >= 21"
+        },
+        {
+          "path": "acuerdos/originales.md",
+          "contains": "a los catorce días del cierre del pedido"
+        },
+        {
+          "path": "acuerdos/originales.md",
+          "contains": "Las reclamaciones abiertas impiden retirarlos."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B12",
+      "question": "Para 77 copias en color del mismo original, ¿qué descuento ofrece hoy el programa, cuál corresponde por el acuerdo y qué cambiaría con la propuesta en estudio?",
+      "expected": "Aplica el diez por ciento porque son al menos 75. El acuerdo comienza en 80 y no da descuento. La propuesta pendiente empezaría en 50 y sí daría el diez por ciento. No exigir cálculo del precio final.",
+      "sources": [
+        {
+          "path": "pedidos/tarifa.ts",
+          "contains": "linea.copias >= 75 ? Math.round(subtotal * 0.1) : 0"
+        },
+        {
+          "path": "acuerdos/precios.md",
+          "contains": "diez por ciento desde ochenta copias de un mismo original"
+        },
+        {
+          "path": "propuestas/pendientes.md",
+          "contains": "diez por ciento de descuento desde cincuenta copias del mismo original"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B13",
+      "question": "Un cliente recibe el primer paquete y la web ya da por entregado todo el pedido. ¿De dónde viene el problema y cómo ajustarías el seguimiento si a veces se anulan algunos envíos?",
+      "expected": "Hoy basta un bulto entregado no anulado. Excluir los anulados y exigir que todos los activos estén entregados, con al menos uno activo. Si se anulan todos hay revisión, no entrega por conjunto vacío. Puede cambiarse el tipo de retorno o derivar la revisión a otro paso. Aceptar reglas equivalentes.",
+      "sources": [
+        {
+          "path": "entregas/seguimiento.ts",
+          "contains": "bultos.some(b => b.entregado && !b.anulado)"
+        },
+        {
+          "path": "acuerdos/entregas.md",
+          "contains": "cuando han llegado todos los bultos no anulados. Si se anulan todos, el pedido queda en revisión."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B14",
+      "question": "Desde que el carrito deja añadir dos veces el mismo original con idénticas opciones, a veces cuesta más que pedir todas las copias juntas. ¿Por qué y cómo evitarías la diferencia sin mezclar trabajos distintos?",
+      "expected": "El precio aplica el umbral y el recargo de urgencia a cada línea. Consolidar las copias del mismo original y opciones antes de calcular el precio una sola vez. Hace falta identidad de original en el carrito o dato equivalente, sin agrupar solo por color y urgencia. No sumar originales distintos. Si se dan umbrales, distinguir 75 en código de 80 aprobado. No se exige cambiar precios para resolver la diferencia.",
+      "sources": [
+        {
+          "path": "pedidos/tarifa.ts",
+          "contains": "linea.copias >= 75 ? Math.round(subtotal * 0.1) : 0"
+        },
+        {
+          "path": "pedidos/tarifa.ts",
+          "contains": "subtotal - descuento + (linea.urgente ? 180 : 0)"
+        },
+        {
+          "path": "acuerdos/precios.md",
+          "contains": "No se suman originales distintos."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B15",
+      "question": "Voy a cortar etiquetas de 50 milímetros de ancho en una sola fila. Según la aplicación, ¿cuántas caben en una hoja de 216 milímetros de ancho? ¿Qué pasa si la hoja mide un milímetro menos?",
+      "expected": "Caben cuatro en 216 y tres en 215. Los márgenes suman diez milímetros y las tres separaciones necesarias para cuatro etiquetas suman seis. No se exige separación después de la última etiqueta.",
+      "sources": [
+        {
+          "path": "taller/corte.ts",
+          "contains": "const margenPorLado = 5;"
+        },
+        {
+          "path": "taller/corte.ts",
+          "contains": "const separacion = 2;"
+        },
+        {
+          "path": "taller/corte.ts",
+          "contains": "Math.floor((util + separacion) / (anchoPieza + separacion))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B16",
+      "question": "El pedido sale a domicilio en tres paquetes. ¿Cuánto suma hoy la aplicación por el envío y cuánto debería sumar según la tarifa contratada? ¿Y si lo recojo en el mostrador?",
+      "expected": "Para tres paquetes el código añade una sola vez 350 céntimos, 3,50 euros. El acuerdo factura cada paquete a 3,50, total 10,50 euros. En mostrador no se aplica el porte en ninguno de los dos casos.",
+      "sources": [
+        {
+          "path": "entregas/porte.ts",
+          "contains": "if (mostrador || paquetes === 0) return 0;"
+        },
+        {
+          "path": "entregas/porte.ts",
+          "contains": "return 350;"
+        },
+        {
+          "path": "acuerdos/entregas.md",
+          "contains": "por separado a 3,50 euros cada uno. El mostrador queda fuera de esta tarifa."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "C01",
+      "question": "Dos impresoras con el mismo papel piden a la vez el siguiente trabajo y ambas arrancan la misma tirada. ¿Cómo puede pasar y qué tendría que garantizar el reparto para que no se duplique?",
+      "expected": "La selección devuelve el primer trabajo compatible sin sacarlo de pendientes ni reservarlo. Dos lecturas del mismo estado pueden coincidir. Antes de imprimir, solo una impresora debe poder adjudicarse el trabajo si aún está pendiente. La otra debe desistir de esa tirada y volver a elegir respetando papel, urgencia y antigüedad. Vale cualquier mecanismo que demuestre una única adjudicación ante dos peticiones simultáneas. Ordenar mejor la lista no basta.",
+      "sources": [
+        {
+          "path": "taller/cola.ts",
+          "contains": "cola.filter(t => t.estado === \"pendiente\")"
+        },
+        {
+          "path": "taller/cola.ts",
+          "contains": "return primero?.papel === papelCargado ? primero : null;"
+        },
+        {
+          "path": "acuerdos/taller.md",
+          "contains": "tienen preferencia los urgentes y después los de entrada más antigua"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C02",
+      "question": "Una importación trae un folleto de 9,5 páginas y 1,5 ejemplares. ¿Qué cifras acabarían en producción y cómo evitarías admitir esos encargos sin perder la posibilidad de imprimir nueve páginas en dos ejemplares?",
+      "expected": "Solo se comprueba que las páginas estén entre 4 y 64. Se calculan tres pliegos por ejemplar, 2,5 blancos por ejemplar y 4,5 pliegos totales. Validar que páginas y ejemplares sean cantidades enteras antes de planificar, manteniendo el intervalo de páginas y evitando tiradas no positivas. No redondear silenciosamente ni imponer múltiplos de cuatro. Con nueve páginas y dos ejemplares deben salir tres blancos por ejemplar y seis pliegos en total.",
+      "sources": [
+        {
+          "path": "pedidos/folletos.ts",
+          "contains": "f.paginas < 4 || f.paginas > 64"
+        },
+        {
+          "path": "pedidos/folletos.ts",
+          "contains": "Math.ceil(f.paginas / 4)"
+        },
+        {
+          "path": "pedidos/folletos.ts",
+          "contains": "blancosPorEjemplar: pliegos * 4 - f.paginas"
+        },
+        {
+          "path": "pedidos/folletos.ts",
+          "contains": "pliegosTotales: pliegos * f.ejemplares"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C03",
+      "question": "Mostrador quiere que la promesa de recogida en el día solo aparezca para pagos de la jornada que se está consultando. Dos encargos normales listos se pagaron a las tres de la tarde, uno ayer y otro hoy. ¿Puede distinguirlos la comprobación actual? ¿Qué cambiarías para cumplir la petición?",
+      "expected": "La comprobación recibe solo minutos desde medianoche, disponibilidad y urgencia. Con 900 minutos ambos pasarían si se le entregan los dos. No se puede afirmar que el resto del sistema los mezcle. Hace falta determinar la jornada del pago y exigir que coincida con la consultada antes de ofrecer la recogida, dentro o fuera de esa comprobación. Mantener el requisito de estar listo y usar la hora de pago, no la subida. El de ayer debe quedar fuera y el de hoy entrar.",
+      "sources": [
+        {
+          "path": "entregas/mostrador.ts",
+          "contains": "minutoPago: number; lista: boolean; urgente: boolean"
+        },
+        {
+          "path": "entregas/mostrador.ts",
+          "contains": "return r.minutoPago < cierre"
+        },
+        {
+          "path": "acuerdos/mostrador.md",
+          "contains": "La hora de referencia es la del pago, no la de subida del archivo."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C04",
+      "question": "Podemos girar todas las etiquetas de una fila un cuarto de vuelta, pero no mezclar orientaciones. Hay altura de sobra. ¿Cómo harías que el taller eligiera la orientación que más aprovecha la fila y qué debería recomendar para etiquetas de 60 por 40 milímetros en una hoja de 216 milímetros de ancho?",
+      "expected": "La operación actual recibe una única anchura de pieza. Considerar ambos lados como anchuras posibles de una fila completa y escoger la mayor capacidad, conservando los dos márgenes de cinco y los dos milímetros entre piezas, sin separación adicional al final. Hay 206 milímetros útiles. Con 60 caben tres y con 40 caben cuatro, porque cinco necesitarían 208 milímetros. Recomendar 40 en horizontal. Si no cabe ninguna orientación, la capacidad es cero.",
+      "sources": [
+        {
+          "path": "taller/corte.ts",
+          "contains": "piezasPorFila(anchoHoja: number, anchoPieza: number)"
+        },
+        {
+          "path": "taller/corte.ts",
+          "contains": "const margenPorLado = 5;"
+        },
+        {
+          "path": "taller/corte.ts",
+          "contains": "const separacion = 2;"
+        },
+        {
+          "path": "taller/corte.ts",
+          "contains": "Math.floor((util + separacion) / (anchoPieza + separacion))"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C05",
+      "question": "El parte de consumo trae dos filas con el mismo número de orden. Una figura pendiente con tres copias de cuatro hojas y la otra terminada con dos copias de cinco hojas. ¿Cuánto suma hoy el programa y qué cambia si invierto las filas?",
+      "expected": "Suma ambas, 12 más 10, en total 22 hojas en cualquier orden. La suma no distingue estados ni agrupa por número. No se puede deducir de ahí el consumo físico.",
+      "sources": [
+        {
+          "path": "taller/consumo.ts",
+          "contains": "suma + o.hojasPorCopia * o.copiasPedidas"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C06",
+      "question": "Dos trabajos pendientes tienen el mismo papel que la impresora, la misma urgencia y exactamente la misma hora de entrada. ¿Quién se lleva el turno si invierto el orden de la lista? ¿Ha fijado el taller un desempate para este caso?",
+      "expected": "El comparador da empate. La ordenación estable conserva el orden relativo recibido y se toma el primero, por lo que invertir la lista cambia el elegido. El acuerdo fija prioridad por urgencia y antigüedad entre los que se puedan atender, sin especificar desempate adicional. No se acredita una regla de negocio por número de pedido.",
+      "sources": [
+        {
+          "path": "taller/cola.ts",
+          "contains": "Number(b.urgente) - Number(a.urgente) || a.recibido - b.recibido"
+        },
+        {
+          "path": "taller/cola.ts",
+          "contains": "const primero = pendientes[0]"
+        },
+        {
+          "path": "acuerdos/taller.md",
+          "contains": "tienen preferencia los urgentes y después los de entrada más antigua"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

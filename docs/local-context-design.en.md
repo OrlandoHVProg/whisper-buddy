@@ -35,6 +35,12 @@ When the comment and declaration fit together in 42 lines and 1,450 characters, 
 
 In per-source meeting searches, a verified code passage can expand to a short function, one adjacent helper it calls and nearby constants it uses. The range stays within the same file, 42 lines and 1,450 characters. This only applies to recognized top-level declarations in TypeScript, JavaScript and Rust. Ambiguous cases keep the original passage. Citations ending in `:routine1` recheck the file when opened. The app flags revision changes. Older citations retain their original ranges. A descriptive flow query can use this expansion if the graph yields no candidates for that repository. For manual Flash questions with code, the app filters the previous proposal by references to the topic, question length and shared terms. Short questions can still carry over a proposal after a topic change.
 
+A new citation may include up to three lines of plain prose comments immediately above the function, for example to preserve currency units. Saved citations retain their original range. When comparing code and decisions, a note about a pending alternative may displace a secondary code result if it shares a topic with both the decision and the implementation. The combined shortlist still contains at most five passages before meeting context selection.
+
+When several functions match, retrieval distinguishes initial values, guards, reads and state changes. For Rust it considers whether a method can mutate its receiver, whether it returns a value and whether an example illustrates the explanation. A direct callee in the same file can move up when its score is close to the leading results. Ranking uses authorized excerpts only.
+
+Gemini Flash receives numbered references as data and the question in a separate final part. Code questions ask for the relevant branches, boundaries and units. Engineering requests ask for observed behavior with citations, a proposed mechanism and a test. Local diagnostics record the answer mode, instruction size, requested thinking level, output limit and whether a previous exchange was included. These fields contain no questions, excerpts or local paths.
+
 ## Graphify and citation verification
 
 In a repo with a compatible Graphify artifact, WhisperBuddy can follow relationships for architecture queries. The source must still match the revision described by the graph. When the graph is missing or stale, search continues with FTS5. The app checks citations against the current file before including an excerpt.
