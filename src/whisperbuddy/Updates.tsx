@@ -79,7 +79,7 @@ export function useUpdates() {
   return { phase, enabled, toggle, offer, error, check, install, view, dismissed, dismiss };
 }
 
-type Updates = ReturnType<typeof useUpdates>;
+export type Updates = ReturnType<typeof useUpdates>;
 
 export function UpdateNotice({ updates, review }: { updates: Updates; review: () => void }) {
   const { t } = useI18n();
@@ -89,13 +89,13 @@ export function UpdateNotice({ updates, review }: { updates: Updates; review: ()
     <ArrowDownToLine size={17} aria-hidden="true" />
     <span role="status">{t(`WhisperBuddy ${next} disponible`, `WhisperBuddy ${next} is available`)}</span>
     <button type="button" className="quiet" onClick={() => updates.dismiss(next)}>{t("Ahora no", "Not now")}</button>
-    <button type="button" onClick={review}>{t("Ver actualización", "Review update")}</button>
+    <button type="button" id="review-update" onClick={review}>{t("Ver actualización", "Review update")}</button>
   </aside>;
 }
 
-export function UpdateButton({ open, updates }: { open: () => void; updates: Updates }) {
+export function UpdateButton({ open, updates, restoreFocus }: { open: () => void; updates: Updates; restoreFocus: boolean }) {
   const { t } = useI18n();
-  return <button type="button" className="update-button" onClick={open}>
+  return <button type="button" className="update-button" data-dialog-focus={restoreFocus || undefined} onClick={open}>
     <RefreshCw size={14} aria-hidden="true" />{t("Actualizaciones", "Updates")}
     {updates.offer && <span aria-hidden="true" />}
   </button>;

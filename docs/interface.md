@@ -6,6 +6,14 @@ En **Ajustes → Ventana e idioma → Idioma de la interfaz**, puedes seguir el 
 
 Ajustes reúne audio, transcripción, asistencia, ventana e idioma y publicación en una barra lateral. Usa las flechas para cambiar de sección, Inicio o Fin para saltar a un extremo, Tab para entrar en los controles y Escape para volver. Desde la biblioteca, la barra lateral muestra el proveedor predeterminado para nuevas reuniones.
 
+Al abrir **Actualizaciones** desde Ajustes, al volver sigues en la misma sección. Si abriste el aviso de la biblioteca, al cerrar vuelves al aviso o al título de la biblioteca cuando la actualización deja de estar disponible.
+
+**Revisar los PDF antes de empezar**
+
+Puedes añadir archivos tanto en **Información** como en **Configuración**. En el segundo paso, despliega **Adjuntar documentos PDF** o **Revisar PDF**. Al añadir un archivo, la lista muestra su fila. Si hay dos archivos con el mismo nombre, fíjate en el orden de la lista y en si proceden del perfil, de una copia o de esta sesión.
+
+**Incluir en la sesión** deja que la búsqueda local consulte ese PDF del perfil. **Permitir extractos a Gemini** autoriza a enviar fragmentos de ese archivo con su nombre y número de página durante esta sesión. El contador indica cuántos PDF tienen permiso. Quitar el PDF o excluirlo revoca el permiso. Si lo vuelves a incluir, tendrás que concederlo de nuevo.
+
 Con una sesión abierta, **Esta reunión** muestra el proveedor, los modelos y los permisos de Gemini. Las cifras indican cuántos elementos autorizaste, aunque todavía no se haya enviado ninguna consulta. Antes de finalizar la sesión también ves los dispositivos de audio. Si hay un cambio pendiente o una pista necesita reconexión, Ajustes abre **Audio**. Puedes volver a **Esta reunión** para ver la selección que sigue aplicada. **Asistencia** distingue el modelo de la sesión, las ediciones pendientes y el valor para reuniones nuevas.
 
 En el flotante, la transcripción y la respuesta empiezan a partes iguales. El texto de ambas columnas usa el mismo tamaño, peso e interlineado. La barra mantiene a mano Responder, capturar, pausar y terminar. Con Asistencia abierta, el selector indica el proveedor y la barra muestra el canal o un permiso pendiente. Al cerrar Asistencia, el nombre del proveedor vuelve a la barra.
@@ -17,6 +25,8 @@ Durante la llamada, **Flotante** convierte la ventana en una barra translúcida 
 **Ajustes → Ventana e idioma → Ocultar al compartir pantalla** activa o desactiva la exclusión de capturas también en **Flotante**. Viene activado y conserva la última elección al reabrir. La aplicación que presenta controla el alcance de su captura. [Comprobaciones de pantalla compartida](screen-sharing.md).
 
 Cada pista tiene su propio icono. El punto relleno indica que está conectada. Las barras se iluminan con el nivel de audio. Los estados **Conectando** y **Sin señal** se leen junto al indicador. En **Ajustes → Audio → Aplicar cambios de audio** se cambian el micrófono y la fuente remota dentro de la misma reunión. Si cierras Ajustes, la selección pendiente queda disponible hasta aplicarla, descartarla o terminar la captura. **Usar dispositivos predeterminados** restaura la selección del sistema. Si falla el transcriptor de una pista, **Reintentar** recupera esa pista mientras el audio y el WAV autorizado siguen activos.
+
+Los botones de **Transcripción** y **Asistencia** siguen el orden de los paneles. Una marca indica qué paneles están abiertos. En **Vista**, usa Tab y Mayús+Tab para recorrer los controles y Escape para volver al botón. Si falla la transcripción, usa la flecha de reintento de la pista afectada.
 
 ## Responder durante la llamada
 

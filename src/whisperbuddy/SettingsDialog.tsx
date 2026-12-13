@@ -4,6 +4,7 @@ import type { CaptureOptions, Device, LocalSource, MeetingRecord, ScreenshotInfo
 import { Modal } from "./Dialog";
 import { useI18n } from "./i18n";
 import { countLocalSources } from "./LocalSources";
+import { UpdateButton, UpdateDialog, type Updates } from "./Updates";
 import { WhisperDevLink } from "./WhisperDevLink";
 import "./settings.css";
 
@@ -17,19 +18,26 @@ interface Props {
   error: string;
   footer: ReactNode;
   showAbout: boolean;
-  updates?: ReactNode;
+  updates: Updates;
+  updateBlocked: boolean;
   session?: { status: string; content: ReactNode; needsAudio: boolean };
   children: Record<Preference, ReactNode>;
   details: Record<Preference, string>;
 }
 
-export function SettingsDialog({ busy, close, error, footer, showAbout, updates, children, details, session }: Props) {
+export function SettingsDialog({ busy, close, error, footer, showAbout, updates, updateBlocked, children, details, session }: Props) {
   const { t } = useI18n();
   const id = useId();
   const sections: readonly Section[] = session ? ["session", ...preferences] : preferences;
   const [tab, select] = useState<Section>(session && !session.needsAudio ? "session" : "audio");
   const selected = tab === "session" && !session ? "audio" : tab;
   const tabs = useRef<Partial<Record<Section, HTMLButtonElement>>>({});
+  const [view, setView] = useState<"initial" | "updates" | "return">("initial");
+  // Swap the dialog, retaining only this visit's selected category and return target.
+  if (view === "updates") {
+    return <UpdateDialog updates={updates} blocked={updateBlocked} close={() => setView("return")} />;
+  }
+  const restoreUpdates = showAbout && view === "return";
   const labels = {
     session: [Activity, t("Esta reunión", "This session"), t("Esta reunión", "This session")],
     audio: [AudioLines, t("Audio", "Audio"), t("Fuentes de audio", "Audio sources")],
@@ -39,6 +47,12 @@ export function SettingsDialog({ busy, close, error, footer, showAbout, updates,
     publishing: [Server, t("Publicación", "Publishing"), t("Publicación privada", "Private publishing")],
   } as const;
 
+  function activate(key: Section) {
+    if (busy) return;
+    select(key);
+    tabs.current[key]?.focus();
+  }
+
   function navigate(event: KeyboardEvent, index: number) {
     const next = {
       ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1,
@@ -46,13 +60,14 @@ export function SettingsDialog({ busy, close, error, footer, showAbout, updates,
     }[event.key];
     if (next === undefined || busy) return;
     event.preventDefault();
-    const key = sections[(next + sections.length) % sections.length];
-    select(key);
-    tabs.current[key]?.focus();
+    activate(sections[(next + sections.length) % sections.length]);
   }
 
   return <Modal title={t("Ajustes", "Settings")} header={false} className="settings-modal" close={close} closeDisabled={busy}>
     <div className="settings-layout">
+      {/* Tab from the selected category enters its controls. Shift+Tab reaches Close. */}
+      <button type="button" className="icon-button settings-close" disabled={busy} onClick={close}
+        aria-label={t("Cerrar", "Close")}><X size={18} aria-hidden="true" /></button>
       <div className="settings-sidebar">
         <h2>{t("Ajustes", "Settings")}</h2>
         <div className="settings-navigation" role="tablist" aria-label={t("Secciones", "Sections")} aria-orientation="vertical">
@@ -61,11 +76,12 @@ export function SettingsDialog({ busy, close, error, footer, showAbout, updates,
             const current = selected === key;
             const detail = key === "session" ? session?.status : details[key];
             return <button key={key} type="button" role="tab" ref={el => { tabs.current[key] = el ?? undefined; }}
-              aria-controls={`${id}-${key}`} id={`${id}-tab-${key}`} aria-selected={current} aria-label={label} title={label}
-              aria-disabled={busy && !current} tabIndex={current ? 0 : -1} data-dialog-focus={current || undefined}
-              onClick={() => { if (!busy) select(key); }} onKeyDown={event => navigate(event, index)}>
+              aria-controls={`${id}-${key}`} id={`${id}-tab-${key}`} aria-selected={current} aria-label={label}
+              aria-describedby={detail ? `${id}-detail-${key}` : undefined} title={detail ? `${label} · ${detail}` : label}
+              aria-disabled={busy && !current} tabIndex={current ? 0 : -1} data-dialog-focus={(current && !restoreUpdates) || undefined}
+              onClick={() => activate(key)} onKeyDown={event => navigate(event, index)}>
               <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-              <span>{label}<small title={detail}>{detail}</small></span>
+              <span>{label}<small id={`${id}-detail-${key}`}>{detail}</small></span>
             </button>;
           })}
         </div>
@@ -73,7 +89,6 @@ export function SettingsDialog({ busy, close, error, footer, showAbout, updates,
       <div className="settings-content">
         <div className="settings-title">
           <h3 id={`${id}-title`}>{labels[selected][2]}{selected === "session" && <span> · {session?.status}</span>}</h3>
-          <button type="button" className="icon-button" disabled={busy} onClick={close} aria-label={t("Cerrar", "Close")}><X size={18} /></button>
         </div>
         {error && <p className="dialog-feedback warning" role="alert">{error}</p>}
         {sections.map(key => <div key={key} role="tabpanel" className="settings-pane"
@@ -83,12 +98,12 @@ export function SettingsDialog({ busy, close, error, footer, showAbout, updates,
             {key === "session" ? session?.content : <div className="form-grid">{children[key]}</div>}
           </section>}
         </div>)}
-        {showAbout && <footer className="settings-about">
-          <WhisperDevLink />
-          {updates}
-        </footer>}
         {footer}
       </div>
+      {showAbout && <footer className="settings-about">
+        <UpdateButton updates={updates} restoreFocus={restoreUpdates} open={() => setView("updates")} />
+        <WhisperDevLink />
+      </footer>}
     </div>
   </Modal>;
 }

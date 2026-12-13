@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
-import { useUpdates, UpdateButton, UpdateDialog, UpdateNotice } from "./Updates";
+import { useUpdates, UpdateDialog, UpdateNotice } from "./Updates";
 import { SettingsDialog, SessionSettings, MeetingShortcuts } from "./SettingsDialog";
 import ReactMarkdown from "react-markdown";
 import { isTauri } from "@tauri-apps/api/core";
@@ -202,7 +202,7 @@ export function Workspace() {
   const [libraryState, setLibraryState] = useState<"loading" | "ready" | "error">("loading");
   const [record, setRecord] = useState<MeetingRecord>();
   const updates = useUpdates();
-  const [modal, setModal] = useState<"updates" | "settings-updates" | "new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "delete" | "summary">();
+  const [modal, setModal] = useState<"updates" | "new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "delete" | "summary">();
   const [deleteTarget, setDeleteTarget] = useState<Meeting>();
   const [setup, setSetup] = useState<SessionDraft>();
   const [reminders, setReminders] = useState<ReminderReference[]>([]);
@@ -1556,6 +1556,7 @@ export function Workspace() {
   }
 
   const live = Boolean(active && active === selected);
+  const updateBlocked = Boolean(record || busy || (download && ["downloading", "cancelling"].includes(download.status)));
   const overlayResizeHeight = panel !== "none" || modal || review || preview ? overlayPanelMinimumHeight : undefined;
   const assistantHidden = Boolean(record?.meeting.endedAt && !historyAssistant && drafts.length === 0 && !unattended.length);
   const latestManualSuggestion = drafts.find((draft) => !draft.automatic);
@@ -1725,7 +1726,11 @@ export function Workspace() {
               <button disabled={Boolean(busy)} onClick={(event) => { calendarTrigger.current = event.currentTarget; setCalendarFromSetup(false); setModal("calendar"); }}><CalendarDays size={16} /> {t("Elegir del calendario", "Choose from Calendar")}</button>
               <button className="primary" disabled={Boolean(busy)} onClick={() => beginSetup()}><Plus size={17} /> {t("Nueva reunión", "New meeting")}</button>
             </>}
-            <button type="button" className="icon-button" aria-label={t("Ajustes", "Settings")} title={t("Ajustes", "Settings")} onClick={() => void settings().catch(report)}><Settings2 size={17} aria-hidden="true" /></button>
+            <button type="button" className="icon-button" aria-label={t("Ajustes", "Settings")} title={t("Ajustes", "Settings")}
+              onClick={event => {
+                event.currentTarget.focus({ preventScroll: true });
+                void settings().catch(report);
+              }}><Settings2 size={17} aria-hidden="true" /></button>
           </div>
         </header>}
       {!modal && !preview && (failure || notice || providerFailure || busy) && <div ref={workspaceBanner} className={failure ? "banner warning" : "banner"}><span role={failure ? "alert" : "status"}>{failure || notice || (providerFailure && `${t("El asistente no está disponible.", "The assistant is unavailable.")} ${providerFailure}`) || `${busy}…`}</span>{(failure || notice || providerFailure) && <button className="icon-button" aria-label={t("Descartar aviso", "Dismiss notice")} onClick={() => { setFailure(""); setNotice(""); setProviderFailure(""); }}><X size={15} /></button>}</div>}
@@ -2082,10 +2087,16 @@ export function Workspace() {
         <button type="button" className="danger" onClick={() => finishSetupExit(setupExit.meeting)}>{t("Descartar preparación", "Discard setup")}</button>
       </div>
     </Modal>}
-    {(modal === "updates" || modal === "settings-updates") && <UpdateDialog updates={updates}
-      blocked={Boolean(record || busy || (download && ["downloading", "cancelling"].includes(download.status)))}
-      close={() => setModal(modal === "settings-updates" ? "settings" : undefined)} />}
-    {modal === "settings" && <SettingsDialog updates={<UpdateButton updates={updates} open={() => setModal("settings-updates")} />} busy={Boolean(busy)} error={failure} close={() => setModal(undefined)} showAbout={!live}
+    {modal === "updates" && <UpdateDialog updates={updates} blocked={updateBlocked} close={() => {
+      setModal(undefined);
+      // The library notice remounts on return, unless the offer failed verification.
+      requestAnimationFrame(() => {
+        const target = document.getElementById("review-update") ?? document.getElementById("workspace-title");
+        target?.focus({ preventScroll: true });
+      });
+    }} />}
+    {modal === "settings" && <SettingsDialog updates={updates} updateBlocked={updateBlocked}
+      busy={Boolean(busy)} error={failure} close={() => setModal(undefined)} showAbout={!live}
       session={record && {
         status: live ? t("En directo", "Live") : meetingStatus(record.meeting, t),
         needsAudio: live && Boolean(sourceDraft || reconnectSource),

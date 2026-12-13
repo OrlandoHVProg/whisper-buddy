@@ -6,6 +6,14 @@ Open **Settings → Window & language → Interface language** to follow the mac
 
 Settings groups audio, transcription, the assistant, window and language, and publishing in a sidebar. Use the arrow keys to switch sections, Home or End to jump, Tab to enter the controls and Escape to return. From the library, the sidebar shows the default provider for new meetings.
 
+Open **Updates** from Settings and the same section remains selected when you return. If you opened the library notice, closing the dialog returns focus to the notice or to the library heading if the offer is no longer available.
+
+**Check the PDFs before you start**
+
+You can add files in either setup step. In the second step, expand **Attach PDF documents** or **Review PDFs**. Adding a file brings its row into view. If two files have the same name, check their position in the list and whether each came from your profile, a previous copy or this session.
+
+**Include in session** makes a profile PDF available to local search. **Allow excerpts for Gemini** lets the app send passages from that PDF along with its file name and page number for this session. The count shows how many PDFs have permission. Removing or excluding a PDF clears the permission even if you add it back.
+
 With a session open, **This session** shows its provider, models and Gemini permissions. Counts show how many items you authorized, even before the first request. Audio devices are visible until the session ends. Settings opens **Audio** when changes are pending or a track needs reconnecting. Check **This session** for the devices still selected. **Assistant** distinguishes the session model, pending edits and the model for new meetings.
 
 In the floating window, the transcript and reply start side by side at equal widths. Both use the same text size, weight and line spacing. The top bar keeps Reply, capture, pause and end within reach. With the assistant open, its selector shows the provider and the bar shows the channel or an outstanding permission. Closing the assistant brings the provider back to the bar.
@@ -17,6 +25,8 @@ During a call, **Float** switches to a frameless, translucent window. On macOS, 
 **Settings → Window & language → Hide when sharing the screen** requests exclusion from captures, including in **Float**. It is on by default and the app remembers your choice. The presenting app controls what it captures. [Screen-sharing checks](screen-sharing.en.md).
 
 Each audio track has its own icon. A filled dot shows that the track is connected. The bars light up with the incoming audio level. **Connecting** and **No signal** appear beside the track indicator. To change the microphone or remote source within the same meeting, use **Settings → Audio → Apply audio changes**. If you close Settings, the pending selection stays available until you apply it, discard it, or end capture. **Use default devices** restores the system selection. If transcription fails on one track, **Retry** restarts it while capture and permitted WAV recording continue.
+
+The **Transcript** and **Assistant** controls follow the panel order and indicate which panels are open. In **View**, use Tab and Shift+Tab to move between controls and Escape to return to the button. If transcription fails, use the retry arrow for the affected track.
 
 ## Reply during a call
 

@@ -285,8 +285,13 @@ def run(page, url, results, check, capture):
     expect(profile_pdf).to_be_checked()
     expect(grant).not_to_be_checked()
     capture("new-session")
+    scope = reuse.locator(".setup-pdf-status")
+    expect(scope).to_have_text("Sin permiso para Gemini")
     grant.check()
+    expect(scope).to_contain_text("Gemini tiene permiso para 1 de")
+    expect(grant).to_have_accessible_description(re.compile("nombre del archivo y el número de página"))
     profile_pdf.uncheck()
+    expect(scope).to_have_text("Sin permiso para Gemini")
     expect(grant).to_have_count(0)
     profile_pdf.check()
     expect(grant).not_to_be_checked()
@@ -750,6 +755,56 @@ def run_preparation(page, url, results, check, capture):
     check(results, "El modelo ausente se descarga en la reunión y las pistas solo se abren al pulsar Iniciar captura", start)
 
 
+def run_setup_pdf(page, url, results, check, capture):
+    """Grant only one of two same-name files added from the second step."""
+    start = perf_counter()
+    page.set_default_timeout(8000)
+    page.set_viewport_size({"width": 760, "height": 580})
+    page.goto(url, wait_until="networkidle")
+    page.get_by_role("button", name="Nueva reunión", exact=True).click()
+    setup = page.get_by_role("dialog", name="Preparar reunión")
+    setup.get_by_role("radio", name="Entrevista").check()
+    setup.get_by_label("Nombre", exact=True).fill("Entrevista de prueba")
+    setup.get_by_role("button", name="Continuar").press("Enter")
+    setup.get_by_label("Proveedor de respuestas", exact=True).select_option("gemini_flash")
+    setup.get_by_text("Adjuntar documentos PDF", exact=True).click()
+    add = setup.get_by_role("button", name="Añadir PDF")
+
+    def attach(folder):
+        page.evaluate("folder => fixture.setSetupPdf('/fixtures/' + folder + '/docs/CV.pdf')", folder)
+        add.click()
+        expect(add).to_be_focused()
+
+    attach("alpha")
+    grant = setup.get_by_label("Permitir extractos de CV.pdf para Gemini en esta sesión", exact=True)
+    expect(grant).to_be_in_viewport(ratio=1)
+    expect(grant).not_to_be_checked()
+    grant.check()
+    attach("beta")
+    first = setup.get_by_label("Permitir extractos de CV.pdf (1 de 2) para Gemini en esta sesión", exact=True)
+    second = setup.get_by_label("Permitir extractos de CV.pdf (2 de 2) para Gemini en esta sesión", exact=True)
+    expect(first).to_be_checked()
+    expect(second).not_to_be_checked()
+    expect(second).to_be_in_viewport(ratio=1)
+    assert "/fixtures/" not in setup.locator(".session-document-list").inner_html()
+    capture("setup-pdf-duplicate-names")
+    setup.get_by_role("button", name="Retirar CV.pdf (1 de 2)", exact=True).click()
+    expect(grant).not_to_be_checked()
+    attach("alpha")
+    expect(first).not_to_be_checked()
+    expect(second).not_to_be_checked()
+    second.check()
+    setup.get_by_role("button", name="Crear reunión", exact=True).click()
+    page.wait_for_function("fixture.calls.some(c => c.name === 'wb_set_document_consent')")
+    documents, granted = page.evaluate("""() => {
+      const current = fixture.state.meetings.find(m => m.title === 'Entrevista de prueba');
+      return [fixture.state.documents.filter(doc => doc.meetingId === current.id).map(doc => doc.id),
+              current.geminiDocumentIds];
+    }""")
+    assert len(documents) == 2 and granted == [documents[1]], (documents, granted)
+    check(results, "PDF homónimos del segundo paso mantienen permisos separados sin mostrar rutas", start)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:5173")
@@ -764,7 +819,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
-            for verify in (run, run_preparation):
+            for verify in (run, run_preparation, run_setup_pdf):
                 page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
                 def capture(name):
                     if args.artifacts:

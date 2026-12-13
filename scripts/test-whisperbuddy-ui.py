@@ -659,6 +659,24 @@ def check_ui_languages(browser, manifest, url, artifacts, results):
         expect(toolbar.get_by_role("button", name="Assistant", exact=True)).to_be_visible()
         expect(toolbar.get_by_role("button", name="Transcript", exact=True)).to_be_visible()
         assert toolbar.evaluate("(element) => element.scrollWidth <= element.clientWidth + 1")
+        assert toolbar.evaluate("""el => el.querySelector('.overlay-transcript').getBoundingClientRect().left
+          < el.querySelector('.overlay-assistant').getBoundingClientRect().left""")
+        view = toolbar.get_by_role("button", name="View", exact=True)
+        strip = toolbar.get_by_role("button", name="Transcript strip", exact=True)
+        view.press("Enter")
+        page.keyboard.press("Tab")
+        expect(strip).to_be_focused()
+        page.keyboard.press("Shift+Tab")
+        expect(view).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(view).to_have_attribute("aria-expanded", "false")
+        view.press("Enter")
+        for control in (strip, toolbar.get_by_role("button", name="Keep on top"),
+                        toolbar.get_by_role("slider", name="Background opacity"),
+                        toolbar.get_by_role("button", name="Settings", exact=True), button("Compact mode")):
+            page.keyboard.press("Tab")
+            expect(control).to_be_focused()
+        expect(view).to_have_attribute("aria-expanded", "false")
         expect(page.locator("#segment-locale-turn")).to_contain_text(sentence)
         check(results, "English live and floating controls keep Spanish transcription and fit at 510 px", start)
         assert not errors, errors

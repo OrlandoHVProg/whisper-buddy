@@ -742,7 +742,15 @@ body:has(.workspace.compact-mode),
 }
 .compact-mode .live-brand { flex: 0 0 26px; width: 26px; height: 26px; }
 .compact-mode .live-actions { gap: 3px; margin-left: 0; }
-.compact-mode .overlay-assistant { position: relative; }
+.compact-mode :is(.overlay-transcript, .overlay-assistant) { position: relative; }
+.compact-mode :is(.overlay-transcript, .overlay-assistant)[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
 .compact-mode .overlay-chat-activity {
   position: absolute;
   inset-block-start: 2px;
@@ -785,6 +793,12 @@ body:has(.workspace.compact-mode),
   white-space: nowrap;
 }
 .compact-mode .live-track-label { display: none; }
+.compact-mode .live-track .live-transcription-retry {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 3px;
+  color: var(--warning);
+}
 .compact-mode .live-excerpt {
   min-height: 35px;
   padding: 3px 5px;
@@ -902,6 +916,13 @@ body:has(.workspace.compact-mode),
   .compact-mode .live-identity { flex: 0 0 auto; gap: 3px; }
   .compact-mode .live-brand { flex-basis: 23px; width: 23px; height: 23px; }
   .compact-mode .live-clock { font-size: 11px; gap: 3px; }
+  /* If both decoders fail, reserve the status row for their retry controls. */
+  .compact-mode .live-track:has(.live-transcription-state) + .live-track:has(.live-transcription-state) ~ h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
   .compact-mode .live-answer { gap: 4px; font-size: 11px; }
   .compact-mode .overlay-drag { flex-basis: 22px; min-width: 22px; }
   .compact-mode .pane-header { padding-inline: 7px; gap: 5px; }
@@ -910,9 +931,11 @@ body:has(.workspace.compact-mode),
   .compact-mode .transcript-footer { padding: 3px 7px; min-height: 31px; font-size: 11px; }
   .compact-mode .transcript-footer button { padding: 3px 5px; font-size: 11px; }
 }
-@media (max-width: 700px) {
-  /* The route also appears above the panes. Keep the provider name legible
-     in a narrow split without losing the accessible name of the region. */
+@media (min-width: 640px) and (max-width: 700px) {
+  .compact-mode .panes[data-panel="split"] .assistant-pane .pane-header { gap: 5px; }
+}
+@media (max-width: 639px) {
+  /* Only the narrowest split needs to reserve the title space for the provider. */
   .compact-mode .panes[data-panel="split"] .assistant-pane h2 {
     position: absolute;
     width: 1px;
@@ -921,6 +944,14 @@ body:has(.workspace.compact-mode),
     clip-path: inset(50%);
   }
   .compact-mode .panes[data-panel="split"] .provider-select { max-width: none; }
+}
+@media (max-height: 380px) {
+  /* The full question remains in the heading and its tooltip. Leave room for the reply. */
+  .workspace.compact-mode .assistant-pane .suggestions .suggestion:first-child h3 {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 @media (max-width: 509px) {
   .compact-mode .panes[data-panel="split"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(205px, 1fr)); overflow-y: auto; }

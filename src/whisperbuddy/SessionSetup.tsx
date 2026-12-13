@@ -471,12 +471,13 @@ export function SessionSetup({
                 : t("Comprobando la clave…", "Checking key…")}
             </p>
           </div>}
-          {(documents.length > 0 || profilePdfs.error) && <details className="setup-pdf-review">
-            <summary>{t("Revisar PDF", "Review PDFs")} · {enabledPdfs.length}
+          <details className="setup-pdf-review">
+            <summary>{documents.length || profilePdfs.error ? <>
+              {t("Revisar PDF", "Review PDFs")} · {enabledPdfs.length}
               {cloud && t(` · ${permittedPdfs} con permiso para Gemini`, ` · ${permittedPdfs} authorized for Gemini`)}
-            </summary>
+            </> : t("Adjuntar documentos PDF", "Attach PDF documents")}</summary>
             {pdfEditor}
-          </details>}
+          </details>
           <SettingsRow id="session-review-sources" title={t("Notas y repositorios", "Notes and repositories")} detail={availability}>
             <button id="session-review-sources" type="button" aria-label={t("Revisar fuentes locales", "Review local sources")} aria-describedby="session-review-sources-detail" onClick={() => {
               focusSources.current = true;

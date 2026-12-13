@@ -18,6 +18,7 @@ import {
   Pause,
   Pin,
   PinOff,
+  RotateCcw,
   ShieldOff,
   Square,
   Settings2,
@@ -25,7 +26,7 @@ import {
   Zap,
   ZapOff,
 } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore, type Ref } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { Channel, Provider } from "./api";
 import { BrandIcon } from "./BrandIcon";
 import { useI18n } from "./i18n";
@@ -112,7 +113,7 @@ function LiveClock({ startedAt }: { startedAt?: number | null }) {
   </span>;
 }
 
-export function AudioTrack({ channel, tracks, onRetry }: { channel: Channel; tracks: LiveTracks; onRetry?: () => void }) {
+export function AudioTrack({ channel, tracks, onRetry, compact = false }: { channel: Channel; tracks: LiveTracks; onRetry?: () => void; compact?: boolean }) {
   const { t } = useI18n();
   const status = useSyncExternalStore(tracks.subscribe, () => tracks.get(channel));
   const Icon = channel === "mic" ? Mic : Monitor;
@@ -122,6 +123,7 @@ export function AudioTrack({ channel, tracks, onRetry }: { channel: Channel; tra
   const [stateEs, stateEn] = stateLabels[state];
   const stateLabel = t(stateEs, stateEn);
   const description = `${label} ${stateLabel.toLowerCase()}`;
+  const retryLabel = t(`Reintentar transcripción de ${label.toLowerCase()}`, `Retry ${label.toLowerCase()} transcription`);
   const detail = status?.detail === "Sin señal del dispositivo"
     ? t("Sin señal del dispositivo", "No device signal")
     : status?.detail;
@@ -135,10 +137,14 @@ export function AudioTrack({ channel, tracks, onRetry }: { channel: Channel; tra
       </span>
       {state === "live" && <span className="live-signal" title={t("Nivel de audio recibido", "Incoming audio level")} aria-hidden="true">{[64, 420, 1600].map((threshold) => <i key={threshold} data-signal={level >= threshold || undefined} />)}</span>}
       {state === "live" && status?.transcription && <span className="live-transcription-state" role="status" title={status.transcription.detail}>
-        {status.transcription.state === "recovering" ? t("Recuperando transcripción…", "Recovering transcription…") : t("Transcripción interrumpida", "Transcription interrupted")}
+        {status.transcription.state === "recovering"
+          ? compact ? t("Recuperando…", "Recovering…") : t("Recuperando transcripción…", "Recovering transcription…")
+          : compact ? t("Sin transcribir", "No captions") : t("Transcripción interrumpida", "Transcription interrupted")}
       </span>}
       {state === "live" && status?.transcription?.retryAvailable && onRetry && <button type="button" className="live-transcription-retry"
-        aria-label={t(`Reintentar transcripción de ${label.toLowerCase()}`, `Retry ${label.toLowerCase()} transcription`)} onClick={onRetry}>{t("Reintentar", "Retry")}</button>}
+        aria-label={retryLabel} title={retryLabel} onClick={onRetry}>
+        {compact ? <RotateCcw size={14} aria-hidden="true" /> : t("Reintentar", "Retry")}
+      </button>}
     </span>
   );
 }
@@ -152,6 +158,9 @@ export function LiveSession({
   const assistantOpen = panel === "assistant" || (compact && panel === "split");
   const transcriptOpen = panel === "transcript" || (compact && panel === "split");
   const [viewOpen, setViewOpen] = useState(false);
+  const viewTrigger = useRef<HTMLButtonElement>(null);
+  const firstViewControl = useRef<HTMLButtonElement>(null);
+  const windowControl = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!compact) setViewOpen(false); }, [compact]);
   const autoActive = auto && !muted && !blockedReason;
   const autoStatus = !auto ? t("Auto-Answer desactivado", "Auto-Answer off")
@@ -205,22 +214,32 @@ export function LiveSession({
             aria-label={t("Capturar pantalla", "Capture screen")} aria-keyshortcuts="Meta+Shift+Enter" title={t("Capturar pantalla (⌘⇧↩)", "Capture screen (⌘⇧↩)")}>
             <Camera size={16} aria-hidden="true" /> <span>{t("Captura", "Capture")}</span><kbd aria-hidden="true">⌘⇧↩</kbd>
           </button>
-          <button type="button" className={`live-action${compact ? " live-icon overlay-assistant" : ""}`} aria-label={t("Asistencia", "Assistant")} aria-keyshortcuts="Meta+Shift+J" title={t("Asistencia (⌘⇧J)", "Assistant (⌘⇧J)")} aria-pressed={assistantOpen} aria-controls="meeting-assistant"
+          {compact && <button type="button" className="live-action live-icon overlay-transcript" aria-label={t("Transcripción", "Transcript")}
+            title={transcriptOpen ? t("Ocultar transcripción", "Hide transcript") : t("Mostrar transcripción", "Show transcript")}
+            aria-controls="meeting-transcript" aria-pressed={transcriptOpen} onClick={() => onPanel(toggleLivePanel(panel, "transcript", true))}>
+            <Captions size={16} aria-hidden="true" />
+          </button>}
+          <button type="button" className={`live-action${compact ? " live-icon overlay-assistant" : ""}`} aria-label={t("Asistencia", "Assistant")} aria-keyshortcuts="Meta+Shift+J"
+            title={!compact ? t("Asistencia (⌘⇧J)", "Assistant (⌘⇧J)") : assistantOpen ? t("Ocultar asistencia (⌘⇧J)", "Hide assistant (⌘⇧J)") : t("Mostrar asistencia (⌘⇧J)", "Show assistant (⌘⇧J)")}
+            aria-pressed={assistantOpen} aria-controls="meeting-assistant"
             onClick={() => onPanel(toggleLivePanel(panel, "assistant", compact))}>
             <Lightbulb size={16} aria-hidden="true" /> {!compact && <span>{t("Asistencia", "Assistant")}</span>}
             {compact && chatActivity && <Circle className="overlay-chat-activity" size={5} fill="currentColor" aria-label={t("Actividad nueva en Asistencia", "New activity in Assistant")} role="img" />}
           </button>
-          {compact && <>
-            <button type="button" className="live-action live-icon overlay-transcript" aria-label={t("Transcripción", "Transcript")} title={t("Mostrar u ocultar la transcripción", "Show or hide the transcript")} aria-controls="meeting-transcript"
-              aria-pressed={transcriptOpen} onClick={() => onPanel(toggleLivePanel(panel, "transcript", compact))}>
-              <Captions size={15} aria-hidden="true" />
-            </button>
-            <button type="button" id="live-view-trigger" className="live-action live-view-trigger" aria-label={t("Vista", "View")}
-              title={t("Vista y ajustes", "View and settings")} aria-controls="live-view" aria-expanded={viewOpen} onClick={() => setViewOpen(!viewOpen)}>
-              <SlidersHorizontal size={15} aria-hidden="true" /><span>{t("Vista", "View")}</span>
-            </button>
-          </>}
-          <button type="button" className="live-action live-icon live-window"
+          {compact && <button type="button" ref={viewTrigger} id="live-view-trigger" className="live-action live-view-trigger" aria-label={t("Vista", "View")}
+            title={t("Vista y ajustes", "View and settings")} aria-controls="live-view" aria-expanded={viewOpen} onClick={() => setViewOpen(!viewOpen)}
+            onKeyDown={(event) => {
+              if (!viewOpen) return;
+              if (event.key === "Escape") setViewOpen(false);
+              // The disclosure is rendered below the toolbar, after the recording controls.
+              if (event.key === "Tab" && !event.shiftKey) {
+                event.preventDefault();
+                firstViewControl.current?.focus({ preventScroll: true });
+              }
+            }}>
+            <SlidersHorizontal size={15} aria-hidden="true" /><span>{t("Vista", "View")}</span>
+          </button>}
+          <button type="button" ref={windowControl} className="live-action live-icon live-window"
             aria-label={t("Modo compacto", "Compact mode")} title={compact ? t("Volver a la vista completa para escribir", "Return to full view to type") : t("Abrir vista flotante", "Open floating view")}
             aria-pressed={compact} onClick={onCompact}>
             {compact ? <Maximize2 size={16} aria-hidden="true" /> : <Minimize2 size={16} aria-hidden="true" />}
@@ -243,8 +262,8 @@ export function LiveSession({
           </button>
         </div>
         <div className="live-tracks" role="group" aria-label={t("Pistas de audio", "Audio tracks")}>
-          <AudioTrack channel="mic" tracks={tracks} onRetry={() => onRetryTranscription("mic")} />
-          <AudioTrack channel="system" tracks={tracks} onRetry={() => onRetryTranscription("system")} />
+          <AudioTrack channel="mic" tracks={tracks} compact={compact} onRetry={() => onRetryTranscription("mic")} />
+          <AudioTrack channel="system" tracks={tracks} compact={compact} onRetry={() => onRetryTranscription("system")} />
           <button type="button" className="live-auto" aria-label={autoStatus} aria-pressed={autoActive}
             title={blockedReason ?? (!auto ? t("Activar Auto-Answer", "Turn on Auto-Answer") : muted ? t("Reactivar Auto-Answer", "Unmute Auto-Answer") : t("Silenciar Auto-Answer", "Mute Auto-Answer"))}
             data-muted={auto && muted || undefined} data-blocked={auto && Boolean(blockedReason) || undefined} onClick={onToggleAutoMute}>
@@ -260,11 +279,24 @@ export function LiveSession({
         </div>
         {compact && <div id="live-view" className="floating-view-controls" role="group" aria-labelledby="live-view-trigger" hidden={!viewOpen}
           onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            setViewOpen(false);
-            document.getElementById("live-view-trigger")?.focus({ preventScroll: true });
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setViewOpen(false);
+              viewTrigger.current?.focus({ preventScroll: true });
+              return;
+            }
+            if (event.key !== "Tab") return;
+            // WebKit can skip buttons on macOS. Leave the group at either end.
+            const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, input:enabled"));
+            const current = controls.findIndex(control => control === event.target);
+            if (current < 0) return;
+            event.preventDefault();
+            const next = current + (event.shiftKey ? -1 : 1);
+            if (next === controls.length) setViewOpen(false);
+            const destination = controls[next] ?? (event.shiftKey ? viewTrigger : windowControl).current;
+            destination?.focus({ preventScroll: true });
           }}>
-          <button type="button" className="live-action overlay-caption-toggle" aria-label={t("Franja de transcripción", "Transcript strip")} title={showExcerpt ? t("Ocultar franja de transcripción", "Hide transcript strip") : t("Mostrar franja de transcripción", "Show transcript strip")} aria-controls="meeting-excerpt"
+          <button type="button" ref={firstViewControl} className="live-action overlay-caption-toggle" aria-label={t("Franja de transcripción", "Transcript strip")} title={showExcerpt ? t("Ocultar franja de transcripción", "Hide transcript strip") : t("Mostrar franja de transcripción", "Show transcript strip")} aria-controls="meeting-excerpt"
             aria-pressed={showExcerpt} onClick={onExcerpt}>
             {showExcerpt ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}{t("Franja", "Strip")}
           </button>
@@ -272,7 +304,7 @@ export function LiveSession({
             aria-pressed={pinned} onClick={onPin}>
             {pinned ? <Pin size={15} aria-hidden="true" /> : <PinOff size={15} aria-hidden="true" />}{t("Fijar", "Pin")}
           </button>
-          <label>{t("Fondo", "Background")} <input type="range" min={32} max={100} value={opacity} onChange={(event) => onOpacity(Number(event.target.value))} /> {opacity}%</label>
+          <label>{t("Fondo", "Background")} <input type="range" aria-label={t("Opacidad del fondo", "Background opacity")} aria-valuetext={`${opacity}%`} min={32} max={100} value={opacity} onChange={(event) => onOpacity(Number(event.target.value))} /> {opacity}%</label>
           <button type="button" className="live-action" aria-label={t("Ajustes", "Settings")} onClick={() => { setViewOpen(false); onSettings(); }}>
             <Settings2 size={15} aria-hidden="true" />{t("Ajustes", "Settings")}
           </button>

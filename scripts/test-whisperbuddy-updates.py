@@ -60,6 +60,8 @@ def exercise(browser, bridge, url, artifacts, results, locale, scenario):
         return page.get_by_role("button", name=name, exact=True)
 
     dialog = page.get_by_role("dialog", name=title, exact=True)
+    open_settings = button("Ajustes" if es else "Settings")
+    window = page.get_by_role("tab", name="Ventana e idioma" if es else "Window & language", exact=True)
     review = button("Ver actualización" if es else "Review update")
     install = button("Instalar y reiniciar" if es else "Install and restart")
     refresh = button("Buscar actualizaciones" if es else "Check for updates")
@@ -74,7 +76,11 @@ def exercise(browser, bridge, url, artifacts, results, locale, scenario):
             page.screenshot(path=artifacts / f"{locale}-{name}.png", animations="disabled")
 
     def settings():
-        button("Ajustes" if es else "Settings").click()
+        if scenario == "manual":
+            open_settings.click()
+        else:
+            open_settings.press("Enter")
+        window.click()
         expect(button(title)).to_be_in_viewport(ratio=1)
         if scenario == "manual":
             snapshot("settings")
@@ -82,6 +88,15 @@ def exercise(browser, bridge, url, artifacts, results, locale, scenario):
         expect(dialog).to_be_visible()
         expect(dialog).to_contain_text(CURRENT)
         expect(page.locator("dialog[open]")).to_have_count(1)
+
+    def return_to_settings():
+        page.keyboard.press("Escape")
+        expect(page.locator("dialog[open]")).to_have_count(1)
+        expect(window).to_have_attribute("aria-selected", "true")
+        expect(button(title)).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator("dialog[open]")).to_have_count(0)
+        expect(open_settings).to_be_focused()
 
     try:
         page.goto(url, wait_until="networkidle")
@@ -128,8 +143,7 @@ def exercise(browser, bridge, url, artifacts, results, locale, scenario):
             expect(install).to_be_disabled()
             expect(dialog).to_contain_text("Vuelve a la biblioteca" if es else "Return to the library")
             snapshot("blocked")
-            page.keyboard.press("Escape")
-            expect(page.get_by_role("dialog", name="Ajustes" if es else "Settings")).to_be_visible()
+            return_to_settings()
             assert not calls(page, INSTALL)
         else:
             expect(review).to_be_in_viewport(ratio=1)
@@ -145,9 +159,18 @@ def exercise(browser, bridge, url, artifacts, results, locale, scenario):
                 snapshot("manual")
                 button("Ver en GitHub" if es else "View on GitHub").click()
                 assert calls(page, RELEASES) == [{}] and not calls(page, INSTALL)
+                return_to_settings()
             else:
                 review.press("Enter")
                 expect(dialog).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(page.locator("dialog[open]")).to_have_count(0)
+                expect(review).to_be_focused()
+                review.click()
+                dialog.get_by_role("button", name="Cerrar" if es else "Close", exact=True).click()
+                expect(page.locator("dialog[open]")).to_have_count(0)
+                expect(review).to_be_focused()
+                review.press("Enter")
                 expect(dialog).to_contain_text(VERSION)
                 expect(install).to_be_in_viewport(ratio=1)
                 snapshot("available")
@@ -163,6 +186,9 @@ def exercise(browser, bridge, url, artifacts, results, locale, scenario):
                 refresh.click()
                 expect(install).to_be_enabled()
                 assert calls(page, INSTALL) == [{"version": VERSION}]
+                page.keyboard.press("Escape")
+                expect(review).to_be_focused()
+                review.press("Enter")
                 install.click()
                 expect(launch).to_be_disabled()
                 expect(button("Actualizando…" if es else "Updating…")).to_be_disabled()
