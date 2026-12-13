@@ -393,3 +393,36 @@ fn technical_specification_must_be_in_the_requested_document() {
         1
     );
 }
+
+#[test]
+fn a_total_does_not_determine_the_size_of_a_subset() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "site.pdf",
+        &["Blue Cove has 105 seats in the main hall."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "rooms.pdf",
+        &["Crystal Cove has 90 seats. Of these, 24 are accessible."],
+        true,
+    );
+    assert!(ask(
+        &mut db,
+        &m,
+        "How many of the seats at Blue Cove are accessible?"
+    )
+    .is_empty());
+    let pages = ask(
+        &mut db,
+        &m,
+        "How many of the seats at Crystal Cove are accessible?",
+    );
+    assert_eq!(pages.len(), 1);
+    assert!(pages[0].text.contains("24 are accessible"));
+}

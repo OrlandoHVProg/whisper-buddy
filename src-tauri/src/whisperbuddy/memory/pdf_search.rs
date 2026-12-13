@@ -31,7 +31,7 @@ struct Question {
     terms: ContextQuery,
     roles: Vec<&'static [&'static str]>,
     compare: bool,
-    each_job: bool,
+    multiple: bool,
     timed: bool,
     facts: Facts,
 }
@@ -58,6 +58,10 @@ impl Question {
         ]
         .iter()
         .any(|t| q.contains(t));
+        let multiple = each_job
+            || ["the other ", "la otra ", "el otro "]
+                .iter()
+                .any(|phrase| q.contains(phrase));
         if !roles.contains(&JOB)
             && (each_job
                 || any(
@@ -108,10 +112,12 @@ impl Question {
         {
             roles.push(CV);
         }
-        let compare = each_job
+        let compare = multiple
             || roles.len() > 1
             || (any(&q, &["sirve", "servir", "qualif", "suitab"])
                 && any(&q, &["caso", "entrevist", "example", "interview"]))
+            || q.contains("y cual en")
+            || q.contains("and which in")
             || q.contains("pasar de")
             || q.contains("switch from")
             || q.contains("change from")
@@ -194,7 +200,7 @@ impl Question {
         }
         Self {
             facts: Facts::new(&q, compare),
-            each_job,
+            multiple,
             timed: any(
                 &q,
                 &[
@@ -648,11 +654,11 @@ pub(super) fn interview(
                 .position(|(_, source, role)| {
                     q.preferred(*role)
                         && fresh_doc(source)
-                        && ((q.each_job && *role == Some(JOB))
+                        && ((q.multiple && *role == Some(JOB))
                             || !selected.iter().any(|(_, _, r)| r == role))
                 })
                 .or_else(|| {
-                    if selected.len() == 1 || q.each_job {
+                    if selected.len() == 1 || q.multiple {
                         rest.iter().position(|(_, s, _)| fresh_doc(s))
                     } else {
                         None

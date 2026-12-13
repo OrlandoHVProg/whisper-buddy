@@ -35,6 +35,13 @@ const FIELDS: &[&[&str]] = &[
     &["version", "release"],
     &["invoice", "factura"],
     &[
+        "check-out",
+        "checkout",
+        "check out",
+        "hora de salida",
+        "salida de huespedes",
+    ],
+    &[
         "bitrate",
         "bit rate",
         "tasa de bits",
@@ -77,7 +84,10 @@ pub(super) struct Facts {
 }
 
 fn contains_field(text: &str, field: &[&str]) -> bool {
-    any(text, field) || field.iter().any(|t| t.contains(' ') && text.contains(t))
+    any(text, field)
+        || field
+            .iter()
+            .any(|t| t.contains([' ', '-']) && text.contains(t))
 }
 
 impl Facts {
@@ -368,6 +378,16 @@ impl Measure {
                     )
                 })
             })?;
+        // In "how many of the rooms are accessible?" a room total
+        // does not establish a count for the requested subset.
+        let noun = if matches!(noun, "of" | "de") {
+            let at = terms
+                .iter()
+                .position(|t| matches!(*t, "son" | "eran" | "fueron" | "are" | "were"))?;
+            *terms.get(at + 1)?
+        } else {
+            noun
+        };
         if any(
             q,
             &[
