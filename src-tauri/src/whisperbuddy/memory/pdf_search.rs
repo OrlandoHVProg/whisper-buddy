@@ -173,7 +173,14 @@ fn passage(
             start = start.min(tokens.len().saturating_sub(window));
         }
     }
-    if best.is_none() && meaning.boost < if q.multi { 1 } else { 14 } {
+    let translation = q.strict
+        && !q.multi
+        && !q.facts.constrained()
+        && !q.intent.literal
+        && !q.intent.topic.is_empty()
+        && hits.is_empty()
+        && q.opposite_language(text);
+    if best.is_none() && meaning.boost < if q.multi || translation { 1 } else { 14 } {
         return None;
     }
     if best.is_none() || (q.multi && window == WINDOW && meaning.boost >= 36 && score < 20) {
@@ -629,6 +636,7 @@ pub(super) fn interview(
         .filter(|((_, _, page, _), _)| *page == 1)
         .filter_map(|((id, name, _, text), _)| document_role(name, text).map(|r| (id.clone(), r)))
         .collect();
+    let mut checks = encoder::QueryVectors::default();
     let semantic = if !shortlist.is_empty()
         && (direct || (!q.facts.constrained() || q.multi) && (q.compare || !q.roles.is_empty()))
     {
@@ -649,6 +657,7 @@ pub(super) fn interview(
             })
             .collect::<Vec<_>>();
         semantic::rank(
+            &mut checks,
             query,
             &texts,
             &names,
@@ -662,10 +671,19 @@ pub(super) fn interview(
     } else {
         vec![semantic::Match::default(); shortlist.len()]
     };
+    let topics = q.coverage(&q.intent.topic) & !name_terms;
+    let mut translation_checks = 0;
+    let missing = topics & !indexed;
     let mut originals = std::collections::HashMap::new();
     let mut semantic_checks = 0;
     let mut candidates = Vec::new();
-    for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
+    // Spend the limited sentence checks on the strongest candidate spans
+    // first. Leave order unchanged for tightly scoped values and comparisons.
+    let mut ranked: Vec<_> = shortlist.into_iter().zip(semantic).collect();
+    if direct {
+        ranked.sort_by_key(|(_, m)| std::cmp::Reverse(m.boost));
+    }
+    for (((id, name, page, text), hits), meaning) in ranked {
         let Some((score, mut passage)) = passage(&text, &q, &hits, &weights, meaning) else {
             continue;
         };
@@ -737,7 +755,7 @@ pub(super) fn interview(
                 && q.supports_focus(&passage)
                 && meaning.boost >= 36
                 && q.coverage(&passage) & !name_terms != 0
-                && semantic::joint_support(query, &q.intent.topic, &passage);
+                && semantic::joint_support(&mut checks, query, &q.intent.topic, &passage);
         if q.strict && !action && !q.matches_statement(&passage, name_terms) {
             continue;
         }
@@ -746,17 +764,19 @@ pub(super) fn interview(
         // text. Semantic evidence is only used for the surrounding
         // language, never as the value itself.
         let lexical_scope = q.coverage(&passage) & !name_terms;
+        let same = q.same_language(&passage);
         let translated = direct
-            && !q.same_language(&passage)
+            && !same
             && meaning.boost >= 36
             && (!q.roles.is_empty() || named || lexical_scope != 0)
             && semantic::sentence_support(
+                &mut checks,
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
             );
         let attributed = direct
             && !translated
-            && (!q.same_language(&passage) || q.supports_focus(&passage) && q.intent.action)
+            && (!same || q.supports_focus(&passage) && q.intent.action)
             && q.intent.person.is_none()
             && meaning.boost >= 14
             && (known == 0 || scoped != 0)
@@ -765,28 +785,66 @@ pub(super) fn interview(
             && {
                 semantic_checks += 1;
                 semantic::joint_support(
+                    &mut checks,
                     query,
                     q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                     &passage,
                 )
             };
-        if !attributed
-            && ((!translated && !on_topic && !action)
-                || !q.supported_object(
+        let topical_hits = topics & lexical_scope;
+        let object_supported = attributed
+            || (translated || on_topic || action)
+                && q.supported_object(
                     &passage,
                     name_terms,
                     indexed,
                     q.preferred(role) || named,
                     translated,
-                ))
+                );
+        // A shared employer and a verb are not evidence of an absent
+        // object. Keep open-ended prompts and comparisons out of this gate.
+        if direct
+            && same
+            && missing != 0
+            && (!q.nouns_supported(&passage, name_terms)
+                || !q.supports_focus(&passage) && topical_hits.count_ones() < 2)
         {
             continue;
         }
-        if q.strict && !q.facts.constrained() && !action && !attributed {
+        let missing_attribute = direct
+            && !same
+            && !q.supports_focus(&passage)
+            && missing != 0
+            && !attributed
+            && !translated;
+        let mut supported = attributed;
+        let unanchored = direct && hits.is_empty() && meaning.boost < 14;
+        if !object_supported || missing_attribute || unanchored {
+            // Reserve the extra work for actual translations. A short or
+            // language-neutral title alone cannot justify a missing field.
+            if q.multi
+                || !q.strict
+                || q.intent.literal
+                || q.intent.person.is_some()
+                || !q.opposite_language(&passage)
+                || known != 0 && scoped == 0
+                || !q.roles.is_empty() && role.is_some() && !q.preferred(role)
+                || q.facts.constrained()
+                    && (!q.facts.unbound_value() || !q.facts.supports(&passage))
+                || translation_checks == 4
+            {
+                continue;
+            }
+            translation_checks += 1;
+            if !semantic::corroborates(&mut checks, query, &q, &passage, name_terms) {
+                continue;
+            }
+            supported = true;
+        }
+        if q.strict && !q.facts.constrained() && !action && !supported {
             let topical = lexical_scope;
-            let focus = q.coverage(&q.intent.topic) & !name_terms;
-            let matches = topical & focus;
-            let same = q.same_language(&passage);
+            let focus = topics;
+            let matches = topical_hits;
             let contextual = topical.count_ones() >= 2 && (matches != 0 || focus == 0);
             let topical_translation = translated
                 || !q.intent.literal

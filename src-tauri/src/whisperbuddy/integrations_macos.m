@@ -133,8 +133,9 @@ static BOOL wb_pdf_margins(PDFPage *page, NSString *raw, NSMutableArray<NSString
 }
 
 // Probe at low resolution before allocating the full page or invoking Vision.
-// Check the whole sheet when no text was extracted, otherwise just its body.
-static BOOL wb_pdf_has_ink(CGPDFPageRef source, BOOL margins) {
+// A short scan can fit entirely within a margin. Mask just the selectable
+// lines in page coordinates, using the same transform as the probe render.
+static BOOL wb_pdf_has_ink(CGPDFPageRef source, NSArray<NSValue *> *nativeBounds) {
     if (source == NULL) return YES; // Let the renderer report the page error.
     const size_t side = 320;
     CGRect box = CGRectMake(0, 0, side, side);
@@ -146,10 +147,15 @@ static BOOL wb_pdf_has_ink(CGPDFPageRef source, BOOL margins) {
     CGContextFillRect(probe, box);
     CGContextConcatCTM(probe, CGPDFPageGetDrawingTransform(source, kCGPDFCropBox, box, 0, false));
     CGContextDrawPDFPage(probe, source);
+    CGContextSetGrayFillColor(probe, 1, 1);
+    for (NSValue *value in nativeBounds) {
+        CGRect rect = CGContextConvertRectToDeviceSpace(probe, value.rectValue);
+        CGRect mask = CGRectInset(CGRectIntegral(rect), -1, -1);
+        CGContextFillRect(probe, CGContextConvertRectToUserSpace(probe, mask));
+    }
     const uint8_t *pixels = CGBitmapContextGetData(probe);
-    size_t border = margins ? side / 5 + 1 : 0;
     size_t dark = 0;
-    for (size_t i = border * side; i < (side - border) * side; i++) {
+    for (size_t i = 0; i < side * side; i++) {
         if (pixels[i] < 235 && ++dark >= 4) break;
     }
     CGContextRelease(probe);
@@ -227,7 +233,7 @@ char *wb_native_pdf_pages(const char *path) {
                 NSMutableArray *top = [NSMutableArray array], *bottom = [NSMutableArray array];
                 NSMutableArray *bounds = [NSMutableArray array];
                 BOOL candidate = !text.length || wb_pdf_margins(page, raw, top, bottom, bounds);
-                BOOL ocr = candidate && wb_pdf_has_ink(page.pageRef, text.length > 0);
+                BOOL ocr = candidate && wb_pdf_has_ink(page.pageRef, bounds);
                 if (ocr) {
                     NSError *error = nil;
                     NSString *body = wb_recognize_page(page, bounds, &error);

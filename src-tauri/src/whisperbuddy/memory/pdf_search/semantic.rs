@@ -127,6 +127,7 @@ fn spans(text: &str, page: usize) -> Vec<Span<'_>> {
 }
 
 pub(super) fn rank(
+    cache: &mut encoder::QueryVectors,
     query: &str,
     pages: &[&str],
     names: &[String],
@@ -175,7 +176,7 @@ pub(super) fn rank(
     if isolated {
         snippets.extend(GENERIC_PAGES);
     }
-    let Some(matrix) = encoder::scores(&qs, &snippets) else {
+    let Some(matrix) = cache.scores(&qs, &snippets) else {
         return result;
     };
     // Relative contrast is more stable than a fixed cosine cutoff across
@@ -247,7 +248,11 @@ pub(super) fn rank(
 // *rest of the same passage*. A set of pages about one employer can
 // have almost identical full-query scores. The missing attribute
 // should not gain support just because the employer matches.
-pub(super) fn sentence_support(topic: &str, passage: &str) -> bool {
+pub(super) fn sentence_support(
+    cache: &mut encoder::QueryVectors,
+    topic: &str,
+    passage: &str,
+) -> bool {
     if topic.trim().is_empty() {
         return false;
     }
@@ -262,7 +267,7 @@ pub(super) fn sentence_support(topic: &str, passage: &str) -> bool {
     if parts.len() == GENERIC_PAGES.len() {
         return false;
     }
-    let Some(scores) = encoder::scores(&[topic], &parts) else {
+    let Some(scores) = cache.scores(&[topic], &parts) else {
         return false;
     };
     let background = scores[0][0].max(scores[1][0]);
@@ -276,7 +281,12 @@ pub(super) fn sentence_support(topic: &str, passage: &str) -> bool {
 // Require the whole question and the requested topic to agree on a
 // specific sentence. Generic text and the rest of the passage supply
 // two baselines, so an employer name alone cannot rescue a page.
-pub(super) fn joint_support(query: &str, topic: &str, passage: &str) -> bool {
+pub(super) fn joint_support(
+    cache: &mut encoder::QueryVectors,
+    query: &str,
+    topic: &str,
+    passage: &str,
+) -> bool {
     if topic.trim().is_empty() || topic == query {
         return false;
     }
@@ -291,22 +301,70 @@ pub(super) fn joint_support(query: &str, topic: &str, passage: &str) -> bool {
     if parts.len() == GENERIC_PAGES.len() {
         return false;
     }
-    let Some(rows) = encoder::scores(&[query, topic], &parts) else {
+    let Some(rows) = cache.scores(&[query, topic], &parts) else {
         return false;
     };
-    let evidence = &rows[GENERIC_PAGES.len()..];
-    let mut threshold = [0.0; 2];
-    for (column, floor) in threshold.iter_mut().enumerate() {
-        let mut values: Vec<_> = evidence.iter().map(|r| r[column]).collect();
-        values.sort_by(f32::total_cmp);
-        *floor = rows[0][column].max(rows[1][column]) + 0.045;
-        if values.len() > 1 {
-            *floor = floor.max(values[(values.len() - 1) / 2] + 0.012);
-        }
-    }
-    evidence
+    let floor = thresholds(&rows, [0.045; 2], [0.012; 2]);
+    rows[GENERIC_PAGES.len()..]
         .iter()
-        .any(|r| r[0] > threshold[0] && r[1] > threshold[1])
+        .any(|r| r[0] > floor[0] && r[1] > floor[1])
+}
+
+// Contrast both the question and its object with generic text and with the
+// lower median of this passage. The second check rejects repeated headings.
+fn thresholds(rows: &[Vec<f32>], generic: [f32; 2], local: [f32; 2]) -> [f32; 2] {
+    std::array::from_fn(|col| {
+        let mut values: Vec<_> = rows[GENERIC_PAGES.len()..].iter().map(|r| r[col]).collect();
+        let base = rows[0][col].max(rows[1][col]) + generic[col];
+        if values.len() < 2 {
+            return base;
+        }
+        values.sort_by(f32::total_cmp);
+        base.max(values[(values.len() - 1) / 2] + local[col])
+    })
+}
+
+// PDFKit can wrap one sentence across several lines. Compare the original
+// clauses without splitting at line breaks, decimal points or e-mail dots.
+// Unanchored translations require agreement on the same clause, including
+// a verified value there when one is requested.
+pub(super) fn corroborates(
+    cache: &mut encoder::QueryVectors,
+    query: &str,
+    q: &super::Question,
+    passage: &str,
+    names: u32,
+) -> bool {
+    let topic = q.intent.attribute.as_deref().unwrap_or(&q.intent.topic);
+    if topic.trim().is_empty() || topic == query {
+        return false;
+    }
+    let mut parts = GENERIC_PAGES.to_vec();
+    parts.extend(
+        super::facts::clauses(passage)
+            .map(str::trim)
+            .filter(|s| s.split_whitespace().count() >= 3)
+            .take(10),
+    );
+    if parts.len() == GENERIC_PAGES.len() {
+        return false;
+    }
+    let Some(rows) = cache.scores(&[query, topic], &parts) else {
+        return false;
+    };
+    // On the bundled multilingual E5 model translated subjects are less
+    // similar than exact labels. A concrete attribute still needs a margin.
+    let margin = if q.intent.attribute.is_some() {
+        [0.025; 2]
+    } else {
+        [0.0; 2]
+    };
+    let floor = thresholds(&rows, margin, [0.025, 0.010]);
+    parts
+        .iter()
+        .zip(&rows)
+        .skip(GENERIC_PAGES.len())
+        .any(|(s, r)| r[0] > floor[0].max(0.79) && r[1] > floor[1] && q.grounded_value(s, names))
 }
 
 // A question that explicitly connects two documents may name its topic
@@ -339,11 +397,13 @@ mod tests {
     fn interview_requires_the_topic_and_action_in_a_translated_sentence() {
         let page = "El equipo instaló un sistema de riego automático en los jardines. Durante la reunión se presentó la agenda del día siguiente.";
         assert!(super::joint_support(
+            &mut Default::default(),
             "How were the gardens watered?",
             "garden irrigation",
             page
         ));
         assert!(!super::joint_support(
+            &mut Default::default(),
             "Which insurance did the gardening team have?",
             "health insurance",
             page
@@ -365,10 +425,15 @@ mod tests {
             ),
         ];
         assert!(super::sentence_support(
+            &mut Default::default(),
             "rainfall forecasting",
             sources[0].1
         ));
-        assert!(!super::sentence_support("vacation allowance", sources[0].1));
+        assert!(!super::sentence_support(
+            &mut Default::default(),
+            "vacation allowance",
+            sources[0].1
+        ));
         assert!(translated_topic("rainfall forecasting", &sources));
         assert!(!translated_topic("vacation allowance", &sources));
         assert!(!translated_topic("rainfall forecasting", &sources[..1]));
@@ -376,5 +441,46 @@ mod tests {
             "rainfall forecasting",
             &[sources[0], sources[0]]
         ));
+    }
+
+    #[test]
+    fn interview_retrieval_checks_the_same_clause_and_keeps_wrapped_values() {
+        let s = "We spent 1.25 hours\non layout. Contact a.b@example.org.\nNo fees.";
+        assert_eq!(
+            super::super::facts::clauses(s).collect::<Vec<_>>(),
+            [
+                "We spent 1.25 hours\non layout",
+                "Contact a.b@example.org",
+                "No fees."
+            ]
+        );
+        // Each column has a winner, but they point at different statements.
+        let rows = vec![
+            vec![0.7, 0.7],
+            vec![0.7, 0.7],
+            vec![0.9, 0.7],
+            vec![0.7, 0.9],
+        ];
+        let floor = super::thresholds(&rows, [0.025; 2], [0.02; 2]);
+        assert!(!rows[2..].iter().any(|r| r[0] > floor[0] && r[1] > floor[1]));
+    }
+
+    #[test]
+    #[ignore = "requires staged E5 assets and ONNX Runtime"]
+    fn interview_retrieval_only_credits_the_supported_translation() {
+        let page = "El equipo instaló un sistema de riego automático\nen los jardines. Durante la reunión se presentó la agenda del día siguiente.";
+        let mut cache = Default::default();
+        for (raw, expected) in [
+            ("How were the gardens watered?", true),
+            ("What health insurance covered the garden workers?", false),
+        ] {
+            let question = super::super::Question::new(raw);
+            assert!(question.opposite_language(page));
+            assert_eq!(
+                super::corroborates(&mut cache, raw, &question, page, 0),
+                expected,
+                "{raw}"
+            );
+        }
     }
 }

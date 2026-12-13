@@ -769,7 +769,7 @@ impl Facts {
 }
 
 // Preserve decimals, e-mail addresses and thousands separators.
-fn clauses(text: &str) -> impl Iterator<Item = &str> {
+pub(super) fn clauses(text: &str) -> impl Iterator<Item = &str> {
     text.split(". ")
         .flat_map(|s| s.split(".\n"))
         .flat_map(|s| s.split([';', '!', '?']))
@@ -998,11 +998,39 @@ impl Measure {
         ]
         .into_iter()
         .find(|u| any(&self.unit, u));
+        // A plural question may have a singular answer in either language.
+        // Match whole nouns so e.g. a count of teammates cannot count teams.
+        let count_units = [
+            ["equipo", "equipos", "team", "teams"],
+            ["sede", "sedes", "site", "sites"],
+            ["miembro", "miembros", "member", "members"],
+            ["curso", "cursos", "course", "courses"],
+            ["taller", "talleres", "workshop", "workshops"],
+            [
+                "participante",
+                "participantes",
+                "participant",
+                "participants",
+            ],
+            ["sesion", "sesiones", "session", "sessions"],
+            ["reunion", "reuniones", "meeting", "meetings"],
+            ["entrega", "entregas", "delivery", "deliveries"],
+            ["registro", "registros", "record", "records"],
+            ["evento", "eventos", "event", "events"],
+            ["documento", "documentos", "document", "documents"],
+        ]
+        .into_iter()
+        .find(|group| group.contains(&self.unit.as_str()));
         let matches_unit = |w: &str| {
+            if let Some(group) = &count_units {
+                return group.contains(&w);
+            }
             if let Some(units) = units {
                 return any(w, units);
             }
-            w == self.unit || family.is_some_and(|group| group.iter().any(|t| term_matches(w, t)))
+            w == self.unit
+                || w.len() >= 4 && self.unit.strip_suffix('s') == Some(w)
+                || family.is_some_and(|group| group.iter().any(|t| term_matches(w, t)))
         };
         text.split(['.', ';', '!', '?']).any(|s| {
             if self.context.is_some_and(|ctx| !any(s, ctx)) {
@@ -1016,7 +1044,11 @@ impl Measure {
                         .rev()
                         .take(3)
                         .take_while(|t| {
-                            !value::time_unit(t)
+                            // A count before a possessive phrase belongs to
+                            // the other noun ("tres integrantes del equipo").
+                            !(count_units.is_some()
+                                && matches!(**t, "de" | "del" | "por" | "of" | "per" | "in" | "en"))
+                                && !value::time_unit(t)
                                 && !any(
                                     t,
                                     &["eur", "euro", "dollar", "dolar", "porcent", "percent"],
@@ -1117,5 +1149,25 @@ mod tests {
         assert!(accepts(count, "En verano se sumaron 14 empleados."));
         let years = "How many years of experience does the supervisor role require?";
         assert!(accepts(years, "Se exigen cinco años de experiencia."));
+    }
+
+    #[test]
+    fn interview_retrieval_distinguishes_people_from_sessions() {
+        let count = super::Measure::requested("how many sessions did the project include").unwrap();
+        assert!(count.supports("organizamos 12 sesiones"));
+        assert!(!count.supports("organizamos sesiones. asistieron 12 participantes"));
+        assert!(!count.supports("12 horas de sesiones"));
+    }
+    #[test]
+    fn interview_retrieval_counts_singular_answers_in_both_languages() {
+        let count = super::Measure::requested("cuantos talleres hubo").unwrap();
+        assert!(count.supports("there was 1 workshop"));
+        assert!(count.supports("hubo 1 taller"));
+        let teams = super::Measure::requested("how many teams attended").unwrap();
+        assert!(teams.supports("1 team"));
+        assert!(teams.supports("1 equipo"));
+        assert!(!teams.supports("3 teammates"));
+        assert!(!teams.supports("3 integrantes del equipo"));
+        assert!(!teams.supports("3 members per team"));
     }
 }

@@ -85,31 +85,43 @@ static void verify_mixed_pages(NSURL *path, CGImageRef scan) {
     require(pdf != NULL, @"Could not create mixed PDF.");
     NSString *header = @"Informe técnico 2026";
     NSString *footer = @"42";
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 9; i++) {
         CGPDFContextBeginPage(pdf, NULL);
         if (i >= 2 && i <= 4) CGContextDrawImage(pdf, bounds, scan);
         if (i == 1 || i == 2 || i == 4) draw_line_at(pdf, header, 740);
         if (i == 3 || i == 4) draw_line_at(pdf, footer, 28);
         if (i == 5) draw_line(pdf, @"Only native body text.");
+        // The entire scan fits near one edge, away from the native margin.
+        if (i == 6) CGContextDrawImage(pdf, CGRectOffset(bounds, 0, 245), scan);
+        if (i == 7) CGContextDrawImage(pdf, CGRectOffset(bounds, 0, -365), scan);
+        if (i == 6 || i == 8) draw_line_at(pdf, footer, 28);
+        if (i == 7) draw_line_at(pdf, header, 740);
         CGPDFContextEndPage(pdf);
     }
     CGPDFContextClose(pdf);
     CGContextRelease(pdf);
 
     PDFDocument *document = [[PDFDocument alloc] initWithURL:path];
-    require(!wb_pdf_has_ink([document pageAtIndex:0].pageRef, NO), @"Blank page must bypass Vision.");
-    require(!wb_pdf_has_ink([document pageAtIndex:1].pageRef, YES), @"Heading alone must bypass Vision.");
-    require(wb_pdf_has_ink([document pageAtIndex:2].pageRef, YES), @"Scanned body was missed.");
+    require(!wb_pdf_has_ink([document pageAtIndex:0].pageRef, @[]), @"Blank page must bypass Vision.");
+    for (NSUInteger i = 1; i < document.pageCount; i++) {
+        if (i == 5) continue;
+        PDFPage *page = [document pageAtIndex:i];
+        NSMutableArray *rects = [NSMutableArray array];
+        require(wb_pdf_margins(page, page.string, [NSMutableArray array], [NSMutableArray array], rects),
+                @"Expected a short selectable heading or footer.");
+        require(wb_pdf_has_ink(page.pageRef, rects) == (i != 1 && i != 8),
+                @"Probe must ignore native glyphs without hiding scanned lines.");
+    }
 
     char *raw = wb_native_pdf_pages(path.path.UTF8String);
     NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
     wb_native_free(raw);
     NSDictionary *response = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
     NSArray<NSDictionary *> *pages = response[@"value"];
-    require(pages.count == 6, response[@"error"] ?: @"Missing physical page.");
+    require(pages.count == 9, response[@"error"] ?: @"Missing physical page.");
     for (NSUInteger i = 0; i < pages.count; i++) {
         require([pages[i][@"page"] unsignedIntegerValue] == i + 1, @"Physical page shifted.");
-        require([pages[i][@"ocr"] boolValue] == (i >= 2 && i <= 4), @"Unexpected mixed OCR status.");
+        require([pages[i][@"ocr"] boolValue] == ((i >= 2 && i <= 4) || i == 6 || i == 7), @"Unexpected mixed OCR status.");
     }
     require([pages[0][@"text"] isEqualToString:@""], @"The blank page should stay blank.");
     require([pages[1][@"text"] isEqualToString:header], @"A short native heading must be preserved.");
@@ -124,6 +136,11 @@ static void verify_mixed_pages(NSURL *path, CGImageRef scan) {
         require([actual isEqualToString:expected[i]],
                 [NSString stringWithFormat:@"Expected one copy in reading order on p. %lu, got '%@'.", i + 3, actual]);
     }
+    require([pages[6][@"text"] containsString:body] && [pages[6][@"text"] hasSuffix:footer],
+            @"Short scan above a selectable footer was lost.");
+    require([pages[7][@"text"] containsString:body] && [pages[7][@"text"] hasPrefix:header],
+            @"Short scan below a selectable heading was lost.");
+    require([pages[8][@"text"] isEqualToString:footer], @"Footer alone should be preserved.");
     print_time("Vision mixed PDF, native margins, blank page and physical citations", start);
 }
 

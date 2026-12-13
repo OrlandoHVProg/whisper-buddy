@@ -390,6 +390,11 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
 }
 
 impl Question {
+    pub(super) fn nouns_supported(&self, passage: &str, names: u32) -> bool {
+        let objects = self.coverage(&self.intent.nouns) & !names;
+        objects == 0 || self.coverage(passage) & objects != 0
+    }
+
     pub(super) fn coverage(&self, text: &str) -> u32 {
         self.matches(text).iter().fold(0, |mask, (_, m)| mask | m)
     }
@@ -800,6 +805,10 @@ impl Question {
         })
     }
 
+    pub(super) fn opposite_language(&self, text: &str) -> bool {
+        self.intent.language != 0 && language(text) == -self.intent.language
+    }
+
     pub(super) fn same_language(&self, text: &str) -> bool {
         self.intent.language != 0 && language(text) == self.intent.language
     }
@@ -942,5 +951,15 @@ mod tests {
             "Cedar Vale. Our recruiter will be in touch. The web designer is Eva Prado.",
             names,
         ));
+    }
+
+    #[test]
+    fn interview_retrieval_requires_both_languages_to_be_known() {
+        let q = super::Question::new("What was the price of the new service?");
+        assert!(q.opposite_language("El precio del servicio se aprobó ayer."));
+        assert!(!q.opposite_language("EUR 52.00"));
+        assert!(!q.opposite_language("The service was approved by the manager."));
+        let short = super::Question::new("Costs?");
+        assert!(!short.opposite_language("El precio del servicio se aprobó ayer."));
     }
 }

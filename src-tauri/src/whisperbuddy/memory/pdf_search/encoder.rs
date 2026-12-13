@@ -111,31 +111,51 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 }
 
 pub(super) fn scores(queries: &[&str], passages: &[&str]) -> Option<Vec<Vec<f32>>> {
-    if queries.is_empty() || passages.is_empty() {
-        return None;
+    QueryVectors::default().scores(queries, passages)
+}
+
+// One retrieval may check several excerpts against the same query. Never
+// keep a user's questions or their embeddings between retrievals.
+#[derive(Default)]
+pub(super) struct QueryVectors(HashMap<String, Vector>);
+
+impl QueryVectors {
+    pub(super) fn scores(&mut self, queries: &[&str], passages: &[&str]) -> Option<Vec<Vec<f32>>> {
+        if queries.is_empty() || passages.is_empty() {
+            return None;
+        }
+        let mut encoder = ENCODER
+            .get_or_init(|| {
+                let model = Encoder::open();
+                if model.is_none() {
+                    eprintln!(
+                        "[interview] local multilingual model unavailable, using keyword search"
+                    );
+                }
+                model.map(Mutex::new)
+            })
+            .as_ref()?
+            .lock()
+            .ok()?;
+        let questions: Vec<_> = queries
+            .iter()
+            .map(|&q| {
+                if let Some(vector) = self.0.get(q) {
+                    return Some(vector.clone());
+                }
+                let vector = encoder.embed(&format!("query: {q}"))?;
+                self.0.insert(q.to_owned(), vector.clone());
+                Some(vector)
+            })
+            .collect::<Option<_>>()?;
+        passages
+            .iter()
+            .map(|p| {
+                let v = encoder.passage(p)?;
+                Some(questions.iter().map(|q| dot(q, &v)).collect())
+            })
+            .collect()
     }
-    let mut encoder = ENCODER
-        .get_or_init(|| {
-            let model = Encoder::open();
-            if model.is_none() {
-                eprintln!("[interview] local multilingual model unavailable, using keyword search");
-            }
-            model.map(Mutex::new)
-        })
-        .as_ref()?
-        .lock()
-        .ok()?;
-    let questions: Vec<_> = queries
-        .iter()
-        .map(|q| encoder.embed(&format!("query: {q}")))
-        .collect::<Option<_>>()?;
-    passages
-        .iter()
-        .map(|p| {
-            let v = encoder.passage(p)?;
-            Some(questions.iter().map(|q| dot(q, &v)).collect())
-        })
-        .collect()
 }
 
 #[cfg(test)]
