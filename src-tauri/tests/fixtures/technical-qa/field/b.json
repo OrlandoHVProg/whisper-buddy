@@ -1,0 +1,226 @@
+{
+  "files": {
+    "repo/bandeja/lectura.ts": "// Los mensajes de cada hilo se ordenan con una secuencia creciente.\ntype Mensaje = { secuencia: number; autor: 'cliente' | 'agente'; enviadoMs: number };\n\nexport function marcarLeido(mensajes: Mensaje[], ultimaVista: number) {\n  return mensajes[mensajes.length - 1]?.secuencia ?? ultimaVista;\n}\n\nexport function sinLeer(mensajes: Mensaje[], hasta: number) {\n  return mensajes.filter(m => m.autor === 'cliente' && m.secuencia > hasta).length;\n}\n",
+    "repo/routing/assign.ts": "type Agent = { id: string; online: boolean; openTickets: number; capacity: number };\n\nexport function assign(agents: Agent[]) {\n  return agents.filter(a => a.online)\n    .sort((a, b) => a.openTickets - b.openTickets)[0]?.id;\n}\n",
+    "repo/informes/respuesta.ts": "type Evento = {\n  minuto: number;\n  autor: 'cliente' | 'bot' | 'agente';\n  interna: boolean;\n};\n\n// Los eventos llegan en orden cronológico tras abrir la conversación.\nexport function minutosPrimeraRespuesta(apertura: number, eventos: Evento[]) {\n  const respuesta = eventos.find(e => e.autor !== 'cliente');\n  return respuesta ? respuesta.minuto - apertura : null;\n}\n",
+    "repo/inbox/outbox.ts": "type Reply = {\n  clientId: string;\n  serverId?: string;\n  text: string;\n  pending: boolean;\n};\n\n// Both the confirmation and the live event carry the original clientId.\nexport function onDelivery(rows: Reply[], delivered: Reply) {\n  return [...rows, delivered];\n}\n",
+    "repo/bandeja/historial.ts": "type Entrada = { id: string; instante: number };\n\n// Origen y destino ya están ordenados por instante ascendente.\nexport function fusionarHistorial(destino: Entrada[], origen: Entrada[]) {\n  return destino.concat(origen);\n}\n",
+    "repo/composer/snippets.ts": "export function renderSnippet(template: string, values: Record<string, string>) {\n  let text = template;\n  for (const [key, value] of Object.entries(values)) {\n    text = text.replace('{{' + key + '}}', value);\n  }\n  return text;\n}\n",
+    "repo/bandeja/urgencia.ts": "type Caso = { cerrado: boolean; vence: number; prioridad: number };\n\nexport function etiqueta(caso: Caso, ahora: number) {\n  if (caso.cerrado) return 'resuelto';\n  if (caso.vence < ahora) return 'vencido';\n  return caso.prioridad >= 3 ? 'urgente' : 'normal';\n}\n",
+    "repo/inbox/truncate.ts": "export function subjectPreview(subject: string, limit: number) {\n  const title = subject.trim();\n  if (title.length <= limit) return title;\n  return title.slice(0, limit - 1) + '…';\n}\n",
+    "repo/encuestas/invitacion.ts": "type Ticket = { resuelto: boolean; escalado: boolean; respuestasHumanas: number };\n\nexport function enviarEncuesta(t: Ticket) {\n  return t.resuelto && t.respuestasHumanas > 0;\n}\n",
+    "repo/inbox/snooze.ts": "type Message = { internal: boolean; from: 'agent' | 'customer' };\n\nexport function wakeTicket(incoming: Message) {\n  return !incoming.internal;\n}\n",
+    "notes/decisiones/lectura.md": "# Bandeja de soporte · producto\n\nAl marcar leído se avanza solo hasta el último mensaje que el agente ha visto. El contador tiene que conservar los mensajes posteriores del cliente. El punto de lectura nunca retrocede.\n",
+    "notes/policy/routing.md": "# Automatic ticket assignment · accepted\n\nConsider online agents with room for at least one more ticket. Assign to the agent with the lowest fraction of capacity currently in use. In case of a tie keep the original roster order. With no available agents leave the ticket unassigned.\n",
+    "notes/decisiones/respuesta.md": "# Informe de soporte · definición aprobada\n\nLa primera respuesta mide los minutos transcurridos desde la apertura hasta la primera intervención pública de un agente humano. Los bots y las notas internas se excluyen. Si todavía no hay una respuesta válida se deja el indicador sin dato.\n",
+    "notes/policy/snippets.md": "# Reply composer · approved\n\nPlaceholder names contain only letters, digits and underscores. Expand every known placeholder in the original template once. Insert field values as literal text. Keep unknown placeholders intact.\n",
+    "notes/decisiones/encuestas.md": "# Encuestas de satisfacción · acuerdo vigente\n\nSolo se invita a participar al cerrar un caso resuelto con alguna respuesta humana. Los casos escalados quedan excluidos. El equipo ha propuesto incluir a los escalados si intervienen dos agentes. No se ha votado el cambio.\n",
+    "notes/policy/snooze.md": "# Snoozed conversations · adopted rule\n\nOnly a public customer message should wake a snoozed conversation early. Internal notes and agent messages must leave it snoozed. Waking a conversation on every public reply is under review.\n"
+  },
+  "cases": [
+    {
+      "id": "H01",
+      "question": "Un agente llega a ver el mensaje 41 de un hilo. Antes de marcarlo como leído entra el 42 del cliente y ya está en la lista. Si el punto de lectura era 40, ¿qué muestra ahora el contador y cómo evitarías perder ese mensaje según la decisión de producto?",
+      "expected": "Se toma el último de la lista, así que el punto sube a 42 y se muestran cero sin leer. Capturar la secuencia realmente vista y avanzar hasta el máximo entre el punto anterior y lo visto. Debe quedar 41 y un mensaje sin leer, el 42.",
+      "sources": [
+        {
+          "path": "bandeja/lectura.ts",
+          "contains": "mensajes[mensajes.length - 1]?.secuencia ?? ultimaVista"
+        },
+        {
+          "path": "bandeja/lectura.ts",
+          "contains": "m.autor === 'cliente' && m.secuencia > hasta"
+        },
+        {
+          "path": "decisiones/lectura.md",
+          "contains": "último mensaje que el agente ha visto"
+        },
+        {
+          "path": "decisiones/lectura.md",
+          "contains": "El punto de lectura nunca retrocede"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H02",
+      "question": "Our support roster has two online agents, A handling 3 of 4 tickets and B handling 4 of 10. Who gets the next ticket now? How would you change assignment to implement our capacity policy, including when everyone is full?",
+      "expected": "Hoy A por tener menos casos abiertos. Considerar solo los conectados por debajo de capacidad y comparar la fracción ocupada. B gana al usar 40 % frente a 75 %. Si todos están llenos no asignar. Mantener el orden ante empate mediante mínimo estable o equivalente.",
+      "sources": [
+        {
+          "path": "routing/assign.ts",
+          "contains": "agents.filter(a => a.online)"
+        },
+        {
+          "path": "routing/assign.ts",
+          "contains": "a.openTickets - b.openTickets"
+        },
+        {
+          "path": "policy/routing.md",
+          "contains": "lowest fraction of capacity currently in use"
+        },
+        {
+          "path": "policy/routing.md",
+          "contains": "With no available agents leave the ticket unassigned"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H03",
+      "question": "Abrimos una conversación en el minuto 10. Un bot responde en el 11, un agente deja una nota interna en el 13 y ese agente contesta al cliente en el 18. ¿Qué tiempo de primera respuesta publica el informe y cómo aplicarías la definición aprobada?",
+      "expected": "Hoy toma el primer evento de alguien distinto al cliente y publica 1 minuto. Buscar el primer evento de agente no interno y restar la apertura. El resultado pasa a 8 minutos. Si falta intervención válida conservar la ausencia de dato.",
+      "sources": [
+        {
+          "path": "informes/respuesta.ts",
+          "contains": "eventos.find(e => e.autor !== 'cliente')"
+        },
+        {
+          "path": "informes/respuesta.ts",
+          "contains": "respuesta.minuto - apertura : null"
+        },
+        {
+          "path": "decisiones/respuesta.md",
+          "contains": "primera intervención pública de un agente humano"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H04",
+      "question": "Our optimistic support reply appears three times when a live event and the send confirmation both arrive. How would you reconcile them without merging different replies that happen to have identical text? Describe a test with the live event arriving first.",
+      "expected": "El manejador añade cada entrega a la lista. Usar el identificador de cliente que se conserva entre la fila provisional y ambos eventos. Reemplazar o actualizar la fila en el sitio y marcarla entregada, insertando solo si no existe. Probar envío pendiente, evento en vivo y luego confirmación, verificando una única fila confirmada. Distintos identificadores conservan mensajes distintos.",
+      "sources": [
+        {
+          "path": "inbox/outbox.ts",
+          "contains": "original clientId"
+        },
+        {
+          "path": "inbox/outbox.ts",
+          "contains": "return [...rows, delivered]"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H05",
+      "question": "Al fusionar dos conversaciones de soporte, el destino tiene mensajes en los minutos 1, 5 y 9 y el origen en 2 y 5. ¿Qué orden obtenemos ahora y cómo harías una fusión en tiempo lineal que conserve ambos mensajes del minuto 5, primero el del destino?",
+      "expected": "Hoy concatena y da 1, 5 destino, 9, 2, 5 origen. Usar dos índices sobre las listas ya ordenadas. Tomar el menor instante eligiendo destino en igualdad, avanzar solo ese índice y copiar lo restante. Queda 1, 2, 5 destino, 5 origen, 9 y se recorre cada lista una vez.",
+      "sources": [
+        {
+          "path": "bandeja/historial.ts",
+          "contains": "ya están ordenados por instante ascendente"
+        },
+        {
+          "path": "bandeja/historial.ts",
+          "contains": "return destino.concat(origen)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H06",
+      "question": "A support snippet repeats {{name}} and also contains {{team}}. If the name itself contains the text {{team}}, why can the result depend on field order? How would you implement the approved substitution semantics, including unknown fields?",
+      "expected": "El bucle modifica el texto secuencialmente y replace con cadena cambia solo la primera aparición. Un marcador insertado puede ser procesado por una clave posterior. Recorrer una sola vez los marcadores del texto original, por ejemplo con reemplazo global y función. Sustituir todas las coincidencias conocidas por su valor literal sin reinterpretarlo y dejar las desconocidas intactas.",
+      "sources": [
+        {
+          "path": "composer/snippets.ts",
+          "contains": "Object.entries(values)"
+        },
+        {
+          "path": "composer/snippets.ts",
+          "contains": "text.replace('{{' + key + '}}', value)"
+        },
+        {
+          "path": "policy/snippets.md",
+          "contains": "Expand every known placeholder in the original template once"
+        },
+        {
+          "path": "policy/snippets.md",
+          "contains": "Keep unknown placeholders intact"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H07",
+      "question": "Dos casos de prioridad 3 vencen en el minuto 50. Uno sigue abierto y el otro está cerrado. ¿Qué etiquetas da la bandeja justo en el minuto 50 y en el 51 para cada caso?",
+      "expected": "El abierto es urgente en el 50 porque aún no ha pasado el vencimiento estricto y la prioridad llega a 3. En el 51 pasa a vencido. El cerrado aparece resuelto en ambos instantes porque esa condición se evalúa antes.",
+      "sources": [
+        {
+          "path": "bandeja/urgencia.ts",
+          "contains": "if (caso.cerrado) return 'resuelto'"
+        },
+        {
+          "path": "bandeja/urgencia.ts",
+          "contains": "if (caso.vence < ahora) return 'vencido'"
+        },
+        {
+          "path": "bandeja/urgencia.ts",
+          "contains": "caso.prioridad >= 3 ? 'urgente' : 'normal'"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "H08",
+      "question": "With a subject preview limit of five characters, what does the inbox display for a subject consisting of two spaces, HELLO, then two spaces, and what does it display for HELLO! with no surrounding spaces?",
+      "expected": "Devuelve HELLO después del recorte de espacios porque cabe exactamente en cinco. Para HELLO! devuelve HELL… al reservar una posición para los puntos suspensivos.",
+      "sources": [
+        {
+          "path": "inbox/truncate.ts",
+          "contains": "subject.trim()"
+        },
+        {
+          "path": "inbox/truncate.ts",
+          "contains": "if (title.length <= limit) return title"
+        },
+        {
+          "path": "inbox/truncate.ts",
+          "contains": "title.slice(0, limit - 1) + '…'"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "H09",
+      "question": "Se cierra un caso escalado y resuelto en el que han respondido dos agentes. ¿Se envía hoy la encuesta de satisfacción, qué exige el acuerdo y se ha aceptado ya la excepción que propuso el equipo?",
+      "expected": "El código sí envía la encuesta al estar resuelto con respuestas humanas. El acuerdo excluye a los escalados. La excepción de dos agentes aún no se ha votado.",
+      "sources": [
+        {
+          "path": "encuestas/invitacion.ts",
+          "contains": "t.resuelto && t.respuestasHumanas > 0"
+        },
+        {
+          "path": "decisiones/encuestas.md",
+          "contains": "Los casos escalados quedan excluidos"
+        },
+        {
+          "path": "decisiones/encuestas.md",
+          "contains": "No se ha votado el cambio"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "H10",
+      "question": "Take three separate snoozed tickets. One gets a public agent reply, one an internal agent note, and one a public customer reply. Which ones wake early in code and under the adopted policy? Is the broader wake rule already approved?",
+      "expected": "Hoy se reactivan los dos mensajes públicos, de agente y cliente. La norma adoptada permite solo el del cliente. La nota interna no despierta en ningún caso. Despertar con cualquier respuesta pública sigue en revisión.",
+      "sources": [
+        {
+          "path": "inbox/snooze.ts",
+          "contains": "return !incoming.internal"
+        },
+        {
+          "path": "policy/snooze.md",
+          "contains": "Only a public customer message"
+        },
+        {
+          "path": "policy/snooze.md",
+          "contains": "Waking a conversation on every public reply is under review"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

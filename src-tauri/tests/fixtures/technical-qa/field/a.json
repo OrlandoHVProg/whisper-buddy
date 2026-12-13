@@ -1,0 +1,239 @@
+{
+  "files": {
+    "repo/flags/excepciones.ts": "type Flag = {\n  defecto: boolean;\n  porEquipo: Record<string, boolean>;\n  porUsuario: Record<string, boolean>;\n};\n\nexport function valorEfectivo(flag: Flag, equipo: string, usuario: string) {\n  return flag.porUsuario[usuario] || flag.porEquipo[equipo] || flag.defecto;\n}\n",
+    "repo/rollout/cohort.ts": "// hash returns a stable unsigned 32-bit integer for any input string.\ntype Hash = (value: string) => number;\ntype Visit = { accountId: string; sessionId: string };\n\nexport function inCohort(flag: string, visit: Visit, percent: number, hash: Hash) {\n  const bucket = hash(JSON.stringify([flag, visit.sessionId])) % 100;\n  return bucket < percent;\n}\n",
+    "repo/flags/dependencias.ts": "type Config = { activa: boolean; requisitos: string[] };\n\nexport function habilitada(id: string, flags: Record<string, Config>) {\n  const flag = flags[id];\n  return Boolean(flag?.activa) &&\n    flag.requisitos.every(clave => flags[clave]?.activa);\n}\n",
+    "repo/rollout/variants.ts": "type Variant = { label: string; weight: number };\n\n// The bucket is an integer from 0 to 99. Weights are whole percentages.\nexport function variantFor(variants: Variant[], bucket: number) {\n  for (const variant of variants) {\n    if (bucket < variant.weight) return variant.label;\n  }\n  return 'control';\n}\n",
+    "repo/panel/impacto.ts": "type Membresia = { cuenta: string; equipo: string; beta: boolean; elegible: boolean };\n\nexport function audiencia(filas: Membresia[]) {\n  return filas.filter(f => f.elegible && !f.beta).map(f => f.cuenta);\n}\n",
+    "repo/rollout/snapshot.ts": "type Snapshot = { revision: number; flags: Record<string, boolean> };\ntype Client = { current: Snapshot };\n\n// A client may have several refreshes in flight.\nexport async function refresh(client: Client, fetchSnapshot: () => Promise<Snapshot>) {\n  const next = await fetchSnapshot();\n  client.current = next;\n}\n",
+    "repo/panel/pendientes.ts": "type Cambio = { clave: string; antes: boolean; despues: boolean; entorno: string };\n\nexport function totalPendiente(cambios: Cambio[], entorno: string) {\n  const distintos = cambios.filter(c => c.entorno === entorno && c.antes !== c.despues);\n  return new Set(distintos.map(c => c.clave)).size;\n}\n",
+    "repo/rollout/ramp.ts": "export function rolloutPercent(base: number, step: number, elapsedMinutes: number) {\n  const rounds = Math.floor(elapsedMinutes / 15);\n  return Math.min(100, base + rounds * step);\n}\n",
+    "repo/panel/archivo.ts": "type Entrada = { id: string; diasSinEvaluar: number; fijada: boolean; activa: boolean };\n\nexport function paraArchivar(flags: Entrada[]) {\n  return flags.filter(f => !f.activa && f.diasSinEvaluar > 60).map(f => f.id);\n}\n",
+    "repo/rollout/preview.ts": "type Context = { employee: boolean; invited: boolean; previewActive: boolean };\n\nexport function showPreview(ctx: Context) {\n  return ctx.previewActive && (ctx.employee || ctx.invited);\n}\n",
+    "notes/producto/prioridad.md": "# Excepciones de flags · regla aprobada\n\nSi hay una excepción de usuario se respeta su valor explícito, también al desactivar. En ausencia de esa entrada se aplica la del equipo y, si tampoco existe, el valor por defecto.\n",
+    "notes/decisions/cohort.md": "# Gradual rollout · approved\n\nA flag must assign the same bucket to every session of an account. Assignments are independent across flags. Raising the percentage must keep all accounts already included.\n",
+    "notes/producto/dependencias.md": "# Dependencias de funcionalidades · acordado\n\nPara habilitar una funcionalidad deben estar activas tanto ella como todas sus dependencias directas e indirectas. Un requisito ausente o un ciclo en la cadena impide habilitarla.\n",
+    "notes/decisions/variants.md": "# Experiment allocation · agreed\n\nAllocate consecutive non-overlapping buckets to variants in configuration order, starting at zero. The unassigned tail belongs to control. Total configured weight never exceeds 100 percent.\n",
+    "notes/producto/buscador.md": "# Piloto del nuevo buscador · aprobado\n\nUna cuenta puede trabajar en varios equipos. Se incluye una sola vez si algún equipo es elegible. Si participa en la beta desde cualquier equipo queda fuera de este piloto, aunque ese equipo no sea elegible.\n",
+    "notes/producto/archivo.md": "# Limpieza del panel · aprobado\n\nSe archivan flags inactivos a partir de sesenta días sin evaluaciones, incluido el día sesenta. Los fijados nunca se archivan automáticamente. Adelantar el umbral a cuarenta y cinco días está pendiente de discusión.\n",
+    "notes/decisions/preview.md": "# Feature preview · accepted\n\nA paused preview is hidden from everyone, including employees. While active, only invited accounts can see it. An employee exception while active was proposed but has not been approved.\n"
+  },
+  "cases": [
+    {
+      "id": "F01",
+      "question": "En nuestro servicio de flags, el valor por defecto está activado y el equipo también lo tiene activo. Pongo una excepción de usuario a false y la función sigue visible. ¿Por qué y cómo aplicarías la prioridad acordada respetando también un false del equipo?",
+      "expected": "El operador lógico trata false como ausencia y acaba devolviendo true. Elegir el primer valor definido de usuario, equipo y defecto con coalescencia nula o comprobación de presencia equivalente. En el caso dado gana false y se conserva también un false de equipo si falta el de usuario.",
+      "sources": [
+        {
+          "path": "flags/excepciones.ts",
+          "contains": "flag.porUsuario[usuario] || flag.porEquipo[equipo] || flag.defecto"
+        },
+        {
+          "path": "producto/prioridad.md",
+          "contains": "se respeta su valor explícito"
+        },
+        {
+          "path": "producto/prioridad.md",
+          "contains": "se aplica la del equipo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F02",
+      "question": "Someone in our rollout can see a feature on their laptop but lose it on a second session under the same account. How would you change cohort assignment to meet our decision and keep the original cohort when we raise exposure from 15% to 30%?",
+      "expected": "La clave actual usa la sesión. Usar una codificación estable de flag y cuenta para el hash, manteniendo el mismo cubo al cambiar el porcentaje. Aplicar el umbral sobre ese cubo, de forma que todos los menores que 15 sigan entrando al pasar a 30. Mantener separación por flag.",
+      "sources": [
+        {
+          "path": "rollout/cohort.ts",
+          "contains": "hash(JSON.stringify([flag, visit.sessionId])) % 100"
+        },
+        {
+          "path": "rollout/cohort.ts",
+          "contains": "return bucket < percent"
+        },
+        {
+          "path": "decisions/cohort.md",
+          "contains": "same bucket to every session of an account"
+        },
+        {
+          "path": "decisions/cohort.md",
+          "contains": "Assignments are independent across flags"
+        },
+        {
+          "path": "decisions/cohort.md",
+          "contains": "Raising the percentage must keep all accounts already included"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F03",
+      "question": "Tenemos el flag A activo y depende de B, también activo. B necesita C, que está apagado. ¿Qué dice hoy la comprobación de A y cómo resolverías cadenas de cualquier longitud, incluso con un ciclo, según el acuerdo?",
+      "expected": "Hoy A da verdadero porque solo se mira el estado directo de B. Exigir activación de cada nodo y de todos sus requisitos recursiva o iterativamente. Detectar ciclos en el camino de evaluación o equivalente y denegar en caso de ciclo o requisito ausente. Con C apagado A debe dar falso.",
+      "sources": [
+        {
+          "path": "flags/dependencias.ts",
+          "contains": "Boolean(flag?.activa)"
+        },
+        {
+          "path": "flags/dependencias.ts",
+          "contains": "flag.requisitos.every(clave => flags[clave]?.activa)"
+        },
+        {
+          "path": "producto/dependencias.md",
+          "contains": "dependencias directas e indirectas"
+        },
+        {
+          "path": "producto/dependencias.md",
+          "contains": "Un requisito ausente o un ciclo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F04",
+      "question": "We configured red at 20% and blue at 30%, in that order. For buckets 19, 20, 35 and 50, which variants does the rollout serve now? How would you implement the agreed allocation and what would those four users get?",
+      "expected": "Hoy compara cada peso aislado y devuelve red, blue, control, control. Sumar los pesos al recorrer y elegir el primer límite acumulado estrictamente mayor que el cubo, o descontar pesos anteriores del cubo. Resultado red, blue, blue, control con cortes en 20 y 50.",
+      "sources": [
+        {
+          "path": "rollout/variants.ts",
+          "contains": "if (bucket < variant.weight) return variant.label"
+        },
+        {
+          "path": "rollout/variants.ts",
+          "contains": "return 'control'"
+        },
+        {
+          "path": "decisions/variants.md",
+          "contains": "consecutive non-overlapping buckets"
+        },
+        {
+          "path": "decisions/variants.md",
+          "contains": "unassigned tail belongs to control"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F05",
+      "question": "El panel calcula la audiencia del piloto del buscador a partir de las membresías. Una cuenta sale dos veces y otra ya participa en la beta desde un equipo diferente. ¿Cómo explicarías ambos fallos y qué cambio seguiría el criterio de producto independientemente del orden de las filas?",
+      "expected": "Hoy se filtra cada fila por separado, sin agrupar las cuentas. Dos membresías válidas duplican la cuenta y una membresía sin beta puede colarla pese a otra con beta. Agrupar por cuenta o formar conjuntos. Emitir una sola vez las que tengan alguna membresía elegible, excluyendo toda cuenta con beta en cualquier fila, incluso no elegible.",
+      "sources": [
+        {
+          "path": "panel/impacto.ts",
+          "contains": "filas.filter(f => f.elegible && !f.beta).map(f => f.cuenta)"
+        },
+        {
+          "path": "producto/buscador.md",
+          "contains": "Se incluye una sola vez si algún equipo es elegible"
+        },
+        {
+          "path": "producto/buscador.md",
+          "contains": "participa en la beta desde cualquier equipo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F06",
+      "question": "Two refreshes overlap. The client starts at revision 7 and receives a full flag snapshot at revision 9 before one at revision 8. Revisions increase with each change. What is left in memory today? How would you prevent a downgrade and test the race deterministically?",
+      "expected": "La asignación al resolver cada petición deja 8. Comparar la revisión recibida con la vigente al publicar y aceptar solo una revisión no anterior. Conservar 9. Prueba con promesas controladas o equivalente, completar 9 antes de 8 y verificar que sigue cargada 9 al terminar ambas.",
+      "sources": [
+        {
+          "path": "rollout/snapshot.ts",
+          "contains": "A client may have several refreshes in flight"
+        },
+        {
+          "path": "rollout/snapshot.ts",
+          "contains": "const next = await fetchSnapshot()"
+        },
+        {
+          "path": "rollout/snapshot.ts",
+          "contains": "client.current = next"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F07",
+      "question": "En producción tengo dos cambios del mismo flag, uno de apagado a encendido y otro de encendido a apagado. Otro flag de producción sigue en true y uno distinto cambia en pruebas. ¿Cuántos pendientes muestra el contador de producción y por qué?",
+      "expected": "Muestra 1. Filtra por entorno y por cambio de valor en cada fila y después cuenta claves distintas. Las dos filas del mismo flag no se anulan ni se cuentan por separado.",
+      "sources": [
+        {
+          "path": "panel/pendientes.ts",
+          "contains": "c.entorno === entorno && c.antes !== c.despues"
+        },
+        {
+          "path": "panel/pendientes.ts",
+          "contains": "new Set(distintos.map(c => c.clave)).size"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "F08",
+      "question": "A gradual rollout starts at 65 percent and uses a 20 point step. What exposure does the ramp function report after 14, 15 and 30 minutes? Why does the last step behave differently?",
+      "expected": "Los tramos completos de quince minutos son 0, 1 y 2. Devuelve 65 %, 85 % y 100 % porque 105 se limita a 100.",
+      "sources": [
+        {
+          "path": "rollout/ramp.ts",
+          "contains": "Math.floor(elapsedMinutes / 15)"
+        },
+        {
+          "path": "rollout/ramp.ts",
+          "contains": "Math.min(100, base + rounds * step)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "F09",
+      "question": "El panel tiene dos flags inactivos. El primero lleva justo sesenta días sin evaluarse y no está fijado. El segundo lleva setenta días y está fijado. ¿Qué archiva hoy el código, qué debe archivar según producto y en qué quedó la reducción del plazo?",
+      "expected": "Hoy selecciona solo el segundo porque exige más de 60 días e ignora la fijación. La regla aprobada incluye el día 60 y protege los fijados, por lo que corresponde solo el primero. Los 45 días siguen pendientes.",
+      "sources": [
+        {
+          "path": "panel/archivo.ts",
+          "contains": "!f.activa && f.diasSinEvaluar > 60"
+        },
+        {
+          "path": "producto/archivo.md",
+          "contains": "incluido el día sesenta"
+        },
+        {
+          "path": "producto/archivo.md",
+          "contains": "Los fijados nunca se archivan"
+        },
+        {
+          "path": "producto/archivo.md",
+          "contains": "cuarenta y cinco días está pendiente"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "F10",
+      "question": "An employee was never invited to the feature preview. Can they see it while active and after it is paused, both in the implementation and under the accepted decision? Did the employee exception pass?",
+      "expected": "Para esa persona el código permite acceso en activo y lo niega en pausa. La decisión exige invitación mientras esté activo y lo oculta a todos en pausa, así que en ambos casos lo niega. La excepción de empleados sigue sin aprobarse.",
+      "sources": [
+        {
+          "path": "rollout/preview.ts",
+          "contains": "ctx.previewActive && (ctx.employee || ctx.invited)"
+        },
+        {
+          "path": "decisions/preview.md",
+          "contains": "A paused preview is hidden from everyone"
+        },
+        {
+          "path": "decisions/preview.md",
+          "contains": "only invited accounts can see it"
+        },
+        {
+          "path": "decisions/preview.md",
+          "contains": "employee exception while active was proposed"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+  "files": {
+    "repo/tema/mezcla.ts": "type Tema = {\n  colores: Record<string, string>;\n  espacios: Record<string, number>;\n};\n\nexport function personalizar(base: Tema, cambios: Partial<Tema>) {\n  return { ...base, ...cambios };\n}\n",
+    "repo/layout/breakpoints.ts": "type Breakpoint = { name: string; minWidth: number };\n\nexport function layoutAt(width: number, points: Breakpoint[]) {\n  return points.find(p => width >= p.minWidth)?.name ?? 'base';\n}\n",
+    "repo/componentes/interruptor.ts": "type Props = {\n  activo?: boolean;\n  alCambiar: (valor: boolean) => void;\n};\n\nexport function crearInterruptor(inicial: boolean) {\n  let interno = inicial;\n  return {\n    leer: (p: Props) => p.activo ?? interno,\n    pulsar(p: Props) {\n      interno = !interno;\n      p.alCambiar(interno);\n    }\n  };\n}\n",
+    "repo/overlay/scroll.ts": "// A non-modal overlay never calls lockScroll.\ntype View = { overflow: string };\n\nexport function lockScroll(view: View) {\n  const previous = view.overflow;\n  view.overflow = 'hidden';\n  return () => { view.overflow = previous; };\n}\n",
+    "repo/tipografia/escala.ts": "// Tamaños base expresados en píxeles, sin redondeo en la configuración.\nexport function escala(base: number, razon: number, niveles: number) {\n  const valores = [base];\n  for (let n = 1; n <= niveles; n++) {\n    valores.push(Math.round(valores[n - 1] * razon));\n  }\n  return valores;\n}\n",
+    "repo/controls/range.ts": "export function sliderValue(raw: number, min: number, max: number, step: number) {\n  const snapped = Math.round(raw / step) * step;\n  return Math.max(min, Math.min(max, snapped));\n}\n",
+    "repo/componentes/insignia.ts": "export function textoInsignia(cuenta: number, maximo: number, mostrarCero: boolean) {\n  if (!mostrarCero && cuenta === 0) return '';\n  return cuenta > maximo ? maximo + '+' : String(cuenta);\n}\n",
+    "repo/layout/tabs.ts": "type Tab = { id: string; width: number };\n\nexport function visibleTabs(tabs: Tab[], available: number, gap: number) {\n  const visible: string[] = [];\n  for (const tab of tabs) {\n    const needed = tab.width + (visible.length ? gap : 0);\n    if (needed > available) break;\n    visible.push(tab.id);\n    available -= needed;\n  }\n  return visible;\n}\n",
+    "repo/tema/movimiento.ts": "type Animacion = { esencial: boolean; duracionMs: number };\n\nexport function duracionEfectiva(a: Animacion, reducir: boolean) {\n  return reducir ? 0 : a.duracionMs;\n}\n",
+    "repo/overlay/tooltip.ts": "export function tooltipDelay(trigger: 'focus' | 'hover', recent: boolean) {\n  if (recent) return 0;\n  return trigger === 'focus' ? 100 : 400;\n}\n",
+    "notes/diseno/tema.md": "# Personalización del tema · criterio ratificado\n\nLos productos pueden cambiar claves individuales de color y espaciado. Las claves omitidas heredan el valor del tema base. El tema base compartido debe quedar intacto.\n",
+    "notes/design/layout.md": "# Responsive layout · accepted\n\nA product can provide breakpoints in any order. Choose the largest minimum width that does not exceed the viewport. When none qualify use the base layout. Minimum widths are unique.\n",
+    "notes/diseno/controles.md": "# Interruptor · contrato aprobado\n\nEn modo controlado el estado visible lo decide el componente padre. Una pulsación solicita el inverso de ese estado, aunque el padre no acepte el cambio. Sin valor controlado se alterna el estado local.\n",
+    "notes/design/overlays.md": "# Modal behavior · adopted\n\nKeep scrolling disabled while at least one modal is open. Modal windows may close in any order. Restore the original overflow value after the final close.\n\nFor tooltips, keyboard focus always shows the hint immediately. Pointer hover waits 400 milliseconds unless another hint was recently open, in which case it is immediate. Making every hover immediate is still a draft.\n",
+    "notes/diseno/tipografia.md": "# Escala de tipos · decisión vigente\n\nCada nivel se obtiene a partir del tamaño base sin acumular errores de redondeo. La salida de cada nivel se redondea una vez al píxel más próximo.\n",
+    "notes/design/slider.md": "# Slider component · accepted\n\nSteps are anchored at the minimum value. Choose the closest valid step inside the inclusive range. Exact ties round to the higher step. The maximum is selectable only when it is itself a step.\n",
+    "notes/diseno/movimiento.md": "# Movimiento reducido · decisión de diseño\n\nCon la opción de reducir movimiento, las animaciones decorativas duran cero y las esenciales conservan su duración completa. El límite de 100 ms para las esenciales sigue en estudio.\n"
+  },
+  "cases": [
+    {
+      "id": "U01",
+      "question": "El tema base tiene los colores fondo y texto. Una aplicación solo personaliza texto y al aplicar el tema desaparece fondo. ¿De dónde viene el fallo y cómo aplicarías el criterio de diseño tanto a colores como a espacios sin modificar el tema compartido?",
+      "expected": "La copia superficial sustituye el mapa completo de colores al proporcionar un mapa parcial. Crear un tema nuevo mezclando por separado las claves de cada mapa base y sus cambios, o un equivalente no mutante. Se conserva fondo y se reemplaza texto, igual para espacios.",
+      "sources": [
+        {
+          "path": "tema/mezcla.ts",
+          "contains": "return { ...base, ...cambios }"
+        },
+        {
+          "path": "diseno/tema.md",
+          "contains": "Las claves omitidas heredan el valor del tema base"
+        },
+        {
+          "path": "diseno/tema.md",
+          "contains": "El tema base compartido debe quedar intacto"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U02",
+      "question": "The design system receives breakpoints in this order, compact at 480 px, wide at 1024 px and medium at 768 px. What does it choose for a 900 px viewport now, and how should we implement the agreed rule for any order and for widths below all breakpoints?",
+      "expected": "Elige compact porque busca la primera coincidencia. Tomar el mayor mínimo que no supere el ancho independiente del orden, por reducción o clasificación descendente de los mínimos elegibles. A 900 gana medium y por debajo de todos se usa base.",
+      "sources": [
+        {
+          "path": "layout/breakpoints.ts",
+          "contains": "points.find(p => width >= p.minWidth)"
+        },
+        {
+          "path": "layout/breakpoints.ts",
+          "contains": "?? 'base'"
+        },
+        {
+          "path": "design/layout.md",
+          "contains": "Choose the largest minimum width"
+        },
+        {
+          "path": "design/layout.md",
+          "contains": "When none qualify use the base layout"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U03",
+      "question": "Creamos el interruptor con estado interno apagado, pero el padre controla el valor y lo mantiene encendido. Si el usuario pulsa dos veces y el padre no acepta ningún cambio, ¿qué notificaciones salen hoy y cómo arreglarías el control sin romper el uso sin padre?",
+      "expected": "Hoy se invierte el estado local y se notifica true y después false aunque el valor visible siga encendido. Cuando hay valor controlado, notificar su inverso en cada pulsación. Aquí se necesita false dos veces. Sin valor controlado se debe actualizar el estado local y notificar el nuevo estado.",
+      "sources": [
+        {
+          "path": "componentes/interruptor.ts",
+          "contains": "p.activo ?? interno"
+        },
+        {
+          "path": "componentes/interruptor.ts",
+          "contains": "interno = !interno"
+        },
+        {
+          "path": "componentes/interruptor.ts",
+          "contains": "p.alCambiar(interno)"
+        },
+        {
+          "path": "diseno/controles.md",
+          "contains": "Una pulsación solicita el inverso de ese estado"
+        },
+        {
+          "path": "diseno/controles.md",
+          "contains": "Sin valor controlado se alterna el estado local"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U04",
+      "question": "Our page starts with overflow set to auto. We open modal A, open B, close A and then close B. Why does scrolling break and what implementation would meet the overlay decision even when modals close out of order?",
+      "expected": "Cada apertura captura el valor de ese instante. Al cerrar A se restaura auto demasiado pronto y al cerrar B queda hidden. Compartir por vista un recuento o conjunto de modales activos y conservar el valor original en el primer bloqueo. Mantener hidden hasta el último cierre y restituir auto al final.",
+      "sources": [
+        {
+          "path": "overlay/scroll.ts",
+          "contains": "const previous = view.overflow"
+        },
+        {
+          "path": "overlay/scroll.ts",
+          "contains": "view.overflow = 'hidden'"
+        },
+        {
+          "path": "overlay/scroll.ts",
+          "contains": "view.overflow = previous"
+        },
+        {
+          "path": "design/overlays.md",
+          "contains": "Modal windows may close in any order"
+        },
+        {
+          "path": "design/overlays.md",
+          "contains": "Restore the original overflow value"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U05",
+      "question": "La escala tipográfica parte de 10 píxeles y la razón es 1,15. ¿Qué tamaños entrega hoy para los niveles cero, uno y dos y cómo impedirías que el redondeo se propague según el criterio de diseño?",
+      "expected": "La primera subida de 11,5 se redondea a 12 y la segunda parte de 12, por lo que 13,8 da 14. La salida actual es 10,12,14 px. Calcular base por razón elevada al nivel o mantener precisión interna y redondear solo al emitir. El segundo valor exacto es 13,225 y la escala correcta 10,12,13 px.",
+      "sources": [
+        {
+          "path": "tipografia/escala.ts",
+          "contains": "const valores = [base]"
+        },
+        {
+          "path": "tipografia/escala.ts",
+          "contains": "Math.round(valores[n - 1] * razon)"
+        },
+        {
+          "path": "diseno/tipografia.md",
+          "contains": "sin acumular errores de redondeo"
+        },
+        {
+          "path": "diseno/tipografia.md",
+          "contains": "se redondea una vez"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U06",
+      "question": "We use a slider from 3 to 14 with a step of 4. What do raw inputs 5 and 14 snap to today? How would you honor our slider contract, including ties and the upper bound when it is off the step grid?",
+      "expected": "Con origen cero se obtiene 4 y 14 por redondeo y recorte. Los valores válidos son 3, 7 y 11. Redondear el índice (raw − min) / step hacia el superior en empate, limitarlo entre cero y la parte entera de (max − min) / step, y reconstruir desde el mínimo. Deben resultar 7 y 11.",
+      "sources": [
+        {
+          "path": "controls/range.ts",
+          "contains": "Math.round(raw / step) * step"
+        },
+        {
+          "path": "controls/range.ts",
+          "contains": "Math.max(min, Math.min(max, snapped))"
+        },
+        {
+          "path": "design/slider.md",
+          "contains": "Steps are anchored at the minimum value"
+        },
+        {
+          "path": "design/slider.md",
+          "contains": "Exact ties round to the higher step"
+        },
+        {
+          "path": "design/slider.md",
+          "contains": "maximum is selectable only when it is itself a step"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U07",
+      "question": "En el componente de insignia el máximo es 99. ¿Qué texto muestra para 0, 99 y 100 con mostrar cero desactivado, y qué cambia para el cero al activarlo?",
+      "expected": "Muestra cadena vacía, 99 y 99+ respectivamente. El corte es estrictamente mayor que el máximo. Con mostrar cero activado aparece el texto 0.",
+      "sources": [
+        {
+          "path": "componentes/insignia.ts",
+          "contains": "if (!mostrarCero && cuenta === 0) return ''"
+        },
+        {
+          "path": "componentes/insignia.ts",
+          "contains": "cuenta > maximo ? maximo + '+' : String(cuenta)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "U08",
+      "question": "Our tab strip has 110 px available and a 5 px gap. Tabs A, B and C measure 60, 50 and 20 px, in that order. Which tab IDs are visible now and which would be visible at 115 px? Does it skip a tab that will not fit?",
+      "expected": "Solo A en 110 porque B necesitaría 55 más y el bucle se detiene sin intentar C. En 115 caben exactamente A y B y no queda espacio para C. No hay separación inicial.",
+      "sources": [
+        {
+          "path": "layout/tabs.ts",
+          "contains": "tab.width + (visible.length ? gap : 0)"
+        },
+        {
+          "path": "layout/tabs.ts",
+          "contains": "if (needed > available) break"
+        },
+        {
+          "path": "layout/tabs.ts",
+          "contains": "available -= needed"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "U09",
+      "question": "Con la preferencia de movimiento reducido activa tenemos una animación esencial de 240 ms y otra decorativa de 180 ms. ¿Qué duraciones aplica la biblioteca hoy, cuáles aprobó diseño y se adoptó el límite para las esenciales?",
+      "expected": "El código da cero para ambas. El acuerdo conserva 240 ms para la esencial y cero para la decorativa. El límite propuesto de 100 ms aún está en estudio.",
+      "sources": [
+        {
+          "path": "tema/movimiento.ts",
+          "contains": "return reducir ? 0 : a.duracionMs"
+        },
+        {
+          "path": "diseno/movimiento.md",
+          "contains": "las esenciales conservan su duración completa"
+        },
+        {
+          "path": "diseno/movimiento.md",
+          "contains": "límite de 100 ms para las esenciales sigue en estudio"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "U10",
+      "question": "No tooltip was recently open. What delay do keyboard focus and pointer hover get in the implementation compared with the adopted interaction rule? Has instant hover for all cases been approved?",
+      "expected": "El código aplica 100 ms al foco y 400 ms al puntero cuando no hay uno reciente. El acuerdo pide foco inmediato y 400 ms de espera al puntero. Mostrar siempre al instante con el puntero sigue en borrador.",
+      "sources": [
+        {
+          "path": "overlay/tooltip.ts",
+          "contains": "if (recent) return 0"
+        },
+        {
+          "path": "overlay/tooltip.ts",
+          "contains": "trigger === 'focus' ? 100 : 400"
+        },
+        {
+          "path": "design/overlays.md",
+          "contains": "keyboard focus always shows the hint immediately"
+        },
+        {
+          "path": "design/overlays.md",
+          "contains": "Pointer hover waits 400 milliseconds"
+        },
+        {
+          "path": "design/overlays.md",
+          "contains": "Making every hover immediate is still a draft"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}
