@@ -663,6 +663,7 @@ pub(super) fn interview(
         vec![semantic::Match::default(); shortlist.len()]
     };
     let mut originals = std::collections::HashMap::new();
+    let mut semantic_checks = 0;
     let mut candidates = Vec::new();
     for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
         let Some((score, mut passage)) = passage(&text, &q, &hits, &weights, meaning) else {
@@ -745,18 +746,35 @@ pub(super) fn interview(
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
             );
-        if (!translated && !on_topic && !action)
-            || !q.supported_object(
-                &passage,
-                name_terms,
-                indexed,
-                q.preferred(role) || named,
-                translated,
-            )
+        let attributed = direct
+            && !translated
+            && !q.same_language(&passage)
+            && q.intent.person.is_none()
+            && meaning.boost >= 36
+            && (known == 0 || scoped != 0)
+            && (q.roles.is_empty() || role.is_none() || q.preferred(role))
+            && semantic_checks < 3
+            && {
+                semantic_checks += 1;
+                semantic::joint_support(
+                    query,
+                    q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
+                    &passage,
+                )
+            };
+        if !attributed
+            && ((!translated && !on_topic && !action)
+                || !q.supported_object(
+                    &passage,
+                    name_terms,
+                    indexed,
+                    q.preferred(role) || named,
+                    translated,
+                ))
         {
             continue;
         }
-        if q.strict && !q.facts.constrained() && !action {
+        if q.strict && !q.facts.constrained() && !action && !attributed {
             let topical = lexical_scope;
             let focus = q.coverage(&q.intent.topic) & !name_terms;
             let matches = topical & focus;
@@ -1054,6 +1072,15 @@ pub(super) fn interview(
     // File names and a shared role can support topical ranking, not a
     // requested attribute. Allow a translation of a general subject
     // only with independent semantic support in two different PDFs.
+    // A computed difference need not exist in the source material,
+    // but a named field (e.g. salary or visa) must still occur there.
+    if q.multi
+        && !q.lookup
+        && q.facts.requires_field()
+        && !result.iter().any(|s| q.facts.mentions_field(&s.text))
+    {
+        result.clear();
+    }
     if q.multi && q.lookup {
         if let Some(topic) = q.intent.attribute.as_deref() {
             if !result.iter().any(|page| q.supports_focus(&page.text)) {

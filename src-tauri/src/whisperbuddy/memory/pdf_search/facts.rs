@@ -577,6 +577,17 @@ impl Facts {
         }
     }
 
+    pub(super) fn requires_field(&self) -> bool {
+        !self.fields.is_empty()
+    }
+
+    pub(super) fn mentions_field(&self, text: &str) -> bool {
+        let lower = fold(text);
+        self.fields
+            .iter()
+            .any(|f| contains_field(&lower, f) || f.contains(&"email") && lower.contains('@'))
+    }
+
     pub(super) fn needs_value(&self) -> bool {
         self.value.is_some() || self.amount.is_some() || self.measure.is_some()
     }

@@ -797,3 +797,26 @@ fn benefits_and_shift_hours_are_not_salary_amounts() {
     assert_eq!(hits.len(), 1);
     assert!(hits[0].text.contains("34000"));
 }
+
+#[test]
+fn comparing_sources_still_requires_evidence_of_the_requested_benefit() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &["I managed the garden centre and trained six apprentices."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "job.pdf",
+        &["A garden centre manager must train five apprentices."],
+        true,
+    );
+    let task =
+        "Compare the health insurance I had as a garden centre manager with what the job offers.";
+    assert!(ask(&mut db, &m, task).is_empty());
+}

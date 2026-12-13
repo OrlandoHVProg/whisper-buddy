@@ -272,6 +272,43 @@ pub(super) fn sentence_support(topic: &str, passage: &str) -> bool {
     best > background + 0.035 && (hits.len() == 1 || best > hits[(hits.len() - 1) / 2] + 0.012)
 }
 
+// A question may have no literal overlap with a translated source.
+// Require the whole question and the requested topic to agree on a
+// specific sentence. Generic text and the rest of the passage supply
+// two baselines, so an employer name alone cannot rescue a page.
+pub(super) fn joint_support(query: &str, topic: &str, passage: &str) -> bool {
+    if topic.trim().is_empty() || topic == query {
+        return false;
+    }
+    let mut parts = GENERIC_PAGES.to_vec();
+    parts.extend(
+        passage
+            .split(['.', '!', '?', ';', '\n'])
+            .map(str::trim)
+            .filter(|s| s.split_whitespace().count() >= 4)
+            .take(10),
+    );
+    if parts.len() == GENERIC_PAGES.len() {
+        return false;
+    }
+    let Some(rows) = encoder::scores(&[query, topic], &parts) else {
+        return false;
+    };
+    let evidence = &rows[GENERIC_PAGES.len()..];
+    let mut threshold = [0.0; 2];
+    for (column, floor) in threshold.iter_mut().enumerate() {
+        let mut values: Vec<_> = evidence.iter().map(|r| r[column]).collect();
+        values.sort_by(f32::total_cmp);
+        *floor = rows[0][column].max(rows[1][column]) + 0.045;
+        if values.len() > 1 {
+            *floor = floor.max(values[(values.len() - 1) / 2] + 0.012);
+        }
+    }
+    evidence
+        .iter()
+        .any(|r| r[0] > threshold[0] && r[1] > threshold[1])
+}
+
 // A question that explicitly connects two documents may name its topic
 // in neither document's wording. Check the actual excerpts, never the
 // untrimmed pages. Do not use this fallback to validate a requested value.
@@ -297,6 +334,22 @@ pub(super) fn translated_topic(topic: &str, excerpts: &[(&str, &str)]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "requires staged E5 assets and ONNX Runtime"]
+    fn interview_requires_the_topic_and_action_in_a_translated_sentence() {
+        let page = "El equipo instaló un sistema de riego automático en los jardines. Durante la reunión se presentó la agenda del día siguiente.";
+        assert!(super::joint_support(
+            "How were the gardens watered?",
+            "garden irrigation",
+            page
+        ));
+        assert!(!super::joint_support(
+            "Which insurance did the gardening team have?",
+            "health insurance",
+            page
+        ));
+    }
+
     #[test]
     #[ignore = "requires staged E5 assets and ONNX Runtime"]
     fn interview_encoder_checks_the_actual_translated_subject() {
