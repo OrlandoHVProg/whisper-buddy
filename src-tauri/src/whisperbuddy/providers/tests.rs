@@ -2601,3 +2601,26 @@ fn standard_technical_answers_have_a_word_target_and_keep_detailed_opt_in() {
     ask.response_length = ResponseLength::Standard;
     assert!(request(&ask, "Which fix was approved?").contains("65 words"));
 }
+
+#[test]
+fn execution_checks_stay_with_their_numbered_excerpt() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "return xs.slice().sort(cmp);", 0);
+    repo.kind = SourceKind::Git;
+    repo.local = Some(memory::LocalCitation {
+        source_id: "r".into(), label: "r".into(), title: "order".into(),
+        path: "src/order.ts".into(), heading: None, block: None, start_line: 1, end_line: 1,
+        revision: "example".into(), commit: None, dirty: false,
+    });
+    let mut other = repo.clone();
+    other.text = "return items;".into();
+    let sources = [transcript("s", "xs.reverse()", 0), other, repo];
+    let prompt = flash_code::prompt(flash_code::Mode::Trace, &ask,
+        "What is the order?", &prompt_test_meeting(), &sources, None);
+    let data = &prompt.evidence["sources"];
+    assert_eq!(data[2]["cite"], 3);
+    assert!(data[2]["check_if_relevant"][0].as_str().unwrap().contains("stable"));
+    assert!(data[0].get("check_if_relevant").is_none());
+    assert!(data[1].get("check_if_relevant").is_none());
+    assert!(!prompt.instructions.contains("Array.sort"));
+}
