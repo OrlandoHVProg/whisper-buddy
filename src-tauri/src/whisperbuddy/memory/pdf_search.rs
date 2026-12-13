@@ -137,8 +137,16 @@ fn passage(
         } else {
             0
         };
-        let score =
-            bonus + weight(all, weights) + weight(near, weights) * 2 + weight(tight, weights) * 4;
+        let affinity = if q.multi && meaning.boost > 0 && i.abs_diff(meaning.center) <= 32 {
+            meaning.boost.min(80) / 4
+        } else {
+            0
+        };
+        let score = bonus
+            + affinity
+            + weight(all, weights)
+            + weight(near, weights) * 2
+            + weight(tight, weights) * 4;
         if best.is_none_or(|b| score > b) {
             best = Some(score);
             start = from;
@@ -164,7 +172,7 @@ fn passage(
             start = start.min(tokens.len().saturating_sub(window));
         }
     }
-    if best.is_none() && meaning.boost < if q.multi { 6 } else { 14 } {
+    if best.is_none() && meaning.boost < if q.multi { 1 } else { 14 } {
         return None;
     }
     if best.is_none() || (window == WINDOW && meaning.boost >= 36 && score < 20) {
@@ -601,7 +609,10 @@ pub(super) fn interview(
             let other = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
             // Recover a paraphrase only when there are two independent
             // concept families besides the named entity.
-            if other.count_ones() < 2 || q.intent.literal {
+            if other.count_ones() < 2
+                || q.intent.literal
+                || q.roles.len() == 1 && !q.preferred(role)
+            {
                 continue;
             }
         }
@@ -741,13 +752,17 @@ pub(super) fn interview(
                     + 40 * (mask & !entities).count_ones() as usize
                     + 8 * (covered & !clauses).count_ones() as usize
                     + 168 * usize::from(new_role)
-                    + 98 * usize::from(
-                        q.multi
-                            && missing
-                            && !q.multiple
-                            && !q.historical
-                            && (preferred || *role != Some(PREP)),
-                    )
+                    + 116
+                        * usize::from(
+                            q.multi
+                                && missing
+                                && !q.multiple
+                                && !q.historical
+                                && (preferred
+                                    || *role != Some(PREP)
+                                    || related
+                                    || q.roles.len() < 2),
+                        )
                     + 20 * usize::from(q.multi && new_doc && !current && *role != Some(ARCHIVE))
                     + 38 * usize::from(new_doc && (next == 1 || q.multiple));
                 if gain > high {

@@ -297,8 +297,41 @@ impl Question {
                 "shortfall",
             ],
         );
+        let narrative = any(
+            &q,
+            &[
+                "response",
+                "respuesta",
+                "stories",
+                "historia",
+                "example",
+                "ejemplo",
+                "talk",
+                "contar",
+                "pitch",
+                "ejercicio",
+                "presentation",
+                "presentacion",
+                "rehears",
+                "prepare",
+                "ensayo",
+                "practica",
+                "interview",
+                "entrevista",
+                "guion",
+                "script",
+            ],
+        );
+        if (comparative || relational)
+            && narrative
+            && personal
+            && !roles.contains(&PREP)
+            && !multiple
+        {
+            roles.push(PREP);
+        }
         let joint = roles.len() > 1;
-        let synthesis = personal && relational && (!roles.is_empty() || external);
+        let synthesis = personal && relational && (!roles.is_empty() || external || narrative);
         let compare = synthesis
             || multiple
             || comparative
