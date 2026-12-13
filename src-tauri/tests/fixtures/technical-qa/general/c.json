@@ -1,0 +1,262 @@
+{
+  "files": {
+    "repo/paquetes/versiones.ts": "type Paquete = { idioma: string; version: string };\n\n// Las versiones del espejo tienen tres componentes decimales.\nexport function ultimaVersion(paquetes: Paquete[], idioma: string) {\n  return paquetes.filter(p => p.idioma === idioma)\n    .map(p => p.version)\n    .sort()\n    .at(-1);\n}\n",
+    "repo/mirror/pages.ts": "type Page = { items: string[]; next?: string };\ntype FetchPage = (cursor?: string) => Promise<Page>;\n\nexport async function listPacks(fetchPage: FetchPage) {\n  const result: string[] = [];\n  let cursor: string | undefined;\n  do {\n    const page = await fetchPage(cursor);\n    result.push(...page.items);\n    cursor = page.next;\n  } while (cursor && pageHasItems(result));\n  return result;\n}\n\nfunction pageHasItems(ids: string[]) {\n  return ids.length > 0;\n}\n",
+    "repo/paquetes/componentes.ts": "type Componente = { nombre: string; bytes: number; requiere: string[] };\n\nexport function espacioExtra(id: string, catalogo: Record<string, Componente>) {\n  const principal = catalogo[id];\n  let total = principal.bytes;\n  for (const dep of principal.requiere) total += catalogo[dep].bytes;\n  return total;\n}\n",
+    "repo/mirror/activation.ts": "type Packs = {\n  setActive(id: string): Promise<void>;\n  extract(id: string): Promise<void>;\n};\n\n// setActive atomically changes the pointer to the chosen language pack.\n// extract writes to an independent folder and rejects on incomplete data.\nexport async function activatePack(store: Packs, id: string) {\n  await store.setActive(id);\n  await store.extract(id);\n}\n",
+    "repo/interfaz/idioma.ts": "// Los códigos recibidos y disponibles están en minúsculas.\nexport function elegirIdioma(codigo: string, disponibles: string[]) {\n  return disponibles.includes(codigo) ? codigo : 'en';\n}\n",
+    "repo/mirror/requests.ts": "type Download = (id: string) => Promise<Uint8Array>;\n\nexport function createDownloader(fetchPack: Download) {\n  const saved = new Map<string, Promise<Uint8Array>>();\n  return (id: string) => {\n    if (!saved.has(id)) saved.set(id, fetchPack(id));\n    return saved.get(id)!;\n  };\n}\n",
+    "repo/interfaz/progreso.ts": "export function porcentaje(recibido: number, previsto?: number) {\n  if (!previsto) return null;\n  return Math.min(99, Math.floor(recibido * 100 / previsto));\n}\n",
+    "repo/mirror/storage.ts": "export function freeAfterInstall(free: number, archive: number, expanded: number) {\n  const required = archive + expanded;\n  if (required > free) return null;\n  return free - expanded;\n}\n",
+    "repo/paquetes/limpieza.ts": "type Copia = { version: string; activa: boolean; anclada: boolean; dias: number };\n\nexport function candidatasABorrar(copias: Copia[]) {\n  return copias.filter(c => !c.activa && c.dias >= 30).map(c => c.version);\n}\n",
+    "repo/mirror/sync.ts": "type Connection = 'offline' | 'metered' | 'wifi';\n\nexport function autoSync(connection: Connection, optedIn: boolean) {\n  if (!optedIn || connection === 'offline') return false;\n  return connection === 'wifi';\n}\n",
+    "notes/criterios/versiones.md": "# Paquetes locales · distribución aprobada\n\nPara un idioma se prefiere la versión mayor por comparación numérica de los tres componentes de izquierda a derecha. Conservar el aislamiento entre idiomas.\n\nLas copias activas y las versiones ancladas se conservan siempre. Las demás se pueden limpiar al cumplir treinta días. Reducir el plazo a siete días sigue en evaluación.\n",
+    "notes/protocol/catalog.md": "# Mirror listing · accepted contract\n\nA page may be empty even when another page follows. A defined next cursor, including the empty string, denotes a continuation. A missing cursor marks the end. Cursor values are never repeated within a listing.\n",
+    "notes/criterios/componentes.md": "# Cálculo de espacio para una instalación limpia\n\nCada componente necesario se instala una sola vez, aunque lo soliciten varias dependencias. Se cuentan todas las dependencias indirectas. El catálogo validado siempre contiene los componentes requeridos.\n",
+    "notes/protocol/activation.md": "# Desktop packs · activation decision\n\nAn incomplete language pack must never be selected. Keep serving the previous pack if unpacking fails, and make the failure visible to the caller. A separate proposal to retry failed extraction automatically has not been approved.\n",
+    "notes/criterios/idioma.md": "# Selección del idioma · adoptado\n\nPara identificadores con segmentos separados por guiones buscar primero la coincidencia completa. Si falta, retirar repetidamente el último segmento. Solo después intentar inglés. Si no está instalado ningún candidato, mostrar la pantalla de selección sin idioma asignado.\n",
+    "notes/protocol/connections.md": "# Automatic updates · accepted\n\nA user who opted in receives automatic updates over both Wi-Fi and metered connections. Turning off automatic updates blocks both. A restriction to Wi-Fi alone remains a draft.\n"
+  },
+  "cases": [
+    {
+      "id": "Z01",
+      "question": "El espejo tiene en español las versiones 3.9.8, 3.10.1 y 3.10.12 y en inglés la 9.0.0. ¿Qué versión elige hoy el selector para español y cómo lo cambiarías para cumplir la decisión de distribución?",
+      "expected": "Ordena las cadenas como texto y se queda con 3.9.8. Comparar numéricamente por componente de izquierda a derecha, conservando el filtro de idioma y eligiendo el máximo. Debe resultar 3.10.12 sin mezclar la versión inglesa.",
+      "sources": [
+        {
+          "path": "paquetes/versiones.ts",
+          "contains": "paquetes.filter(p => p.idioma === idioma)"
+        },
+        {
+          "path": "paquetes/versiones.ts",
+          "contains": ".map(p => p.version)"
+        },
+        {
+          "path": "paquetes/versiones.ts",
+          "contains": ".sort()"
+        },
+        {
+          "path": "paquetes/versiones.ts",
+          "contains": ".at(-1)"
+        },
+        {
+          "path": "criterios/versiones.md",
+          "contains": "comparación numérica de los tres componentes de izquierda a derecha"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z02",
+      "question": "A listing from the language pack mirror starts with an empty page whose next cursor is the empty string. The following page has two pack IDs and no next cursor. Why do we miss them, and what loop condition would follow the catalog contract even for other empty pages?",
+      "expected": "Hoy se detiene sin identificadores. El bucle exige un cursor verdadero y resultados acumulados, ambos fallan. Continuar siempre que el siguiente cursor esté definido, pasando incluso la cadena vacía sin exigir elementos previos. Recuperar los dos identificadores y parar al faltar next.",
+      "sources": [
+        {
+          "path": "mirror/pages.ts",
+          "contains": "cursor = page.next"
+        },
+        {
+          "path": "mirror/pages.ts",
+          "contains": "cursor && pageHasItems(result)"
+        },
+        {
+          "path": "mirror/pages.ts",
+          "contains": "return ids.length > 0"
+        },
+        {
+          "path": "protocol/catalog.md",
+          "contains": "A page may be empty"
+        },
+        {
+          "path": "protocol/catalog.md",
+          "contains": "including the empty string"
+        },
+        {
+          "path": "protocol/catalog.md",
+          "contains": "A missing cursor marks the end"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z03",
+      "question": "Para una instalación limpia, el paquete principal ocupa 100 bytes y pide A de 40 y B de 30. A y B necesitan ambos un mismo componente C de 20. ¿Cuánto espacio calcula hoy el programa y cómo sumarías correctamente las dependencias de cualquier profundidad según el criterio del catálogo?",
+      "expected": "Cuenta solo principal y dependencias inmediatas, 170 bytes. Recorrer dependencias transitivamente con un conjunto por identificador visitado, marcando y sumando cada componente una vez. C aporta solo 20 y el total es 190 bytes.",
+      "sources": [
+        {
+          "path": "paquetes/componentes.ts",
+          "contains": "let total = principal.bytes"
+        },
+        {
+          "path": "paquetes/componentes.ts",
+          "contains": "for (const dep of principal.requiere) total += catalogo[dep].bytes"
+        },
+        {
+          "path": "criterios/componentes.md",
+          "contains": "Cada componente necesario se instala una sola vez"
+        },
+        {
+          "path": "criterios/componentes.md",
+          "contains": "Se cuentan todas las dependencias indirectas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z04",
+      "question": "After a failed extraction the desktop app can point to an incomplete language pack. How would you change activation to meet the agreed behavior? Include a failure test that distinguishes a real fix from just hiding the error.",
+      "expected": "Se cambia el puntero antes de extraer. Esperar al éxito de la extracción independiente y solo entonces activar el paquete. Propagar el rechazo y conservar el anterior durante todo el fallo. Simular una extracción rechazada y comprobar que la activación falla y que no se seleccionó el nuevo paquete.",
+      "sources": [
+        {
+          "path": "mirror/activation.ts",
+          "contains": "setActive atomically changes the pointer"
+        },
+        {
+          "path": "mirror/activation.ts",
+          "contains": "extract writes to an independent folder"
+        },
+        {
+          "path": "mirror/activation.ts",
+          "contains": "await store.setActive(id)"
+        },
+        {
+          "path": "mirror/activation.ts",
+          "contains": "await store.extract(id)"
+        },
+        {
+          "path": "protocol/activation.md",
+          "contains": "Keep serving the previous pack if unpacking fails"
+        },
+        {
+          "path": "protocol/activation.md",
+          "contains": "make the failure visible to the caller"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z05",
+      "question": "El sistema pide zh-hant-hk y tenemos instalados en, zh y zh-hant. ¿Qué idioma abre ahora y cómo implementarías la prioridad acordada para cualquier número de segmentos, incluso cuando no hay ningún candidato instalado?",
+      "expected": "Hoy cae en en al faltar el código completo. Probar coincidencias desde el código completo eliminando un segmento final por vez. En este caso gana zh-hant antes que zh. Después probar en y, si falta también, dejar sin asignar para mostrar selección.",
+      "sources": [
+        {
+          "path": "interfaz/idioma.ts",
+          "contains": "disponibles.includes(codigo) ? codigo : 'en'"
+        },
+        {
+          "path": "criterios/idioma.md",
+          "contains": "retirar repetidamente el último segmento"
+        },
+        {
+          "path": "criterios/idioma.md",
+          "contains": "Solo después intentar inglés"
+        },
+        {
+          "path": "criterios/idioma.md",
+          "contains": "mostrar la pantalla de selección sin idioma asignado"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z06",
+      "question": "Our downloader shares work when two views ask for the same language pack. After a temporary download failure, every later request immediately fails. How would you allow a retry on the next request while preserving concurrent sharing and successful reuse? Describe a test for this sequence.",
+      "expected": "El mapa conserva incluso la promesa rechazada. Conservar la promesa en curso y la resuelta, eliminar la entrada al rechazar y propagar el error. Probar dos solicitudes simultáneas con una sola descarga fallida, una nueva que vuelve a descargar y tiene éxito, y una posterior que reutiliza el éxito sin otra descarga.",
+      "sources": [
+        {
+          "path": "mirror/requests.ts",
+          "contains": "new Map<string, Promise<Uint8Array>>()"
+        },
+        {
+          "path": "mirror/requests.ts",
+          "contains": "if (!saved.has(id)) saved.set(id, fetchPack(id))"
+        },
+        {
+          "path": "mirror/requests.ts",
+          "contains": "return saved.get(id)!"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z07",
+      "question": "La pantalla de descarga recibe primero 7 de 8 bytes y después 8 de 8. En una descarga aparte recibe 7 bytes sin tamaño previsto. ¿Qué porcentaje muestra la función en cada punto y por qué?",
+      "expected": "Produce 87 % al truncar 87,5, luego 99 % por el límite incluso al llegar al total y null cuando no hay tamaño previsto.",
+      "sources": [
+        {
+          "path": "interfaz/progreso.ts",
+          "contains": "if (!previsto) return null"
+        },
+        {
+          "path": "interfaz/progreso.ts",
+          "contains": "Math.min(99, Math.floor(recibido * 100 / previsto))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Z08",
+      "question": "The pack installer has 120 MB free. A compressed archive takes 40 MB and the expanded pack needs 80 MB. What does the free-space calculation return for this exact fit, and what if free space starts at 119 MB?",
+      "expected": "Requiere 120 MB mientras conviven ambos tamaños. Como solo rechaza cuando el requisito es mayor que el espacio libre, con 120 devuelve 40 MB, restando solo los 80 expandidos. Con 119 devuelve null.",
+      "sources": [
+        {
+          "path": "mirror/storage.ts",
+          "contains": "required = archive + expanded"
+        },
+        {
+          "path": "mirror/storage.ts",
+          "contains": "if (required > free) return null"
+        },
+        {
+          "path": "mirror/storage.ts",
+          "contains": "return free - expanded"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Z09",
+      "question": "En la limpieza de paquetes hay dos copias inactivas de exactamente treinta días. La primera está anclada y la segunda no. ¿Cuáles propone borrar el código, cuáles permite borrar el acuerdo y se ha aprobado acortar el plazo?",
+      "expected": "Ambas aparecen en el código por inactivas y antigüedad inclusiva sin cotejar anclaje. El acuerdo permite borrar únicamente la segunda al proteger la primera. El plazo de siete días continúa en evaluación.",
+      "sources": [
+        {
+          "path": "paquetes/limpieza.ts",
+          "contains": "c => !c.activa && c.dias >= 30"
+        },
+        {
+          "path": "criterios/versiones.md",
+          "contains": "Las copias activas y las versiones ancladas se conservan siempre"
+        },
+        {
+          "path": "criterios/versiones.md",
+          "contains": "Reducir el plazo a siete días sigue en evaluación"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Z10",
+      "question": "An opted-in user switches from Wi-Fi to a metered connection while automatic updates are enabled. Does automatic sync run on each connection under the code and under the accepted decision? Was the Wi-Fi restriction finalized?",
+      "expected": "El programa habilita solo Wi-Fi, en la conexión medida se desactiva. El acuerdo para quien optó por actualizar permite ambas. La restricción a Wi-Fi sigue siendo borrador.",
+      "sources": [
+        {
+          "path": "mirror/sync.ts",
+          "contains": "if (!optedIn || connection === 'offline') return false"
+        },
+        {
+          "path": "mirror/sync.ts",
+          "contains": "return connection === 'wifi'"
+        },
+        {
+          "path": "protocol/connections.md",
+          "contains": "automatic updates over both Wi-Fi and metered connections"
+        },
+        {
+          "path": "protocol/connections.md",
+          "contains": "A restriction to Wi-Fi alone remains a draft"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

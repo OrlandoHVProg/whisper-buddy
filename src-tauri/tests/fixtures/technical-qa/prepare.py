@@ -94,13 +94,12 @@ def load_suites():
     )
     pairs = {}
     questions = set()
-    rubric = None
     for folder in folders:
         try:
             texts = frozen_files(folder)
-            if rubric is None:
-                rubric = texts["rubrica.md"]
-            require(rubric.strip() and texts["rubrica.md"] == rubric, "rubric mismatch")
+            # Each suite was frozen independently. Its rubric, like the three
+            # question sets, has already passed this suite's SHA-256 checks.
+            require(texts["rubrica.md"].strip(), "missing grading criteria")
             ids = set()
             for name in DOMAINS:
                 files = validate_domain(texts[name], ids, questions)

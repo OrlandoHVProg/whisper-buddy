@@ -1,0 +1,215 @@
+{
+  "files": {
+    "repo/viajes/duracion.ts": "// La salida y la llegada se reciben en minutos desde las 00:00.\n// Un viaje dura menos de un día.\nexport function duracionMin(salida: number, llegada: number) {\n  return llegada - salida\n}\n",
+    "repo/transfer/walk.ts": "export function canTransfer(gapMinutes: number, walkMinutes: number, samePlatform: boolean) {\n  const minimum = samePlatform ? 2 : walkMinutes + 3\n  return gapMinutes >= minimum\n}\n",
+    "repo/viajes/expreso.ts": "type Parada = { terminal: boolean; enlace: boolean; festivo: boolean }\n\nexport function paradaExpreso(p: Parada) {\n  return p.terminal || p.enlace\n}\n",
+    "repo/planner/lifts.ts": "type Lift = { state: \"working\" | \"stopped\" | \"unknown\" }\n\n// Each lift listed is required to complete the route.\nexport function stepFree(lifts: Lift[]) {\n  return !lifts.some(lift => lift.state === \"stopped\")\n}\n",
+    "repo/viajes/opciones.ts": "type Opcion = { linea: string; llegada: number; cambios: number }\n\nexport function recomendada(opciones: Opcion[]) {\n  return opciones.sort((a, b) => a.llegada - b.llegada)[0] ?? null\n}\n",
+    "repo/planner/bikes.ts": "// Local departure hour, using a 24-hour clock.\nexport function allowBike(hour: number, folded: boolean) {\n  if (folded) return true\n  return hour < 7 || hour >= 10\n}\n",
+    "repo/viajes/zonas.ts": "type Estacion = { zona: number }\n\nexport function puntosDeViaje(recorrido: Estacion[]) {\n  const zonas = new Set(recorrido.map(e => e.zona))\n  return zonas.size === 0 ? 0 : 2 + (zonas.size - 1) * 3\n}\n",
+    "repo/planner/itinerary.ts": "type Leg = { from: string; to: string }\n\nexport function reaches(legs: Leg[], start: string, end: string) {\n  if (!legs.length) return false\n  return legs[0].from === start && legs[legs.length - 1].to === end\n}\n",
+    "repo/panel/avisos.ts": "type Aviso = { linea: string; idioma: string; texto: string }\n\nexport function aviso(avisos: Aviso[], linea: string, idioma: string) {\n  return avisos.find(a => a.linea === linea && a.idioma === idioma)?.texto ?? null\n}\n",
+    "repo/transfer/time.ts": "// All entries are minute offsets from the start of the same service day.\ntype Ride = { departure: number; arrival: number }\n\nexport function tripMinutes(rides: Ride[]) {\n  return rides.reduce((sum, r) => sum + r.arrival - r.departure, 0)\n}\n",
+    "notes/reglas/expreso.md": "# Paradas del expreso\n\nSe aprueba mantener siempre las terminales y dejar de atender las paradas de enlace no terminales los días festivos. La propuesta de suprimir todas las paradas de enlace incluso en días laborables no se ha aprobado.\n",
+    "notes/policy/access.md": "# Step-free routes\n\nApproved. Recommend a route only if every required lift is confirmed working. Routes with no required lifts are step-free by design.\n",
+    "notes/reglas/itinerarios.md": "# Elección del itinerario\n\nAcuerdo para las opciones de viaje. Se elige primero la llegada más temprana. Si hay empate se prefieren menos cambios. A igualdad de ambos valores se respeta el orden recibido.\n",
+    "notes/policy/bikes.md": "# Bicycles on board\n\nApproved. Ordinary bicycles are not allowed for departures from 07:00 up to but not including 09:00. Folded bicycles are always allowed.\n\nExtending the restriction to 11:00 is under consideration.\n",
+    "notes/policy/connections.md": "# Connected itineraries\n\nApproved. The destination of each leg must be the origin of the next. Empty itineraries remain invalid. A one-leg itinerary is valid when its endpoints match the request.\n",
+    "notes/reglas/avisos.md": "# Idioma de avisos del panel\n\nLa regla aprobada da prioridad al idioma elegido por la persona. Si no está disponible, se muestra el aviso en español de la misma línea. Sin ninguno de los dos, el panel queda sin aviso.\n",
+    "notes/policy/timing.md": "# Trip duration\n\nApproved. Total journey time includes every wait between the first departure and the final arrival. Waiting before boarding the first ride is excluded. Empty input must report zero.\n"
+  },
+  "cases": [
+    {
+      "id": "J01",
+      "question": "En viajes que salen a las 23:50 y llegan a las 00:15 veo una duración negativa. ¿Qué valor da el cálculo actual en minutos y cómo lo corregirías sin alterar los trayectos del mismo día?",
+      "expected": "De 1430 a 15 minutos la resta da −1415. Al cruzar medianoche añadir 1440 si la llegada es menor o aplicar una diferencia modular equivalente para obtener 25 minutos. No alterar duraciones no negativas.",
+      "sources": [
+        {
+          "path": "viajes/duracion.ts",
+          "contains": "minutos desde las 00:00"
+        },
+        {
+          "path": "viajes/duracion.ts",
+          "contains": "return llegada - salida"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J02",
+      "question": "The connection gap is six minutes and walking takes four. Does the transfer pass if the platforms differ? What if it is the same platform?",
+      "expected": "Different platforms require 4 + 3 = 7 minutes, so six fails. With the same platform only two minutes are required, so six passes.",
+      "sources": [
+        {
+          "path": "transfer/walk.ts",
+          "contains": "samePlatform ? 2 : walkMinutes + 3"
+        },
+        {
+          "path": "transfer/walk.ts",
+          "contains": "gapMinutes >= minimum"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "J03",
+      "question": "Una parada de enlace que no es terminal cae en festivo. ¿Pararía hoy el expreso y qué exige el acuerdo? ¿Qué ocurriría en día laborable si se aceptase la propuesta pendiente?",
+      "expected": "El código atiende el enlace también en festivo, el acuerdo lo excluye en festivo y la propuesta pendiente lo excluiría incluso en laborable.",
+      "sources": [
+        {
+          "path": "viajes/expreso.ts",
+          "contains": "return p.terminal || p.enlace"
+        },
+        {
+          "path": "reglas/expreso.md",
+          "contains": "enlace no terminales los días festivos"
+        },
+        {
+          "path": "reglas/expreso.md",
+          "contains": "incluso en días laborables"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "J04",
+      "question": "The step-free planner recommends a route with one working lift and one lift of unknown status. Why? How would you enforce the decision without hiding a route that needs no lift?",
+      "expected": "The current test excludes only stopped lifts. Require every required lift to be working, rejecting unknown and stopped, while accepting an empty list. Using every over this predicate or rejecting any nonworking status suffices.",
+      "sources": [
+        {
+          "path": "planner/lifts.ts",
+          "contains": "!lifts.some(lift => lift.state === \"stopped\")"
+        },
+        {
+          "path": "policy/access.md",
+          "contains": "every required lift is confirmed working"
+        },
+        {
+          "path": "policy/access.md",
+          "contains": "no required lifts are step-free"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J05",
+      "question": "El planificador recomienda una línea con tres cambios aunque otra llegue a la misma hora y solo tenga uno. ¿Cómo ajustarías la elección del itinerario para resolver este caso y un empate total según lo aprobado?",
+      "expected": "Se compara solo llegada. Ordenar por llegada ascendente y luego cambios ascendentes, de modo que gane la de uno. Conservar el orden recibido cuando ambas claves coinciden, por estabilidad o por índice original.",
+      "sources": [
+        {
+          "path": "viajes/opciones.ts",
+          "contains": "a.llegada - b.llegada"
+        },
+        {
+          "path": "reglas/itinerarios.md",
+          "contains": "menos cambios"
+        },
+        {
+          "path": "reglas/itinerarios.md",
+          "contains": "se respeta el orden recibido"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J06",
+      "question": "At exactly 09:00, is an ordinary bicycle allowed by the app, by the approved rule, and by the proposed extension? Would folding it change the app result?",
+      "expected": "The current restriction still blocks at hour nine, while the approved end is exclusive and permits the bicycle. The pending extension to eleven would still block it. Folding allows it in the app.",
+      "sources": [
+        {
+          "path": "planner/bikes.ts",
+          "contains": "if (folded) return true"
+        },
+        {
+          "path": "planner/bikes.ts",
+          "contains": "hour < 7 || hour >= 10"
+        },
+        {
+          "path": "policy/bikes.md",
+          "contains": "not including 09:00"
+        },
+        {
+          "path": "policy/bikes.md",
+          "contains": "11:00 is under consideration"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "J07",
+      "question": "El recorrido pasa por las zonas 2, 3, 2 y 5 en ese orden. ¿Cuántos puntos calcula la aplicación y qué devuelve cuando el recorrido está vacío?",
+      "expected": "El conjunto tiene tres zonas distintas y suma dos puntos de base más dos zonas adicionales por tres, ocho puntos. El recorrido vacío devuelve cero.",
+      "sources": [
+        {
+          "path": "viajes/zonas.ts",
+          "contains": "new Set(recorrido.map(e => e.zona))"
+        },
+        {
+          "path": "viajes/zonas.ts",
+          "contains": "zonas.size === 0 ? 0 : 2 + (zonas.size - 1) * 3"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "J08",
+      "question": "For a trip from A to D, the itinerary checker accepts A to B followed by C to D. What must change to enforce the connection rule without breaking a direct A to D trip?",
+      "expected": "The checker tests only overall endpoints after its empty guard. Preserve these tests and check every consecutive pair for matching destination and origin. Reject the gap between B and C. A direct matching trip passes without having a pair to check.",
+      "sources": [
+        {
+          "path": "planner/itinerary.ts",
+          "contains": "if (!legs.length) return false"
+        },
+        {
+          "path": "planner/itinerary.ts",
+          "contains": "legs[0].from === start && legs[legs.length - 1].to === end"
+        },
+        {
+          "path": "policy/connections.md",
+          "contains": "destination of each leg must be the origin of the next"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J09",
+      "question": "El panel no muestra aviso en la línea Norte cuando elijo francés y solo hay un aviso en español para Norte y otro en francés para Sur. ¿Cómo aplicarías el acuerdo de idiomas sin mezclar líneas?",
+      "expected": "Se busca solo coincidencia exacta de línea e idioma. Intentar primero el idioma solicitado en la línea elegida, luego español de esa misma línea y dejar sin aviso si ambos faltan. Para este caso se muestra el español de Norte.",
+      "sources": [
+        {
+          "path": "panel/avisos.ts",
+          "contains": "a.linea === linea && a.idioma === idioma"
+        },
+        {
+          "path": "reglas/avisos.md",
+          "contains": "español de la misma línea"
+        },
+        {
+          "path": "reglas/avisos.md",
+          "contains": "Sin ninguno de los dos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J10",
+      "question": "A journey has two rides, from minute 10 to 30 and from 42 to 57, in chronological order. How many minutes are missing from the current trip duration? How would you apply the approved definition while preserving the empty case?",
+      "expected": "Ride durations sum to 20 + 15 = 35 and exclude the 12-minute wait. From first departure to last arrival is 47 minutes. Compute last arrival minus first departure or add intervening waits, returning zero for empty input.",
+      "sources": [
+        {
+          "path": "transfer/time.ts",
+          "contains": "sum + r.arrival - r.departure"
+        },
+        {
+          "path": "policy/timing.md",
+          "contains": "every wait between the first departure and the final arrival"
+        },
+        {
+          "path": "policy/timing.md",
+          "contains": "Empty input must report zero"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

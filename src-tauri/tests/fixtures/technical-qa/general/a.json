@@ -1,0 +1,232 @@
+{
+  "files": {
+    "repo/cuadricula/numeros.ts": "// Los inicios llegan en orden de lectura, de izquierda a derecha por filas.\ntype Inicio = { horizontal: boolean; vertical: boolean };\n\nexport function numerar(inicios: Inicio[]) {\n  let siguiente = 1;\n  return inicios.map(i => ({\n    h: i.horizontal ? siguiente++ : null,\n    v: i.vertical ? siguiente++ : null\n  }));\n}\n",
+    "repo/grid/entry.ts": "// One uppercase letter per cell. A dot is empty and # is a block.\nexport function putAcross(row: string[], start: number, word: string) {\n  for (let i = 0; i < word.length; i++) {\n    const pos = start + i;\n    if (row[pos] !== '.' && row[pos] !== word[i]) return false;\n    row[pos] = word[i];\n  }\n  return true;\n}\n",
+    "repo/lexico/candidatas.ts": "// Las palabras del diccionario vienen en mayúsculas.\nexport function candidatas(patron: string, diccionario: string[]) {\n  const texto = patron.toUpperCase().replaceAll('?', '.');\n  const re = new RegExp(texto);\n  return diccionario.filter(palabra => re.test(palabra));\n}\n",
+    "repo/puzzle/cells.ts": "type Square = {\n  black: boolean;\n  letter?: string;\n  solution: string;\n  pencil: boolean;\n};\n\nexport function isSolved(board: Square[]) {\n  return board.every(cell => cell.black || Boolean(cell.letter));\n}\n",
+    "repo/cuadricula/giro.ts": "export function parejaDeGiro(fila: number, columna: number, lado: number) {\n  return [lado - fila - 1, lado - columna - 1];\n}\n",
+    "repo/puzzle/hints.ts": "type Entry = { number: number; direction: 'across' | 'down'; hint: string };\n\nexport function revealHint(entries: Entry[], number: number, seen: Set<number>) {\n  if (seen.has(number)) return;\n  seen.add(number);\n  return entries.find(e => e.number === number)?.hint;\n}\n",
+    "repo/cuadricula/huecos.ts": "// Una casilla negra se representa mediante #.\nexport function cuentaHuecos(fila: string, longitudMinima: number) {\n  return fila.split('#').filter(s => s.length >= longitudMinima).length;\n}\n",
+    "repo/grid/navigation.ts": "type Square = { block: boolean; value: string };\n\nexport function nextBlank(line: Square[], current: number) {\n  for (let step = 1; step <= line.length; step++) {\n    const index = (current + step) % line.length;\n    if (!line[index].block && !line[index].value) return index;\n  }\n  return -1;\n}\n",
+    "repo/lexico/acentos.ts": "function normal(texto: string) {\n  return texto.toUpperCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n}\n\nexport function coinciden(entrada: string, solucion: string) {\n  return normal(entrada) === normal(solucion);\n}\n",
+    "repo/puzzle/printing.ts": "type Clue = { published: boolean; draft: boolean; text: string };\n\nexport function printable(clues: Clue[]) {\n  return clues.filter(c => c.published && !c.draft).map(c => c.text);\n}\n",
+    "notes/normas/cuadricula.md": "# Crucigramas · criterios de la redacción\n\nSe numera cada casilla que inicia al menos una palabra. Las palabras que nacen en la misma casilla comparten número. Los negros y las casillas de paso no llevan número.\n\nLa simetría de negros aprobada para rectángulos es un giro de media vuelta alrededor del centro. Los índices de ambas coordenadas empiezan por cero.\n",
+    "notes/normas/diccionario.md": "# Búsqueda en el diccionario · aprobado\n\nCada interrogación del patrón ocupa exactamente una casilla. Una candidata tiene que llenar el hueco completo y respetar las letras ya puestas.\n\nAl comprobar respuestas se aceptan vocales sin tilde. N y Ñ cuentan como letras distintas. La sugerencia de equipararlas se ha rechazado.\n",
+    "notes/decisions/play.md": "# Crossword play · approved\n\nA puzzle is complete when every white cell contains its exact solution letter in ink. Pencil marks are tentative, even when correct. An entirely black grid is not a valid solution.\n\nA hint may be revealed once per entry in a puzzle. Across and down entries are independent even at the same number. Looking for a nonexistent hint must not consume a reveal.\n",
+    "notes/decisions/print.md": "# Weekend edition · adopted\n\nPrint all published clues in editorial order, including published drafts. Unpublished clues never go to print. Dropping every draft from the paper edition is still under discussion.\n"
+  },
+  "cases": [
+    {
+      "id": "X01",
+      "question": "En el crucigrama, la primera casilla empieza dos palabras, la siguiente solo una vertical y la tercera ninguna. ¿Qué números reciben hoy y cómo ajustarías la numeración al criterio de la redacción?",
+      "expected": "Hoy la primera recibe 1 horizontal y 2 vertical, la segunda 3 vertical y la tercera nada. Incrementar una vez por casilla con al menos un inicio y reutilizar el valor en cada dirección presente. Deben quedar 1 en ambas, 2 vertical y nada.",
+      "sources": [
+        {
+          "path": "cuadricula/numeros.ts",
+          "contains": "h: i.horizontal ? siguiente++ : null"
+        },
+        {
+          "path": "cuadricula/numeros.ts",
+          "contains": "v: i.vertical ? siguiente++ : null"
+        },
+        {
+          "path": "normas/cuadricula.md",
+          "contains": "Las palabras que nacen en la misma casilla comparten número"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X02",
+      "question": "I tried to put CAT across from index 0 in the row dot, dot, R. The crossword editor rejected it but left letters behind. How can we keep a failed insertion from changing any cells while still accepting matching crossings? Give a regression check.",
+      "expected": "La función escribe cada letra antes de validar el resto, por lo que deja C y A antes del conflicto con R. Validar todas las posiciones antes de escribir, trabajar en una copia y confirmar al final o restaurar todo ante fallo. Admitir huecos y coincidencias. Una prueba válida comprueba false y la misma fila original al chocar, o un caso equivalente que detecte escrituras parciales.",
+      "sources": [
+        {
+          "path": "grid/entry.ts",
+          "contains": "if (row[pos] !== '.' && row[pos] !== word[i]) return false"
+        },
+        {
+          "path": "grid/entry.ts",
+          "contains": "row[pos] = word[i]"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X03",
+      "question": "Busco candidatas para el hueco C?S en el diccionario del crucigrama con COS, CASA, ECOS y CIS. ¿Qué devuelve hoy el buscador y qué condición pondrías para aplicar lo acordado, suponiendo que solo se introducen letras e interrogaciones?",
+      "expected": "El patrón C.S sin anclaje casa dentro de las cuatro palabras. Deben pasar solo COS y CIS. Exigir longitud total igual al patrón además del cotejo actual, anclar ambos extremos o comparar todas las posiciones con comodín unitario.",
+      "sources": [
+        {
+          "path": "lexico/candidatas.ts",
+          "contains": "replaceAll('?', '.')"
+        },
+        {
+          "path": "lexico/candidatas.ts",
+          "contains": "new RegExp(texto)"
+        },
+        {
+          "path": "lexico/candidatas.ts",
+          "contains": "re.test(palabra)"
+        },
+        {
+          "path": "normas/diccionario.md",
+          "contains": "Una candidata tiene que llenar el hueco completo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X04",
+      "question": "The crossword congratulates me even when a filled white square is wrong or still in pencil. What is the current completion test missing, and what condition would implement our play rules including the all-black board?",
+      "expected": "Hoy basta una letra cualquiera en cada casilla blanca, y si todas son negras también da verdadero. Exigir al menos una blanca y que cada blanca tenga la letra exacta de solución en tinta. Las negras quedan fuera de la comprobación.",
+      "sources": [
+        {
+          "path": "puzzle/cells.ts",
+          "contains": "board.every(cell => cell.black || Boolean(cell.letter))"
+        },
+        {
+          "path": "decisions/play.md",
+          "contains": "every white cell contains its exact solution letter in ink"
+        },
+        {
+          "path": "decisions/play.md",
+          "contains": "An entirely black grid is not a valid solution"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X05",
+      "question": "Queremos permitir crucigramas rectangulares en la herramienta de simetría. En una cuadrícula de 5 filas y 9 columnas, ¿cómo cambiarías la función de giro y qué casilla debe emparejarse con la fila 1, columna 2 según la convención acordada?",
+      "expected": "El cálculo actual usa un único lado para los dos ejes. Recibir filas y columnas y devolver filas − 1 − fila y columnas − 1 − columna, aquí (3,6) con origen cero.",
+      "sources": [
+        {
+          "path": "cuadricula/giro.ts",
+          "contains": "lado - fila - 1, lado - columna - 1"
+        },
+        {
+          "path": "normas/cuadricula.md",
+          "contains": "un giro de media vuelta alrededor del centro"
+        },
+        {
+          "path": "normas/cuadricula.md",
+          "contains": "Los índices de ambas coordenadas empiezan por cero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X06",
+      "question": "Revealing the hint for 7 across stops me from getting 7 down. How should the clue lookup and reveal tracking work under our hint policy, including when the requested entry is missing?",
+      "expected": "La búsqueda y el conjunto de vistas usan solo el número, que además se consume antes de comprobar que exista la entrada. Pedir la dirección y buscar y registrar por número y dirección o una identidad equivalente. Registrar solo una entrada existente al revelarla, una vez, sin consumir nada por peticiones inexistentes.",
+      "sources": [
+        {
+          "path": "puzzle/hints.ts",
+          "contains": "seen.has(number)"
+        },
+        {
+          "path": "puzzle/hints.ts",
+          "contains": "seen.add(number)"
+        },
+        {
+          "path": "puzzle/hints.ts",
+          "contains": "entries.find(e => e.number === number)"
+        },
+        {
+          "path": "decisions/play.md",
+          "contains": "Across and down entries are independent"
+        },
+        {
+          "path": "decisions/play.md",
+          "contains": "Looking for a nonexistent hint"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X07",
+      "question": "En una fila del crucigrama representada como ##ABC#DE##GHIJ#, ¿cuántos huecos cuenta el programa con longitud mínima 3 y cuántos con mínima 4? ¿Qué pasa con los negros consecutivos?",
+      "expected": "Cuenta dos con mínimo 3 y uno con mínimo 4. Al dividir por negros, los tramos tienen longitudes positivas 3, 2 y 4. Los fragmentos vacíos entre negros no alcanzan ninguno de los mínimos.",
+      "sources": [
+        {
+          "path": "cuadricula/huecos.ts",
+          "contains": "fila.split('#').filter(s => s.length >= longitudMinima).length"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "X08",
+      "question": "The cursor is on blank square 2 of a four-square line indexed from zero. Square 0 is filled and 1 and 3 are blocked. Which index does next blank return today? What if I first fill square 2 as well?",
+      "expected": "Devuelve 2 porque recorre la línea completa con módulo e incluye la casilla de partida al final. Cuando 2 está llena, ya no queda ninguna blanca vacía y devuelve −1.",
+      "sources": [
+        {
+          "path": "grid/navigation.ts",
+          "contains": "step <= line.length"
+        },
+        {
+          "path": "grid/navigation.ts",
+          "contains": "(current + step) % line.length"
+        },
+        {
+          "path": "grid/navigation.ts",
+          "contains": "!line[index].block && !line[index].value"
+        },
+        {
+          "path": "grid/navigation.ts",
+          "contains": "return -1;"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "X09",
+      "question": "En la comprobación de respuestas del crucigrama, ¿se aceptan hoy CAFE por CAFÉ y ANO por AÑO? ¿Cuáles admite la norma del diccionario y qué ocurrió con la propuesta sobre la eñe?",
+      "expected": "El programa acepta ambos porque descompone y elimina los diacríticos, también el de Ñ. La norma permite CAFE por CAFÉ y no ANO por AÑO. Se rechazó equiparar N y Ñ.",
+      "sources": [
+        {
+          "path": "lexico/acentos.ts",
+          "contains": "normalize('NFD')"
+        },
+        {
+          "path": "lexico/acentos.ts",
+          "contains": "replace(/[\\u0300-\\u036f]/g, '')"
+        },
+        {
+          "path": "lexico/acentos.ts",
+          "contains": "normal(entrada) === normal(solucion)"
+        },
+        {
+          "path": "normas/diccionario.md",
+          "contains": "N y Ñ cuentan como letras distintas"
+        },
+        {
+          "path": "normas/diccionario.md",
+          "contains": "La sugerencia de equipararlas se ha rechazado"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "X10",
+      "question": "Our paper crossword has three clues in order. A is a published draft, B is published and final, and C is an unpublished final clue. What gets printed today, what should appear under the weekend decision, and was the draft exclusion adopted?",
+      "expected": "Hoy solo se imprime B porque exige publicación y ausencia de borrador. Lo adoptado pide A y B en ese orden. Excluir todo borrador sigue en discusión. C no se publica en ninguno de los dos casos.",
+      "sources": [
+        {
+          "path": "puzzle/printing.ts",
+          "contains": "c.published && !c.draft"
+        },
+        {
+          "path": "decisions/print.md",
+          "contains": "Print all published clues in editorial order, including published drafts"
+        },
+        {
+          "path": "decisions/print.md",
+          "contains": "Dropping every draft from the paper edition is still under discussion"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

@@ -1,0 +1,246 @@
+{
+  "files": {
+    "repo/pattern/repeats.ts": "export function fitRepeats(width: number, border: number, repeat: number) {\n  const count = Math.floor(width / repeat);\n  const margin = Math.floor((width - count * repeat) / 2);\n  return { count, left: margin, right: margin };\n}\n",
+    "repo/chart/symbols.ts": "export function chartSymbols(rows: string[][]) {\n  return rows.map(row => {\n    const palette = [...new Set(row)];\n    return row.map(c => c === '_' ? '_' : String(palette.indexOf(c) + 1));\n  });\n}\n",
+    "repo/telar/pedales.ts": "export function ejesElevados(pedales: number[][]) {\n  let abiertos = 0;\n  for (const ejes of pedales) {\n    for (const eje of ejes) abiertos ^= 1 << eje;\n  }\n  return abiertos;\n}\n",
+    "repo/yarn/skeins.ts": "type Order = { colour: string; lot: string; metres: number; leftover: number };\n\nexport function skeins(orders: Order[], length: number) {\n  const total = orders.reduce((m, r) => m + r.metres - r.leftover, 0);\n  return Math.ceil(total / length);\n}\n",
+    "repo/patron/espejo.ts": "export function espejo(mitad: string[]) {\n  return mitad.concat(mitad.reverse());\n}\n",
+    "repo/chart/back.ts": "export function backView(rows: string[][]) {\n  return rows.slice().reverse();\n}\n",
+    "repo/telar/lanzadera.ts": "export function recorridoLanzadera(pasadas: number, ancho: number) {\n  const giros = Math.max(0, pasadas - 1);\n  return pasadas * ancho + giros * 3;\n}\n",
+    "repo/pattern/stripes.ts": "export function stripeAt(row: number, widths: number[]) {\n  const cycle = widths.reduce((a, b) => a + b, 0);\n  let offset = row % cycle;\n  for (let i = 0; i < widths.length; i++) {\n    if (offset < widths[i]) return i;\n    offset -= widths[i];\n  }\n  return -1;\n}\n",
+    "repo/acabado/ancho.ts": "export function anchoTerminado(centimetros: number) {\n  const estimado = centimetros * 0.92;\n  return Math.round(estimado);\n}\n",
+    "repo/loom/counter.ts": "export function passNumbers(rows: string[]) {\n  let count = 0;\n  return rows.map(row => row.trim() ? ++count : null);\n}\n",
+    "notes/design/borders.md": "# Borders and pattern repeats\n\nThe two borders are fixed. Fit only whole pattern repeats between them and centre them. Put the odd spare column to the right. Reject a width that cannot hold both borders.\n\nIn a mirrored repeat the outermost stitch belongs to both halves. Do not copy it twice at the join.\n",
+    "notes/design/symbols.md": "# Chart conventions in force\n\nEvery thread colour has one symbol. Assign symbols in order of first appearance across the entire chart, reading rows from the top left. An underscore is empty fabric and never uses a symbol.\n\nThe back of the fabric is shown with columns reversed within each row. Keep the top row at the top.\n",
+    "notes/yarn/purchase.md": "# Purchasing standard\n\nBuy whole skeins by dye lot and colour, pooling remnants only within the same pair. A length on the order form is the total required for that pair before using remnants. Excess yarn cannot cancel a shortage of another colour.\n",
+    "notes/studio/loom.md": "# Current loom convention\n\nA lifted shaft is marked with a one. If several pedals are pressed together the lifted shafts are the union of their lifts. Two pedals lifting a common shaft never lower it.\n\nA blank row still counts as a pass when numbering the shuttle runs.\n",
+    "notes/studio/finish.md": "# Acabados del taller\n\nLas medidas impresas de ancho de tela terminada descuentan un 8 % por encogimiento, sin redondear a centímetros enteros. El fleco se mantiene fuera de la medida de largo.\n",
+    "notes/ideas/labels.md": "# Ideas under review\n\nIncreasing the shrinkage estimate to ten percent is under review. A proposal to skip blank rows in the pass counter was discussed but not adopted.\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "question": "El patrón ocupa cuatro columnas y quiero repetirlo sobre una tela de 15 columnas con dos de borde fijo a cada lado. ¿Qué devuelve el editor y cómo calcularías las repeticiones y los márgenes totales según el diseño, incluida una tela demasiado estrecha para los bordes?",
+      "expected": "Hoy devuelve tres repeticiones y márgenes 1 y 1. Restar ambos bordes, rechazar si quedan columnas negativas, dividir el espacio útil por el ancho del patrón tomando la parte entera, y repartir el sobrante con la extra a la derecha. Quedan dos repeticiones y márgenes totales 3 y 4.",
+      "sources": [
+        {
+          "path": "pattern/repeats.ts",
+          "contains": "Math.floor(width / repeat)"
+        },
+        {
+          "path": "pattern/repeats.ts",
+          "contains": "margin = Math.floor((width - count * repeat) / 2)"
+        },
+        {
+          "path": "pattern/repeats.ts",
+          "contains": "left: margin, right: margin"
+        },
+        {
+          "path": "design/borders.md",
+          "contains": "whole pattern repeats between them"
+        },
+        {
+          "path": "design/borders.md",
+          "contains": "odd spare column to the right"
+        },
+        {
+          "path": "design/borders.md",
+          "contains": "Reject a width"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B02",
+      "question": "Our chart rows are [red, _, blue] and [blue, red, green]. Which symbols do we get now? How would you make them follow the chart convention using numbers from 1, and what should those two rows become?",
+      "expected": "Ahora [1, _, 3] y [1, 2, 3]. La paleta se reinicia por fila y reserva sitio al vacío. Mantener un mapa global por primera aparición, sin asignar a _. Resultado [1, _, 2] y [2, 1, 3].",
+      "sources": [
+        {
+          "path": "chart/symbols.ts",
+          "contains": "rows.map(row =>"
+        },
+        {
+          "path": "chart/symbols.ts",
+          "contains": "palette = [...new Set(row)]"
+        },
+        {
+          "path": "chart/symbols.ts",
+          "contains": "String(palette.indexOf(c) + 1)"
+        },
+        {
+          "path": "design/symbols.md",
+          "contains": "first appearance across the entire chart"
+        },
+        {
+          "path": "design/symbols.md",
+          "contains": "never uses a symbol"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B03",
+      "question": "En el telar, un pedal levanta los ejes 0 y 2 y otro los ejes 1 y 2. Al pisar ambos, ¿qué máscara decimal obtenemos y cómo corregirías el operador para respetar el acuerdo? Indica el valor esperado.",
+      "expected": "Hoy 3 porque XOR conmuta dos veces el bit 2. Cambiar a OR acumulado o unión equivalente. Quedan 0, 1 y 2 levantados, máscara 7.",
+      "sources": [
+        {
+          "path": "telar/pedales.ts",
+          "contains": "abiertos = 0"
+        },
+        {
+          "path": "telar/pedales.ts",
+          "contains": "abiertos ^= 1 << eje"
+        },
+        {
+          "path": "studio/loom.md",
+          "contains": "union of their lifts"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B04",
+      "question": "A skein is 10 m. Red lot X needs 14 m with 1 m left over, red lot Y needs 2 m with 9 m left over, and blue lot X needs 6 m with none left. What is the current purchase count and how should we calculate it under our purchasing standard?",
+      "expected": "Calcula 12 m netos y compra dos. Por pareja color y lote, descontar solo los restos propios, limitar a cero y redondear por exceso a madejas antes de sumar. Son 2, 0 y 1, tres en total.",
+      "sources": [
+        {
+          "path": "yarn/skeins.ts",
+          "contains": "m + r.metres - r.leftover"
+        },
+        {
+          "path": "yarn/skeins.ts",
+          "contains": "Math.ceil(total / length)"
+        },
+        {
+          "path": "yarn/purchase.md",
+          "contains": "whole skeins by dye lot and colour"
+        },
+        {
+          "path": "yarn/purchase.md",
+          "contains": "pooling remnants only within the same pair"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B05",
+      "question": "Paso el medio motivo A, B, C al espejo del patrón. ¿Qué secuencia se dibuja y qué le pasa a mi arreglo original? Propón una versión sin ese efecto lateral que respete la unión acordada y funcione también con un solo punto.",
+      "expected": "Quedan C,B,A,C,B,A y el original pasa a C,B,A por la inversión en el sitio. Concatenar la mitad intacta con una copia invertida que excluya el último punto, por ejemplo mitad.concat(mitad.slice(0,-1).reverse()). Da A,B,C,B,A y un único punto sigue único.",
+      "sources": [
+        {
+          "path": "patron/espejo.ts",
+          "contains": "mitad.concat(mitad.reverse())"
+        },
+        {
+          "path": "design/borders.md",
+          "contains": "Do not copy it twice at the join"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B06",
+      "question": "The front chart has rows AB and CD from top to bottom. What is currently shown on the back of the fabric? How would you implement the documented view while keeping the front intact, and which two rows should we see?",
+      "expected": "Hoy CD y AB. Se invierte el orden de filas. Copiar e invertir cada fila por separado sin invertir las filas ni mutar la vista frontal. Deben verse BA y DC.",
+      "sources": [
+        {
+          "path": "chart/back.ts",
+          "contains": "rows.slice().reverse()"
+        },
+        {
+          "path": "design/symbols.md",
+          "contains": "columns reversed within each row"
+        },
+        {
+          "path": "design/symbols.md",
+          "contains": "Keep the top row at the top"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B07",
+      "question": "Con 18 cm de ancho, ¿qué recorrido en centímetros calcula la lanzadera para cuatro pasadas y para ninguna? ¿Cómo influyen los giros?",
+      "expected": "81 cm y 0 cm. Cuatro recorridos de 18 más tres giros de 3 cm. Para cero pasadas el número de giros queda en cero por el máximo.",
+      "sources": [
+        {
+          "path": "telar/lanzadera.ts",
+          "contains": "Math.max(0, pasadas - 1)"
+        },
+        {
+          "path": "telar/lanzadera.ts",
+          "contains": "pasadas * ancho + giros * 3"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B08",
+      "question": "With repeating stripe widths [2, 1, 3], which zero-based stripe indices do rows 2, 5 and 6 land on? Explain the boundary and wrap.",
+      "expected": "1, 2 y 0. Ciclo de seis. En el límite exacto se descuenta el ancho y avanza, de modo que filas 0–1 son la primera, 2 la segunda y 3–5 la tercera. 6 vuelve a 0.",
+      "sources": [
+        {
+          "path": "pattern/stripes.ts",
+          "contains": "offset = row % cycle"
+        },
+        {
+          "path": "pattern/stripes.ts",
+          "contains": "if (offset < widths[i]) return i"
+        },
+        {
+          "path": "pattern/stripes.ts",
+          "contains": "offset -= widths[i]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B09",
+      "question": "Para 55 cm antes del acabado, ¿qué ancho imprime la etiqueta, cuál exige el taller y en qué quedó la idea de cambiar el porcentaje de encogimiento?",
+      "expected": "Etiqueta de 51 cm, al redondear 50,6. La decisión mantiene 8 % sin redondeo, así que exige 50,6 cm. El 10 % sigue en estudio.",
+      "sources": [
+        {
+          "path": "acabado/ancho.ts",
+          "contains": "centimetros * 0.92"
+        },
+        {
+          "path": "acabado/ancho.ts",
+          "contains": "Math.round(estimado)"
+        },
+        {
+          "path": "studio/finish.md",
+          "contains": "8 % por encogimiento, sin redondear"
+        },
+        {
+          "path": "ideas/labels.md",
+          "contains": "ten percent is under review"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B10",
+      "question": "The loom pass counter receives a marked row, a spaces-only row and another marked row. What does it return? Is the final pass number consistent with the current convention or with the proposal on blank rows?",
+      "expected": "Devuelve [1, null, 2], omite la vacía tras trim. Con la regla vigente el último número sería 3. Implementa el criterio de una propuesta no adoptada.",
+      "sources": [
+        {
+          "path": "loom/counter.ts",
+          "contains": "let count = 0"
+        },
+        {
+          "path": "loom/counter.ts",
+          "contains": "row.trim() ? ++count : null"
+        },
+        {
+          "path": "studio/loom.md",
+          "contains": "A blank row still counts as a pass"
+        },
+        {
+          "path": "ideas/labels.md",
+          "contains": "skip blank rows in the pass counter was discussed but not adopted"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

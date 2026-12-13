@@ -1,0 +1,214 @@
+{
+  "files": {
+    "repo/catalogo/disponibles.ts": "type Ejemplar = { obra: string; prestado: boolean; estado: \"normal\" | \"taller\" }\n\nexport function disponibles(ejemplares: Ejemplar[], obra: string) {\n  return ejemplares.filter(e => e.obra === obra && !e.prestado).length\n}\n",
+    "repo/digital/lease.ts": "// Both dates are integer day numbers.\nexport function daysLeft(startDay: number, today: number, extended: boolean) {\n  const end = startDay + (extended ? 21 : 14)\n  return Math.max(0, end - today)\n}\n",
+    "repo/prestamo/renovar.ts": "type Ficha = { id: string; vence: number; renovaciones: number }\ntype Archivo = {\n  consultar(id: string): Promise<Ficha>\n  ampliar(id: string, dias: number): Promise<void>\n}\n\n// ampliar suma días y una renovación sin comprobar límites.\nexport async function renovar(archivo: Archivo, id: string) {\n  const ficha = await archivo.consultar(id)\n  if (ficha.renovaciones >= 1) return false\n  await archivo.ampliar(id, 7)\n  return true\n}\n",
+    "repo/loans/limit.ts": "type Card = \"visitor\" | \"resident\"\n\nexport function borrowAnother(card: Card, onLoan: number) {\n  const limit = card === \"visitor\" ? 2 : 5\n  return onLoan < limit\n}\n",
+    "repo/catalogo/titulos.ts": "export function buscarTitulo(titulos: string[], consulta: string) {\n  const texto = consulta.toLowerCase()\n  return titulos.filter(titulo => titulo.toLowerCase().includes(texto))\n}\n",
+    "repo/branches/desks.ts": "type Pickup = { branch: string; counter: number; reader: string }\n// Counters are numbered starting at 1 in every branch.\nexport function currentReader(assignments: Pickup[], counter: number) {\n  return assignments.find(a => a.counter === counter)?.reader ?? null\n}\n",
+    "repo/prestamo/espera.ts": "export function retenerReserva(diasTranscurridos: number, enTraslado: boolean) {\n  if (enTraslado) return true\n  return diasTranscurridos < 4\n}\n",
+    "repo/catalog/volumes.ts": "type Volume = { title: string; part: string }\n\n// part is a positive decimal integer stored as text.\nexport function volumes(series: Volume[]) {\n  return series.sort((a, b) => a.part.localeCompare(b.part))\n}\n",
+    "repo/catalogo/signatura.ts": "type Libro = { infantil: boolean; consulta: boolean; planta: number }\n\nexport function destino(libro: Libro) {\n  if (libro.consulta) return \"mostrador\"\n  if (libro.infantil) return \"sala azul\"\n  return libro.planta > 0 ? \"ascensor\" : \"vestíbulo\"\n}\n",
+    "repo/circulation/request.ts": "type Request = { branch: string; title: string; action: \"search\" | \"hold\" }\nexport function popular(requests: Request[], branch: string) {\n  const totals = new Map<string, number>()\n  for (const r of requests) {\n    if (r.branch === branch) totals.set(r.title, (totals.get(r.title) ?? 0) + 1)\n  }\n  return totals\n}\n",
+    "notes/acuerdos/ejemplares.md": "# Ejemplares disponibles\n\nSe aprueba retirar del recuento de disponibles los ejemplares prestados y los enviados al taller. La ficha de la obra permanece en el catálogo aunque no tenga ejemplares disponibles.\n",
+    "notes/acuerdos/renovacion.md": "# Renovación de préstamos\n\nRegla aprobada. Cada préstamo admite una única ampliación de siete días en total, aunque el lector utilice varias terminales.\n",
+    "notes/decisions/loans.md": "# Loan limits\n\nApproved. A visitor may have up to three books on loan at once. The limit for residents remains five.\n\nRaising the visitor limit to four has been suggested but not accepted.\n",
+    "notes/acuerdos/busqueda.md": "# Búsqueda por título\n\nAprobado. En los títulos en español se ignorarán las tildes agudas sobre las vocales y las diferencias entre mayúsculas y minúsculas. Se mantienen la distinción entre ñ y n y la coincidencia parcial.\n",
+    "notes/acuerdos/reservas.md": "# Reservas en espera\n\nAcuerdo vigente. La reserva se conserva mientras haya un traslado en curso. Una vez en la sucursal, se libera al completar tres días. La reducción a dos días está pendiente de revisión.\n",
+    "notes/decisions/popular.md": "# Popular titles\n\nApproved. The popularity table measures actual completed loans of each title by branch and calendar month. Searches and holds do not count as loans.\n"
+  },
+  "cases": [
+    {
+      "id": "L01",
+      "question": "El catálogo marca dos ejemplares disponibles de una obra. Uno está en el taller y el otro en la estantería, ninguno prestado. ¿Qué corregirías para que el recuento cumpla el acuerdo sin borrar la obra?",
+      "expected": "El filtro actual incluye ambos porque solo mira obra y préstamo. Conservando el filtro de obra y no prestado, excluir los que están en taller. El resultado pasa a uno sin eliminar registros del catálogo.",
+      "sources": [
+        {
+          "path": "catalogo/disponibles.ts",
+          "contains": "e.obra === obra && !e.prestado"
+        },
+        {
+          "path": "acuerdos/ejemplares.md",
+          "contains": "los enviados al taller"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L02",
+      "question": "A digital loan started on day 100. On day 116, how many days does the app show with and without the extension? Why?",
+      "expected": "The extended end is day 121, leaving 5 days. The unextended end is day 114 so the negative remainder is clamped to 0.",
+      "sources": [
+        {
+          "path": "digital/lease.ts",
+          "contains": "extended ? 21 : 14"
+        },
+        {
+          "path": "digital/lease.ts",
+          "contains": "Math.max(0, end - today)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "L03",
+      "question": "Dos terminales renuevan a la vez el mismo préstamo que nunca se ha ampliado. ¿Por qué podría ganar catorce días en lugar de siete y qué harías para impedirlo según la norma?",
+      "expected": "Las dos consultas pueden observar cero antes de que cualquiera amplíe. Actualizar solo si no existe renovación y sumar los siete días y la renovación en la misma operación atómica por préstamo, o serializar con comprobación dentro de la sección protegida. Solo una operación gana.",
+      "sources": [
+        {
+          "path": "prestamo/renovar.ts",
+          "contains": "await archivo.consultar(id)"
+        },
+        {
+          "path": "prestamo/renovar.ts",
+          "contains": "await archivo.ampliar(id, 7)"
+        },
+        {
+          "path": "acuerdos/renovacion.md",
+          "contains": "única ampliación de siete días"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L04",
+      "question": "A visitor with two books on loan asks for a third. What does the implementation allow today, what did we approve, and was the four-book limit adopted?",
+      "expected": "The code blocks a third book because the visitor limit is two. The approved limit of three allows it. Four is a pending suggestion.",
+      "sources": [
+        {
+          "path": "loans/limit.ts",
+          "contains": "card === \"visitor\" ? 2 : 5"
+        },
+        {
+          "path": "loans/limit.ts",
+          "contains": "return onLoan < limit"
+        },
+        {
+          "path": "decisions/loans.md",
+          "contains": "up to three books"
+        },
+        {
+          "path": "decisions/loans.md",
+          "contains": "not accepted"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "L05",
+      "question": "Al buscar «ARBOL» no aparece «El árbol azul». ¿Cómo aplicarías las reglas aprobadas de búsqueda de títulos sin confundir «caña» y «cana»?",
+      "expected": "La búsqueda actual solo cambia a minúsculas. Normalizar título y consulta en la comparación, retirar únicamente los acentos agudos de las vocales y preservar la ñ. Mantener la búsqueda de subcadenas. Se admite composición Unicode seguida de sustituciones explícitas o descomposición que no borre la virgulilla.",
+      "sources": [
+        {
+          "path": "catalogo/titulos.ts",
+          "contains": "consulta.toLowerCase()"
+        },
+        {
+          "path": "catalogo/titulos.ts",
+          "contains": "titulo.toLowerCase().includes(texto)"
+        },
+        {
+          "path": "acuerdos/busqueda.md",
+          "contains": "tildes agudas"
+        },
+        {
+          "path": "acuerdos/busqueda.md",
+          "contains": "distinción entre ñ y n"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L06",
+      "question": "Downtown and North both have a pickup counter 1. Why can the North desk show a Downtown reader and how would you fix the lookup while keeping the current result for an unassigned counter?",
+      "expected": "The first matching number wins regardless of branch. Supply the branch and match both branch and counter, or use equivalent partitioning. Return null if that pair is absent.",
+      "sources": [
+        {
+          "path": "branches/desks.ts",
+          "contains": "a.counter === counter"
+        },
+        {
+          "path": "branches/desks.ts",
+          "contains": "?.reader ?? null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L07",
+      "question": "Se acaban de cumplir tres días desde que llegó una reserva a la sucursal. ¿La libera el sistema o la conserva? ¿Qué dicta el acuerdo al tercer día y qué pasaría si aún estuviera en traslado?",
+      "expected": "El sistema la conserva a los tres días ya que 3 es menor que 4. El acuerdo la libera al completar tres. En traslado ambas reglas la conservan.",
+      "sources": [
+        {
+          "path": "prestamo/espera.ts",
+          "contains": "if (enTraslado) return true"
+        },
+        {
+          "path": "prestamo/espera.ts",
+          "contains": "diasTranscurridos < 4"
+        },
+        {
+          "path": "acuerdos/reservas.md",
+          "contains": "mientras haya un traslado"
+        },
+        {
+          "path": "acuerdos/reservas.md",
+          "contains": "al completar tres días"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "L08",
+      "question": "The volume list puts part \"10\" ahead of part \"2\" and also reorders the array in my editor. How would you fix both problems without changing the saved part strings?",
+      "expected": "The current comparator uses text and sort mutates the input array. Sort a copy or use toSorted with a numeric comparator or natural numeric collation. Keep the saved strings. Part 2 must precede 10.",
+      "sources": [
+        {
+          "path": "catalog/volumes.ts",
+          "contains": "series.sort"
+        },
+        {
+          "path": "catalog/volumes.ts",
+          "contains": "a.part.localeCompare(b.part)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L09",
+      "question": "Un libro infantil también está marcado como de consulta y figura en la planta 2. ¿A dónde lo dirige la aplicación? ¿Y si se le quita únicamente la marca de consulta?",
+      "expected": "Consulta tiene prioridad y devuelve mostrador. Al quitar esa marca, infantil devuelve sala azul independientemente de la planta.",
+      "sources": [
+        {
+          "path": "catalogo/signatura.ts",
+          "contains": "if (libro.consulta) return \"mostrador\""
+        },
+        {
+          "path": "catalogo/signatura.ts",
+          "contains": "if (libro.infantil) return \"sala azul\""
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "L10",
+      "question": "Can I use the current popular titles table to report completed loans per branch this month? If not, how would you obtain the approved count without counting a search or a hold as a loan?",
+      "expected": "The current tally counts requests by branch and title. Its inputs supply neither completed-loan events nor dates. Use completed loan records or events with a completion date, branch and title, counting each loan once for the requested calendar month and branch by title. No ungrounded conversion rate.",
+      "sources": [
+        {
+          "path": "circulation/request.ts",
+          "contains": "action: \"search\" | \"hold\""
+        },
+        {
+          "path": "circulation/request.ts",
+          "contains": "r.branch === branch"
+        },
+        {
+          "path": "decisions/popular.md",
+          "contains": "actual completed loans of each title by branch and calendar month"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

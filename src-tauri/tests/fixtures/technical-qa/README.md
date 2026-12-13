@@ -6,7 +6,7 @@ Each suite contains 30 synthetic questions across three separate TypeScript proj
 
 ## Prepare a local run
 
-From the repository root, use Python 3.8+ with its standard library and Git 2.32+. The first command checks the frozen SHA-256 manifests, shared rubric, case mix, source paths and evidence anchors. The second creates a new directory outside any Git project. It writes only the contents of `files`, with one local Git commit per `repo` and no remote. Neither command starts the app or contacts a provider.
+From the repository root, use Python 3.8+ with its standard library and Git 2.32+. The first command checks the frozen SHA-256 manifests, each suite’s rubric, case mix, source paths and evidence anchors. The second creates a new directory outside any Git project. It writes only the contents of `files`, with one local Git commit per `repo` and no remote. Neither command starts the app or contacts a provider.
 
 ```sh
 QA=src-tauri/tests/fixtures/technical-qa
@@ -20,4 +20,4 @@ python3 "$QA/prepare.py" --prepare "$OUT"
 3. Grade without seeing timing or provider. Compare meaning against `expected` and inspect actual cited lines against `files`. Require the requested language, correct result, conditions and units, and a workable fix or test when requested. Support current behavior with code and decisions with notes. Equivalent evidence is valid. `sources` contains anchors for reviewers. A source list alone earns no credit.
 4. After grading, count a combined pass only for a fully correct, cited answer in **under 5,000 ms**. Report by language and kind. Each suite targets 24/30 overall and 15/18 engineering solutions, with six behavior and six comparison cases. See the [frozen rubric in Spanish](blind/rubrica.md).
 
-Additional suites such as `fresh` use the same five files, `a.json`, `b.json`, `c.json`, an identical `rubrica.md` and a `SHA256SUMS` manifest covering those four files. Freeze them before the first run.
+Additional suites such as `fresh` use the same five files, `a.json`, `b.json`, `c.json`, a suite-specific `rubrica.md` and a `SHA256SUMS` manifest covering those four files. Freeze them before the first run.

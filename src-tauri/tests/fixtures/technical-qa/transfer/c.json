@@ -1,0 +1,250 @@
+{
+  "files": {
+    "repo/estudio/racha.ts": "export function racha(dias: number[]) {\n  let total = 0;\n  let ultimo: number | undefined;\n  for (const dia of dias) {\n    total = ultimo === dia - 1 ? total + 1 : 1;\n    ultimo = dia;\n  }\n  return total;\n}\n",
+    "repo/course/progress.ts": "type Lesson = { id: string; optional: boolean };\n\nexport function completion(lessons: Lesson[], finished: string[]) {\n  return 100 * finished.length / lessons.length;\n}\n",
+    "repo/sesion/cola.ts": "type Tarjeta = { id: string; vence: number | null; suspendida: boolean };\n\nexport function colaDiaria(altas: Tarjeta[], hoy: number, cupo: number) {\n  return altas.filter(t => t.vence === null || t.vence < hoy)\n    .slice(0, cupo).map(t => t.id);\n}\n",
+    "repo/course/access.ts": "export function lessonAccess(groups: string[][], completed: string[]) {\n  return groups.flat().every(id => completed.includes(id));\n}\n",
+    "repo/vocabulario/correccion.ts": "export function coincide(intento: string, solucion: string) {\n  const limpiar = (s: string) => s.trim().toLowerCase();\n  return limpiar(intento) === limpiar(solucion);\n}\n",
+    "repo/quiz/options.ts": "export function markSelection(expected: string[], picked: string[]) {\n  return picked.length === expected.length &&\n    picked.every(choice => expected.includes(choice));\n}\n",
+    "repo/sesion/intervalo.ts": "export function proximoRepaso(intervalo: number, acierto: boolean, pista: boolean) {\n  if (!acierto) return 1;\n  const factor = pista ? 1.25 : 2;\n  return Math.min(30, Math.ceil(intervalo * factor));\n}\n",
+    "repo/quiz/history.ts": "export function practiceScore(attempts: (number | null)[]) {\n  const recent = attempts.filter(n => n !== null).slice(-3);\n  if (!recent.length) return null;\n  return Math.round(recent.reduce((s, n) => s + n, 0) / recent.length);\n}\n",
+    "repo/curso/diploma.ts": "export function diploma(proyecto: number, practicas: number, cuaderno: boolean) {\n  return cuaderno && Math.max(proyecto, practicas) >= 80;\n}\n",
+    "repo/quiz/hints.ts": "export function showHint(errorsByExercise: Record<string, number>, current: string) {\n  const errors = errorsByExercise[current] ?? 0;\n  return errors >= 2;\n}\n",
+    "notes/estudio/racha.md": "# Racha de estudio vigente\n\nEl calendario de cada estudiante avanza a medianoche de su zona local. La racha cuenta días consecutivos con actividad, como máximo una vez por fecha, y termina en la última fecha activa registrada. El orden de recepción no importa.\n",
+    "notes/policy/lessons.md": "# Lesson completion and prerequisites\n\nAn optional lesson never contributes to the course completion percentage. Use each required lesson once, even after replays. A course with no required lessons counts as complete.\n\nFor access to a new lesson, each prerequisite group must be satisfied. Completing any one lesson inside a group satisfies that group. No groups means free access.\n",
+    "notes/estudio/tarjetas.md": "# Sesiones de tarjetas\n\nLa cola diaria da prioridad a las tarjetas de repaso vencidas, desde la fecha de vencimiento más antigua. Después entran las nuevas en su orden de alta. Las suspendidas no participan en ninguna categoría.\n\nEl día de vencimiento ya cuenta como vencida.\n",
+    "notes/policy/answers.md": "# Current vocabulary marking\n\nIgnore surrounding whitespace and case. A learner may use either Unicode representation of the same accented character. A missing accent is a spelling error. Do not ignore internal spaces.\n\nFor exercises with several correct options, the selection must contain all and only the correct options. Repeated taps on a selected option do not add another answer.\n",
+    "notes/estudio/diploma.md": "# Requisitos acordados para el diploma\n\nHace falta obtener al menos 80 puntos en el proyecto final y entregar el cuaderno. La nota de las prácticas no sustituye al proyecto.\n\nLas pistas se pueden abrir después de dos respuestas incorrectas en el ejercicio actual.\n",
+    "notes/ideas/tutoria.md": "# Pendientes del grupo de tutores\n\nNo se ha votado la subida del mínimo del diploma a 85 puntos. La sugerencia de adelantar las pistas al primer error sigue en discusión.\n"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "question": "El registro de estudio recibe los días locales 7, 9, 8, 9 y 10 en ese orden. ¿Qué racha vemos y qué cambio aplicarías para obtener la racha acordada aunque lleguen duplicados y registros atrasados? Los días ya son enteros consecutivos de calendario.",
+      "expected": "Hoy 3 por las interrupciones del recorrido en orden de llegada. Ordenar numéricamente y eliminar duplicados antes del cálculo actual, o recorrer hacia atrás desde el máximo usando un conjunto. Días 7 a 10, racha 4.",
+      "sources": [
+        {
+          "path": "estudio/racha.ts",
+          "contains": "for (const dia of dias)"
+        },
+        {
+          "path": "estudio/racha.ts",
+          "contains": "ultimo === dia - 1 ? total + 1 : 1"
+        },
+        {
+          "path": "estudio/racha.md",
+          "contains": "como máximo una vez por fecha"
+        },
+        {
+          "path": "estudio/racha.md",
+          "contains": "El orden de recepción no importa"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C02",
+      "question": "A course has required lessons A, B and optional C. My completed lesson log reads A, A, C. What percentage do I see, and how should we calculate completion under the policy, including courses with no required lessons?",
+      "expected": "100 % actual. Intersección de identificadores terminados únicos con las obligatorias, dividida por el número de obligatorias. Solo A sobre dos, 50 %. Sin obligatorias, 100 %.",
+      "sources": [
+        {
+          "path": "course/progress.ts",
+          "contains": "100 * finished.length / lessons.length"
+        },
+        {
+          "path": "policy/lessons.md",
+          "contains": "optional lesson never contributes"
+        },
+        {
+          "path": "policy/lessons.md",
+          "contains": "each required lesson once"
+        },
+        {
+          "path": "policy/lessons.md",
+          "contains": "no required lessons counts as complete"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C03",
+      "question": "Hoy es día 12 y caben tres tarjetas. En orden de alta llegan N nueva, S suspendida que venció el 1, T que vence hoy y V que venció el 8. ¿Qué cola diaria sale y cómo la construirías según el acuerdo? Indica el orden corregido.",
+      "expected": "Hoy N,S,V. Excluir suspendidas, separar vencidas con fecha no nula y menor o igual a hoy de nuevas. Ordenar vencidas ascendentemente por fecha, añadir nuevas por alta y solo entonces recortar. V,T,N.",
+      "sources": [
+        {
+          "path": "sesion/cola.ts",
+          "contains": "t.vence === null || t.vence < hoy"
+        },
+        {
+          "path": "sesion/cola.ts",
+          "contains": ".slice(0, cupo)"
+        },
+        {
+          "path": "estudio/tarjetas.md",
+          "contains": "fecha de vencimiento más antigua"
+        },
+        {
+          "path": "estudio/tarjetas.md",
+          "contains": "Las suspendidas no participan"
+        },
+        {
+          "path": "estudio/tarjetas.md",
+          "contains": "El día de vencimiento ya cuenta"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C04",
+      "question": "A lesson has prerequisite groups [A, B] and [C, D]. I finished A and D. Why am I locked out? How would you implement the documented rule, and which incomplete example should still be denied?",
+      "expected": "La función aplana y exige todas las lecciones, faltan B y C. Aplicar every entre grupos y some dentro de cada uno. A y D permiten acceso. Dar ejemplo negativo explícito, p. ej. solo A y B deja vacío el grupo C,D.",
+      "sources": [
+        {
+          "path": "course/access.ts",
+          "contains": "groups.flat().every(id => completed.includes(id))"
+        },
+        {
+          "path": "policy/lessons.md",
+          "contains": "each prerequisite group must be satisfied"
+        },
+        {
+          "path": "policy/lessons.md",
+          "contains": "any one lesson inside a group"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C05",
+      "question": "La solución de vocabulario es «café» con é precompuesta. Escribo CAF seguido de E y un acento agudo combinante, con espacios alrededor. ¿Por qué falla y cómo lo arreglarías según el criterio de corrección sin aceptar «cafe»?",
+      "expected": "Elimina espacios de borde y cambia mayúsculas, pero falta normalización Unicode y las representaciones no son idénticas. Normalizar ambos lados a la misma forma canónica, NFC o NFD, manteniendo trim y minúsculas sin eliminar las marcas. El acento compuesto y descompuesto coincide y cafe no.",
+      "sources": [
+        {
+          "path": "vocabulario/correccion.ts",
+          "contains": "s.trim().toLowerCase()"
+        },
+        {
+          "path": "vocabulario/correccion.ts",
+          "contains": "limpiar(intento) === limpiar(solucion)"
+        },
+        {
+          "path": "policy/answers.md",
+          "contains": "either Unicode representation"
+        },
+        {
+          "path": "policy/answers.md",
+          "contains": "A missing accent is a spelling error"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C06",
+      "question": "In a multiple-answer exercise the correct options are A and B. What marks do selections [A, A] and [A, B, B] get now? How would you make both follow the marking policy and reject extra wrong options?",
+      "expected": "Ahora acepta A,A por longitud y pertenencia y rechaza A,B,B por longitud. Comparar conjuntos por igualdad, por ejemplo igual tamaño y todas las opciones elegidas pertenecen al esperado. Rechazar el primero y aceptar el segundo. Una opción errónea adicional invalida la respuesta.",
+      "sources": [
+        {
+          "path": "quiz/options.ts",
+          "contains": "picked.length === expected.length"
+        },
+        {
+          "path": "quiz/options.ts",
+          "contains": "picked.every(choice => expected.includes(choice))"
+        },
+        {
+          "path": "policy/answers.md",
+          "contains": "all and only the correct options"
+        },
+        {
+          "path": "policy/answers.md",
+          "contains": "do not add another answer"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C07",
+      "question": "Si el intervalo actual es de 23 días, ¿en cuántos días queda el próximo repaso al acertar con pista, acertar sin pista y fallar? Explica el redondeo y el tope.",
+      "expected": "29, 30 y 1 día. 28,75 se redondea hacia arriba, 46 se trunca al tope de 30, el fallo vuelve directamente a uno.",
+      "sources": [
+        {
+          "path": "sesion/intervalo.ts",
+          "contains": "if (!acierto) return 1"
+        },
+        {
+          "path": "sesion/intervalo.ts",
+          "contains": "pista ? 1.25 : 2"
+        },
+        {
+          "path": "sesion/intervalo.ts",
+          "contains": "Math.min(30, Math.ceil(intervalo * factor))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C08",
+      "question": "Practice attempts in chronological order are 95, 0, null, 81, null, 70. What practice score is reported, which attempts contribute, and what would an entirely null history show?",
+      "expected": "Se quitan los nulos antes de tomar las tres últimas notas. Cuenta el cero junto a 81 y 70. Media 151/3 redondeada al entero más cercano, 50. Solo nulos devuelve null.",
+      "sources": [
+        {
+          "path": "quiz/history.ts",
+          "contains": "attempts.filter(n => n !== null).slice(-3)"
+        },
+        {
+          "path": "quiz/history.ts",
+          "contains": "if (!recent.length) return null"
+        },
+        {
+          "path": "quiz/history.ts",
+          "contains": "Math.round(recent.reduce"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C09",
+      "question": "Con 79 en el proyecto final, 90 en prácticas y el cuaderno entregado, ¿obtengo el diploma en la app? Contrasta el resultado con el requisito acordado y el estado del posible cambio de mínimo.",
+      "expected": "La app sí por el máximo de ambas notas. El acuerdo requiere el propio proyecto con 80 o más además del cuaderno, por lo que no corresponde. Elevar el mínimo a 85 está pendiente de voto.",
+      "sources": [
+        {
+          "path": "curso/diploma.ts",
+          "contains": "cuaderno && Math.max(proyecto, practicas) >= 80"
+        },
+        {
+          "path": "estudio/diploma.md",
+          "contains": "al menos 80 puntos en el proyecto final"
+        },
+        {
+          "path": "ideas/tutoria.md",
+          "contains": "No se ha votado la subida del mínimo del diploma a 85"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "C10",
+      "question": "I made four mistakes on the previous exercise and one on this one. Can I open a hint now, and what happens after one more mistake here? Which rule is actually approved and what is still being discussed?",
+      "expected": "Ahora no y después sí. El código solo mira los errores del ejercicio actual y exige dos o más, igual que el acuerdo. Adelantarlo al primer error sigue en discusión.",
+      "sources": [
+        {
+          "path": "quiz/hints.ts",
+          "contains": "errorsByExercise[current] ?? 0"
+        },
+        {
+          "path": "quiz/hints.ts",
+          "contains": "errors >= 2"
+        },
+        {
+          "path": "estudio/diploma.md",
+          "contains": "dos respuestas incorrectas en el ejercicio actual"
+        },
+        {
+          "path": "ideas/tutoria.md",
+          "contains": "adelantar las pistas al primer error sigue en discusión"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

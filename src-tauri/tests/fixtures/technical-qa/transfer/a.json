@@ -1,0 +1,230 @@
+{
+  "files": {
+    "repo/receta/hidratacion.ts": "export function hidratacion(harina: number, agua: number, masaMadre: number) {\n  const pesoHumedo = agua + masaMadre;\n  return 100 * pesoHumedo / harina;\n}\n",
+    "repo/oven/runs.ts": "export function ovenRuns(programs: string[], traysPerRun: number) {\n  return Math.ceil(programs.length / traysPerRun);\n}\n",
+    "repo/receta/escalar.ts": "export function escalar(gramos: number[], base: number, piezas: number) {\n  const factor = Math.round(piezas / base);\n  return gramos.map(g => Math.round(g * factor));\n}\n",
+    "repo/delivery/boxes.ts": "type Drop = { route: string; size: string; units: number };\n\nexport function boxes(drops: Drop[], capacity: number) {\n  return drops.reduce((total, d) => total + Math.ceil(d.units / capacity), 0);\n}\n",
+    "repo/reparto/reservas.ts": "export function reservas(pedidos: number[], stock: number) {\n  const entregas = [];\n  for (const pedido of pedidos) {\n    if (pedido > stock) break;\n    entregas.push(pedido);\n    stock -= pedido;\n  }\n  return entregas;\n}\n",
+    "repo/pantry/flour.ts": "export function orderBags(neededKg: number, reserveKg: number, openKg: number,\n                          sealedBags: number, kgPerBag: number) {\n  const shortage = neededKg + reserveKg - openKg;\n  return Math.ceil(shortage / kgPerBag);\n}\n",
+    "repo/horno/etiqueta.ts": "export function minutosEtiqueta(peso: number, integral: boolean, vapor: boolean) {\n  const base = peso > 600 ? 34 : 24;\n  const extra = integral ? Math.ceil(peso / 250) : 0;\n  return base + extra + (vapor ? 4 : 0);\n}\n",
+    "repo/oven/sequence.ts": "export function ovenSequence(runs: { name: string; minutes: number; ready: boolean }[]) {\n  return runs.filter(r => r.ready).sort((a, b) => b.minutes - a.minutes)\n    .map(r => r.name);\n}\n",
+    "repo/mostrador/cesta.ts": "export function precioCesta(centimos: number, minutoDelDia: number, feria: boolean) {\n  const tarde = minutoDelDia >= 19 * 60 + 30;\n  return tarde && !feria ? Math.floor(centimos / 2) : centimos;\n}\n",
+    "repo/bakery/batches.ts": "export function customLoafBatches(loaves: number) {\n  const full = Array(Math.floor(loaves / 4)).fill(4);\n  return loaves % 4 ? [...full, loaves % 4] : full;\n}\n",
+    "notes/recetas/masa.md": "# Masa madre y porcentajes del obrador\n\nLa hidratación de la receta es el porcentaje de agua respecto al total de harina. Contamos también los aportes de la masa madre. En el obrador usamos un cultivo de partes iguales de harina y agua en peso.\n\nEn el escalado se multiplica cada ingrediente por la proporción de piezas. No se redondea la proporción. Se redondea cada peso al gramo más cercano una sola vez, al terminar.\n",
+    "notes/planificacion/horno.md": "# Oven runs · accepted\n\nEach tray is assigned a baking program. Different programs never share an oven run, even when there is room. Any trays with the same program can go together regardless of their place in the incoming list.\n\nPreheating is charged once per program per morning. It is not part of the minutes printed on an individual tray label.\n",
+    "notes/expedicion/reparto.md": "# Acuerdo sobre el reparto\n\nSe atienden las reservas confirmadas en orden de llegada. Cuando no caben todas las piezas de una reserva, se deja esa reserva completa para mañana y se continúa con las siguientes. No hay entregas parciales.\n\nCada ruta sale con sus propias cajas. El pan grande y el pan pequeño viajan siempre en cajas distintas. Dentro de cada tamaño se admite mezclar variedades de pan.\n",
+    "notes/compras/sacos.md": "# Buying flour\n\nUnopened bags and the open bag both count as available inventory. Only whole new bags may be ordered. The target reserve is stock to leave after production.\n",
+    "notes/mostrador/cierre.md": "# Acuerdos de mostrador\n\nLa cesta de fin de jornada pasa a mitad de precio a las 19:30 en punto. Los días de feria se mantiene el precio íntegro toda la tarde.\n",
+    "notes/ideas/feria.md": "# Ideas para la próxima feria\n\nSigue pendiente la propuesta de descontar también en feria. Sobre las hogazas por encargo se sugirió hacer lotes de seis. Aún no se ha acordado un tamaño de lote.\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "question": "En el obrador mezclo 900 g de harina, 600 g de agua y 200 g de masa madre. ¿Qué hidratación muestra la ficha, qué debería mostrar según la receta y cómo arreglarías el cálculo?",
+      "expected": "Hoy 800/900 × 100, aproximadamente 88,89 %. El cultivo aporta 100 g a cada lado. Usar 100 × (agua + masaMadre/2)/(harina + masaMadre/2), que da 70 %.",
+      "sources": [
+        {
+          "path": "receta/hidratacion.ts",
+          "contains": "pesoHumedo = agua + masaMadre"
+        },
+        {
+          "path": "receta/hidratacion.ts",
+          "contains": "100 * pesoHumedo / harina"
+        },
+        {
+          "path": "recetas/masa.md",
+          "contains": "partes iguales de harina y agua"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A02",
+      "question": "We can bake three trays per oven run. Today's programs in arrival order are rye, plain, rye, rye, plain, rye. How many runs does the planner show and how would you compute the minimum under the approved oven rules?",
+      "expected": "Hoy 2. Agrupar por programa sin limitarse a rachas, sumar los techos de cada cuenta dividida por la capacidad. Cuatro rye requieren dos tandas y dos plain requieren una, tres en total.",
+      "sources": [
+        {
+          "path": "oven/runs.ts",
+          "contains": "Math.ceil(programs.length / traysPerRun)"
+        },
+        {
+          "path": "planificacion/horno.md",
+          "contains": "Different programs never share an oven run"
+        },
+        {
+          "path": "planificacion/horno.md",
+          "contains": "regardless of their place"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A03",
+      "question": "Al escalar una receta de ocho piezas a tres desaparecen tanto los 101 g de semillas como los 37 g de aceite. ¿Qué lo provoca y qué pesos debería verificar una prueba tras aplicar el criterio del obrador?",
+      "expected": "Redondear 3/8 a cero antes de multiplicar anula los pesos. Usar 3/8 exacto y redondear al final por ingrediente. La prueba espera 38 g y 14 g con el redondeo de la función.",
+      "sources": [
+        {
+          "path": "receta/escalar.ts",
+          "contains": "Math.round(piezas / base)"
+        },
+        {
+          "path": "receta/escalar.ts",
+          "contains": "Math.round(g * factor)"
+        },
+        {
+          "path": "recetas/masa.md",
+          "contains": "No se redondea la proporción"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A04",
+      "question": "For route N we have two drops of 2 small loaves and one of 1 large loaf. Route S has a single drop of 2 small loaves. Boxes hold four each. What does the planner count, and how should packing change to minimize boxes under our delivery agreement?",
+      "expected": "Hoy calcula una por entrega, cuatro. Acumular unidades por ruta y tamaño y redondear hacia arriba por grupo. Una pequeña N, una grande N y una pequeña S, total tres.",
+      "sources": [
+        {
+          "path": "delivery/boxes.ts",
+          "contains": "total + Math.ceil(d.units / capacity)"
+        },
+        {
+          "path": "expedicion/reparto.md",
+          "contains": "Cada ruta sale con sus propias cajas"
+        },
+        {
+          "path": "expedicion/reparto.md",
+          "contains": "siempre en cajas distintas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A05",
+      "question": "Tengo 8 panes y reservas confirmadas de 5, 6, 2 y 1, por ese orden. ¿A quién atendemos ahora y qué cambio puntual de control de flujo harías para respetar el acuerdo de reparto? Indica el resultado corregido.",
+      "expected": "Solo la primera. Cambiar break por continue, o equivalente, sin consumir stock para el pedido de seis ni partirlo. Se atienden el primero, el tercero y el cuarto, de 5, 2 y 1.",
+      "sources": [
+        {
+          "path": "reparto/reservas.ts",
+          "contains": "if (pedido > stock) break"
+        },
+        {
+          "path": "reparto/reservas.ts",
+          "contains": "stock -= pedido"
+        },
+        {
+          "path": "expedicion/reparto.md",
+          "contains": "se continúa con las siguientes"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A06",
+      "question": "We need 37 kg of flour and want 5 kg left. We have two sealed 20 kg bags and 3 kg in the open one. What order does the system produce and how would you fix it for both surplus and shortage, including a test with a partial bag shortfall?",
+      "expected": "Pide dos sacos al ignorar los cerrados. Hay 43 kg, suficientes para 42. Restar ambos inventarios y usar máximo entre cero y el techo de la falta dividida por los kilos por saco. Dar una prueba concreta de falta fraccionaria, por ejemplo 40 de consumo más 5 de reserva y 43 disponibles requieren comprar 1.",
+      "sources": [
+        {
+          "path": "pantry/flour.ts",
+          "contains": "neededKg + reserveKg - openKg"
+        },
+        {
+          "path": "pantry/flour.ts",
+          "contains": "Math.ceil(shortage / kgPerBag)"
+        },
+        {
+          "path": "compras/sacos.md",
+          "contains": "Only whole new bags"
+        },
+        {
+          "path": "compras/sacos.md",
+          "contains": "both count as available"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A07",
+      "question": "¿Cuántos minutos marca la etiqueta del horno para un pan integral de 600 g con vapor y para uno blanco de 601 g sin vapor? Explica la diferencia.",
+      "expected": "31 y 34 minutos. 600 aún está en la base de 24 y añade 3 por integral y 4 por vapor. 601 entra en 34 sin extras.",
+      "sources": [
+        {
+          "path": "horno/etiqueta.ts",
+          "contains": "peso > 600 ? 34 : 24"
+        },
+        {
+          "path": "horno/etiqueta.ts",
+          "contains": "integral ? Math.ceil(peso / 250) : 0"
+        },
+        {
+          "path": "horno/etiqueta.ts",
+          "contains": "base + extra + (vapor ? 4 : 0)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A08",
+      "question": "The oven sequence gets oat 22, rye 35, corn 35 and wheat 40 minutes in that order. All except wheat are ready. Which names come back in order, and does the input array itself get rearranged?",
+      "expected": "Rye, corn, oat. Se filtra wheat antes de ordenar descendentemente con empate estable. La ordenación se aplica a la copia de filter y no reordena el original.",
+      "sources": [
+        {
+          "path": "oven/sequence.ts",
+          "contains": "runs.filter(r => r.ready).sort((a, b) => b.minutes - a.minutes)"
+        },
+        {
+          "path": "oven/sequence.ts",
+          "contains": ".map(r => r.name)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A09",
+      "question": "Una cesta vale 600 céntimos. ¿Cuánto marca exactamente a las 19:30 en un día normal y en feria? ¿Coincide con lo acordado o se aprobó ya la excepción que se propuso?",
+      "expected": "300 en día normal y 600 en feria. Aplica al alcanzar el umbral excepto feria, en línea con el acuerdo. Descontar en feria es propuesta pendiente.",
+      "sources": [
+        {
+          "path": "mostrador/cesta.ts",
+          "contains": "minutoDelDia >= 19 * 60 + 30"
+        },
+        {
+          "path": "mostrador/cesta.ts",
+          "contains": "tarde && !feria"
+        },
+        {
+          "path": "mostrador/cierre.md",
+          "contains": "Los días de feria se mantiene el precio íntegro"
+        },
+        {
+          "path": "ideas/feria.md",
+          "contains": "Sigue pendiente la propuesta de descontar también en feria"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A10",
+      "question": "For 14 custom loaves, what batch sizes do we generate in order? Is the batch size an approved requirement, and what did the fair proposal suggest instead?",
+      "expected": "4, 4, 4 y 2. Los cuatro son una decisión del código sin acuerdo formal. La propuesta sugiere seis y aún no está aprobada.",
+      "sources": [
+        {
+          "path": "bakery/batches.ts",
+          "contains": "Array(Math.floor(loaves / 4)).fill(4)"
+        },
+        {
+          "path": "bakery/batches.ts",
+          "contains": "[...full, loaves % 4]"
+        },
+        {
+          "path": "ideas/feria.md",
+          "contains": "hacer lotes de seis"
+        },
+        {
+          "path": "ideas/feria.md",
+          "contains": "Aún no se ha acordado un tamaño de lote"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

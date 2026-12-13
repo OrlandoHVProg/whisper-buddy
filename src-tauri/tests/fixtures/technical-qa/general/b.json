@@ -1,0 +1,230 @@
+{
+  "files": {
+    "repo/balanza/liquidacion.ts": "// Los dos pesos están expresados en gramos.\ntype Pesada = { bruto: number; tara: number };\n\nexport function kilosAcreditados(pesadas: Pesada[]) {\n  return pesadas.reduce((total, p) =>\n    total + Math.floor((p.bruto - p.tara) / 1000), 0);\n}\n",
+    "repo/depot/containers.ts": "type Bin = { id: string; material: string; space: number; closed: boolean };\n\n// Each load goes into a single bin. Space and volume are in litres.\nexport function chooseBin(bins: Bin[], material: string, volume: number) {\n  return bins.find(b => b.material === material && b.space >= volume)?.id;\n}\n",
+    "repo/punto/vales.ts": "type Vale = { numero: number; kilos: number; canjeado: boolean };\n\nexport function canjear(vales: Vale[], numero: number) {\n  const vale = vales.find(v => v.numero === numero);\n  if (!vale) return 0;\n  vale.canjeado = true;\n  return vale.kilos;\n}\n",
+    "repo/report/recovery.ts": "type Stream = { receivedKg: number; divertedKg: number };\n\nexport function recoveryRate(streams: Stream[]) {\n  const portions = streams.map(s => s.divertedKg / s.receivedKg);\n  return 100 * portions.reduce((a, b) => a + b, 0) / portions.length;\n}\n",
+    "repo/recogida/avisos.ts": "type Deposito = { id: string; nivel: number };\n\nexport function avisosDeRetirada(depositos: Deposito[]) {\n  return depositos.filter(d => d.nivel >= 80).map(d => d.id);\n}\n",
+    "repo/depot/unloading.ts": "// Load durations in minutes, arrivals in queue order.\nexport function unloadingPlan(durations: number[]) {\n  const bays: number[][] = [[], []];\n  for (let i = 0; i < durations.length; i++) {\n    bays[i % 2].push(durations[i]);\n  }\n  return bays;\n}\n",
+    "repo/balanza/creditos.ts": "type Entrega = { origen: string; kilos: number; revisada: boolean };\n\nexport function creditosDelBarrio(entregas: Entrega[], barrio: string) {\n  const kilos = entregas.filter(e => e.revisada && e.origen === barrio)\n    .reduce((s, e) => s + e.kilos, 0);\n  return Math.min(20, Math.floor(kilos / 4) * 3);\n}\n",
+    "repo/report/median.ts": "export function medianWait(minutes: number[]) {\n  if (!minutes.length) return null;\n  minutes.sort((a, b) => a - b);\n  return minutes[Math.floor(minutes.length / 2)];\n}\n",
+    "repo/punto/cierre.ts": "export function aceptaEntrega(minutosHastaCerrar: number, conCita: boolean) {\n  if (minutosHastaCerrar <= 0) return false;\n  return conCita || minutosHastaCerrar > 15;\n}\n",
+    "repo/report/returns.ts": "type Crate = { id: string; returned: boolean; cracked: boolean; washed: boolean };\n\nexport function reusable(crates: Crate[]) {\n  return crates.filter(c => c.returned && !c.cracked).map(c => c.id);\n}\n",
+    "notes/criterios/pesadas.md": "# Punto limpio · liquidación aprobada\n\nSe acredita la parte entera de los kilos netos de la visita completa. El recipiente no se acredita. Las fracciones de un kilo pueden sumar entre pesadas de una misma visita.\n\nCada vale tiene un número único dentro del punto limpio. Una vez canjeado no vuelve a generar kilos. Un vale inexistente genera cero.\n",
+    "notes/rules/intake.md": "# Sorting yard · adopted\n\nKeep each load intact. Select an open bin for the right material with the least free space left after unloading. If two bins tie, take the first in the incoming list. Reject the load when none is suitable.\n",
+    "notes/rules/reporting.md": "# Municipal recovery report · agreed\n\nRecovery is the percentage of all received mass diverted for recycling across streams combined. If the total received mass is zero, show no rate. A stream with no intake contributes no mass.\n",
+    "notes/criterios/retirada.md": "# Recogida · directriz en vigor\n\nEmitir una sola alerta por depósito al alcanzar o superar el 80 %. Volver a habilitar sus alertas únicamente después de bajar del 60 %. Un depósito nuevo comienza habilitado.\n",
+    "notes/criterios/cierre.md": "# Últimas entregas · acuerdo\n\nSin cita se aceptan entregas hasta quince minutos antes del cierre inclusive. Con cita se acepta mientras quede tiempo. Al alcanzar la hora de cierre no se admite a nadie.\n\nLa ampliación para visitantes sin cita hasta diez minutos antes aún no está aprobada.\n",
+    "notes/rules/crates.md": "# Reuse pool · approved\n\nA reusable crate has been returned, is intact and has been washed. Waiving the wash status for crates returned the same day was suggested and then withdrawn.\n"
+  },
+  "cases": [
+    {
+      "id": "Y01",
+      "question": "Una visita al punto limpio trae dos pesadas, una de 1900 gramos con 250 de tara y otra de 1600 con 100 de tara. ¿Cuántos kilos acredita ahora la balanza y cómo ajustarías la liquidación a la decisión del centro?",
+      "expected": "Se trunca cada neto antes de sumar y salen 1 + 1 = 2 kg. Sumar primero los netos de la visita, 1650 + 1500 = 3150 g, y truncar solo al convertir el total a kilos. Quedan 3 kg acreditados.",
+      "sources": [
+        {
+          "path": "balanza/liquidacion.ts",
+          "contains": "Math.floor((p.bruto - p.tara) / 1000)"
+        },
+        {
+          "path": "criterios/pesadas.md",
+          "contains": "parte entera de los kilos netos de la visita completa"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y02",
+      "question": "For a 12 litre glass load the yard lists three glass bins in order. A is closed with 12 litres free, B is open with 20, and C is open with 13. Which bin is chosen today and how would you select bins under the adopted policy, including ties?",
+      "expected": "La primera coincidencia es A porque no comprueba cierre. Considerar solo contenedores abiertos para ese material con capacidad suficiente. Escoger el de menor sobrante, conservando el primero en empates, por ejemplo actualizar solo ante mejora estricta. Debe ganar C con un litro libre.",
+      "sources": [
+        {
+          "path": "depot/containers.ts",
+          "contains": "bins.find(b => b.material === material && b.space >= volume)"
+        },
+        {
+          "path": "rules/intake.md",
+          "contains": "Select an open bin for the right material"
+        },
+        {
+          "path": "rules/intake.md",
+          "contains": "If two bins tie, take the first"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y03",
+      "question": "En un único terminal de canje del punto limpio pulsan dos veces seguidas el mismo vale de 7 kilos. ¿Cómo evitarías el doble abono sin alterar lo que pasa con números inexistentes? Dame una prueba que compruebe la repetición.",
+      "expected": "Hoy se marca canjeado pero se vuelve a devolver el peso en la segunda llamada. Comprobar si falta o ya se canjeó antes de acreditar y marcar solo el primer canje. Conservar cero por inexistente. Probar sobre el mismo estado un vale sin canjear de 7 kg y dos llamadas que devuelvan 7 y 0.",
+      "sources": [
+        {
+          "path": "punto/vales.ts",
+          "contains": "if (!vale) return 0"
+        },
+        {
+          "path": "punto/vales.ts",
+          "contains": "vale.canjeado = true"
+        },
+        {
+          "path": "punto/vales.ts",
+          "contains": "return vale.kilos"
+        },
+        {
+          "path": "criterios/pesadas.md",
+          "contains": "Una vez canjeado no vuelve a generar kilos"
+        },
+        {
+          "path": "criterios/pesadas.md",
+          "contains": "Un vale inexistente genera cero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y04",
+      "question": "A small stream recycles all 10 kg it receives while another recycles 30 of 90 kg. Why is the recovery percentage in our dashboard misleading? How would you calculate the agreed rate, including days with no intake?",
+      "expected": "Actualmente promedia 100 % y 33⅓ % con peso igual y da aproximadamente 66,67 %. El acuerdo pide 100 por la suma recuperada dividida por la recibida, 40/100 = 40 %. Si el total recibido es cero mostrar ausencia de tasa.",
+      "sources": [
+        {
+          "path": "report/recovery.ts",
+          "contains": "streams.map(s => s.divertedKg / s.receivedKg)"
+        },
+        {
+          "path": "report/recovery.ts",
+          "contains": "100 * portions.reduce((a, b) => a + b, 0) / portions.length"
+        },
+        {
+          "path": "rules/reporting.md",
+          "contains": "all received mass diverted for recycling across streams combined"
+        },
+        {
+          "path": "rules/reporting.md",
+          "contains": "show no rate"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y05",
+      "question": "Un depósito nuevo manda niveles sucesivos del 80, 84, 60, 83, 59 y 80 por ciento. ¿En qué lecturas hay aviso de retirada hoy y cómo evitarías repeticiones respetando la directriz de recogida?",
+      "expected": "Hoy avisa en cada lectura de 80 o más, las posiciones 1, 2, 4 y 6. Conservar por depósito el estado habilitado. Al alertar se deshabilita y solo se rearma por debajo de 60, sin incluir 60. Avisos correctos en primera y sexta lecturas.",
+      "sources": [
+        {
+          "path": "recogida/avisos.ts",
+          "contains": "depositos.filter(d => d.nivel >= 80)"
+        },
+        {
+          "path": "criterios/retirada.md",
+          "contains": "Emitir una sola alerta por depósito"
+        },
+        {
+          "path": "criterios/retirada.md",
+          "contains": "únicamente después de bajar del 60 %"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y06",
+      "question": "Unloading takes 20, 5, 6 and 7 minutes for four vehicles in queue order. How are they split between the two bays today? How would you make each new assignment go to the bay that will be free first, resolving ties in favor of bay zero, and when would both bays finish?",
+      "expected": "Hoy alterna por índice y da [20,6] y [5,7]. Recorrer la cola en orden y asignar a la menor suma de duración acumulada, eligiendo el primer muelle a igualdad. El primero recibe 20 y el segundo 5, 6 y 7. Terminan a los 20 y 18 minutos respectivamente, ambos libres tras 20 minutos.",
+      "sources": [
+        {
+          "path": "depot/unloading.ts",
+          "contains": "const bays: number[][] = [[], []]"
+        },
+        {
+          "path": "depot/unloading.ts",
+          "contains": "bays[i % 2].push(durations[i])"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y07",
+      "question": "Para los créditos del barrio tengo dos entregas revisadas de 13 y 15 kilos, una sin revisar de 8 y una revisada de 4 kilos de otro barrio. ¿Cuántos créditos obtiene este barrio con la función actual y dónde se aplica el límite?",
+      "expected": "Suma solo los 28 kg revisados del barrio. Hay siete grupos de cuatro kilos a tres créditos por grupo, 21, y aplica el tope de 20 créditos al total calculado.",
+      "sources": [
+        {
+          "path": "balanza/creditos.ts",
+          "contains": "e.revisada && e.origen === barrio"
+        },
+        {
+          "path": "balanza/creditos.ts",
+          "contains": "s + e.kilos"
+        },
+        {
+          "path": "balanza/creditos.ts",
+          "contains": "Math.min(20, Math.floor(kilos / 4) * 3)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Y08",
+      "question": "The queue report passes waiting times of 11, 2, 9 and 4 minutes to its median function. What value does it return, what does the caller see in the same list afterwards, and what happens for an empty list?",
+      "expected": "Ordena en el propio array a 2, 4, 9, 11. Devuelve 9 minutos por el índice 2, el central superior, sin promediar. Una lista vacía devuelve null.",
+      "sources": [
+        {
+          "path": "report/median.ts",
+          "contains": "if (!minutes.length) return null"
+        },
+        {
+          "path": "report/median.ts",
+          "contains": "minutes.sort((a, b) => a - b)"
+        },
+        {
+          "path": "report/median.ts",
+          "contains": "minutes[Math.floor(minutes.length / 2)]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Y09",
+      "question": "Quedan exactamente quince minutos para cerrar el punto limpio. ¿Admiten hoy una entrega sin cita y otra con cita? ¿Qué permite el acuerdo a esa hora y se ha aprobado ya la ampliación para quienes no reservan?",
+      "expected": "A quince minutos el programa rechaza sin cita por usar mayor estricto y acepta con cita. El acuerdo admite las dos al incluir el límite. La ampliación a diez minutos continúa sin aprobar.",
+      "sources": [
+        {
+          "path": "punto/cierre.ts",
+          "contains": "conCita || minutosHastaCerrar > 15"
+        },
+        {
+          "path": "criterios/cierre.md",
+          "contains": "hasta quince minutos antes del cierre inclusive"
+        },
+        {
+          "path": "criterios/cierre.md",
+          "contains": "Con cita se acepta mientras quede tiempo"
+        },
+        {
+          "path": "criterios/cierre.md",
+          "contains": "hasta diez minutos antes aún no está aprobada"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Y10",
+      "question": "Two intact crates were returned today, but only crate B was washed and crate A is still unwashed. Which ones are marked reusable in the current report, what is allowed by the reuse pool, and what became of the same-day exception?",
+      "expected": "Hoy pasan A y B al comprobar únicamente devolución y ausencia de grietas. El acuerdo permite solo B porque exige lavado. La propuesta de eximir devoluciones del día fue retirada.",
+      "sources": [
+        {
+          "path": "report/returns.ts",
+          "contains": "c.returned && !c.cracked"
+        },
+        {
+          "path": "rules/crates.md",
+          "contains": "is intact and has been washed"
+        },
+        {
+          "path": "rules/crates.md",
+          "contains": "was suggested and then withdrawn"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

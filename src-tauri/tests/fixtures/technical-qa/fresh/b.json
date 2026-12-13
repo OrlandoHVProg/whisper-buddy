@@ -1,0 +1,198 @@
+{
+  "files": {
+    "repo/pruebas/resultado.ts": "type Estado = \"correcta\" | \"fallida\" | \"omitida\"\n\nexport function loteCorrecto(estados: Estado[]) {\n  return estados.length > 0 && !estados.includes(\"fallida\")\n}\n",
+    "repo/runner/shards.ts": "// Both the test position and the worker number start at zero.\nexport function assigned(position: number, workers: number) {\n  return position % (workers - 1)\n}\n",
+    "repo/pruebas/repeticion.ts": "type Motivo = \"conexion\" | \"asercion\" | \"entorno\"\n\nexport function demoraMs(motivo: Motivo, intento: number) {\n  if (motivo === \"asercion\" || intento > 3) return null\n  return Math.min(1500, 500 * intento)\n}\n",
+    "repo/runner/plan.ts": "type Dependencies = Record<string, string[]>\n\n// Every referenced task has a key in the dependency map.\nexport function plan(task: string, deps: Dependencies): string[] {\n  return [...deps[task].flatMap(d => plan(d, deps)), task]\n}\n",
+    "repo/informes/publicar.ts": "type Resultado = { rama: string; revision: string; estado: string }\ntype Panel = { guardar(rama: string, estado: string): Promise<void> }\n\n// guardar sustituye el estado de la rama aunque el resultado sea de otra revisión.\nexport async function publicar(panel: Panel, r: Resultado) {\n  await panel.guardar(r.rama, r.estado)\n}\n",
+    "repo/checks/review.ts": "type Review = { author: string; accepted: boolean }\n\nexport function reviewed(reviews: Review[]) {\n  return reviews.filter(r => r.accepted).length >= 2\n}\n",
+    "repo/informes/duracion.ts": "type Paso = { inicioMs: number; finMs: number | null }\n\nexport function segundosFacturados(pasos: Paso[]) {\n  let total = 0\n  for (const p of pasos) {\n    if (p.finMs !== null) total += Math.ceil((p.finMs - p.inicioMs) / 1000)\n  }\n  return total\n}\n",
+    "repo/checks/flaky.ts": "type Run = { test: string; ok: boolean }\n\nexport function unstable(runs: Run[]) {\n  return runs.filter(r => !r.ok).map(r => r.test)\n}\n",
+    "repo/pruebas/observador.ts": "type Cambios = {\n  conectar(f: (ruta: string) => void): void\n  desconectar(f: (ruta: string) => void): void\n}\n\n// Se desconecta únicamente la misma instancia de función que se conectó.\nexport function vigilar(origen: Cambios, ejecutar: (ruta: string) => void) {\n  origen.conectar(ruta => ejecutar(ruta))\n  return () => origen.desconectar(ruta => ejecutar(ruta))\n}\n",
+    "repo/runner/elapsed.ts": "type Step = { job: string; durationMs: number }\n\nexport function workMs(steps: Step[]) {\n  return steps.reduce((total, step) => total + step.durationMs, 0)\n}\n",
+    "notes/politicas/lotes.md": "# Resultado del lote de pruebas\n\nAprobado. Para dar por correcto un lote debe haberse ejecutado bien al menos una prueba y no puede haber fallos. Las omitidas por sí solas no bastan.\n",
+    "notes/standards/plan.md": "# Runner plan\n\nApproved. Schedule each reachable task once, after all its dependencies. The planner must report a dependency cycle as an error.\n",
+    "notes/politicas/panel.md": "# Estado de la rama\n\nAcuerdo para la publicación de resultados. El panel de una rama solo debe mostrar estados de la revisión que en ese momento encabeza la rama. El identificador de revisión es opaco.\n",
+    "notes/standards/review.md": "# Review checks\n\nApproved. Two distinct reviewers must accept the change. Raising the minimum to three distinct reviewers is a proposal only.\n",
+    "notes/standards/flaky.md": "# Instability report\n\nDecision. List a test as unstable exactly once if this build contains both a passing and a failing run of that test. A consistently failing test belongs elsewhere.\n",
+    "notes/politicas/observador.md": "# Observación local de pruebas\n\nAprobado. Cerrar el modo de observación deja de lanzar pruebas ante nuevos cambios de archivo. El resto de los observadores registrados deben seguir funcionando.\n"
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "question": "Un lote de pruebas solo contiene dos omitidas. ¿Lo da por bueno el programa y qué dice la política aprobada? ¿En qué coinciden si una pasa y la otra se omite?",
+      "expected": "Con dos omitidas el programa acepta porque la lista no está vacía y no hay fallos, pero la política exige al menos un éxito. Con un éxito y una omitida ambos aceptan.",
+      "sources": [
+        {
+          "path": "pruebas/resultado.ts",
+          "contains": "estados.length > 0 && !estados.includes(\"fallida\")"
+        },
+        {
+          "path": "politicas/lotes.md",
+          "contains": "al menos una prueba"
+        },
+        {
+          "path": "politicas/lotes.md",
+          "contains": "no puede haber fallos"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "R02",
+      "question": "The runner has three workers but worker 2 never receives a test. How would you fix the assignment so it also works with a single worker? Show the assigned workers for test positions 0 through 3 with three workers.",
+      "expected": "The current divisor is workers minus one, so two residues for three workers and an invalid remainder for one. Use the remainder by the positive worker count. Positions 0,1,2,3 assign to 0,1,2,0. A single worker gets everything as 0.",
+      "sources": [
+        {
+          "path": "runner/shards.ts",
+          "contains": "position % (workers - 1)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R03",
+      "question": "Para un fallo de conexión, ¿qué demora devuelve el tercer intento y qué devuelve el cuarto? ¿Qué pasaría en el primer intento ante un fallo de aserción?",
+      "expected": "En conexión, el tercero devuelve 1500 ms y el cuarto null por superar tres. Para aserción el primer intento ya devuelve null.",
+      "sources": [
+        {
+          "path": "pruebas/repeticion.ts",
+          "contains": "motivo === \"asercion\" || intento > 3"
+        },
+        {
+          "path": "pruebas/repeticion.ts",
+          "contains": "Math.min(1500, 500 * intento)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "R04",
+      "question": "Planning the build repeats a shared dependency and never finishes when two tasks depend on each other. How would you fix the recursive planner to satisfy the approved scheduling rule in both cases?",
+      "expected": "Recursion tracks neither completed tasks nor the active path. Use two states or sets to report a cycle when a node is already on the path and skip completed tasks. Emit after dependencies. An equivalent topological sort with cycle detection and unique reachable tasks is valid.",
+      "sources": [
+        {
+          "path": "runner/plan.ts",
+          "contains": "deps[task].flatMap(d => plan(d, deps))"
+        },
+        {
+          "path": "standards/plan.md",
+          "contains": "each reachable task once"
+        },
+        {
+          "path": "standards/plan.md",
+          "contains": "report a dependency cycle as an error"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R05",
+      "question": "El informe de una revisión antigua termina después que el de la actual y cambia a rojo el panel de la rama. ¿Qué cambio harías para impedirlo, incluso si la rama avanza justo al publicar?",
+      "expected": "Hoy se guarda por rama sin validar revisión. Pasar la revisión y condicionar el guardado en el mismo paso atómico a que siga siendo la cabecera de esa rama, o guardar por rama y revisión y leer solo la vigente. La identidad no se ordena por comparación de los identificadores. Leer y luego guardar sin protección no cierra la carrera.",
+      "sources": [
+        {
+          "path": "informes/publicar.ts",
+          "contains": "await panel.guardar(r.rama, r.estado)"
+        },
+        {
+          "path": "politicas/panel.md",
+          "contains": "la revisión que en ese momento encabeza la rama"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R06",
+      "question": "The same reviewer submitted two accepted reviews. Does the review check pass in code, under the approved rule, or under the proposal?",
+      "expected": "It passes in code because two accepted entries are counted. There is only one distinct reviewer, so it fails both the approved minimum of two and proposed minimum of three distinct reviewers.",
+      "sources": [
+        {
+          "path": "checks/review.ts",
+          "contains": "reviews.filter(r => r.accepted).length >= 2"
+        },
+        {
+          "path": "standards/review.md",
+          "contains": "Two distinct reviewers"
+        },
+        {
+          "path": "standards/review.md",
+          "contains": "three distinct reviewers is a proposal"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "R07",
+      "question": "En el informe de duración hay dos pasos terminados de 1.100 ms y 700 ms y otro que aún no ha terminado. ¿Cuántos segundos se facturan ahora y en qué momento se redondea?",
+      "expected": "Se excluye el paso sin finalizar. Se redondea hacia arriba por paso terminado antes de sumar, así que son dos más uno, tres segundos.",
+      "sources": [
+        {
+          "path": "informes/duracion.ts",
+          "contains": "p.finMs !== null"
+        },
+        {
+          "path": "informes/duracion.ts",
+          "contains": "Math.ceil((p.finMs - p.inicioMs) / 1000)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "R08",
+      "question": "A test that always fails is showing up several times in the instability report. How would you make the report match the decision if one build can contain any number of runs per test?",
+      "expected": "The current function lists every failure. For each test within the build track whether it has passed and failed. Return each such test once, excluding always-failing and always-passing tests. Set intersection or equivalent grouping is valid.",
+      "sources": [
+        {
+          "path": "checks/flaky.ts",
+          "contains": "runs.filter(r => !r.ok).map(r => r.test)"
+        },
+        {
+          "path": "standards/flaky.md",
+          "contains": "exactly once"
+        },
+        {
+          "path": "standards/flaky.md",
+          "contains": "both a passing and a failing run"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R09",
+      "question": "Al salir del modo de observación las pruebas se siguen lanzando al cambiar un archivo. ¿Por qué no se desconecta el observador y cómo lo arreglarías sin quitar los de otras ventanas?",
+      "expected": "Se crean funciones flecha distintas y desconectar exige la misma instancia. Guardar la referencia de la función en la invocación de vigilar y pasarla al conectar y al desconectar. No eliminar otros observadores.",
+      "sources": [
+        {
+          "path": "pruebas/observador.ts",
+          "contains": "misma instancia"
+        },
+        {
+          "path": "pruebas/observador.ts",
+          "contains": "origen.conectar(ruta => ejecutar(ruta))"
+        },
+        {
+          "path": "pruebas/observador.ts",
+          "contains": "origen.desconectar(ruta => ejecutar(ruta))"
+        },
+        {
+          "path": "politicas/observador.md",
+          "contains": "El resto de los observadores registrados deben seguir funcionando"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R10",
+      "question": "Our work counter shows 120 seconds for a build. Can we promise that doubling the workers will finish it in 60 seconds? How would you measure the real wall-clock improvement?",
+      "expected": "No. The counter sums step durations, not elapsed time or parallelism. Benchmark comparable builds with both worker counts, measuring actual start-to-finish time for each and comparing the durations. The sum alone cannot establish the effect.",
+      "sources": [
+        {
+          "path": "runner/elapsed.ts",
+          "contains": "total + step.durationMs"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}
