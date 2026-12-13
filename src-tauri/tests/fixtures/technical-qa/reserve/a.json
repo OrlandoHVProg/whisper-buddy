@@ -1,0 +1,257 @@
+{
+  "files": {
+    "repo/ronda/cartones.ts": "export type Intento = {\n  dorsal: number;\n  bloque: string;\n  ordinal: number;\n  zona: boolean;\n  cima: boolean;\n  anulado: boolean;\n};\n\n// El juez entrega los intentos de un escalador en un solo bloque.\nexport function registro(intento: Intento[]) {\n  const validos = intento.filter(i => !i.anulado);\n  const cima = validos.findIndex(i => i.cima);\n  const zona = validos.findIndex(i => i.zona || i.cima);\n  return { intentosCima: cima + 1, intentosZona: zona + 1 };\n}\n",
+    "repo/ronda/clasificacion.ts": "export type Marca = {\n  dorsal: number;\n  cimas: number;\n  zonas: number;\n  intentosCima: number;\n  intentosZona: number;\n};\n\nexport function comparar(a: Marca, b: Marca) {\n  return b.cimas - a.cimas || b.zonas - a.zonas ||\n    a.intentosCima - b.intentosCima || a.intentosZona - b.intentosZona;\n}\n\nexport function pasanAFinal(marcas: Marca[], plazas: number) {\n  return [...marcas].sort(comparar).slice(0, plazas);\n}\n",
+    "repo/jueces/terminal.ts": "type Parte = {\n  terminal: string;\n  secuencia: number;\n  dorsal: number;\n  bloque: string;\n  resultado: string;\n};\n\nexport function incorporar(recibidos: Parte[], lote: Parte[]) {\n  const vistos = new Set(recibidos.map(p => p.secuencia));\n  return recibidos.concat(lote.filter(p => !vistos.has(p.secuencia)));\n}\n",
+    "repo/sala/rotacion.ts": "export function bloqueDeTurno(inicial: number, turno: number, cantidad: number) {\n  return (inicial + turno) % cantidad;\n}\n\nexport function rondaEnCurso(segundos: number, escalada: number, traslado: number) {\n  const ciclo = escalada + traslado;\n  const turno = Math.floor(segundos / ciclo);\n  return { turno, enBloque: segundos % ciclo < escalada };\n}\n",
+    "repo/sala/intentos.ts": "type Reloj = { inicio: number; duracion: number; pausas: [number, number][] };\n\nexport function restaEnBloque(reloj: Reloj, ahora: number) {\n  const pausa = reloj.pausas.reduce((s, [ini, fin]) => s + fin - ini, 0);\n  return Math.max(0, reloj.duracion - (ahora - reloj.inicio) + pausa);\n}\n",
+    "repo/publico/marcador.ts": "type Inscripcion = {\n  dorsal: number;\n  alias: string;\n  club: string;\n  privado: boolean;\n  puntos: number;\n};\n\nexport function marcadorPublico(filas: Inscripcion[]) {\n  return filas.map(f => ({\n    dorsal: f.dorsal,\n    nombre: f.privado ? 'Participante' : f.alias,\n    club: f.club,\n    puntos: f.puntos\n  }));\n}\n",
+    "repo/ronda/clubes.ts": "type Ficha = { club: string; puntos: number; baja: boolean };\n\nexport function puntosDelClub(fichas: Ficha[], club: string) {\n  return fichas.filter(f => f.club === club && !f.baja)\n    .map(f => f.puntos)\n    .sort((a, b) => b - a)\n    .slice(0, 3)\n    .reduce((s, puntos) => s + puntos, 0);\n}\n",
+    "repo/jueces/reclamacion.ts": "export function admitirReclamacion(publicada: number, llegada: number, cerrada: boolean) {\n  const plazoSegundos = 12 * 60;\n  return !cerrada && llegada >= publicada && llegada - publicada <= plazoSegundos;\n}\n",
+    "repo/sala/salida.ts": "export function ordenDeSalida(dorsales: number[], sembrados: number[]) {\n  const preferentes = new Set(sembrados);\n  const libres = dorsales.filter(d => !preferentes.has(d));\n  return libres.concat(dorsales.filter(d => preferentes.has(d)).reverse());\n}\n",
+    "repo/ronda/valor.ts": "export function puntosDelBloque(cima: boolean, zona: boolean, intentos: number) {\n  if (!cima && !zona) return 0;\n  const base = cima ? 25 : 10;\n  return Math.max(0, base - Math.max(0, intentos - 1) * 0.1);\n}\n",
+    "notes/acuerdos/deportiva.md": "# Liga de bloque · reglamento ratificado\n\nEl orden de los intentos de un cartón lo determina su ordinal en la pared. Una anulación no gasta intento. Una cima acredita la zona incluso si el juez no la marcó aparte.\n\nPara la final pasan también todos los empatados en el último puesto disponible. El dorsal solo tiene valor identificativo. En clubes cuentan como máximo las tres mejores puntuaciones en activo de cada entidad.\n",
+    "notes/acuerdos/recepcion.md": "# Mesa de jueces · protocolo en vigor\n\nCada terminal lleva una secuencia local y puede reenviar partes al recuperar cobertura. La secuencia no vuelve a empezar durante la prueba. Dos intentos distintos pueden tener exactamente el mismo resultado. La mesa archiva cada parte una sola vez.\n\nUna reclamación de ronda se admite desde la publicación y hasta cumplir doce minutos inclusive, siempre que la ronda siga abierta.\n",
+    "notes/acuerdos/sala.md": "# Organización de los turnos · aprobado\n\nEn la rotación, los puestos de escalada y los descansos fijos ocupan turnos de la misma duración. Un cierre temporal deja el puesto como descanso. No se adelanta a nadie.\n\nEn una incidencia técnica se devuelve exclusivamente el tiempo durante el que estuvo interrumpida la escalada de ese participante.\n",
+    "notes/acuerdos/publico.md": "# Pantalla de resultados · alcance aprobado\n\nLa clasificación pública mantiene dorsal y puntuación en todas las filas. En modo privado se ocultan tanto la identidad del participante como el nombre de su club. El acta interna conserva los datos de inscripción.\n",
+    "notes/ideas/proxima-temporada.md": "# Cambios todavía a estudio\n\nSe ha propuesto que el plazo de reclamaciones suba a quince minutos. Está pendiente de votación. Para el orden de salida se estudia sortear a los cabezas de serie en vez de colocarlos al final. No se ha adoptado aún un criterio de orden dentro de ese grupo.\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "question": "En un cartón del mismo bloque llegan primero la cima del tercer intento y después un fallo válido del primero y una zona anulada del segundo. ¿Qué guardamos hoy y cómo corregirías el recuento conforme al reglamento?",
+      "expected": "Hoy se registra 1 para cima y 1 para zona porque el primer registro recibido ya es cima e implica zona. Ordenar por ordinal numérico y contar posiciones entre los válidos, excluyendo el segundo intento anulado. Quedan un fallo y la cima, así que ambas marcas deben ser 2. El ordinal bruto 3 tampoco vale.",
+      "sources": [
+        {
+          "path": "ronda/cartones.ts",
+          "contains": "const validos = intento.filter(i => !i.anulado);"
+        },
+        {
+          "path": "ronda/cartones.ts",
+          "contains": "validos.findIndex(i => i.cima)"
+        },
+        {
+          "path": "ronda/cartones.ts",
+          "contains": "validos.findIndex(i => i.zona || i.cima)"
+        },
+        {
+          "path": "ronda/cartones.ts",
+          "contains": "intentosCima: cima + 1, intentosZona: zona + 1"
+        },
+        {
+          "path": "acuerdos/deportiva.md",
+          "contains": "su ordinal en la pared"
+        },
+        {
+          "path": "acuerdos/deportiva.md",
+          "contains": "Una anulación no gasta intento"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A02",
+      "question": "A qualifier has two final places. One climber wins outright and the next three have identical marks on every sporting criterion. How would you make the cut follow the league decision for this and arbitrary fields?",
+      "expected": "La selección actual corta a dos. Deben pasar los cuatro. Ordenar con el comparador deportivo y prolongar el corte mientras haya empate con la última marca admitida, o usar rangos deportivos equivalentes. Comparar todos los criterios, sin añadir el dorsal. Evitar el acceso fuera de rango si no hay plazas, la lista está vacía o ya pasan todos.",
+      "sources": [
+        {
+          "path": "ronda/clasificacion.ts",
+          "contains": "sort(comparar).slice(0, plazas)"
+        },
+        {
+          "path": "ronda/clasificacion.ts",
+          "contains": "b.cimas - a.cimas || b.zonas - a.zonas"
+        },
+        {
+          "path": "ronda/clasificacion.ts",
+          "contains": "a.intentosCima - b.intentosCima || a.intentosZona - b.intentosZona"
+        },
+        {
+          "path": "acuerdos/deportiva.md",
+          "contains": "pasan también todos los empatados"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A03",
+      "question": "Al sincronizar los partes de los jueces, a veces desaparece un intento y a veces se duplica. ¿Cómo explicarías ambos síntomas y qué cambio y prueba propondrías sin confundir dos intentos con igual resultado?",
+      "expected": "Hoy la secuencia sola colisiona entre terminales y el conjunto solo contiene recepciones anteriores, así que dos copias nuevas en el lote se cuelan. Durante una prueba usar identidad terminal y secuencia, inicializar desde lo archivado y registrar cada clave nueva al aceptarla, o unicidad equivalente. Ejemplo con A7 existente, B7 dos veces y B8 de igual resultado, conservar A7 B7 B8 una vez cada uno incluso al repetir.",
+      "sources": [
+        {
+          "path": "jueces/terminal.ts",
+          "contains": "new Set(recibidos.map(p => p.secuencia))"
+        },
+        {
+          "path": "jueces/terminal.ts",
+          "contains": "lote.filter(p => !vistos.has(p.secuencia))"
+        },
+        {
+          "path": "acuerdos/recepcion.md",
+          "contains": "Cada terminal lleva una secuencia local"
+        },
+        {
+          "path": "acuerdos/recepcion.md",
+          "contains": "cada parte una sola vez"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A04",
+      "question": "The wall has five stations numbered 0 through 4. Station 2 is temporarily closed. A climber starts on 1 at turn zero. How would you adapt the rotation under the approved rules, and what should the first six turns look like?",
+      "expected": "La función calcula un puesto por desplazamiento modular sin modelar cierres. Mantener el ciclo original de cinco y comprobar el puesto calculado contra los cierres vigentes del turno, devolviendo descanso al caer en uno. Para turnos 0 a 5 la secuencia es 1, descanso, 3, 4, 0, 1. No compactar el circuito.",
+      "sources": [
+        {
+          "path": "sala/rotacion.ts",
+          "contains": "(inicial + turno) % cantidad"
+        },
+        {
+          "path": "acuerdos/sala.md",
+          "contains": "Un cierre temporal deja el puesto como descanso"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A05",
+      "question": "El reloj del bloque parte de 120 segundos en el instante 0. A los 70 segundos los jueces han anotado interrupciones de 10 a 30 y de 25 a 40. ¿Qué queda según el programa y cómo harías que los partes solapados devuelvan el tiempo justo?",
+      "expected": "La suma independiente añade 20 y 15 a los 50 restantes, devuelve 85 segundos. Usar la duración de la unión dentro del tiempo transcurrido, por ejemplo ordenar intervalos y fusionar los que solapan antes de sumar. Una sola interrupción de 10 a 40 devuelve 30 segundos y deja 80.",
+      "sources": [
+        {
+          "path": "sala/intentos.ts",
+          "contains": "reloj.pausas.reduce((s, [ini, fin]) => s + fin - ini, 0)"
+        },
+        {
+          "path": "sala/intentos.ts",
+          "contains": "reloj.duracion - (ahora - reloj.inicio) + pausa"
+        },
+        {
+          "path": "acuerdos/sala.md",
+          "contains": "exclusivamente el tiempo durante el que estuvo interrumpida"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A06",
+      "question": "A private entrant can still be identified on the public leaderboard by a small club. What should change in the data we send to the display under our agreement? Give a regression check that also protects the original entry.",
+      "expected": "Se anonimiza el alias pero se copia el club. Construir una proyección pública que suprima o neutralice también el club privado conservando dorsal y puntos, sin modificar la inscripción interna. Comprobar que la salida privada no contiene alias ni club reales y mantiene las marcas, y que la entrada sigue intacta. Ocultarlo solo visualmente es insuficiente.",
+      "sources": [
+        {
+          "path": "publico/marcador.ts",
+          "contains": "f.privado ? 'Participante' : f.alias"
+        },
+        {
+          "path": "publico/marcador.ts",
+          "contains": "club: f.club"
+        },
+        {
+          "path": "acuerdos/publico.md",
+          "contains": "mantiene dorsal y puntuación"
+        },
+        {
+          "path": "acuerdos/publico.md",
+          "contains": "se ocultan tanto la identidad del participante como el nombre de su club"
+        },
+        {
+          "path": "acuerdos/publico.md",
+          "contains": "El acta interna conserva"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A07",
+      "question": "En una rotación con 180 segundos de escalada y 45 de traslado, ¿qué número de turno y qué estado de escalada devuelve la sala justo en los segundos 180 y 225 desde el inicio?",
+      "expected": "El ciclo dura 225 segundos. A 180 la división entera da turno 0 y el resto ya no es menor que 180, enBloque falso. A 225 empieza turno 1, resto 0 y enBloque verdadero.",
+      "sources": [
+        {
+          "path": "sala/rotacion.ts",
+          "contains": "const ciclo = escalada + traslado"
+        },
+        {
+          "path": "sala/rotacion.ts",
+          "contains": "Math.floor(segundos / ciclo)"
+        },
+        {
+          "path": "sala/rotacion.ts",
+          "contains": "segundos % ciclo < escalada"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A08",
+      "question": "A club has active scores of 7, 18, 18 and 12 and a withdrawn score of 30. A different club has a 25. What total does the team scoreboard compute for the first club and why?",
+      "expected": "Filtra el club y las bajas, ordena de mayor a menor, toma tres sin deduplicar y suma 18+18+12 = 48 puntos. No cuentan 7, 30 ni 25.",
+      "sources": [
+        {
+          "path": "ronda/clubes.ts",
+          "contains": "f.club === club && !f.baja"
+        },
+        {
+          "path": "ronda/clubes.ts",
+          "contains": ".sort((a, b) => b - a)"
+        },
+        {
+          "path": "ronda/clubes.ts",
+          "contains": ".slice(0, 3)"
+        },
+        {
+          "path": "ronda/clubes.ts",
+          "contains": ".reduce((s, puntos) => s + puntos, 0)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A09",
+      "question": "Una ronda sigue abierta y llegan reclamaciones a los doce y a los catorce minutos exactos desde la publicación. ¿Qué admite el programa, qué respalda la mesa y en qué quedó la ampliación del plazo?",
+      "expected": "Acepta la de 12 inclusive y rechaza la de 14 porque el límite es 720 segundos con ronda abierta. El protocolo coincide. Los 15 minutos son propuesta pendiente de votación.",
+      "sources": [
+        {
+          "path": "jueces/reclamacion.ts",
+          "contains": "const plazoSegundos = 12 * 60"
+        },
+        {
+          "path": "jueces/reclamacion.ts",
+          "contains": "!cerrada && llegada >= publicada && llegada - publicada <= plazoSegundos"
+        },
+        {
+          "path": "acuerdos/recepcion.md",
+          "contains": "hasta cumplir doce minutos inclusive"
+        },
+        {
+          "path": "ideas/proxima-temporada.md",
+          "contains": "plazo de reclamaciones suba a quince minutos"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A10",
+      "question": "The start list arrives as 8, 3, 7, 5 and the seeds are 8 and 7. In what order will they climb today? Is the tie order within the seeded group an adopted rule, or has the draw already been approved?",
+      "expected": "Salen 3, 5, 7, 8. Se conservan los no sembrados en su orden y se invierte el subconjunto sembrado según la lista de entrada. El sorteo sigue en estudio y el orden interno no es una regla acordada.",
+      "sources": [
+        {
+          "path": "sala/salida.ts",
+          "contains": "dorsales.filter(d => !preferentes.has(d))"
+        },
+        {
+          "path": "sala/salida.ts",
+          "contains": "libres.concat(dorsales.filter(d => preferentes.has(d)).reverse())"
+        },
+        {
+          "path": "ideas/proxima-temporada.md",
+          "contains": "se estudia sortear a los cabezas de serie"
+        },
+        {
+          "path": "ideas/proxima-temporada.md",
+          "contains": "No se ha adoptado aún un criterio de orden"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

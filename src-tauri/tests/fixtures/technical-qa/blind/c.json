@@ -1,0 +1,227 @@
+{
+  "files": {
+    "repo/editor/rejilla.ts": "export function ajustarRejilla(distanciaPx: number, alt: boolean) {\n  if (alt) return false\n  return distanciaPx < 4\n}\n",
+    "repo/editor/undo.ts": "type Layer = { name: string; opacity: number }\ntype DocumentState = { layers: Layer[] }\n\nexport function remember(doc: DocumentState) {\n  return { ...doc }\n}\n\nexport function fade(doc: DocumentState, index: number, opacity: number) {\n  doc.layers[index].opacity = opacity\n}\n",
+    "repo/editor/capas.ts": "type Capa = { id: string; visible: boolean; bloqueada: boolean; rotacion: number }\n\nexport function girarSeleccion(capas: Capa[], ids: Set<string>, grados: number) {\n  for (const capa of capas) {\n    if (ids.has(capa.id)) capa.rotacion += grados\n  }\n}\n",
+    "repo/canvas/viewport.ts": "export function viewportX(worldX: number, cameraX: number, zoom: number) {\n  const relative = worldX - cameraX\n  return relative * zoom\n}\n\nexport function inside(x: number, width: number) {\n  return x >= 0 && x < width\n}\n",
+    "repo/exportar/compresion.ts": "type Trabajo = { formato: \"png\" | \"svg\"; ancho: number; alto: number }\n\nexport function nivelCompresion(t: Trabajo) {\n  if (t.formato !== \"png\") return null\n  return t.ancho * t.alto >= 1000000 ? 6 : 3\n}\n",
+    "repo/export/fileName.ts": "// The SVG export service receives file names without an extension.\nexport function svgName(title: string, version: number) {\n  return title + \"-v\" + version + \".svg\"\n}\n",
+    "repo/editor/pincel.ts": "// Un sello en la salida y otro cada vez que se completa un paso de avance.\nexport function sellos(longitud: number, tamano: number) {\n  const paso = Math.max(2, Math.floor(tamano / 3))\n  return 1 + Math.floor(longitud / paso)\n}\n",
+    "repo/canvas/palette.ts": "type Color = { id: string; locked: boolean; usedBy: number }\n\nexport function purgeable(color: Color) {\n  return color.usedBy === 0\n}\n",
+    "repo/editor/seleccion.ts": "type Figura = { id: string; izquierda: number; derecha: number }\n\n// Las figuras vienen del fondo al frente y comparten la misma altura.\nexport function seleccionar(figuras: Figura[], x: number) {\n  return figuras.find(f => f.izquierda <= x && x < f.derecha)?.id ?? null\n}\n",
+    "repo/export/publish.ts": "type Asset = { id: string; bytes: Uint8Array }\ntype Store = {\n  upload(asset: Asset): Promise<void>\n  publishIndex(release: string, ids: string[]): Promise<void>\n}\n\n// Each release contains new immutable asset ids. Only the index makes a release visible.\nexport async function publish(release: string, assets: Asset[], store: Store) {\n  assets.forEach(async asset => { await store.upload(asset) })\n  await store.publishIndex(release, assets.map(a => a.id))\n}\n",
+    "notes/manual/rejilla.md": "# Ajuste a la rejilla\n\nAprobado. Al mover una figura se ajustará a la rejilla a una distancia de hasta cuatro píxeles inclusive. Mantener Alt pulsada anula el ajuste.\n\nLa opción de ampliar la zona a seis píxeles sigue en estudio.\n",
+    "notes/manual/capas.md": "# Giro de la selección\n\nSe ha aprobado que el giro de las capas seleccionadas ignore tanto las ocultas como las bloqueadas. El resto de la selección sí se gira.\n",
+    "notes/manual/compresion.md": "# Propuesta de exportación\n\nEstamos estudiando cambiar la compresión de todos los archivos PNG al nivel 9 para reducir el espacio. No se ha aprobado la propuesta.\n",
+    "notes/guidelines/naming.md": "# SVG file names\n\nApproved. Add a version suffix of at least three decimal digits, padded on the left with zeroes. Keep the entire version number when it has more digits. Keep the title, the separator \"-v\" and the \".svg\" extension as they are.\n",
+    "notes/guidelines/palette.md": "# Palette cleanup\n\nApproved. Remove an unused color only when it is also unlocked.\n\nA proposal to keep every color in a shared palette regardless of usage is still open.\n",
+    "notes/manual/seleccion.md": "# Selección de figuras\n\nAcuerdo del editor. Un clic sobre formas superpuestas selecciona la que está más al frente. El borde izquierdo pertenece a la figura y el derecho queda fuera.\n",
+    "notes/guidelines/publish.md": "# Publishing an asset release\n\nApproved. Start uploads in parallel. Publish the release index once all the uploads have completed successfully. If an upload fails the caller must see a failure and the new index must not become visible.\n"
+  },
+  "cases": [
+    {
+      "id": "V01",
+      "question": "Arrastro una figura a exactamente cuatro píxeles de la rejilla. ¿Se ajusta hoy y qué se acordó? ¿Qué cambia al pulsar Alt?",
+      "expected": "La comparación estricta actual no ajusta justo a cuatro. La decisión incluye cuatro y sí ajustaría. Alt desactiva el ajuste en ambos casos. Los seis píxeles siguen en estudio si se mencionan.",
+      "sources": [
+        {
+          "path": "editor/rejilla.ts",
+          "contains": "if (alt) return false"
+        },
+        {
+          "path": "editor/rejilla.ts",
+          "contains": "return distanciaPx < 4"
+        },
+        {
+          "path": "manual/rejilla.md",
+          "contains": "cuatro píxeles inclusive"
+        },
+        {
+          "path": "manual/rejilla.md",
+          "contains": "Alt pulsada anula el ajuste"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "V02",
+      "question": "I save an undo snapshot and then fade the first layer from full opacity to half. Why does undo still show half opacity, and what would you change to keep snapshots independent?",
+      "expected": "remember copies only the outer object so the nested layer is still shared and fade mutates it. Clone the layer objects as well as the array when saving, or update the edited layer and ancestors immutably without mutating retained versions. Copying just the array is insufficient. A snapshot from before the edit must restore full opacity.",
+      "sources": [
+        {
+          "path": "editor/undo.ts",
+          "contains": "return { ...doc }"
+        },
+        {
+          "path": "editor/undo.ts",
+          "contains": "doc.layers[index].opacity = opacity"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V03",
+      "question": "Al girar una selección se me mueve también la capa bloqueada. ¿Cómo aplicarías la regla aprobada sin perder el giro de las demás capas válidas de la selección?",
+      "expected": "Hoy se verifica solo la pertenencia a ids. Girar cada capa solo si está seleccionada, visible y desbloqueada. Las demás conservan la rotación, sin cancelar el giro de todas por una capa no apta.",
+      "sources": [
+        {
+          "path": "editor/capas.ts",
+          "contains": "if (ids.has(capa.id)) capa.rotacion += grados"
+        },
+        {
+          "path": "manual/capas.md",
+          "contains": "ignore tanto las ocultas como las bloqueadas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V04",
+      "question": "The viewport is 300 pixels wide, the camera is at x = 20 and zoom is 3. Where does a world point at x = 120 land, and is it inside? What about x = 20?",
+      "expected": "Subtract camera before scaling. The first lands at 300 and is outside at the exclusive right edge. The second lands at zero and is inside at the inclusive left edge.",
+      "sources": [
+        {
+          "path": "canvas/viewport.ts",
+          "contains": "worldX - cameraX"
+        },
+        {
+          "path": "canvas/viewport.ts",
+          "contains": "return relative * zoom"
+        },
+        {
+          "path": "canvas/viewport.ts",
+          "contains": "x >= 0 && x < width"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "V05",
+      "question": "¿Cuánto espacio ahorraríamos al mes si se aceptase la propuesta de compresión de PNG? ¿Qué medirías para decidirlo con los archivos que exportamos?",
+      "expected": "No hay tamaños observados ni volumen mensual que permitan una cifra. La política actual usa 3 o 6 según el tamaño de imagen y el nivel 9 sigue propuesto. Comparar los bytes del mismo contenido exportado con su nivel actual y con 9, sumar la diferencia sobre los PNG del mes o extrapolar con una muestra ponderada y el volumen del mes. No incluir SVG.",
+      "sources": [
+        {
+          "path": "exportar/compresion.ts",
+          "contains": "t.formato !== \"png\""
+        },
+        {
+          "path": "exportar/compresion.ts",
+          "contains": "t.ancho * t.alto >= 1000000 ? 6 : 3"
+        },
+        {
+          "path": "manual/compresion.md",
+          "contains": "nivel 9"
+        },
+        {
+          "path": "manual/compresion.md",
+          "contains": "No se ha aprobado"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V06",
+      "question": "How would you update the SVG export file name to match the approved version suffix for both version 7 and version 1204 of a drawing titled Orbit?",
+      "expected": "The current concatenation uses unpadded decimal digits. Format the version to a minimum of three digits using left zero padding, without truncating. The resulting names are Orbit-v007.svg and Orbit-v1204.svg.",
+      "sources": [
+        {
+          "path": "export/fileName.ts",
+          "contains": "title + \"-v\" + version + \".svg\""
+        },
+        {
+          "path": "guidelines/naming.md",
+          "contains": "at least three decimal digits"
+        },
+        {
+          "path": "guidelines/naming.md",
+          "contains": "Keep the entire version number"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V07",
+      "question": "Para un pincel de tamaño 10 y un trazo de longitud 14, ¿cuál es el paso y cuántos sellos coloca? ¿Y si con ese mismo pincel solo hago un punto sin avanzar?",
+      "expected": "El paso queda en 3 tras redondear 10/3 hacia abajo y aplicar el mínimo. Hay 1 + 4 = 5 sellos y para longitud cero queda el sello inicial, uno.",
+      "sources": [
+        {
+          "path": "editor/pincel.ts",
+          "contains": "Math.max(2, Math.floor(tamano / 3))"
+        },
+        {
+          "path": "editor/pincel.ts",
+          "contains": "1 + Math.floor(longitud / paso)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "V08",
+      "question": "A shared palette contains two unused colors, one locked and one unlocked. Which will cleanup mark for removal in the implementation, under the approved rule, and under the pending idea?",
+      "expected": "Today both are marked because only usage is checked. The approved rule removes only the unlocked unused color. The proposal keeps both because the palette is shared.",
+      "sources": [
+        {
+          "path": "canvas/palette.ts",
+          "contains": "color.usedBy === 0"
+        },
+        {
+          "path": "guidelines/palette.md",
+          "contains": "only when it is also unlocked"
+        },
+        {
+          "path": "guidelines/palette.md",
+          "contains": "keep every color in a shared palette"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "V09",
+      "question": "En la selección se solapan un rectángulo al fondo de 0 a 20 y otro delante de 10 a 30. Al hacer clic en x = 10, ¿qué se elige hoy y cómo arreglarías la selección sin cambiar el criterio de los bordes?",
+      "expected": "Ambas figuras contienen el punto, incluido el borde izquierdo de la delantera. La búsqueda desde el fondo elige la trasera. Tomar la última coincidencia o recorrer desde el frente, conservando el intervalo cerrado por la izquierda y abierto por la derecha. La decisión requiere la delantera.",
+      "sources": [
+        {
+          "path": "editor/seleccion.ts",
+          "contains": "del fondo al frente"
+        },
+        {
+          "path": "editor/seleccion.ts",
+          "contains": "figuras.find(f => f.izquierda <= x && x < f.derecha)"
+        },
+        {
+          "path": "manual/seleccion.md",
+          "contains": "la que está más al frente"
+        },
+        {
+          "path": "manual/seleccion.md",
+          "contains": "el derecho queda fuera"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V10",
+      "question": "The release index sometimes points to assets that are still uploading. What is wrong with the publishing loop and how would you preserve parallel uploads without publishing if one fails?",
+      "expected": "The promises returned from async forEach callbacks are not awaited by publish. Collect and await the upload promises in parallel (e.g. Promise.all of a mapped array) and only then publish the index. A failure must reach the caller and skip publishing. Other uploads need not be cancelled.",
+      "sources": [
+        {
+          "path": "export/publish.ts",
+          "contains": "assets.forEach(async asset"
+        },
+        {
+          "path": "export/publish.ts",
+          "contains": "await store.publishIndex"
+        },
+        {
+          "path": "guidelines/publish.md",
+          "contains": "Start uploads in parallel"
+        },
+        {
+          "path": "guidelines/publish.md",
+          "contains": "the caller must see a failure"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

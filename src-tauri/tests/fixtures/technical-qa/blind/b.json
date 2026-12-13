@@ -1,0 +1,235 @@
+{
+  "files": {
+    "repo/series/lluvia.ts": "// Milímetros por hora. La consola marca con null una estación sin lectura.\nexport function mediaLluvia(lecturas: (number | null)[]) {\n  const validas = lecturas.filter((v): v is number => Boolean(v))\n  if (!validas.length) return null\n  return validas.reduce((a, b) => a + b, 0) / validas.length\n}\n",
+    "repo/station/battery.ts": "type Lamp = \"grey\" | \"red\" | \"amber\" | \"green\"\n\nexport function batteryLamp(percent: number, connected: boolean): Lamp {\n  if (!connected) return \"grey\"\n  if (percent < 10) return \"red\"\n  return percent < 25 ? \"amber\" : \"green\"\n}\n",
+    "repo/series/grafico.ts": "type Muestra = { estacion: string; instante: number; milimetros: number }\n\n// El servidor entrega muestras por hora de llegada.\nexport function ultimoPunto(serie: Muestra[], estacion: string) {\n  return serie.filter(m => m.estacion === estacion).at(-1) ?? null\n}\n",
+    "repo/station/upload.ts": "type Batch = { station: string; sequence: number; readings: number[] }\ntype Sink = { append(batch: Batch): Promise<void> }\n\n// A new sequence number is assigned by each station. Retries reuse it.\nexport async function upload(batch: Batch, sink: Sink) {\n  try {\n    await sink.append(batch)\n  } catch {\n    await sink.append(batch)\n  }\n}\n",
+    "repo/series/archivo.ts": "type Serie = { horasSinCambios: number; referencia: boolean }\n\nexport function comprimir(serie: Serie) {\n  if (serie.referencia) return false\n  return serie.horasSinCambios >= 72\n}\n",
+    "repo/station/packet.ts": "// The link counts bytes, including the packet header.\n// A packet contains whole records from one station only.\nexport function recordsPerPacket(linkBytes: number) {\n  const bytesPerRecord = 18\n  return Math.floor(linkBytes / bytesPerRecord)\n}\n",
+    "repo/series/viento.ts": "type Viento = { kmh: number; verificada: boolean }\n\n// El gráfico de rachas se muestra en metros por segundo.\nexport function rachaMaxima(vientos: Viento[]) {\n  let maxima = 0\n  for (const v of vientos) {\n    if (v.verificada) maxima = Math.max(maxima, v.kmh)\n  }\n  return maxima / 3.6\n}\n",
+    "repo/station/heartbeat.ts": "export function stale(nowMs: number, lastSeenMs: number, paused: boolean) {\n  return !paused && nowMs - lastSeenMs > 300000\n}\n",
+    "repo/series/historico.ts": "type Punto = { sensor: string; epocaMs: number; valor: number }\n\nexport function intervalo(puntos: Punto[], inicioMs: number, finMs: number) {\n  return puntos.filter(p => p.epocaMs >= inicioMs && p.epocaMs <= finMs)\n}\n",
+    "repo/station/config.ts": "type Calibration = { station: string; offset: number; updatedMs: number }\ntype FetchConfig = (station: string) => Promise<Calibration>\n\nconst cache = new Map<string, Calibration>()\n\nexport async function calibration(station: string, load: FetchConfig) {\n  const saved = cache.get(station)\n  if (saved) return saved\n  const result = await load(station)\n  cache.set(station, result)\n  return result\n}\n",
+    "notes/decisiones/lluvia.md": "# Media de lluvia en la ciudad\n\nAcuerdo de datos. Una lectura de cero milímetros es una observación válida de tiempo seco. Si ninguna estación ha informado, la media debe aparecer sin dato.\n",
+    "notes/decisiones/grafico.md": "# Orden del gráfico\n\nAprobado. El último punto de cada estación se elige por el instante de medición. En caso de empate prevalece la muestra que llegó después al servidor.\n",
+    "notes/decisiones/archivo.md": "# Compresión de series históricas\n\nSe aprueba comprimir las series normales a partir de las 48 horas sin cambios. Las series de referencia se conservan sin comprimir.\n\nReducir el plazo a 24 horas sigue siendo una propuesta.\n",
+    "notes/handbook/radio.md": "# Packet format\n\nThe approved radio packet format has a 16-byte header per packet and no trailer. An individual record cannot be split across packets.\n",
+    "notes/handbook/status.md": "# Station heartbeat\n\nApproved. Mark a station stale as soon as five full minutes have elapsed since the last heartbeat. Never mark a paused station stale.\n\nUsing three minutes for a rooftop station is a draft only.\n",
+    "notes/decisiones/ventanas.md": "# Ventanas del histórico\n\nSe aprobó que cada muestra pertenezca a una sola ventana al encadenar intervalos. La muestra tomada exactamente en el cambio de hora pertenece a la hora nueva.\n",
+    "notes/handbook/calibration.md": "# Calibration cache\n\nApproved. A cached calibration can be reused for less than 60 seconds after a successful fetch. Its source timestamp may be days old. When expired, a failed refresh must be reported to the caller.\n"
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "question": "El resumen de lluvia da una media de 6 mm con lecturas de 0, 6 y una estación sin dato. ¿De dónde viene el error y cómo corregirías el cálculo sin mostrar una lluvia ficticia cuando nadie informa?",
+      "expected": "El filtro Boolean elimina tanto 0 como null. Excluir solo los valores ausentes, mantener el cero aprobado, dividir por el número de valores válidos y conservar null para el conjunto vacío. El ejemplo da 3 mm.",
+      "sources": [
+        {
+          "path": "series/lluvia.ts",
+          "contains": "Boolean(v)"
+        },
+        {
+          "path": "series/lluvia.ts",
+          "contains": "if (!validas.length) return null"
+        },
+        {
+          "path": "series/lluvia.ts",
+          "contains": "/ validas.length"
+        },
+        {
+          "path": "decisiones/lluvia.md",
+          "contains": "cero milímetros es una observación válida"
+        },
+        {
+          "path": "decisiones/lluvia.md",
+          "contains": "sin dato"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "S02",
+      "question": "What battery lamp colors should I actually see for a connected station at exactly 10% and then at 25%? What if it disconnects at 8%?",
+      "expected": "At 10% the lamp is amber, at 25% it is green because both bounds are strict. A disconnected station displays grey even at 8% because disconnection is checked first.",
+      "sources": [
+        {
+          "path": "station/battery.ts",
+          "contains": "if (!connected) return \"grey\""
+        },
+        {
+          "path": "station/battery.ts",
+          "contains": "if (percent < 10) return \"red\""
+        },
+        {
+          "path": "station/battery.ts",
+          "contains": "percent < 25 ? \"amber\" : \"green\""
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "S03",
+      "question": "Un sensor reenvía a las 12:10 una muestra de las 11:00 y en el gráfico desaparece el punto de las 12:00. ¿Cómo evitarías ese retroceso respetando la regla de los empates?",
+      "expected": "Hoy se toma la última llegada de la estación. Seleccionar por máximo instante medido dentro de esa estación y, a igual instante, la última llegada. La muestra de las 12:00 permanece pese al reenvío. Conservar null para ausencia si se da código completo.",
+      "sources": [
+        {
+          "path": "series/grafico.ts",
+          "contains": "m.estacion === estacion).at(-1)"
+        },
+        {
+          "path": "decisiones/grafico.md",
+          "contains": "instante de medición"
+        },
+        {
+          "path": "decisiones/grafico.md",
+          "contains": "prevalece la muestra que llegó después"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "S04",
+      "question": "An upload times out after the sink has already stored a batch. Why can a retry double our readings, and how would you keep retries safe even when two stations use sequence 42?",
+      "expected": "The retry calls append again after an ambiguous error. Deduplicate durably by station plus sequence at the sink, atomically with the write, or equivalent idempotent storage. A repeat for the same station and batch is a successful no-op. The other station must remain independent. Client-only suppression can lose data.",
+      "sources": [
+        {
+          "path": "station/upload.ts",
+          "contains": "Retries reuse it"
+        },
+        {
+          "path": "station/upload.ts",
+          "contains": "await sink.append(batch)"
+        },
+        {
+          "path": "station/upload.ts",
+          "contains": "catch"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "S05",
+      "question": "Una serie lleva exactamente 48 horas sin cambios. ¿La comprimiría ya el archivo y qué exige el acuerdo? ¿Y si es una serie de referencia?",
+      "expected": "El archivo espera 72 horas y aún no comprime la normal. El acuerdo incluye las 48 y sí la comprime. Con referencia queda sin comprimir en ambos. Las 24 son solo propuesta si se mencionan.",
+      "sources": [
+        {
+          "path": "series/archivo.ts",
+          "contains": "if (serie.referencia) return false"
+        },
+        {
+          "path": "series/archivo.ts",
+          "contains": "serie.horasSinCambios >= 72"
+        },
+        {
+          "path": "decisiones/archivo.md",
+          "contains": "48 horas sin cambios"
+        },
+        {
+          "path": "decisiones/archivo.md",
+          "contains": "Las series de referencia se conservan sin comprimir"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "S06",
+      "question": "Our radio link accepts 96 bytes per packet. Why can the packet calculator overfill it under the approved format? How many whole records fit and what would you change for links too small for even one?",
+      "expected": "Today it counts five 18-byte records before the header. Subtract the fixed 16 bytes once, floor the 80/18 result to four and report zero capacity or an explicit error when a whole record cannot fit. Never emit a negative count, split the record or invent an extra trailer.",
+      "sources": [
+        {
+          "path": "station/packet.ts",
+          "contains": "bytesPerRecord = 18"
+        },
+        {
+          "path": "station/packet.ts",
+          "contains": "Math.floor(linkBytes / bytesPerRecord)"
+        },
+        {
+          "path": "handbook/radio.md",
+          "contains": "16-byte header per packet"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "S07",
+      "question": "Tenemos rachas de viento de 36 y 72 km/h verificadas y una de 108 km/h sin verificar. ¿Qué valor y unidad muestra el gráfico de máxima? ¿Qué devuelve si quitamos las dos verificadas?",
+      "expected": "Solo cuenta el máximo verificado, 72 km/h. Al dividir por 3,6 devuelve 20 m/s. Sin verificadas la inicialización permanece en cero y devuelve 0 m/s.",
+      "sources": [
+        {
+          "path": "series/viento.ts",
+          "contains": "let maxima = 0"
+        },
+        {
+          "path": "series/viento.ts",
+          "contains": "if (v.verificada) maxima = Math.max(maxima, v.kmh)"
+        },
+        {
+          "path": "series/viento.ts",
+          "contains": "return maxima / 3.6"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "S08",
+      "question": "The last heartbeat from a rooftop station was exactly 300,000 ms ago. It is not paused. Is it stale in the current code, according to the approved rule, and according to the draft?",
+      "expected": "At 300,000 ms the current strict comparison is false. At exactly five full minutes the approved rule already marks it stale, and the proposed three-minute rooftop rule would also mark it stale but is not approved.",
+      "sources": [
+        {
+          "path": "station/heartbeat.ts",
+          "contains": "nowMs - lastSeenMs > 300000"
+        },
+        {
+          "path": "handbook/status.md",
+          "contains": "five full minutes"
+        },
+        {
+          "path": "handbook/status.md",
+          "contains": "three minutes for a rooftop station is a draft"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "S09",
+      "question": "Cuando concateno dos intervalos del histórico, de 9 a 10 y de 10 a 11, veo dos veces la muestra de las 10 en punto. ¿Qué cambiarías para cumplir la decisión sobre ventanas y conservar esa muestra?",
+      "expected": "Las dos comparaciones son inclusivas. Mantener el inicio inclusivo y excluir el final para cada intervalo. La muestra de las 10 queda solo en el segundo intervalo como se aprobó. Admitir otras implementaciones si conservan esa pertenencia para cualquier par consecutivo.",
+      "sources": [
+        {
+          "path": "series/historico.ts",
+          "contains": "p.epocaMs >= inicioMs && p.epocaMs <= finMs"
+        },
+        {
+          "path": "decisiones/ventanas.md",
+          "contains": "pertenece a la hora nueva"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "S10",
+      "question": "We keep showing old calibration values all afternoon. How would you make the cache obey the approved lifetime if a station can return a calibration last edited days ago? What should happen if the refresh fails?",
+      "expected": "The current station cache reuses a saved result indefinitely. Store the successful fetch time per station, not the source updatedMs, and reuse for strictly less than 60 seconds. Refetch at or after 60 seconds. Surface refresh failure without serving expired data or resetting its timestamp.",
+      "sources": [
+        {
+          "path": "station/config.ts",
+          "contains": "if (saved) return saved"
+        },
+        {
+          "path": "station/config.ts",
+          "contains": "cache.set(station, result)"
+        },
+        {
+          "path": "handbook/calibration.md",
+          "contains": "less than 60 seconds after a successful fetch"
+        },
+        {
+          "path": "handbook/calibration.md",
+          "contains": "failed refresh must be reported"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

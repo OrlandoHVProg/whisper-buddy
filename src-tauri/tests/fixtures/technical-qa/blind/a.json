@@ -1,0 +1,202 @@
+{
+  "files": {
+    "repo/visitas/grupos.ts": "// Planetario. Las plazas de los guías también cuentan para el aforo.\nexport function plazasEscolares(alumnos: number, guias: number) {\n  const minimo = Math.ceil(alumnos / 12)\n  if (guias < minimo) return null\n  return alumnos + guias\n}\n",
+    "repo/booking/stock.ts": "type Stock = {\n  seatsLeft(showId: string): Promise<number>\n  decrement(showId: string, seats: number): Promise<void>\n}\n\n// Requests from the web and the ticket office run in separate processes.\n// The database decrements the counter unconditionally.\nexport async function sell(stock: Stock, showId: string, seats: number) {\n  if (await stock.seatsLeft(showId) < seats) return false\n  await stock.decrement(showId, seats)\n  return true\n}\n",
+    "repo/visitas/puerta.ts": "export function accesoTardio(minutosDesdeInicio: number, paseTecnico: boolean) {\n  if (paseTecnico) return true\n  return minutosDesdeInicio <= 5\n}\n",
+    "repo/desk/checkIn.ts": "type Scan = { showId: string; ticket: string; gate: string; accepted: boolean }\n\nexport function attendance(scans: Scan[]) {\n  return scans.filter(scan => scan.accepted).length\n}\n",
+    "repo/visitas/listaEspera.ts": "type Solicitud = { codigo: string; personas: number }\n\n// Solicitudes en orden de llegada. Se reserva el grupo completo.\nexport function siguiente(lista: Solicitud[], plazasLibres: number) {\n  return lista.find(s => s.personas <= plazasLibres)?.codigo ?? null\n}\n",
+    "repo/projection/captions.ts": "type Track = { code: string; ready: boolean; standard: boolean }\n\nexport function captions(tracks: Track[], requested: string) {\n  const ready = tracks.filter(t => t.ready)\n  const exact = ready.find(t => t.code === requested)\n  return exact?.code ?? ready.find(t => t.standard)?.code ?? \"off\"\n}\n",
+    "repo/control/luz.ts": "type Modo = \"limpieza\" | \"visita\" | \"proyeccion\"\n\nexport function brilloPanel(modo: Modo, preferencia: number) {\n  if (modo === \"limpieza\") return 100\n  return preferencia\n}\n",
+    "repo/booking/exchange.ts": "export function canExchange(hoursLeft: number, complimentary: boolean) {\n  return !complimentary && hoursLeft >= 24\n}\n",
+    "repo/visitas/recordatorio.ts": "type Reserva = { evento: string; id: string; cancelada: boolean; aceptaCorreo: boolean }\n\nexport function candidatasAlRecordatorio(reservas: Reserva[]) {\n  return reservas.filter(r => !r.cancelada && r.aceptaCorreo)\n}\n",
+    "repo/booking/row.ts": "// Each character represents a seat in a single continuous row.\n// '.' means free and 'X' means taken.\nexport function groupFits(row: string, size: number) {\n  return [...row].filter(seat => seat === \".\").length >= size\n}\n",
+    "notes/actas/puerta.md": "# Acceso tardío al planetario\n\nAprobado para la puerta de la cúpula. Las visitas pueden entrar hasta el minuto ocho incluido desde el inicio. El pase técnico sigue exento de límite.\n\nLa ampliación hasta el minuto diez sigue pendiente de votación.\n",
+    "notes/policy/attendance.md": "# Attendance at the planetarium\n\nApproved for the annual report. Count a ticket once for each show it actually enters, even after re-entry through a different gate. A ticket code may be reused at another show. A refused scan does not count.\n",
+    "notes/actas/espera.md": "# Lista de espera\n\nEl equipo ha aprobado respetar estrictamente el orden de llegada de los grupos. No se puede dividir una solicitud ni adelantar a un grupo más pequeño.\n",
+    "notes/actas/panel.md": "# Brillo del panel\n\nLa dirección ha aprobado limitar el brillo al 15 % durante la proyección. Deben respetarse las preferencias inferiores a ese máximo. Se mantienen los otros dos modos.\n",
+    "notes/policy/exchange.md": "# Ticket exchange\n\nApproved. A paid ticket can be exchanged up to and including twelve hours before showtime. Complimentary tickets cannot be exchanged.\n\nReducing the minimum notice to six hours is under discussion.\n",
+    "notes/actas/asistencia.md": "# Piloto de recordatorios por correo\n\nSe aprueba probar un recordatorio por reserva para reducir el número de reservas que no se presentan. Solo pueden entrar reservas activas que acepten correo. Una reserva se considera presentada al registrar la primera entrada del grupo.\n"
+  },
+  "cases": [
+    {
+      "id": "P01",
+      "question": "Para la sesión escolar del planetario tenemos 25 alumnos. ¿Cuántas plazas pide el sistema con dos guías y cuántas con tres?",
+      "expected": "Con dos devuelve null, pues se requieren tres guías al redondear 25/12 hacia arriba. Con tres pide 28 plazas incluyendo a los guías.",
+      "sources": [
+        {
+          "path": "visitas/grupos.ts",
+          "contains": "Math.ceil(alumnos / 12)"
+        },
+        {
+          "path": "visitas/grupos.ts",
+          "contains": "if (guias < minimo) return null"
+        },
+        {
+          "path": "visitas/grupos.ts",
+          "contains": "return alumnos + guias"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "P02",
+      "question": "The ticket office and the website each try to sell the final two seats of the same show at once. Can both sales succeed today? How would you prevent that across processes?",
+      "expected": "Both can read two and decrement twice, overselling. Make the availability test and decrement atomic for the same show in shared storage, or equivalent serialization with a fresh check. Only one request succeeds and the other must fail without decrementing again. A process-local lock is insufficient.",
+      "sources": [
+        {
+          "path": "booking/stock.ts",
+          "contains": "await stock.seatsLeft(showId) < seats"
+        },
+        {
+          "path": "booking/stock.ts",
+          "contains": "await stock.decrement(showId, seats)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P03",
+      "question": "Una visita sin pase técnico llega al planetario en el minuto ocho. ¿Puede entrar según la puerta actual y según lo aprobado? ¿Ya está en vigor la ampliación a diez?",
+      "expected": "La puerta la rechaza al pasar de cinco, la norma aprobada la acepta en el octavo minuto incluido y diez solo está en discusión.",
+      "sources": [
+        {
+          "path": "visitas/puerta.ts",
+          "contains": "return minutosDesdeInicio <= 5"
+        },
+        {
+          "path": "actas/puerta.md",
+          "contains": "hasta el minuto ocho incluido"
+        },
+        {
+          "path": "actas/puerta.md",
+          "contains": "minuto diez sigue pendiente"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "P04",
+      "question": "One ticket was accepted at two different gates for the same show. Our attendance report is too high. How would you make the scan count match the approved definition, including tickets reused in another show?",
+      "expected": "Today both accepted scans count. Filter accepted scans, then count distinct (show, ticket) pairs regardless of gate. Reusing the code for another show adds another attendance, and refusals never count. Equivalent grouping is valid.",
+      "sources": [
+        {
+          "path": "desk/checkIn.ts",
+          "contains": "scans.filter(scan => scan.accepted).length"
+        },
+        {
+          "path": "policy/attendance.md",
+          "contains": "Count a ticket once for each show"
+        },
+        {
+          "path": "policy/attendance.md",
+          "contains": "A refused scan does not count"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P05",
+      "question": "En la lista de espera van primero un grupo de cuatro y después uno de dos. Acaban de liberarse tres plazas. ¿A quién se las ofrecen hoy y cómo aplicarías el acuerdo sin dividir grupos?",
+      "expected": "La implementación elige al segundo grupo porque cabe. Para respetar el acuerdo, evaluar únicamente la primera solicitud y devolver ninguna en este caso. Al quedar cuatro plazas ya podría atender al primer grupo. Esta última ilustración es opcional.",
+      "sources": [
+        {
+          "path": "visitas/listaEspera.ts",
+          "contains": "lista.find(s => s.personas <= plazasLibres)"
+        },
+        {
+          "path": "actas/espera.md",
+          "contains": "orden de llegada"
+        },
+        {
+          "path": "actas/espera.md",
+          "contains": "ni adelantar a un grupo más pequeño"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P06",
+      "question": "We request captions in fr. In order, the tracks are fr not ready, en ready and standard, and de ready but not standard. What do viewers get, and what if the en track also stops being ready?",
+      "expected": "The unavailable French track is excluded. The ready standard track gives en. With only de ready there is neither an exact nor a standard ready track, so the result is off.",
+      "sources": [
+        {
+          "path": "projection/captions.ts",
+          "contains": "tracks.filter(t => t.ready)"
+        },
+        {
+          "path": "projection/captions.ts",
+          "contains": "exact?.code ?? ready.find(t => t.standard)?.code ?? \"off\""
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "P07",
+      "question": "Durante la proyección el panel deslumbra a quienes tienen el brillo al 70 %. ¿Qué cambio harías para seguir la decisión sobre brillo sin perjudicar a quien lo tiene al 8 % ni al personal de limpieza?",
+      "expected": "Hoy se devuelve la preferencia fuera de limpieza. Aplicar solo en proyección el mínimo de la preferencia y 15, manteniendo 8, reduciendo 70 a 15 y conservando 100 en limpieza. La visita ordinaria sigue igual.",
+      "sources": [
+        {
+          "path": "control/luz.ts",
+          "contains": "if (modo === \"limpieza\") return 100"
+        },
+        {
+          "path": "control/luz.ts",
+          "contains": "return preferencia"
+        },
+        {
+          "path": "actas/panel.md",
+          "contains": "limitar el brillo al 15 % durante la proyección"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P08",
+      "question": "A visitor with a paid ticket wants an exchange 14 hours before showtime. What would the app do, what did we approve, and would a complimentary ticket at the same time qualify under either rule?",
+      "expected": "The app refuses a paid exchange with 14 hours left because it requires 24. The approved 12-hour rule allows it. A complimentary ticket is barred under both policies. The six-hour idea is optional and pending.",
+      "sources": [
+        {
+          "path": "booking/exchange.ts",
+          "contains": "!complimentary && hoursLeft >= 24"
+        },
+        {
+          "path": "policy/exchange.md",
+          "contains": "twelve hours before showtime"
+        },
+        {
+          "path": "policy/exchange.md",
+          "contains": "Complimentary tickets cannot be exchanged"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "P09",
+      "question": "Con la función que elige reservas para los recordatorios por correo, ¿podemos saber cuántas ausencias evitaríamos cada mes? ¿Cómo medirías el efecto del piloto?",
+      "expected": "El filtro solo identifica candidatas activas con consentimiento. Para atribuir una reducción hacen falta resultados de asistencia y una comparación creíble sin recordatorio, por ejemplo asignación aleatoria entre elegibles. Medir por reserva ausente, usar la primera entrada como asistencia y estimar las ausencias evitadas con la diferencia de tasas por el volumen mensual elegible o con un contrafactual equivalente. Sin cifra inventada.",
+      "sources": [
+        {
+          "path": "visitas/recordatorio.ts",
+          "contains": "!r.cancelada && r.aceptaCorreo"
+        },
+        {
+          "path": "actas/asistencia.md",
+          "contains": "primera entrada del grupo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P10",
+      "question": "We need three adjacent seats in one row. The row is \"..X..\". Why does the group check pass and what would you change so that it only accepts a block of seats together?",
+      "expected": "The current count finds four free seats in total. The longest contiguous run is two so this group should be rejected. Check an uninterrupted run of at least the requested size, e.g. a repeated dot substring or a counter reset on X.",
+      "sources": [
+        {
+          "path": "booking/row.ts",
+          "contains": "filter(seat => seat === \".\").length >= size"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

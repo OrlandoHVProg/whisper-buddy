@@ -1,0 +1,240 @@
+{
+  "files": {
+    "repo/score/transposition.ts": "export function adaptPhrase(notes: number[], low: number, high: number) {\n  return notes.map(pitch => fitVoice(pitch, low, high));\n}\n\nfunction fitVoice(pitch: number, low: number, high: number) {\n  while (pitch < low) pitch += 12;\n  while (pitch > high) pitch -= 12;\n  return pitch;\n}\n",
+    "repo/score/lyrics.ts": "type Note = { rest: boolean; tiedFromPrevious: boolean; beats: number };\n\nexport function distributeLyrics(notes: Note[], syllables: string[]) {\n  let next = 0;\n  return notes.map(note => note.rest ? '' : syllables[next++] ?? '');\n}\n",
+    "repo/timing/tempo.ts": "type Tempo = { beat: number; bpm: number };\n\n// Changes are ordered by beat, starting at beat zero.\nexport function secondsAt(beat: number, changes: Tempo[]) {\n  let bpm = changes[0].bpm;\n  for (const change of changes) {\n    if (change.beat <= beat) bpm = change.bpm;\n  }\n  return beat * 60 / bpm;\n}\n",
+    "repo/timing/measure.ts": "export function measureAt(tick: number, beatsPerBar: number, ticksPerBeat: number) {\n  const length = beatsPerBar * ticksPerBeat;\n  return { bar: 1 + Math.floor(tick / length), offset: tick % length };\n}\n\nexport function snap(tick: number, grid: number) {\n  return Math.round(tick / grid) * grid;\n}\n",
+    "repo/score/voices.ts": "type Part = {\n  staff: string;\n  voice: string;\n  hidden: boolean;\n  muted: boolean;\n  solo: boolean;\n};\n\nexport function audibleParts(parts: Part[]) {\n  const anySolo = parts.some(p => p.solo);\n  return parts.filter(p => !p.muted && (!anySolo || p.solo));\n}\n",
+    "repo/playback/loop.ts": "type Event = { tick: number; pitch: number; staff: string };\n\nexport function crop(events: Event[], start: number, end: number) {\n  return events.filter(e => e.tick >= start && e.tick <= end);\n}\n\nexport function loopStart(tick: number, start: number, end: number) {\n  if (tick < start) return tick;\n  return start + (tick - start) % (end - start);\n}\n",
+    "repo/playback/accent.ts": "export function velocity(base: number, accented: boolean, gain: number) {\n  const value = (base + (accented ? 15 : 0)) * gain;\n  return Math.min(127, Math.max(1, Math.round(value)));\n}\n",
+    "repo/score/repeats.ts": "type Measure = { number: number; ending: number[] };\n\nexport function repeatSection(bars: Measure[], count: number) {\n  const order: number[] = [];\n  for (let pass = 1; pass <= count; pass++) {\n    for (const bar of bars) {\n      if (!bar.ending.length || bar.ending.includes(pass)) order.push(bar.number);\n    }\n  }\n  return order;\n}\n",
+    "repo/exchange/parts.ts": "type Staff = { label: string; hidden: boolean; blank: boolean };\n\nexport function exportedStaves(parts: Staff[]) {\n  return parts.filter(p => !p.hidden).map(p => p.label);\n}\n",
+    "repo/score/chords.ts": "type Tone = { start: number; pitch: number; voice: string };\n\nexport function chords(notes: Tone[]) {\n  const groups = new Map<number, Tone[]>();\n  for (const n of notes) {\n    const chord = groups.get(n.start) ?? [];\n    chord.push(n);\n    groups.set(n.start, chord);\n  }\n  return Array.from(groups.values());\n}\n",
+    "notes/decisions/voices.md": "# Choir editor · confirmed\n\nFor a singer's range the whole phrase may move by octaves only. Keep the written intervals intact. If several shifts fit, prefer the one closest to the written register. Tell the arranger if a phrase cannot fit.\n\nEach sung attack consumes one syllable. Rests and continuations of a tie carry no new syllable. Empty cells are displayed as empty strings.\n",
+    "notes/decisions/transport.md": "# Rehearsal transport · accepted\n\nA muted part has no influence on the solo selection. Visibility on the page is independent of audibility. When several active parts are soloed, play all of them together.\n\nWhen extracting consecutive passages an attack at the join belongs to the later passage. The selection includes its first tick.\n",
+    "notes/decisions/parts.md": "# Part exchange · approved today\n\nExclude hidden staves from the exported score. Keep the other staves in their original order, including empty ones, so pencils can be used during rehearsal. No measurements of the file size savings have been recorded.\n",
+    "notes/ideas/engraving.md": "# Open items for the choir committee\n\nHiding empty staves automatically on export remains a proposal. Another suggestion is to break exact grid ties towards the earlier tick. No tie policy has been agreed. The committee has approved neither change.\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "question": "El editor adapta la frase de alturas 59, 64, 67 al registro inclusivo 60 a 79. ¿Qué ocurre con la melodía y cómo aplicarías la decisión del coro incluso si no cupiese en ese registro?",
+      "expected": "Hoy cada nota se pliega por separado y sale 71, 64, 67 alterando intervalos. Buscar un desplazamiento único múltiplo de doce que mantenga los extremos dentro del registro, el de menor valor absoluto si hay opciones. Sumar 12 a todas da 71, 76, 79. Si no existe desplazamiento válido avisar al arreglista.",
+      "sources": [
+        {
+          "path": "score/transposition.ts",
+          "contains": "notes.map(pitch => fitVoice(pitch, low, high))"
+        },
+        {
+          "path": "score/transposition.ts",
+          "contains": "while (pitch < low) pitch += 12"
+        },
+        {
+          "path": "score/transposition.ts",
+          "contains": "while (pitch > high) pitch -= 12"
+        },
+        {
+          "path": "decisions/voices.md",
+          "contains": "the whole phrase may move by octaves only"
+        },
+        {
+          "path": "decisions/voices.md",
+          "contains": "closest to the written register"
+        },
+        {
+          "path": "decisions/voices.md",
+          "contains": "Tell the arranger"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B02",
+      "question": "The playhead jumps backwards when the tempo changes from 60 BPM at beat zero to 120 at beat four. What time does it compute at beat six, and how would you fix the conversion for an arbitrary tempo map?",
+      "expected": "La última marca activa a seis es 120 BPM. Se aplica a todo el tiempo y devuelve 3 segundos. Integrar tramos desde cero hasta el objetivo, limitando el último al instante solicitado y sin contar marcas futuras. Cuatro pulsos a 60 duran 4 segundos, dos a 120 duran 1 segundo. Total 5 segundos.",
+      "sources": [
+        {
+          "path": "timing/tempo.ts",
+          "contains": "if (change.beat <= beat) bpm = change.bpm"
+        },
+        {
+          "path": "timing/tempo.ts",
+          "contains": "return beat * 60 / bpm"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B03",
+      "question": "En el reparto de letra tenemos un ataque, dos prolongaciones ligadas, un silencio y otro ataque. Con las sílabas «la», «mi», ¿cómo quedan hoy las cinco celdas y qué cambiarías para cumplir el criterio de canto?",
+      "expected": "Hoy aparecen la, mi, vacío, vacío, vacío porque solo se salta el silencio y las ligaduras consumen índice. Saltar también toda continuación ligada sin avanzar el cursor. Resultado correcto la, vacío, vacío, vacío, mi.",
+      "sources": [
+        {
+          "path": "score/lyrics.ts",
+          "contains": "tiedFromPrevious: boolean"
+        },
+        {
+          "path": "score/lyrics.ts",
+          "contains": "note.rest ? '' : syllables[next++]"
+        },
+        {
+          "path": "decisions/voices.md",
+          "contains": "Each sung attack consumes one syllable"
+        },
+        {
+          "path": "decisions/voices.md",
+          "contains": "Rests and continuations of a tie"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B04",
+      "question": "An alto is muted with its solo switch still on. The tenor has no switches on and a hidden bass is unmuted with solo off. Why is the rehearsal silent, and how would you honor our playback rules if someone later also solos the bass?",
+      "expected": "La voz silenciada activa anySolo y queda filtrada, el resto sin solo también se filtra. Detectar solos solo entre partes no silenciadas y mantener independientes los controles visuales. Tras el arreglo suenan tenor y bajo inicialmente, luego solo el bajo si se activa su solo.",
+      "sources": [
+        {
+          "path": "score/voices.ts",
+          "contains": "parts.some(p => p.solo)"
+        },
+        {
+          "path": "score/voices.ts",
+          "contains": "!p.muted && (!anySolo || p.solo)"
+        },
+        {
+          "path": "decisions/transport.md",
+          "contains": "A muted part has no influence on the solo selection"
+        },
+        {
+          "path": "decisions/transport.md",
+          "contains": "Visibility on the page is independent"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B05",
+      "question": "Al encadenar fragmentos de ensayo de 0 a 480 y de 480 a 960 ticks oigo un ataque doble en 480. ¿Qué corrección local harías respetando lo aprobado y qué prueba comprobaría los dos extremos?",
+      "expected": "El recorte acepta ambos extremos y duplica la unión. Usar inicio inclusivo y fin exclusivo en el filtro. Con ataques 0, 480 y 960, debe devolver solo 0 para el primero y solo 480 para el segundo. La nota de 960 corresponde al siguiente.",
+      "sources": [
+        {
+          "path": "playback/loop.ts",
+          "contains": "e.tick >= start && e.tick <= end"
+        },
+        {
+          "path": "decisions/transport.md",
+          "contains": "an attack at the join belongs to the later passage"
+        },
+        {
+          "path": "decisions/transport.md",
+          "contains": "selection includes its first tick"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B06",
+      "question": "The chord builder merges soprano and tenor at tick 24. I want a separate chord per voice at each tick while keeping notes in input order within a chord and groups in order of first appearance. How would you implement that and test interleaved voices?",
+      "expected": "El mapa usa solo el inicio. Clave estructural o codificación inequívoca de instante y voz en un mapa con orden de inserción, agregando las notas en el mismo recorrido. Por ejemplo S24 T24 S48 S24 da tres grupos ordenados, primero ambas S24 en su orden, después T24 y S48. Un mapa anidado iterado por voz o tiempo no garantiza orden global.",
+      "sources": [
+        {
+          "path": "score/chords.ts",
+          "contains": "start: number; pitch: number; voice: string"
+        },
+        {
+          "path": "score/chords.ts",
+          "contains": "groups.get(n.start)"
+        },
+        {
+          "path": "score/chords.ts",
+          "contains": "chord.push(n)"
+        },
+        {
+          "path": "score/chords.ts",
+          "contains": "groups.set(n.start, chord)"
+        },
+        {
+          "path": "score/chords.ts",
+          "contains": "Array.from(groups.values())"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B07",
+      "question": "En la sección repetida tres veces hay cuatro compases en orden. El primero no tiene final especial, el segundo marca primera y tercera pasadas, el tercero solo la segunda y el cuarto ninguna restricción. ¿Qué secuencia de números genera el programa?",
+      "expected": "Para las pasadas 1, 2 y 3 incluye compases sin marcas o con el número de pasada en su lista. Genera 1,2,4,1,3,4,1,2,4.",
+      "sources": [
+        {
+          "path": "score/repeats.ts",
+          "contains": "let pass = 1; pass <= count; pass++"
+        },
+        {
+          "path": "score/repeats.ts",
+          "contains": "!bar.ending.length || bar.ending.includes(pass)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B08",
+      "question": "What MIDI velocities does the player send for base 85 with an accent and gain 1.4, and base 1 without an accent and gain 0.2? Does either result count as zero?",
+      "expected": "Suma 15 por acento antes de aplicar la ganancia. 100 por 1.4 llega a 140 y se limita a 127. 0.2 redondea a cero pero se eleva a 1. Ninguna velocidad emitida es cero.",
+      "sources": [
+        {
+          "path": "playback/accent.ts",
+          "contains": "base + (accented ? 15 : 0)"
+        },
+        {
+          "path": "playback/accent.ts",
+          "contains": "Math.min(127, Math.max(1, Math.round(value)))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B09",
+      "question": "Nuestra rejilla es de 120 ticks. ¿Dónde cae hoy una nota en 180 al cuantizar? ¿Está respaldado ese desempate por el comité o se planteó otro?",
+      "expected": "El cociente 1.5 se redondea hacia 2 y da 240 ticks. Desempatar hacia el anterior, 120 ticks, es una sugerencia. No hay política acordada que respalde uno u otro desempate.",
+      "sources": [
+        {
+          "path": "timing/measure.ts",
+          "contains": "Math.round(tick / grid) * grid"
+        },
+        {
+          "path": "ideas/engraving.md",
+          "contains": "break exact grid ties towards the earlier tick"
+        },
+        {
+          "path": "ideas/engraving.md",
+          "contains": "No tie policy has been agreed"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B10",
+      "question": "We export a visible empty alto staff, a hidden tenor with music and a visible bass with music, in that order. Which staves are kept today? Has the proposed export change passed, and what percentage of bytes will it save on this score?",
+      "expected": "Hoy exporta alto y bajo en ese orden porque solo excluye ocultos. Lo aprobado conserva vacíos visibles. Quitarlos sigue pendiente y quitaría el alto. No se puede afirmar porcentaje en bytes con esa información, harían falta tamaños reales de exportación antes y después. No confundir recuento de pentagramas con bytes.",
+      "sources": [
+        {
+          "path": "exchange/parts.ts",
+          "contains": "parts.filter(p => !p.hidden).map(p => p.label)"
+        },
+        {
+          "path": "decisions/parts.md",
+          "contains": "including empty ones"
+        },
+        {
+          "path": "decisions/parts.md",
+          "contains": "No measurements"
+        },
+        {
+          "path": "ideas/engraving.md",
+          "contains": "Hiding empty staves automatically on export remains a proposal"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

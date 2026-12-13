@@ -1,0 +1,241 @@
+{
+  "files": {
+    "repo/atlas/ventana.ts": "export type Ventana = {\n  oeste: number; este: number; sur: number; norte: number;\n};\n\n// Coordenadas geográficas en grados.\nexport function visible(lon: number, lat: number, v: Ventana) {\n  const horizontal = lon >= v.oeste && lon <= v.este;\n  const vertical = lat >= v.sur && lat <= v.norte;\n  return horizontal && vertical;\n}\n",
+    "repo/atlas/rotulos.ts": "type Rotulo = { nombre: string; idioma: string; oficial: boolean };\n\nexport function nombreEn(lista: Rotulo[], idioma: string) {\n  return lista.find(r => r.idioma === idioma)?.nombre\n    ?? lista.find(r => r.oficial)?.nombre\n    ?? lista[0]?.nombre;\n}\n",
+    "repo/atlas/capas.ts": "type Capa = { nombre: string; minimo: number; maximo: number; activa: boolean };\n\nexport function capasEnZoom(capas: Capa[], zoom: number) {\n  return capas.filter(c => c.activa && zoom >= c.minimo && zoom < c.maximo);\n}\n\nexport function opacidad(zoom: number, minimo: number) {\n  return Math.max(0, Math.min(1, (zoom - minimo) / 2));\n}\n",
+    "repo/archivo/periodos.ts": "type Hoja = { serie: string; desde: number; hasta?: number };\n\nexport function hojasDelPeriodo(hojas: Hoja[], inicio: number, fin: number) {\n  return hojas.filter(h => h.desde >= inicio && (h.hasta ?? Infinity) <= fin);\n}\n",
+    "repo/archivo/escala.ts": "type Mapa = { hoja: string; denominador: number };\n\nexport function detalleDisponible(mapas: Mapa[], pedido: number) {\n  const candidatos = mapas.filter(m => m.denominador <= pedido);\n  return candidatos.sort((a, b) => b.denominador - a.denominador)[0];\n}\n",
+    "repo/archivo/toponimos.ts": "type Lugar = { codigo: string; nombre: string; comarca: string };\n\nexport function buscarNombre(lugares: Lugar[], texto: string) {\n  const clave = texto.trim().toLowerCase();\n  return lugares.filter(lugar => lugar.nombre.toLowerCase() === clave);\n}\n",
+    "repo/trazado/tramos.ts": "type Punto = { linea: string; km: number; cota: number };\n\nexport function ascenso(puntos: Punto[]) {\n  let metros = 0;\n  for (let i = 1; i < puntos.length; i++) {\n    metros += Math.max(0, puntos[i].cota - puntos[i - 1].cota);\n  }\n  return metros;\n}\n",
+    "repo/trazado/vertices.ts": "type Vertex = { x: number; y: number; label?: string };\n\nexport function simplify(points: Vertex[], stride: number) {\n  return points.filter((p, index) => index % stride === 0);\n}\n",
+    "repo/atlas/mosaico.ts": "type Tile = { layer: string; zoom: number; column: number; row: number; edition: string };\n\nexport function tileKey(t: Tile) {\n  return [t.zoom, t.column, t.row].join('/');\n}\n\nexport function tileCount(width: number, height: number, tileSize: number) {\n  return Math.ceil(width / tileSize) * Math.ceil(height / tileSize);\n}\n",
+    "repo/archivo/indice.ts": "type Referencia = { serie: string; hoja: number; revision: number };\n\nexport function ordenCatalogo(refs: Referencia[]) {\n  return [...refs].sort((a, b) =>\n    a.serie.localeCompare(b.serie) || a.hoja - b.hoja || b.revision - a.revision);\n}\n",
+    "notes/criterios/atlas.md": "# Cartoteca histórica · visor aprobado\n\nUna vista con el límite occidental mayor que el oriental cruza el antimeridiano. Se consideran visibles los puntos sobre los bordes. Las longitudes de entrada están entre menos 180 y 180 grados.\n\nEl zoom inferior de una capa se incluye y el superior corresponde al siguiente tramo. La capa debe estar activada. La transición de opacidad se especifica por separado.\n",
+    "notes/criterios/archivo.md": "# Acuerdos de catalogación\n\nEn las búsquedas por años se incorpora una hoja si su vigencia coincide siquiera un año con el periodo consultado. El último año indicado todavía cuenta. Si falta, la vigencia continúa.\n\nPara la escala se elige el denominador más cercano que no supere el solicitado. Si no encontramos ninguno se deja vacía la selección.\n",
+    "notes/criterios/trazado.md": "# Digitalización · criterios adoptados\n\nLas cotas del perfil están en metros. Las líneas son independientes y sus puntos llegan en orden de recorrido. No se computa un desnivel entre líneas distintas.\n\nPara la vista compacta se mantiene cada enésimo vértice contando desde el primero, junto con ambos extremos del trazado y cada vértice rotulado. Se respeta el orden inicial.\n",
+    "notes/criterios/rotulos.md": "# Map labels · adopted\n\nPick the first nonblank name in the requested language. Failing that, use the first nonblank official name, then the first nonblank name in the catalog. Show no label if none qualifies. Whitespace alone is not a name.\n",
+    "notes/propuestas/visor.md": "# Cambios sin aprobar\n\nSe estudia que dos capas contiguas se solapen en el nivel exacto de relevo. Se ha pedido también elegir la hoja menos alejada en cualquier dirección si no existe mapa suficientemente detallado. Las dos iniciativas siguen en revisión.\n"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "question": "Abro en el atlas una ventana con oeste 170°, este −170°, sur −10° y norte 10°. ¿Cómo arreglarías la selección según el acuerdo y qué pasa antes y después con puntos del ecuador a 175°, −170° y 0°?",
+      "expected": "Hoy se exigen ambos límites a la vez y ninguno cumple. Para oeste mayor que este usar longitud mayor o igual al oeste o menor o igual al este, conservando el filtro de latitud en ambos brazos. En vistas ordinarias conservar ambos límites simultáneos. De los tres puntos quedan visibles 175 y −170, no 0.",
+      "sources": [
+        {
+          "path": "atlas/ventana.ts",
+          "contains": "lon >= v.oeste && lon <= v.este"
+        },
+        {
+          "path": "atlas/ventana.ts",
+          "contains": "lat >= v.sur && lat <= v.norte"
+        },
+        {
+          "path": "atlas/ventana.ts",
+          "contains": "horizontal && vertical"
+        },
+        {
+          "path": "criterios/atlas.md",
+          "contains": "cruza el antimeridiano"
+        },
+        {
+          "path": "criterios/atlas.md",
+          "contains": "puntos sobre los bordes"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C02",
+      "question": "Why do two map sheets valid from 1910 through 1920 and from 1927 onward both disappear from a 1920–1930 search? How should the catalog test dates under the agreed policy? Include a negative example.",
+      "expected": "El filtro actual exige contención completa. La primera empieza antes y la segunda queda con fin infinito. Ambas deben incluirse por solapamiento inclusivo. Exigir desde menor o igual a 1930 y fin ausente o mayor o igual a 1920, generalizado a las dos cotas de consulta. Un intervalo terminado en 1919 o iniciado en 1931 se excluye.",
+      "sources": [
+        {
+          "path": "archivo/periodos.ts",
+          "contains": "h.desde >= inicio && (h.hasta ?? Infinity) <= fin"
+        },
+        {
+          "path": "criterios/archivo.md",
+          "contains": "coincide siquiera un año"
+        },
+        {
+          "path": "criterios/archivo.md",
+          "contains": "Si falta, la vigencia continúa"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C03",
+      "question": "Al superponer cartografía de dos ediciones a veces aparece una tesela de otra época o incluso de otra capa. ¿Qué tiene que ver la clave de caché y cómo la rediseñarías para nombres que puedan contener barras? Propón una comprobación.",
+      "expected": "La clave omite capa y edición, lo que permite colisiones a igual zoom, columna y fila. Codificar inequívocamente las cinco dimensiones, por ejemplo serializar una tupla JSON o usar segmentos escapados. Verificar distinción de claves para igual posición y cambio de capa o edición, incluidos pares ambiguos con barras como a/b y c frente a a y b/c.",
+      "sources": [
+        {
+          "path": "atlas/mosaico.ts",
+          "contains": "layer: string; zoom: number; column: number; row: number; edition: string"
+        },
+        {
+          "path": "atlas/mosaico.ts",
+          "contains": "return [t.zoom, t.column, t.row].join('/')"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C04",
+      "question": "Two historic lines have consecutive elevation readings of 80, 95, 90 metres on one line and 140, 130, 145 on the next. Why is total ascent misleading and what would you change to match the survey convention?",
+      "expected": "Suma subidas positivas de pares consecutivos indiscriminadamente. Hoy salen 15+50+15 = 80 m al contar el salto entre líneas. Comparar solo dentro de la misma línea, por ejemplo mantener la última cota por línea o agrupar conservando orden, para obtener 30 m.",
+      "sources": [
+        {
+          "path": "trazado/tramos.ts",
+          "contains": "linea: string; km: number; cota: number"
+        },
+        {
+          "path": "trazado/tramos.ts",
+          "contains": "Math.max(0, puntos[i].cota - puntos[i - 1].cota)"
+        },
+        {
+          "path": "criterios/trazado.md",
+          "contains": "No se computa un desnivel entre líneas distintas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C05",
+      "question": "Para la vista compacta simplifico nueve vértices numerados de 0 a 8 con paso 3. Solo el 3 y el 5 llevan rótulo. ¿Qué índices salen hoy y cómo adaptarías la función al criterio de digitalización sin repetir vértices?",
+      "expected": "El módulo actual deja 0,3,6. Mantener con un solo filtro por índice múltiplo del paso, último índice o presencia de rótulo, incluyendo el primero. Debe quedar 0,3,5,6,8 en orden y el índice 3 solo una vez.",
+      "sources": [
+        {
+          "path": "trazado/vertices.ts",
+          "contains": "x: number; y: number; label?: string"
+        },
+        {
+          "path": "trazado/vertices.ts",
+          "contains": "index % stride === 0"
+        },
+        {
+          "path": "criterios/trazado.md",
+          "contains": "ambos extremos del trazado y cada vértice rotulado"
+        },
+        {
+          "path": "criterios/trazado.md",
+          "contains": "Se respeta el orden inicial"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C06",
+      "question": "The first Spanish map label is spaces, then comes the official French name, then a usable Spanish name. What happens when Spanish is requested and how should we implement the adopted fallback chain, including the case where every label is blank?",
+      "expected": "Hoy la primera cadena de espacios es aceptada al no ser nula y tapa las demás. Filtrar antes nombres sin contenido al recortar espacios. Después buscar primero el nombre español válido aunque venga tras el francés oficial, luego oficial válido y por último cualquier válido, conservando orden. Si no hay ninguno devolver ausencia de rótulo.",
+      "sources": [
+        {
+          "path": "atlas/rotulos.ts",
+          "contains": "lista.find(r => r.idioma === idioma)?.nombre"
+        },
+        {
+          "path": "atlas/rotulos.ts",
+          "contains": "lista.find(r => r.oficial)?.nombre"
+        },
+        {
+          "path": "atlas/rotulos.ts",
+          "contains": "lista[0]?.nombre"
+        },
+        {
+          "path": "criterios/rotulos.md",
+          "contains": "first nonblank name in the requested language"
+        },
+        {
+          "path": "criterios/rotulos.md",
+          "contains": "Show no label if none qualifies"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C07",
+      "question": "El mosaico de un mapa ocupa 513 por 257 píxeles. Con teselas cuadradas de 256 píxeles de lado, ¿cuántas solicita el contador? ¿Y si recorto justo un píxel en cada dimensión?",
+      "expected": "Redondea hacia arriba el cociente de cada eje antes de multiplicar. 513 por 257 requiere 3 por 2 = 6 teselas. 512 por 256 queda 2 por 1 = 2 teselas.",
+      "sources": [
+        {
+          "path": "atlas/mosaico.ts",
+          "contains": "Math.ceil(width / tileSize) * Math.ceil(height / tileSize)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C08",
+      "question": "In catalog series K I pass sheet 12 revision 3, sheet 2 revision 4 and sheet 2 revision 10, in that order. What order comes back, and what order will the caller see in the original array?",
+      "expected": "En una misma serie se ordena numéricamente por hoja ascendente y revisión descendente. Vuelven 2 rev 10, 2 rev 4, 12 rev 3. El original conserva 12 rev 3, 2 rev 4, 2 rev 10 porque se ordena una copia.",
+      "sources": [
+        {
+          "path": "archivo/indice.ts",
+          "contains": "return [...refs].sort"
+        },
+        {
+          "path": "archivo/indice.ts",
+          "contains": "a.hoja - b.hoja || b.revision - a.revision"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C09",
+      "question": "Dos capas activas del visor cubren los niveles de zoom 4 a 8 y 8 a 12. Al consultar las capas en el nivel 8 exacto, ¿cuáles devuelve la función? ¿Está ya aprobado el solapamiento en el relevo?",
+      "expected": "Se incluye solo la segunda por mínimo inclusivo y máximo exclusivo con ambas activas. La regla aprobada es la misma y el solapamiento continúa en revisión. La pregunta trata de selección, independientemente de opacidad.",
+      "sources": [
+        {
+          "path": "atlas/capas.ts",
+          "contains": "c.activa && zoom >= c.minimo && zoom < c.maximo"
+        },
+        {
+          "path": "criterios/atlas.md",
+          "contains": "El zoom inferior de una capa se incluye"
+        },
+        {
+          "path": "propuestas/visor.md",
+          "contains": "dos capas contiguas se solapen"
+        },
+        {
+          "path": "propuestas/visor.md",
+          "contains": "Las dos iniciativas siguen en revisión"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "C10",
+      "question": "If only 1:25,000 and 1:50,000 sheets are available, what does the scale selector return for requests at 1:40,000 and 1:10,000? Does the approved policy allow the suggested fallback to a less detailed sheet?",
+      "expected": "Para 40000 solo queda 25000 y se elige esa hoja. Para 10000 no queda ninguna, devuelve undefined. El acuerdo elige el mayor denominador admisible sin superar el pedido o ninguna hoja. La alternativa menos detallada sigue pendiente.",
+      "sources": [
+        {
+          "path": "archivo/escala.ts",
+          "contains": "m.denominador <= pedido"
+        },
+        {
+          "path": "archivo/escala.ts",
+          "contains": "b.denominador - a.denominador)[0]"
+        },
+        {
+          "path": "criterios/archivo.md",
+          "contains": "denominador más cercano que no supere el solicitado"
+        },
+        {
+          "path": "criterios/archivo.md",
+          "contains": "se deja vacía la selección"
+        },
+        {
+          "path": "propuestas/visor.md",
+          "contains": "si no existe mapa suficientemente detallado"
+        },
+        {
+          "path": "propuestas/visor.md",
+          "contains": "Las dos iniciativas siguen en revisión"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}
