@@ -21,3 +21,7 @@ python3 "$QA/prepare.py" --prepare "$OUT"
 4. Tras puntuar, cuenta como acierto combinado solo una respuesta correcta y respaldada por citas en **menos de 5000 ms**. Desglosa por idioma y tipo. Cada batería exige 24/30 en total y 15/18 en ingeniería, con seis casos de comportamiento y seis de contraste. Consulta la [rúbrica congelada](blind/rubrica.md).
 
 Las baterías adicionales como `fresh` llevan los mismos cinco archivos, `a.json`, `b.json`, `c.json`, su propia `rubrica.md` y un manifiesto `SHA256SUMS` que cubra esos cuatro archivos. Congélalos antes de la primera ejecución.
+
+## Verificar las puntuaciones publicadas
+
+Ejecuta `python3 -B "$QA/score.py" --allow-incomplete` desde la raíz para cotejar el [CSV](../../../../docs/gemini-0.1.50.csv) con los casos congelados y los intervalos citados. Una respuesta truncada no supera la prueba conjunta. El programa conserva el dictamen registrado sobre el contenido y recalcula los aciertos combinados y de ingeniería exigiendo menos de 5000 ms en cada medición disponible de respuesta completa. Puedes indicar la ruta a otro CSV. Omite `--allow-incomplete` para rechazar series con filas pendientes al final. Una serie incompleta no puede superar el control.
