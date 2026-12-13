@@ -87,7 +87,13 @@ fn spans(text: &str, page: usize) -> Vec<Span<'_>> {
     parts
 }
 
-pub(super) fn rank(query: &str, pages: &[&str], names: &[String], topic: &str) -> Vec<Match> {
+pub(super) fn rank(
+    query: &str,
+    pages: &[&str],
+    names: &[String],
+    topic: &str,
+    groups: &[Option<&str>],
+) -> Vec<Match> {
     let mut result = vec![Match::default(); pages.len()];
     let mut all: Vec<_> = pages.iter().enumerate().map(|(i, p)| spans(p, i)).collect();
     // Round-robin allocation keeps one long file from consuming the budget.
@@ -136,9 +142,33 @@ pub(super) fn rank(query: &str, pages: &[&str], names: &[String], topic: &str) -
         // end for small inputs and approach the median on larger batches.
         let background = ordered[(ordered.len().saturating_sub(3)) / 2];
         let best = ordered[ordered.len() - 1];
+        // Some languages score lower for the same topic. Compare spans
+        // within an explicitly requested document as well. A small lift
+        // is enough to rescue a translation, never to prove a fact.
+        let mut local = std::collections::HashMap::<&str, Vec<f32>>::new();
+        for (span, row) in batch.iter().zip(&matrix) {
+            if let Some(id) = groups[span.page] {
+                local.entry(id).or_default().push(row[col]);
+            }
+        }
+        for scores in local.values_mut() {
+            scores.sort_by(f32::total_cmp);
+        }
         for (span, row) in batch.iter().zip(&matrix) {
             let hit = &mut result[span.page];
-            let boost = ((row[col] - background).max(0.0) * 1800.).min(125.) as usize;
+            let global = ((row[col] - background).max(0.0) * 1800.).min(125.) as usize;
+            let contrast = groups[span.page]
+                .and_then(|id| local.get(id))
+                .filter(|scores| scores.len() >= 2 && row[col] >= best - 0.09)
+                .map_or(0, |scores| {
+                    let delta = row[col] - scores[(scores.len() - 1) / 2];
+                    if delta > 0.008 {
+                        (delta * 1450.).min(66.) as usize
+                    } else {
+                        0
+                    }
+                });
+            let boost = global.max(contrast);
             let boost = if qs[col] == topic {
                 boost * 5 / 4
             } else {

@@ -569,14 +569,27 @@ pub(super) fn interview(
         && (q.compare || !q.roles.is_empty())
         && shortlist.len() > 1
     {
+        let texts = shortlist
+            .iter()
+            .map(|(entry, _)| entry.3.as_str())
+            .collect::<Vec<_>>();
+        let groups = shortlist
+            .iter()
+            .map(|(entry, _)| {
+                let (id, name, _, text) = entry;
+                let role = first_roles
+                    .get(id)
+                    .copied()
+                    .or_else(|| document_role(name, text));
+                (q.multi && q.preferred(role)).then_some(id.as_str())
+            })
+            .collect::<Vec<_>>();
         semantic::rank(
             query,
-            &shortlist
-                .iter()
-                .map(|(entry, _)| entry.3.as_str())
-                .collect::<Vec<_>>(),
+            &texts,
             &names,
             if q.compare { &q.intent.topic } else { "" },
+            &groups,
         )
     } else {
         vec![semantic::Match::default(); shortlist.len()]
@@ -813,10 +826,9 @@ pub(super) fn interview(
             let competitive = best_by_role
                 .get(&role)
                 .is_some_and(|best| score * 3 >= *best);
-            if !fills_gap
-                && !(competitive && q.preferred(role))
-                && !(q.preferred(role) && !best_by_role.contains_key(&role))
-            {
+            let alternative =
+                q.preferred(role) && (competitive || !best_by_role.contains_key(&role));
+            if !fills_gap && !alternative {
                 continue;
             }
         }

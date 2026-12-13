@@ -330,9 +330,16 @@ impl Question {
         {
             roles.push(PREP);
         }
+        let separate_clauses = raw
+            .split(['?', ';', '¿'])
+            .filter(|seg| seg.split_whitespace().count() >= 3)
+            .take(2)
+            .count()
+            == 2;
         let joint = roles.len() > 1;
         let synthesis = personal && relational && (!roles.is_empty() || external || narrative);
-        let compare = synthesis
+        let compare = separate_clauses
+            || synthesis
             || multiple
             || comparative
             || historical
@@ -471,6 +478,7 @@ impl Question {
         let personal_lookup = stated < 2
             && !joint
             && !compound
+            && !separate_clauses
             && !comparative
             && !multiple
             && !relational
@@ -484,7 +492,7 @@ impl Question {
                 ));
         let multi = compare
             && !personal_lookup
-            && (derived || joint && relational || stated >= 2 || multiple);
+            && (derived || joint && relational || stated >= 2 || multiple || separate_clauses);
         let facts = if multi { Facts::new(&q, true) } else { direct };
         if personal_lookup && stated == 1 {
             roles.retain(|kind| any(&q, kind));
