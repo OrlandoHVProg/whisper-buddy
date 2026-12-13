@@ -178,6 +178,14 @@ MOCK = r"""
   });
   const handlers = {
     wb_open_whisperdev: () => { if (window.fixture.failWebsite) throw new Error("offline"); },
+    wb_check_updates: () => {
+      if (window.fixture.updateError) throw window.fixture.updateError;
+      return window.fixture.availableUpdate ?? null;
+    },
+    wb_install_update: () => {
+      if (window.fixture.installError) throw window.fixture.installError;
+    },
+    wb_open_releases: () => {},
     wb_set_ui_locale: () => {},
     wb_set_overlay_mode: () => {},
     wb_start_overlay_resize: () => {},
