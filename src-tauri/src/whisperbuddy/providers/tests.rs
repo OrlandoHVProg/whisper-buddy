@@ -278,7 +278,8 @@ fn flash_mixed_design_requests_have_one_unambiguous_answer_mode() {
         let prompt = flash_code::prompt(flash_code::Mode::Design, &ask, question, &prompt_test_meeting(), &sources, None);
         assert!(prompt.instructions.contains("one actionable recommendation"));
         assert!(!prompt.instructions.contains(CODE_EVIDENCE));
-        assert!(prompt.instructions.contains("ENTIRE response with exactly PROPUESTA:"));
+        let prefix = if question.contains('¿') { "PROPUESTA:" } else { "PROPOSAL:" };
+        assert!(prompt.instructions.contains(&format!("ENTIRE response with exactly {prefix}")));
         assert_eq!(prompt.evidence["question"], question);
     }
     for question in [
@@ -2472,4 +2473,47 @@ fn flash_metadata_retains_model_version_without_recording_arbitrary_strings() {
             Provider::GeminiFlash, &mut |_| {}, Instant::now());
         assert_eq!(generated.model_version.is_some(), version == "gemini-3.5-flash-lite");
     }
+}
+
+#[test]
+fn technical_answer_language_follows_the_question_across_mixed_materials() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "// Calcula la fecha del próximo día.\nfn fecha() {}", 0);
+    repo.kind = SourceKind::Git;
+    let sources = [repo];
+    for (q, english) in [
+        ("How would you correct the date in fecha()?", true),
+        ("¿Qué cambio harías si nextDay() falla?", false),
+        ("How would you fix it? Answer in Spanish.", false),
+        ("¿Cómo lo harías? Responde en inglés.", true),
+        ("Como lo evitarias si dayOfWeek no existe", false),
+    ] {
+        let mode = flash_code::mode(&ask, q, &sources).unwrap();
+        assert_eq!(mode, flash_code::Mode::Design, "{q}");
+        let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None);
+        assert_eq!(p.instructions.contains("in English"), english, "{q}");
+        assert_eq!(p.instructions.contains("PROPOSAL:"), english, "{q}");
+        assert_eq!(p.instructions.contains("PROPUESTA:"), !english, "{q}");
+    }
+    assert_eq!(proposal_body("PROPOSAL: Change the predicate."), Some("Change the predicate."));
+    assert!(proposal_body("PROPOSAL: Is this allowed?").is_none());
+}
+
+#[test]
+fn estimating_an_effect_is_not_a_request_to_change_eligibility() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    for q in ["How should we measure the impact of the campaign?", "¿Cómo estimarías los ingresos?"] {
+        let p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &[], None);
+        assert!(p.instructions.contains("eligible population"));
+        assert!(!p.instructions.contains("Specify the minimal change"));
+    }
+}
+
+#[test]
+fn retry_advice_handles_uncertain_results_in_the_receiver() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let q = "How would you retry after an upload timed out?";
+    let p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &[], None);
+    assert!(p.instructions.contains("atomically deduplicate"));
+    assert!(p.instructions.contains("Reconcile uncertain effects"));
 }

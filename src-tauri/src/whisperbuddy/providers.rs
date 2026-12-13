@@ -972,6 +972,11 @@ pub(super) fn render_factual_lookup(
 const AUTO_SKIP: &str = "SKIP";
 const AUTO_NO_CONTEXT: &str = "NO_CONTEXT";
 const PROPOSAL_MARKER: &str = "PROPUESTA:";
+const PROPOSAL_EN: &str = "PROPOSAL:";
+
+fn strip_proposal(text: &str) -> Option<&str> {
+    text.strip_prefix(PROPOSAL_MARKER).or_else(|| text.strip_prefix(PROPOSAL_EN))
+}
 const MEETING_QUESTION_MARKER: &str = "PREGUNTA:";
 
 fn automatic_prompt(question: &str, record: &memory::Meeting, sources: &[Source], focused: bool) -> ProviderPrompt {
@@ -1051,7 +1056,7 @@ fn automatic_outcome(
 }
 
 fn proposal_body(text: &str) -> Option<&str> {
-    let body = text.trim().strip_prefix(PROPOSAL_MARKER)?.trim();
+    let body = strip_proposal(text.trim())?.trim();
     let opening = body.lines().find(|line| !line.trim().is_empty())?.trim();
     let solution = opening.split_once(". ").map_or(opening, |(first, _)| first);
     (solution.chars().any(char::is_alphabetic)
@@ -1419,7 +1424,7 @@ fn spoken_citations(text: &str, length: usize) -> String {
 
 fn emit_progress(app: &AppHandle, id: &str, text: &str) {
     let beginning = text.trim_start();
-    let markers = [PROPOSAL_MARKER, MEETING_QUESTION_MARKER];
+    let markers = [PROPOSAL_MARKER, PROPOSAL_EN, MEETING_QUESTION_MARKER];
     if !text.is_empty() && markers.iter().any(|marker| marker.starts_with(beginning)) {
         return;
     }
@@ -2401,7 +2406,7 @@ pub async fn wb_ask(
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":2,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":3,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -2572,7 +2577,7 @@ pub async fn wb_ask(
     } else {
         // An answer without a citation is kept and labelled. Replacing it with a fixed
         // message discarded text the user had already read while it was generated.
-        answer_text.trim().strip_prefix(PROPOSAL_MARKER).unwrap_or(answer_text.trim()).trim().to_owned()
+        strip_proposal(answer_text.trim()).unwrap_or(answer_text.trim()).trim().to_owned()
     };
     let mut proposals = state.proposals.lock().await;
     let current_previous = memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())?;
