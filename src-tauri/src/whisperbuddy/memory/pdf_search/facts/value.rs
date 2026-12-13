@@ -164,14 +164,13 @@ impl Value {
                 words(s).any(|w| w.chars().any(|c| c.is_ascii_digit()) && !year(w) && w.len() >= 2)
             }
             Self::Compensation => {
-                s.contains(['€', '$', '£'])
-                    || s.contains('%')
-                    || words(s).any(|w| {
-                        !year(w) && number(w) && !matches!(w, "one" | "un" | "una" | "media")
-                    })
+                // A currency sign or percentage placeholder on a form
+                // is not a value. A concrete zero is valid.
+                words(s)
+                    .any(|w| !year(w) && number(w) && !matches!(w, "one" | "un" | "una" | "media"))
             }
             Self::Rate => {
-                s.contains('%')
+                s.contains('%') && digits > 0
                     || any(s, &["percent", "porcent"]) && digits > 0
                     || words(s).filter(|w| number(w) && !year(w)).count() >= 2
             }

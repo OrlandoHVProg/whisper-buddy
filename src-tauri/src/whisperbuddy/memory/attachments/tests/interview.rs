@@ -665,3 +665,38 @@ fn a_date_label_is_not_a_calendar_value() {
     );
     assert_eq!(ask(&mut db, &m, query).len(), 1);
 }
+
+#[test]
+fn empty_currency_fields_are_not_pay_figures() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let query = "What salary is on the form?";
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &["Annual salary (€) _____. Department 4."],
+        true,
+    );
+    assert!(ask(&mut db, &m, query).is_empty());
+    attach(&mut db, &m, "offer.pdf", &["Salario: 26000 euros."], true);
+    assert_eq!(ask(&mut db, &m, query).len(), 1);
+}
+
+#[test]
+#[ignore = "requires staged E5 assets and ONNX Runtime"]
+fn interview_encoder_single_page_translation_requires_consent() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let doc = attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &["Built an early warning system to predict flooding in rivers after heavy rainfall."],
+        true,
+    );
+    let query = "Busca en mi CV la prevención de inundaciones.";
+    assert_eq!(ask(&mut db, &m, query).len(), 1);
+    set_consent(&db, &m.id, &doc.id, false).unwrap();
+    assert!(ask(&mut db, &m, query).is_empty());
+}

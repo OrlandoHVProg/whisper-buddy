@@ -567,7 +567,7 @@ pub(super) fn interview(
         .collect();
     let semantic = if (!q.facts.constrained() || q.multi)
         && (q.compare || !q.roles.is_empty())
-        && shortlist.len() > 1
+        && !shortlist.is_empty()
     {
         let texts = shortlist
             .iter()
@@ -622,6 +622,7 @@ pub(super) fn interview(
             // page do not establish the requested attribute.
             if q.intent.literal
                 || !scope.is_empty()
+                || q.roles.len() == 1
                 || (q.coverage(&passage) & !name_terms).count_ones() < 2
             {
                 continue;

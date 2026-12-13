@@ -128,7 +128,17 @@ pub(super) fn rank(
     if !topic.is_empty() && topic != clean {
         qs.push(topic);
     }
-    let snippets: Vec<_> = batch.iter().map(|s| s.text).collect();
+    let mut snippets: Vec<_> = batch.iter().map(|s| s.text).collect();
+    // A single short page has no comparison group. Score against
+    // generic descriptions in both supported languages. These are
+    // baseline vectors only, never returned as candidate passages.
+    let isolated = snippets.len() == 1;
+    if isolated {
+        snippets.extend([
+            "General information about the document.",
+            "Información general sobre el documento.",
+        ]);
+    }
     let Some(matrix) = encoder::scores(&qs, &snippets) else {
         return result;
     };
@@ -140,7 +150,11 @@ pub(super) fn rank(
         // With two or three spans the median excludes one side of a
         // comparison by construction. Estimate background from the low
         // end for small inputs and approach the median on larger batches.
-        let background = ordered[(ordered.len().saturating_sub(3)) / 2];
+        let background = if isolated {
+            matrix[1][col].max(matrix[2][col])
+        } else {
+            ordered[(ordered.len().saturating_sub(3)) / 2]
+        };
         let best = ordered[ordered.len() - 1];
         // Some languages score lower for the same topic. Compare spans
         // within an explicitly requested document as well. A small lift
