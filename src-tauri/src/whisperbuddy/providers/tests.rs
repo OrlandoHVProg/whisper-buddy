@@ -2406,6 +2406,7 @@ fn engineering_followups_need_an_anaphor_or_shared_subject() {
     assert!(!linked("What does the report return?"));
     assert!(!linked("How does the system sort deliveries by date?"));
     assert!(!linked("¿Cuánto cabe en la hoja?"));
+    assert!(!linked("The deliveries chart from our other project changed yesterday. Is it accurate?"));
 }
 
 #[test]
@@ -2516,4 +2517,16 @@ fn retry_advice_handles_uncertain_results_in_the_receiver() {
     let p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &[], None);
     assert!(p.instructions.contains("atomically deduplicate"));
     assert!(p.instructions.contains("Reconcile uncertain effects"));
+}
+
+#[test]
+fn technical_references_require_an_explicit_tag_to_unwrap_inline_code() {
+    let text = "Returns `[1]` `[cite 2]`. See ``[CITE 1, 2]``.\n```\n`[cite 3]`\n```";
+    let out = technical_citations(text, 3);
+    assert_eq!(out, "Returns `[1]` [cite 2]. See [CITE 1, 2].\n```\n`[cite 3]`\n```");
+    assert_eq!(citation_indices(&out, 3), [2, 1]);
+    for sample in ["`[cite 4]`", "me `[cite 0]`", "array`[cite 1]`", "`values[1]`",
+        "`[cite 1]`(url)", "bad `[cite 1,]`", "unclosed `[cite 1]", "~~~\n`[cite 1]`\n~~~"] {
+        assert_eq!(technical_citations(sample, 3), sample);
+    }
 }

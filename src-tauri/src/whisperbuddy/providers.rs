@@ -1377,6 +1377,54 @@ fn citation_group(group: &str) -> Option<Vec<usize>> {
     }).collect()
 }
 
+// Flash sometimes formats explicit reference tags as inline monospace.
+// Only unwrap a whole tagged reference. A numeric literal like `[1]` can
+// mean an array, so it remains code. Keep links and fenced examples inert.
+fn technical_citations(text: &str, count: usize) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut fence = None;
+    for line in text.split_inclusive('\n') {
+        let marker = line.trim_start();
+        if let Some(token) = ["```", "~~~"].into_iter().find(|t| marker.starts_with(t)) {
+            if fence.is_none() {
+                fence = Some(token);
+            } else if fence == Some(token) {
+                fence = None;
+            }
+            result.push_str(line);
+            continue;
+        }
+        if fence.is_some() {
+            result.push_str(line);
+            continue;
+        }
+        let mut rest = line;
+        while let Some(open) = rest.find('`') {
+            let prefix = &rest[..open];
+            result.push_str(prefix);
+            rest = &rest[open..];
+            let ticks = rest.bytes().take_while(|b| *b == b'`').count();
+            let delimiter = &rest[..ticks];
+            let Some((code, after)) = rest[ticks..].split_once(delimiter) else { break };
+            let valid = code.strip_prefix('[').and_then(|s| s.strip_suffix(']'))
+                .filter(|s| s.get(..5).is_some_and(|tag| tag.eq_ignore_ascii_case("cite ")))
+                .and_then(citation_group)
+                .is_some_and(|ids| ids.iter().all(|n| (1..=count).contains(n)));
+            if valid && (prefix.is_empty() || prefix.ends_with(char::is_whitespace))
+                && !after.starts_with(['`', '(', '[', ':'])
+            {
+                result.push_str(code);
+            } else {
+                result.push_str(&rest[..rest.len() - after.len()]);
+            }
+            rest = after;
+        }
+        result.push_str(rest);
+    }
+    result
+}
+
+
 fn spoken_citations(text: &str, length: usize) -> String {
     // Audio transcription may spell out an index, including “fuente número dos”.
     const CARDINALS: [(&str, &str); 20] = [
@@ -2406,7 +2454,7 @@ pub async fn wb_ask(
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":3,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":4,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -2546,6 +2594,9 @@ pub async fn wb_ask(
     generated.text.truncate(filtered_len);
     if ask.provider == Provider::GeminiLive {
         generated.text = spoken_citations(&generated.text, sources.len());
+    }
+    if request_stats.is_some() && generated.text.contains('`') {
+        generated.text = technical_citations(&generated.text, sources.len());
     }
     let whole_turn = ask.focus_segment_id.is_some() && !ask.automatic && !ask.focused_question;
     let factual = factual_lookup || (!design && (asks_for_existing_evidence(question, &sources, whole_turn)
