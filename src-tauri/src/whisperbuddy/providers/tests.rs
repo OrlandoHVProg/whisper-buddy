@@ -2559,3 +2559,25 @@ fn technical_examples_only_get_relevant_review_checks() {
         Some(flash_code::Mode::Trace)
     );
 }
+
+#[test]
+fn engineering_checks_for_user_examples_are_specific_to_the_question() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "const testData = [1, 2, 3];", 0);
+    repo.kind = SourceKind::Git;
+    let sources = [repo];
+    let request = |q| flash_code::prompt(
+        flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &sources, None,
+    ).instructions;
+    let plain = request("How would you avoid this error?");
+    assert!(!plain.contains("regression case"));
+    assert!(!plain.contains("equation"));
+    for question in [
+        "¿Cómo ajustarías el cálculo con 4 cajas? Da una prueba.",
+        "How would you handle 4 boxes? Include a regression test.",
+    ] {
+        let prompt = request(question);
+        assert!(prompt.contains("regression case") && prompt.contains("equation"));
+        assert!(prompt.contains("alternative scenarios"));
+    }
+}

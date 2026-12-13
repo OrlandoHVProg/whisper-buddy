@@ -2459,7 +2459,7 @@ pub async fn wb_ask(
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":5,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":6,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
