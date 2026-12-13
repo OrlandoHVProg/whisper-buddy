@@ -4,6 +4,14 @@
 
 La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
+## Búsqueda en paralelo durante una reunión · `b91d6ac`
+
+Se probó el [flujo de recuperación](validation.md#recuperación-nativa-con-markdown-y-git) con tres notas de proyecto y un repositorio. Usa las dos búsquedas de la app, el plazo compartido de 400 ms y la selección de cinco citas. Se enviaron las preguntas del piloto directamente al buscador, sin transcribir audio ni consultar a un modelo.
+
+Al actualizar las notas, el piloto con una sola búsqueda pasó de 11 a 10 referencias sobre 12. Al probar las dos búsquedas en paralelo, encontró el permiso de los PDF, pero perdió la función solicitada y el pasaje sobre la versión del esquema. Con los cambios, la búsqueda en paralelo pasó de **9 a 11 referencias de 12**. Ahora conserva el nombre de una función aunque aparezca al final de una pregunta larga y reconoce nombres de archivo escritos como código en Markdown. El atajo de respuesta apareció en la guía de interfaz en lugar del README esperado. El piloto de una sola búsqueda se quedó en 10 de 12. Ambos recuperaron los 43 pasajes del conjunto ficticio y respetaron las quince exclusiones de los dos conjuntos.
+
+Las 60 consultas de comportamiento conservaron sus 36 casos con evidencia suficiente y los 88 controles conocidos conservaron sus 75 coincidencias de línea. Pasaron 299 pruebas normales de Rust. Otras 21 quedaron fuera de la ejecución predeterminada. Se repitieron aparte el piloto nativo, el ensayo mixto con Ollama, la escala de 10.000 notas y la comprobación de actualizaciones firmadas.
+
 ## Comportamiento del código y citas de API · `0bf1aea`
 
 En el control final de **diez preguntas inéditas en español**, cinco devolvieron información suficiente para responder, frente a una antes del cambio. Tres incluyeron la línea objetivo, frente a ninguna. Se mantuvieron aparte los ejemplos que ya habían servido para ajustar la búsqueda.

@@ -4,6 +4,14 @@
 
 This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
+## Parallel meeting search · `b91d6ac`
+
+The [retrieval test](validation.en.md) used three project notes and one repository. It ran the app’s two search workers with a shared 400 ms deadline and merged the results into five citations. Questions were passed directly to search, without transcription or model calls.
+
+After edits to the notes, the single-search pilot dropped from 11 to 10 target references out of 12. Parallel search recovered the PDF permission but lost the named function and the passage about the schema version. With these changes, parallel search improved from **9 to 11 out of 12**. It now preserves an explicit function name at the end of a long question and recognizes filenames in inline Markdown code. The reply shortcut appeared in the interface guide instead of the expected README. The single-search pilot stayed at 10 of 12. Both paths retrieved all 43 synthetic targets and respected the 15 exclusions across the two sets.
+
+The 60 behavior questions retained their 36 cases with sufficient evidence. The 88 known controls retained 75 target line matches. All 299 regular Rust tests passed, with 21 omitted by default. The native pilot, the mixed Ollama check, the 10,000-note benchmark and the signed updater test were run separately.
+
 ## Code behavior and API citations · `0bf1aea`
 
 In the final set of **ten unseen Spanish questions**, five returned enough evidence to answer, up from one. Three returned the target line, up from zero. The development questions were scored separately.
