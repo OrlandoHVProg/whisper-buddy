@@ -1,0 +1,296 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "Candidate file 82 | Fictional procurement profile\nPurchasing and supplier development\n\nAlder Loom Works | Senior buyer | February 2021 to May 2025\nAt Alder Loom Works I purchased reusable transport packaging for three furniture workshops. My annual spend responsibility was 860,000 euros. The facilities manager negotiated electricity contracts and the production planner owned finished goods forecasts.\n\nCrate renewal | Alder Loom Works\nI negotiated an 18-month framework agreement for folding crates. Instead of accepting a fixed monthly minimum, I proposed quarterly volume bands so the workshops could adjust orders around seasonal peaks. The trial started at the smallest workshop before we included the other two.\n\nDelivery reliability | Project Kestrel Rack\nProject Kestrel Rack addressed late inbound deliveries. I introduced a weekly supplier confirmation call and moved the cut-off for changes to Tuesday morning. On-time delivery rose from 78 percent to 91 percent over two quarters. The workshops continued to use the existing carrier.\n\nSupplier visits | Alder Loom Works\nI led four visits to suppliers of protective covers. I used a checklist covering packaging damage and batch traceability. The quality lead signed off final acceptance after a pilot order. The visits took place in person with one warehouse coordinator at each site.\n\nBuyer development | Alder Loom Works\nI trained two junior buyers to prepare quotation comparisons. They ran the weekly supplier calls when I was away, but I retained responsibility for contract renewals.",
+        "Ficha de candidatura 82 | Compras y desarrollo de proveedores\nTrayectoria anterior, formación y herramientas\n\nCooperativa Hilo de Cobre | Septiembre de 2017 a enero de 2021\nEn Hilo de Cobre coordiné el alta de proveedores de mobiliario para bibliotecas. El equipo de compras preparaba las órdenes en el ERP de la cooperativa. Revisaba cada viernes los pedidos pendientes y las discrepancias con las facturas recibidas.\n\nProyecto Mimbre | Alta de proveedores\nPara Mimbre sustituí una cadena de correos por una ficha única de homologación. El tiempo medio de incorporación bajó de doce a siete días laborables durante el primer semestre de 2020. La gerencia siguió autorizando cada alta. El cambio no afectó a los plazos de pago.\n\nCampaña de estanterías | Hilo de Cobre\nDurante la campaña de estanterías, coordiné entregas para nueve bibliotecas de barrio. Los herrajes llegaron tarde y tuve que negociar entregas parciales con los responsables locales. Los montajes se completaron antes del comienzo del curso.\n\nFormación aplicada | Instituto Amapola Gris\nEn Amapola Gris cursé un diploma de negociación de compras en 2019. Para el trabajo final comparé el coste total de tres ofertas de embalaje, incluidos los portes y la retirada del material usado. Dos años después completé un taller de gestión de conflictos.\n\nHerramientas de compras | Ficha 82\nEn Hilo de Cobre usé Odoo para las órdenes de compra y tablas dinámicas de Excel para el informe mensual. En Alder Loom Works registré las evaluaciones de proveedores en una base compartida."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "Guía de preparación | Escuela ficticia Umbral Ocre\nEntrevista de compras con un caso de negociación\n\nPrimera lectura | Método de Umbral Ocre\nAntes de mirar los precios, identifica la cantidad anual y la frecuencia de entrega que necesita el cliente. Anota qué dato falta para comparar las propuestas en igualdad de condiciones. Si desconoces una tarifa de transporte, pide que la aclaren antes de ordenar las ofertas.\n\nFicha de proveedores | Comparación de costes\nLa ficha de Umbral Ocre separa los costes de compra, transporte y devolución de embalajes. Lleva todas las propuestas a coste por unidad entregada. Apunta debajo del cálculo cualquier supuesto sobre el número de viajes para poder defenderlo en la entrevista.\n\nMargen negociador | Preparación individual\nEl ejercicio de negociación de Umbral Ocre pide fijar por escrito un objetivo y una alternativa si no se llega a un acuerdo. No anuncies la alternativa en la apertura. Antes de hacer una concesión, pregunta qué flexibilidad tiene el proveedor con las fechas.\n\nEnsayo de objeciones | Trabajo por parejas\nEn el ensayo de Umbral Ocre, una persona hace de cliente y otra de proveedora. La proveedora propone un descuento a cambio de duplicar el pedido mínimo. La compradora debe contrastar esa condición con la capacidad de almacenaje disponible. Al terminar el ejercicio se intercambian los papeles.",
+        "Umbral Ocre | Procurement interview workbook\nPractice session for the opening conversation\n\nOpening pitch | Individual practice\nThe Umbral Ocre practice session gives the candidate 75 seconds to introduce one supplier improvement. Begin with the business problem, describe a specific change you led and finish with the impact. A detailed employment history can wait for the next question.\n\nDelivery evidence | Speaking about impact\nThe Umbral Ocre checklist asks for a change in percentage points when discussing on-time delivery. Report the observation period alongside it. Round only at the end of the calculation. Avoid attributing the result entirely to one intervention if the team changed several things at once.\n\nNegotiation evidence | Ownership\nFor a supplier negotiation, the Umbral Ocre coach asks you to distinguish the term you personally proposed from the term that the supplier first requested. Explain why the alternative met the business need. Skip supplier names unless the interviewer needs them to follow the example.\n\nClosing exercise | Observer feedback\nAt the end of the Umbral Ocre session, the observer records one claim that still needs a supporting figure. The candidate then identifies a report they would consult to check it. For the next rehearsal, bring a shorter version of the same example rather than a new story."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Vacante ficticia | Responsable de compras en Madera Boreal\nDivisión de materiales de retorno\n\nMadera Boreal fabrica muebles para centros educativos y busca una persona para liderar las compras de embalaje retornable. El puesto pertenece a la división de materiales de retorno y reporta a la directora de operaciones. El equipo de logística mantiene la relación con los transportistas.\n\nAlcance del puesto | Madera Boreal\nLa persona contratada tendrá una cartera anual de 1.200.000 euros para cuatro talleres. Las licitaciones de madera y los contratos de mantenimiento se gestionan desde otra división. La persona responsable podrá seleccionar proveedores para las pruebas piloto.\n\nPrioridades | Primeros seis meses\nLa prioridad de Madera Boreal es asegurar un segundo proveedor de cajas plegables. La empresa quiere validar el cambio en uno de los talleres antes de ampliarlo al resto. Los envíos semanales continuarán incluso durante la transición.\n\nExperiencia | Compras de embalaje\nMadera Boreal exige experiencia negociando compras de embalaje reutilizable para varios centros. La experiencia con contratos sujetos a tramos de volumen es especialmente útil. La empresa no pide una titulación concreta, pero valora la formación práctica en negociación.\n\nObjetivos | Entregas a tiempo\nMadera Boreal tiene como objetivo alcanzar un 94 por ciento de entregas puntuales al cierre del primer año. La dirección de compras revisará el avance con los responsables de los talleres cada mes.",
+        "Madera Boreal | Returnable materials buyer\nWorking pattern and selection process\n\nBuying tools | Madera Boreal\nThe procurement team uses Odoo for purchase orders and supplier records. Applicants must have used a purchasing ERP and be comfortable building pivot tables. The business intelligence team maintains the reporting warehouse and publishes a monthly spend summary.\n\nTeam routine | Returnable materials\nThe buyer joins a supply review on Monday mornings. Once a month, the buyer visits a workshop with the operations director. The rest of the procurement team rotates responsibility for the weekly check on missing order confirmations.\n\nOpening interview | Madera Boreal\nThe operations director leads the first interview. Candidates have two minutes to present a supplier improvement they led. The director asks what the candidate would change if the supplier refused the initial proposal. There is no slide deck requirement for this stage.\n\nCase discussion | Returnable materials\nFor the second conversation, the buyer receives two anonymised quotations for transport boxes. The panel asks for a recommendation in 25 minutes, with a cost comparison and a note on delivery risk. The candidate may use a spreadsheet during the discussion.\n\nHiring decision | Madera Boreal\nThe buying lead and the operations director review the recommendation together. The recruitment team shares feedback after the panel has met. No further presentation is planned."
+      ]
+    },
+    {
+      "name": "extra.pdf",
+      "pages": [
+        "Vacante ficticia | Coordinación de expediciones en Cartón de Luna\nCentro de transporte y distribución\n\nCartón de Luna suministra cajas para muebles a cinco plataformas logísticas. La vacante de coordinación de expediciones depende del jefe de distribución. El equipo de compras firma los contratos y la persona que ocupe la vacante coordina las salidas de mercancía.\n\nAlcance de expediciones | Cartón de Luna\nEl presupuesto anual de transporte de Cartón de Luna es de 920.000 euros. La persona seleccionada vigilará la ocupación de los vehículos y gestionará los retrasos de los transportistas. El objetivo del primer año es alcanzar el 96 por ciento de expediciones puntuales.\n\nCondiciones | Equipo de distribución\nLa oferta de Cartón de Luna fija un salario bruto anual de 38.000 euros. La jornada empieza a las siete de la mañana y termina a las tres de la tarde. El contrato de coordinación es de doce meses con opción de renovación.\n\nRequisitos | Centro de transporte\nEn Cartón de Luna se pide experiencia con órdenes de salida en un ERP de transporte. La gestión de órdenes de compra queda reservada al departamento de proveedores. Un curso de planificación de rutas se considera un mérito adicional.\n\nObjetivos iniciales | Cartón de Luna\nEl primer trimestre se dedica a la reorganización de las franjas de recogida. La coordinadora de almacén revisa el avance cada dos semanas con la persona que ocupa el puesto de expediciones.",
+        "Cartón de Luna | Dispatch coordinator\nInterview arrangements for the distribution centre\n\nFirst interview | Cartón de Luna\nA distribution manager leads the first call for the dispatch coordinator vacancy. Candidates get three minutes to describe a recent transport delay and the action they took. The manager then asks about a change in carrier performance over a full calendar year.\n\nDispatch exercise | Cartón de Luna\nThe second interview is a 35-minute exercise with a sample loading schedule. Candidates receive two carrier proposals and a list of collection windows. They should prepare a short recommendation and a plan for notifying the warehouse about late arrivals. The panel does not allow spreadsheets during this exercise.\n\nFollow-up meeting | Cartón de Luna\nThe final interview takes place at the Puerto Claro distribution centre. The dispatch candidate will meet a warehouse coordinator and the regional transport manager. The two interviewers will review the proposed collection schedule.\n\nOffer and start date | Cartón de Luna\nThe distribution centre has set 12 April 2027 as the start date for the selected dispatch coordinator. A five-day induction programme follows. The first two induction days focus on how to open and close a warehouse shift.\n\nTraining | Distribution centre\nCartón de Luna assigns a transport planning mentor for the first month. The mentor also reviews the candidate's first monthly on-time dispatch report."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "T01",
+      "kind": "cv",
+      "lang": "es",
+      "question": "En Alder Loom Works, ¿qué propuse en lugar del mínimo mensual de compras que pedía el proveedor de cajas?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "I proposed quarterly volume bands"
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "kind": "role",
+      "lang": "en",
+      "question": "What supplier milestone does Madera Boreal want its buyer to reach in the first six months?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "asegurar un segundo proveedor de cajas plegables"
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "kind": "cv",
+      "lang": "es",
+      "question": "En las visitas a proveedores de fundas, ¿quién tenía la última palabra para aprobarlos y en qué momento?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "The quality lead signed off final acceptance after a pilot order"
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "kind": "cv",
+      "lang": "en",
+      "question": "How much faster did supplier onboarding become in my Mimbre project, measured in working days?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "El tiempo medio de incorporación bajó de doce a siete días laborables"
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "kind": "prep",
+      "lang": "es",
+      "question": "Según el cuaderno de preparación, ¿en qué unidad debo explicar la mejora de las entregas puntuales y qué dato temporal debe acompañarla?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "percentage points when discussing on-time delivery. Report the observation period"
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "kind": "prep",
+      "lang": "en",
+      "question": "In the paired negotiation exercise, what should I check before agreeing to double the minimum order for a discount?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "contrastar esa condición con la capacidad de almacenaje disponible"
+        }
+      ]
+    },
+    {
+      "id": "T07",
+      "kind": "role",
+      "lang": "es",
+      "question": "¿Cuánto tiempo me da Madera Boreal para comparar las ofertas en la segunda entrevista y puedo usar una hoja de cálculo?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "The candidate may use a spreadsheet during the discussion"
+        }
+      ]
+    },
+    {
+      "id": "T08",
+      "kind": "cv",
+      "lang": "en",
+      "question": "Why did I negotiate partial deliveries during the shelving campaign at Hilo de Cobre?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Los herrajes llegaron tarde y tuve que negociar entregas parciales"
+        }
+      ]
+    },
+    {
+      "id": "T09",
+      "kind": "cv",
+      "lang": "es",
+      "question": "En el proyecto Kestrel Rack, ¿cuándo dejaban de aceptarse cambios de pedido durante la semana?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "moved the cut-off for changes to Tuesday morning"
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "kind": "prep",
+      "lang": "en",
+      "question": "What two things should I write down before negotiating, according to the Umbral Ocre guide?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "un objetivo y una alternativa si no se llega a un acuerdo"
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "kind": "prep",
+      "lang": "es",
+      "question": "En el ejercicio de cierre de Umbral Ocre, ¿qué debe anotar la persona que observa el ensayo?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "the observer records one claim that still needs a supporting figure"
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "kind": "role",
+      "lang": "en",
+      "question": "Who would I report to as the returnable materials buyer at Madera Boreal?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "reporta a la directora de operaciones"
+        }
+      ]
+    },
+    {
+      "id": "T13",
+      "kind": "role",
+      "lang": "es",
+      "question": "¿Con qué frecuencia visitaría un taller en Madera Boreal y quién me acompañaría?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Once a month, the buyer visits a workshop with the operations director"
+        }
+      ]
+    },
+    {
+      "id": "T14",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How much larger is the annual purchasing portfolio at Madera Boreal than the one I managed at Alder Loom Works?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "annual spend responsibility was 860,000 euros"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "una cartera anual de 1.200.000 euros"
+        }
+      ]
+    },
+    {
+      "id": "T15",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué herramientas concretas de mi etapa en Hilo de Cobre encajan con los dos requisitos de software del puesto en Madera Boreal?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "usé Odoo para las órdenes de compra y tablas dinámicas de Excel"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "used a purchasing ERP and be comfortable building pivot tables"
+        }
+      ]
+    },
+    {
+      "id": "T16",
+      "kind": "compare",
+      "lang": "en",
+      "question": "Which cost items in my final diploma project correspond to the three categories in the Umbral Ocre supplier comparison sheet?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "tres ofertas de embalaje, incluidos los portes y la retirada del material usado"
+        },
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "los costes de compra, transporte y devolución de embalajes"
+        }
+      ]
+    },
+    {
+      "id": "T17",
+      "kind": "compare",
+      "lang": "es",
+      "question": "Si mi presentación inicial dura lo previsto en el ensayo de Umbral Ocre, ¿cuántos segundos me sobran en la primera entrevista de Madera Boreal?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "75 seconds to introduce one supplier improvement"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "two minutes to present a supplier improvement they led"
+        }
+      ]
+    },
+    {
+      "id": "T18",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What gross annual salary is stated for the materials buyer at Madera Boreal?",
+      "expected": []
+    },
+    {
+      "id": "T19",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué fecha de incorporación ha fijado Madera Boreal para la persona responsable de compras?",
+      "expected": []
+    },
+    {
+      "id": "T20",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What grade did I receive for the negotiation diploma at Instituto Amapola Gris?",
+      "expected": []
+    }
+  ]
+}

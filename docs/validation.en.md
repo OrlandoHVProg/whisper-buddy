@@ -2,6 +2,8 @@
 
 [Español](validation.md)
 
+[Interview PDF retrieval](pdf-retrieval.en.md)
+
 [Results and limitations for 0.1.50](validacion-mac-0.1.50.en.md) · [Prepare isolated Git and Markdown inputs](../src-tauri/tests/fixtures/technical-qa/README.md)
 
 Run the test suite on an Apple Silicon Mac. The scripts generate fictitious content. Keep the artifacts in a temporary directory. [Set up the environment](DEVELOPMENT.en.md).

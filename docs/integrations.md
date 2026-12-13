@@ -8,7 +8,9 @@ Abre una reunión o elige su perfil y selecciona un PDF desde la app. La reunió
 
 Elige **Permitir extractos a Gemini en esta sesión** junto a cada PDF que Gemini pueda consultar. También puedes cambiar el permiso **Gemini** en **Fuentes y adjuntos**. Se guarda por PDF y sesión, incluso si el PDF pertenece a un perfil. Los PDF anteriores a la versión 0.1.48 y las copias nuevas empiezan como locales.
 
-PDFKit extrae la capa de texto página por página. En páginas sin texto, Vision aplica OCR local con inglés y español. Los resultados conservan la numeración física de páginas desde 1. Una página en blanco puede quedar vacía. El PDF debe poder abrirse sin contraseña y tener como máximo 500 páginas y 50 MiB. El análisis funciona sin red. Ollama puede usar pasajes de los PDF incluidos en la sesión. Flash y Live solo reciben extractos autorizados.
+PDFKit lee el texto seleccionable de cada página. Vision reconoce en el Mac el texto de los escaneos en español e inglés, incluso cuando hay un encabezado o pie digital breve. La numeración física empieza en 1. El archivo debe abrirse sin contraseña y ocupar como máximo 50 MiB y 500 páginas. Si una importación anterior perdió texto, vuelve a añadir el PDF original. Las citas guardadas conservan su versión anterior.
+
+En **Entrevista**, añade el CV, la oferta y la preparación como PDF separados. Usa nombres descriptivos sin datos personales. Autoriza solo los documentos que quieras consultar con Gemini. El permiso permite enviar fragmentos de texto, nombre de archivo sin la ruta y número de página. Pregunta, por ejemplo, «¿Qué experiencia acredita mi CV para esta vacante y qué me falta por demostrar?». Comprueba las dos páginas antes de usar una cifra. Un ejemplo de práctica en primera persona puede parecer una experiencia real. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
 
 ## Elegir un evento
 
@@ -34,7 +36,7 @@ Ejecuta esta prueba en un Mac Apple Silicon con Xcode.
 bash scripts/test-whisperbuddy-integrations.sh
 ```
 
-La prueba genera dos PDFs ficticios, uno con texto y otro con una imagen rasterizada, y ejecuta PDFKit y Vision reales. También verifica la codificación de un PNG de prueba y la conversión de un evento EventKit sin guardarlo. El tiempo de cada caso sale en milisegundos. Pasa una carpeta nueva como argumento si quieres conservar los PDFs para importarlos desde el paquete.
+La prueba genera PDF ficticios con texto, imágenes, márgenes seleccionables y páginas en blanco y ejecuta PDFKit y Vision reales. También verifica la codificación de un PNG de prueba y la conversión de un evento EventKit sin guardarlo. El tiempo de cada caso sale en milisegundos. Pasa una carpeta nueva como argumento si quieres conservar los PDFs para importarlos desde el paquete.
 
 Para comprobar el permiso en la firma del paquete, añade la ruta de la app compilada al ejecutar la prueba.
 

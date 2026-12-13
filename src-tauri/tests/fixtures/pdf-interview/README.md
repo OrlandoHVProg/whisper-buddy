@@ -1,0 +1,31 @@
+# Interview PDF fixtures
+
+[Resultados y metodología en español](../../../../docs/pdf-retrieval.md) · [English results and methodology](../../../../docs/pdf-retrieval.en.md)
+
+Use macOS on Apple Silicon and the [development setup](../../../../docs/DEVELOPMENT.en.md). Install Poppler for `pdftoppm` and ReportLab for Python 3. The runner generates only synthetic documents in a fresh directory. It uses the app's macOS import command, creates an isolated in-memory meeting and applies session-specific PDF permission checks. It does not need a model, API key, audio capture, app launch or network access after dependencies are installed.
+
+From the repository root, build the test executable and use the exact path printed by Cargo. The example uses an isolated Python environment.
+
+```sh
+QA=src-tauri/tests/fixtures/pdf-interview
+(cd "$QA" && shasum -a 256 -c SHA256SUMS)
+OUT="$(mktemp -d)"
+python3 -m venv "$OUT/py"
+"$OUT/py/bin/python" -m pip install reportlab
+source scripts/macos-env.sh
+export MACOSX_DEPLOYMENT_TARGET=14.2
+(cd src-tauri && cargo test --locked --lib --no-run)
+```
+
+Set `BIN` to the absolute path of the library test executable from the preceding command, usually under `src-tauri/target/debug/deps`.
+
+```sh
+for data in blind transfer check; do
+  "$OUT/py/bin/python" "$QA/run.py" "$OUT/$data" \
+    --generate "$QA/$data.json" --binary "$BIN" --label current
+done
+```
+
+For subsequent runs, keep the exact generated files, omit `--generate` and use a new label. The optional `--layouts text columns scan hybrid` flag selects layouts. Each directory contains the test manifest, generated PDFs, extracted text and result records. Use only these synthetic files. Never attach the manifest, questions, expected phrases or result files to a meeting. Keep all output outside any indexed folder.
+
+Each measurement in [cases.csv](cases.csv) reports expected phrase count, full-page extraction, matching physical pages, excerpts containing the required phrases, number of PDF passages returned and retrieval time in microseconds. The complete flag is blank when evidence is intentionally absent. [results.csv](results.csv) reports medians and nearest-rank p95 in milliseconds. Errors, page mismatches or omissions prevent full credit. These published prompts are regression controls for future runs. Use independent questions to estimate generalization.

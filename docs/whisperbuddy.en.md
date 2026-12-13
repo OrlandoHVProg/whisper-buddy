@@ -79,6 +79,7 @@ For short factual questions, the default Flash model can select supporting passa
 ### Attach a PDF or screenshot
 
 - In **Assistant → Sources and attachments**, use **Meeting PDF** for a single session or **Profile PDF** to reuse a PDF across that profile. During setup, clear **Include in this session** to exclude a profile PDF. Choose which PDFs may send excerpts to Gemini for this session. Existing PDFs from earlier versions and new copies start with local access only. Text PDFs are extracted page by page. Image-only pages use English and Spanish OCR on the Mac. Citations show physical page numbers starting at one. Use an unencrypted PDF with at most 500 pages and 50 MiB.
+- In Interview, attach your résumé, posting and practice guide separately. If an older scan lost text, import the original PDF again. [Interview PDF retrieval](pdf-retrieval.en.md).
 - During capture, click **Capture** or press `⌘⇧↩`. From a saved meeting, use **Take screenshot** under **Sources and attachments**. Choose a window or screen in the native picker, check **Screenshot preview**, and click **Attach to this meeting**. Keep **Add without replacing** for additional images or choose which screenshot to replace.
 - Click **View attached screenshot** to see its time and recognized text. Enable **Allow sending the text to the remote provider** on the attachment to allow OCR excerpts in cloud requests. The image stays on the Mac. **Remove screenshot** invalidates its citations, and a replacement needs its own permission. [Integration details and tests](integrations.en.md).
 

@@ -2,6 +2,8 @@
 
 [English](validacion-mac-0.1.50.en.md) · 2026-12-13 · macOS Apple Silicon
 
+La revisión posterior `b340614` mejoró la lectura y búsqueda de PDF sin repetir la prueba de generación. Pasaron 368 pruebas de Rust. El ensayo local de PDF se ejecutó por separado. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
+
 **La candidata `35482cf` no ha superado la validación.** Las pruebas con Gemini se interrumpieron por límites de uso. La meta exige 24/30 en total y 15/18 en ingeniería. Ninguna batería completa cumplió ambas condiciones.
 
 En la última batería inédita completa, `74701b1` (product), hubo 16/30 aciertos con citas en menos de cinco segundos, con 7/18 en ingeniería. Estos resultados corresponden a una compilación anterior. Se midieron preguntas escritas con `gemini-3.5-flash-lite`. Quedan fuera el reconocimiento de voz, el tiempo desde el fin del habla y las comparaciones con otros productos.

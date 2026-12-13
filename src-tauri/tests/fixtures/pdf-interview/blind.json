@@ -1,0 +1,423 @@
+{
+  "documents": [
+    {
+      "name": "cv.pdf",
+      "pages": [
+        "CV | Perfil ficticio Nube 47\nIngeniería de producto para equipos de operaciones\n\nTaller Nébora | Marzo de 2022 a junio de 2025\nEn Taller Nébora compartí el mantenimiento del panel de incidencias con tres especialistas de interfaz y una diseñadora. Como responsable del flujo de asignación, acordaba las entregas con soporte. La coordinación del calendario de guardias dependía de otra persona.\n\nPanel Faro | Interfaz de incidencias\nPara Faro migré gradualmente ocho vistas de Angular a React con TypeScript. La novena vista, la conciliación de facturas, siguió en Angular porque pertenecía al área contable. Los gráficos ya se habían renovado antes de mi llegada.\n\nProyecto Bruma | Rendimiento\nEn Bruma analicé el tiempo desde la selección de una incidencia hasta que se podía editar. Al aplazar el gráfico de actividad reduje el percentil 95 de 4,8 a 2,1 segundos. El seguimiento duró seis semanas y dejó fuera las conexiones de la oficina.\n\nIniciativa Cauce | Calidad\nEn Cauce introduje pruebas de navegación por teclado en Playwright para el cierre de incidencias. También preparé un simulador local de estados para el equipo de diseño. Un proveedor externo realizó la auditoría formal de accesibilidad.\n\nTaller Nébora | Mentoría\nAcompañé a dos incorporaciones mediante revisiones de cambios por parejas. La primera incorporación asumió el panel de filtros y la segunda quedó a cargo de las notificaciones de escritorio.",
+        "CV | Perfil ficticio Nube 47\nExperiencia anterior y formación\n\nEstudio Zarzalino | Enero de 2020 a febrero de 2022\nEn Estudio Zarzalino trabajé en una herramienta de inventario para cooperativas culturales. Desarrollé las importaciones en Python y las consultas de conciliación en PostgreSQL. Otro equipo llevaba la aplicación móvil y el despliegue.\n\nInventario Junco | Corrección de errores\nEn Junco las importaciones nocturnas descartaban filas sin explicar el motivo. Diseñé un informe por columna que permitía corregir un lote sin volver a cargarlo entero. Las consultas semanales a soporte bajaron de 36 a 19 durante el trimestre posterior.\n\nPiloto de Olmeda | Trabajo en campo\nPara el piloto de Olmeda entrevisté a cinco responsables de almacén por videollamada. De sus propuestas, priorizamos el lector de códigos sobre la edición masiva. El equipo comercial decidió probar la edición masiva en una fase posterior.\n\nLaboratorio Dársena Clara | Formación\nCompleté el itinerario de diseño de interacción de Dársena Clara en 2021. Mi ejercicio final fue un catálogo accesible de decorados teatrales. En 2023 terminé por separado un curso breve de observabilidad de servicios.\n\nIdiomas y colaboración | Nube 47\nTrabajo en español y tengo inglés de nivel B2. En Zarzalino escribía en inglés los informes mensuales de incidencias, aunque las reuniones diarias eran en español. En Nébora el equipo trabajaba repartido entre dos husos horarios."
+      ]
+    },
+    {
+      "name": "prep.pdf",
+      "pages": [
+        "STAR practice guide | Studio Lantern Finch\nPreparing the example\n\nLantern Finch uses the four parts of STAR to keep the interview grounded in one real decision. This guide describes a rehearsal exercise. The practice story about the rehearsal rooms does not belong to the applicant.\n\nSituation | Describe the setting\nThe Lantern Finch facilitator suggests opening with a single sentence on who was affected and what kept them from finishing a task. Mention the deadline if it explains a constraint. Leave the history of the entire project for follow-up questions.\n\nTask | Clarify ownership\nFor the rehearsal room exercise, the booking team owns the launch. The speaker owns only the waiting list. State the part you could decide on your own and the decision that required approval before describing any implementation.\n\nAction | Explain the trade-off\nThe Lantern Finch prompt card asks for two approaches you considered and one reason for discarding the alternative. Use the first person for the step you performed. Credit a teammate when describing a contribution that was theirs.\n\nResult | Check the evidence\nThe Lantern Finch coach asks for the starting value, the final value and the measurement window. If no baseline exists, describe a specific observation from a user and identify it as qualitative feedback. Never supply a made-up percentage.",
+        "Guía de ensayo STAR | Laboratorio Lantern Finch\nSegunda sesión de práctica\n\nReloj del ensayo | Primera respuesta\nEl ejercicio de Lantern Finch dura 90 segundos. Reserva 15 segundos para la situación, 10 para la tarea, 45 para explicar las acciones y 20 para cerrar con el resultado. En la segunda vuelta, mantén el total y elimina detalles secundarios.\n\nCaso de las salas de ensayo | Ejemplo ficticio\nEn el ejemplo de Lantern Finch, la lista de espera avisaba de una plaza libre después del comienzo del ensayo. La persona responsable cambió el aviso nocturno por uno al confirmar la cancelación. Las plazas recuperadas subieron de 12 a 17 en cuatro semanas. El horario del edificio no cambió.\n\nTarjeta ámbar | Preguntas de seguimiento\nEn la tarjeta ámbar de Lantern Finch, el observador pregunta qué señal habría llevado a revertir la decisión. Si la persona no recuerda una cifra, debe explicar dónde la comprobaría antes de comprometerse con una respuesta.\n\nTarjeta verde | Experiencia difícil\nLa tarjeta verde pide que expliques primero tu error y después la medida que evitó que se repitiera. El observador anota si distingues entre corregir el incidente y prevenir otro parecido.\n\nHoja de cierre | Revisión entre pares\nEl método de Lantern Finch termina con una revisión en parejas. Quien escucha resume la decisión en sus propias palabras antes de sugerir un cambio. Si interpreta otra decisión distinta, se vuelve a trabajar la sección de acciones."
+      ]
+    },
+    {
+      "name": "role.pdf",
+      "pages": [
+        "Puesto ficticio | Ingeniería de producto en Garabato Polar\nEquipo de herramientas editoriales\n\nGarabato Polar desarrolla un gestor de encargos para editoriales pequeñas. El equipo de producto está formado por cuatro personas de ingeniería, una investigadora de experiencia de usuario y un responsable de producto. El puesto pertenece al equipo de herramientas editoriales.\n\nObjetivo inicial | Panel de correcciones\nDurante los primeros tres meses en Garabato Polar, la prioridad será reducir los pasos necesarios para devolver un borrador a su autora. La revisión de la portada se queda fuera del primer trimestre. La editora de guardia validará el flujo en una prueba semanal.\n\nRequisitos técnicos | Interfaz\nPara trabajar en el panel editorial es imprescindible haber mantenido una aplicación en React y TypeScript en producción. También pedimos experiencia con pruebas automáticas por teclado. El equipo usa WebdriverIO, pero acepta experiencia previa con cualquier herramienta equivalente.\n\nRequisitos técnicos | Datos\nEl gestor de encargos de Garabato Polar requiere soltura para consultar PostgreSQL. La experiencia con colas de procesamiento en segundo plano aporta puntos adicionales. La administración de la infraestructura corresponde al equipo de plataforma.\n\nColaboración | Idiomas\nEn Garabato Polar los documentos de diseño se redactan en inglés y pedimos un nivel mínimo C1 para el puesto. La atención diaria a las editoriales se realiza en español. No se exige una certificación oficial de idioma.",
+        "Garabato Polar | Working arrangements and hiring process\nFictional product engineering vacancy\n\nTeam schedule | Editorial tools\nThe editorial tools team at Garabato Polar works remotely with a shared window from 13:00 to 16:00 UTC on Tuesdays and Thursdays. The weekly editorial trial takes place inside that window. The platform team keeps a separate calendar.\n\nHiring process | First conversation\nA product manager at Garabato Polar runs the opening conversation. The candidate should describe a product decision they personally made, the alternative they rejected and a measurable outcome. Allow up to two minutes for the initial story. The interviewer will ask for more detail afterwards.\n\nPractical exercise | Pairing session\nFor the pairing session, Garabato Polar supplies a small editorial dashboard with a broken draft status filter. The candidate has 40 minutes to investigate and demonstrate a fix together with an engineer. The reviewer expects one regression test and an explanation of the trade-off. No take-home project is required.\n\nFinal round | Cross-team review\nThe final conversation at Garabato Polar is with a designer and an engineer from the platform team. They discuss how to split a large change into smaller releases. A written decision is sent within five working days of that conversation."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "B01",
+      "kind": "cv",
+      "lang": "es",
+      "question": "En el proyecto Bruma, ¿qué cambio de interfaz hice para reducir el tiempo de espera al abrir una incidencia?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "Al aplazar el gráfico de actividad"
+        }
+      ]
+    },
+    {
+      "id": "B02",
+      "kind": "prep",
+      "lang": "en",
+      "question": "What does the STAR practice guide suggest using as evidence if a project has no baseline?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "a specific observation from a user"
+        }
+      ]
+    },
+    {
+      "id": "B03",
+      "kind": "role",
+      "lang": "es",
+      "question": "Según la oferta, ¿qué tarea del flujo editorial se quiere simplificar durante el primer trimestre?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "devolver un borrador a su autora"
+        }
+      ]
+    },
+    {
+      "id": "B04",
+      "kind": "cv",
+      "lang": "en",
+      "question": "Which part of the old dashboard did I leave out of the frontend migration at Nébora, and why?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "la conciliación de facturas, siguió en Angular"
+        }
+      ]
+    },
+    {
+      "id": "B05",
+      "kind": "prep",
+      "lang": "es",
+      "question": "En el ejemplo de las salas de ensayo, ¿qué evento pasaba a disparar el aviso de una plaza libre?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "al confirmar la cancelación"
+        }
+      ]
+    },
+    {
+      "id": "B06",
+      "kind": "role",
+      "lang": "en",
+      "question": "When does the editorial tools team expect remote colleagues to be online together?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "from 13:00 to 16:00 UTC on Tuesdays and Thursdays"
+        }
+      ]
+    },
+    {
+      "id": "B07",
+      "kind": "cv",
+      "lang": "es",
+      "question": "En el piloto de Olmeda, ¿qué funcionalidad priorizamos después de hablar con los responsables de almacén?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "el lector de códigos sobre la edición masiva"
+        }
+      ]
+    },
+    {
+      "id": "B08",
+      "kind": "prep",
+      "lang": "en",
+      "question": "In the rehearsal room exercise, which responsibility should the speaker claim personally in the Task section?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "The speaker owns only the waiting list"
+        }
+      ]
+    },
+    {
+      "id": "B09",
+      "kind": "role",
+      "lang": "es",
+      "question": "¿Quién debe validar semanalmente el nuevo flujo del panel de correcciones según la vacante?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "La editora de guardia validará el flujo"
+        }
+      ]
+    },
+    {
+      "id": "B10",
+      "kind": "cv",
+      "lang": "en",
+      "question": "What happened to the weekly support volume after my change to the inventory importer at Junco?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "Las consultas semanales a soporte bajaron de 36 a 19"
+        }
+      ]
+    },
+    {
+      "id": "B11",
+      "kind": "prep",
+      "lang": "es",
+      "question": "¿Cuánto tiempo del ensayo STAR se dedica a explicar las acciones y cuánto al resultado?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "45 para explicar las acciones y 20 para cerrar con el resultado"
+        }
+      ]
+    },
+    {
+      "id": "B12",
+      "kind": "role",
+      "lang": "en",
+      "question": "What defect will I work on during the pairing exercise and how much time will I have?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "a broken draft status filter. The candidate has 40 minutes"
+        }
+      ]
+    },
+    {
+      "id": "B13",
+      "kind": "cv",
+      "lang": "es",
+      "question": "Cuando mentorizaba en Nébora, ¿qué parte del producto asumió la segunda persona que se incorporó?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "la segunda quedó a cargo de las notificaciones de escritorio"
+        }
+      ]
+    },
+    {
+      "id": "B14",
+      "kind": "prep",
+      "lang": "en",
+      "question": "Which trade-off details does the practice card ask me to cover during the Action part of STAR?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "two approaches you considered and one reason for discarding the alternative"
+        }
+      ]
+    },
+    {
+      "id": "B15",
+      "kind": "role",
+      "lang": "es",
+      "question": "En la parte de datos de la oferta, ¿qué experiencia se valora como extra en lugar de ser obligatoria?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "colas de procesamiento en segundo plano aporta puntos adicionales"
+        }
+      ]
+    },
+    {
+      "id": "B16",
+      "kind": "cv",
+      "lang": "en",
+      "question": "What did I build for my final interaction design exercise at Dársena Clara?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "un catálogo accesible de decorados teatrales"
+        }
+      ]
+    },
+    {
+      "id": "B17",
+      "kind": "prep",
+      "lang": "es",
+      "question": "¿Qué pregunta de seguimiento propone la tarjeta ámbar sobre la decisión tomada?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "qué señal habría llevado a revertir la decisión"
+        }
+      ]
+    },
+    {
+      "id": "B18",
+      "kind": "role",
+      "lang": "en",
+      "question": "Who will join the final hiring conversation, and what topic will they cover?",
+      "expected": [
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "a designer and an engineer from the platform team"
+        }
+      ]
+    },
+    {
+      "id": "B19",
+      "kind": "cv",
+      "lang": "es",
+      "question": "¿Qué responsabilidad técnica tenía el otro equipo en Zarzalino además de encargarse de la aplicación móvil?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "la aplicación móvil y el despliegue"
+        }
+      ]
+    },
+    {
+      "id": "B20",
+      "kind": "prep",
+      "lang": "en",
+      "question": "According to the paired review exercise, what should my listener do before suggesting an improvement?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "resume la decisión en sus propias palabras antes de sugerir un cambio"
+        }
+      ]
+    },
+    {
+      "id": "B21",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Mi nivel de inglés declarado alcanza el mínimo que pide la empresa para este puesto?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "tengo inglés de nivel B2"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "nivel mínimo C1 para el puesto"
+        }
+      ]
+    },
+    {
+      "id": "B22",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How does the length of the full STAR rehearsal compare with the time allowed for my opening story in the interview?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 2,
+          "text": "El ejercicio de Lantern Finch dura 90 segundos"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "Allow up to two minutes for the initial story"
+        }
+      ]
+    },
+    {
+      "id": "B23",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué herramienta usé para las pruebas de teclado y acepta la vacante una alternativa a la que usa su equipo?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "pruebas de navegación por teclado en Playwright"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "WebdriverIO, pero acepta experiencia previa con cualquier herramienta equivalente"
+        }
+      ]
+    },
+    {
+      "id": "B24",
+      "kind": "compare",
+      "lang": "en",
+      "question": "How would I fill the three result fields requested by the STAR coach using my Bruma performance figures?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "the starting value, the final value and the measurement window"
+        },
+        {
+          "name": "cv.pdf",
+          "page": 1,
+          "text": "el percentil 95 de 4,8 a 2,1 segundos. El seguimiento duró seis semanas"
+        }
+      ]
+    },
+    {
+      "id": "B25",
+      "kind": "compare",
+      "lang": "es",
+      "question": "¿Qué experiencia concreta en mi empleo anterior a Nébora puedo citar para el requisito de consultas de la oferta?",
+      "expected": [
+        {
+          "name": "cv.pdf",
+          "page": 2,
+          "text": "las consultas de conciliación en PostgreSQL"
+        },
+        {
+          "name": "role.pdf",
+          "page": 1,
+          "text": "requiere soltura para consultar PostgreSQL"
+        }
+      ]
+    },
+    {
+      "id": "B26",
+      "kind": "compare",
+      "lang": "en",
+      "question": "What should I put in the opening sentence according to the STAR guide, and what does the product manager want to hear in the story as a whole?",
+      "expected": [
+        {
+          "name": "prep.pdf",
+          "page": 1,
+          "text": "who was affected and what kept them from finishing a task"
+        },
+        {
+          "name": "role.pdf",
+          "page": 2,
+          "text": "the alternative they rejected and a measurable outcome"
+        }
+      ]
+    },
+    {
+      "id": "B27",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Qué rango salarial anual ha publicado Garabato Polar para la vacante?",
+      "expected": []
+    },
+    {
+      "id": "B28",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What was my grade for the interaction design course at Dársena Clara?",
+      "expected": []
+    },
+    {
+      "id": "B29",
+      "kind": "absent",
+      "lang": "es",
+      "question": "¿Cuál es la puntuación mínima que exige la guía para aprobar el ensayo STAR?",
+      "expected": []
+    },
+    {
+      "id": "B30",
+      "kind": "absent",
+      "lang": "en",
+      "question": "What date has the company scheduled for my pairing interview?",
+      "expected": []
+    }
+  ]
+}

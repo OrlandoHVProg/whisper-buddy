@@ -2,6 +2,8 @@
 
 [English](validation.en.md)
 
+[Recuperación de PDF en entrevistas](pdf-retrieval.md)
+
 [Resultados y límites de la 0.1.50](validacion-mac-0.1.50.md) · [Preparar repositorios y notas aislados](../src-tauri/tests/fixtures/technical-qa/README.es.md)
 
 Ejecuta la batería en un Mac con Apple Silicon. Los guiones generan contenido ficticio. Conserva los artefactos en una carpeta temporal. [Preparar el entorno](DEVELOPMENT.md).

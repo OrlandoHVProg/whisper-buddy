@@ -8,7 +8,9 @@ Open a meeting and choose **Meeting PDF** or **Profile PDF** under **Sources and
 
 Choose **Allow Gemini excerpts in this session** for each PDF that Gemini can use. You can also change the **Gemini** checkbox in **Sources and attachments**. Permission is saved per PDF and session, even for profile PDFs. PDFs from before version 0.1.48 and new copies start with local access only.
 
-PDFKit extracts the text layer one page at a time. On pages without text, Vision performs local OCR in English and Spanish. Results use physical page numbers starting at one. Blank pages may stay empty. The PDF must open without a password and can contain up to 500 pages and 50 MiB. Analysis works offline. Ollama can use passages from PDFs included in the session. Flash and Live receive only authorized excerpts.
+PDFKit reads the text layer of each page. Vision runs local OCR for English and Spanish scans, including pages with a short selectable header or footer. Physical page numbers start at 1. Files must open without a password and are limited to 50 MiB and 500 pages. If an earlier import missed text, add the original PDF again. Existing citations keep their old copy.
+
+In **Interview**, add the résumé, job posting and practice notes as separate PDFs. Use descriptive filenames without personal details. Allow only the documents you want Gemini to use. Permission covers text excerpts, filename without its directory and page number. Try asking “Which requirements does my résumé support, and what remains unproven?” Check both pages before quoting a number. A practice example in the first person can sound like real experience. [Interview PDF retrieval](pdf-retrieval.en.md).
 
 ## Choose a calendar event
 
@@ -34,7 +36,7 @@ Run this test on an Apple Silicon Mac with Xcode.
 bash scripts/test-whisperbuddy-integrations.sh
 ```
 
-The test generates one sample PDF with text and another with a rasterized image, then runs the native PDFKit and Vision integrations. It also checks how the app encodes a test PNG and converts an EventKit event without saving it. The script prints the duration of each case in milliseconds. Pass a new directory as an argument to keep the PDFs for import from the packaged app.
+The test generates sample PDFs with text, images, selectable margins and blank pages, then runs the native PDFKit and Vision integrations. It also checks how the app encodes a test PNG and converts an EventKit event without saving it. The script prints the duration of each case in milliseconds. Pass a new directory as an argument to keep the PDFs for import from the packaged app.
 
 To check the entitlement in the package signature, pass the path to the built app when running the test.
 

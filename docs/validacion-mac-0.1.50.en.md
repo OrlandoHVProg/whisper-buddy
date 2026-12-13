@@ -2,6 +2,8 @@
 
 [Español](validacion-mac-0.1.50.md) · 2026-12-13 · macOS Apple Silicon
 
+The subsequent `b340614` revision improved PDF ingestion and retrieval without repeating the generation test. 368 Rust tests passed. The local PDF benchmark ran separately. [Interview PDF retrieval](pdf-retrieval.en.md).
+
 **Candidate `35482cf` has not passed validation.** Gemini testing was interrupted by usage limits. The thresholds are 24/30 overall and 15/18 for engineering. No full set cleared both.
 
 On the last full unseen set, `74701b1` (product), 16/30 answers were correct with citations in under five seconds, including 7/18 engineering tasks. These figures describe an earlier build. We measured typed questions using `gemini-3.5-flash-lite`. Speech recognition, timing from the end of speech and comparisons with other products were outside the test.

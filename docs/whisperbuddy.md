@@ -128,6 +128,8 @@ Al reabrir una reunión, **Asistencia** muestra sus respuestas guardadas y permi
 
 En **Fuentes y adjuntos**, **PDF para la reunión** permite consultar el documento en una sesión. **PDF para el perfil** lo hace accesible en las sesiones del mismo perfil. Durante la preparación, desmarca **Incluir en esta sesión** para excluirlo. Elige por separado qué PDF pueden aportar extractos a Gemini. El permiso se guarda para esta sesión. Los PDF de versiones anteriores empiezan como locales.
 
+En Entrevista, separa CV, oferta y guía de práctica. Si un PDF antiguo perdió texto escaneado, vuelve a importar el original. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
+
 Durante la llamada, pulsa **Captura** o `⌘⇧↩`. Revisa la imagen y pulsa **Adjuntar a esta reunión**. Puedes mantener varias capturas o elegir cuál reemplazar. **Ver captura adjunta** muestra el minuto y el texto reconocido. Autoriza los extractos a Gemini por imagen. El PNG se queda en el Mac. Cada reemplazo necesita su propio permiso. [Detalles y pruebas](integrations.md).
 
 ## Usar notas y código durante la reunión

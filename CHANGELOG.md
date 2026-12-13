@@ -6,6 +6,7 @@
 
 Esta candidata incluye los cambios locales de la 0.1.49. Para actualizar desde la 0.1.48 hay que instalar el DMG una vez. Las siguientes versiones comunitarias se pueden consultar desde **Ajustes → Actualizaciones**.
 
+- En Entrevista se comparan CV, ofertas y preparación con citas por página. El OCR recupera también escaneos con un pie digital breve. Para recuperar un cuerpo perdido, vuelve a añadir el original. [Pruebas locales](docs/pdf-retrieval.md).
 - La búsqueda local reconoce operaciones en español e inglés y puede recuperar la función auxiliar que explica un cálculo.
 - Cuando hay código y pistas relevantes, Gemini Flash recibe una guía basada en las referencias autorizadas. Para proponer una solución, se le pide explicar el resultado actual, concretar el cambio y comprobarlo con los datos de la pregunta.
 - Las preguntas independientes se separan de los seguimientos. El idioma de la pregunta tiene prioridad sobre el de los archivos.
