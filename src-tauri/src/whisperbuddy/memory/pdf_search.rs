@@ -511,9 +511,13 @@ pub(super) fn interview(
     // FTS can have zero overlap between a question and its translation.
     // Fetch missing pages through the exact same consent view. This is
     // bounded even for scans with hundreds of pages.
+    let direct = q.strict
+        && !q.multi
+        && !q.intent.topic.is_empty()
+        && !q.facts.constrained()
+        && !q.intent.literal;
     if shortlist.len() < 20
-        && (q.compare || !q.roles.is_empty())
-        && (!q.facts.constrained() || q.multi)
+        && (direct || (q.compare || !q.roles.is_empty()) && (!q.facts.constrained() || q.multi))
     {
         let mut extra = tx
             .prepare_cached(
@@ -615,9 +619,8 @@ pub(super) fn interview(
         .filter(|((_, _, page, _), _)| *page == 1)
         .filter_map(|((id, name, _, text), _)| document_role(name, text).map(|r| (id.clone(), r)))
         .collect();
-    let semantic = if (!q.facts.constrained() || q.multi)
-        && (q.compare || !q.roles.is_empty())
-        && !shortlist.is_empty()
+    let semantic = if !shortlist.is_empty()
+        && (direct || (!q.facts.constrained() || q.multi) && (q.compare || !q.roles.is_empty()))
     {
         let texts = shortlist
             .iter()
@@ -639,7 +642,11 @@ pub(super) fn interview(
             query,
             &texts,
             &names,
-            if q.compare { &q.intent.topic } else { "" },
+            if q.compare || direct && q.roles.is_empty() {
+                &q.intent.topic
+            } else {
+                ""
+            },
             &groups,
         )
     } else {
@@ -705,10 +712,21 @@ pub(super) fn interview(
         if (!q.multi || q.lookup) && !q.identifies_person(&passage) {
             continue;
         }
-        if !q.explicit_subject(&passage, name_terms, q.preferred(role)) {
+        if q.strict && !q.matches_statement(&passage, name_terms) {
             continue;
         }
-        if q.strict && !q.matches_statement(&passage, name_terms) {
+        let on_topic = q.explicit_subject(&passage, name_terms, q.preferred(role));
+        // A specific number, unit or name must still be found in the
+        // text. Semantic evidence is only used for the surrounding
+        // language, never as the value itself.
+        let translated = direct
+            && !q.same_language(&passage)
+            && meaning.boost >= 36
+            && semantic::sentence_support(
+                q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
+                &passage,
+            );
+        if !on_topic && !translated {
             continue;
         }
         if q.strict && !q.facts.constrained() {
@@ -720,10 +738,11 @@ pub(super) fn interview(
             // substitute for a concrete missing attribute. A question
             // about an action can instead be backed by its predicate.
             let contextual = topical.count_ones() >= 2 && (matches != 0 || focus == 0);
-            let topical_translation = !q.intent.literal
-                && (q.preferred(role) || named)
-                && meaning.boost >= 36
-                && (!same || q.intent.attribute.is_none());
+            let topical_translation = translated
+                || !q.intent.literal
+                    && (q.preferred(role) || named)
+                    && meaning.boost >= 36
+                    && (!same || q.intent.attribute.is_none());
             let evidence = contextual
                 && (q.intent.head.is_none()
                     || q.intent.action && same && matches != 0

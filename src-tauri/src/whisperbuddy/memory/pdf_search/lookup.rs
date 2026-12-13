@@ -556,7 +556,8 @@ impl Question {
                 && (evidence.count_ones() >= minimum
                     || core
                         && (!self.facts.metric() || !self.intent.subjects.is_empty())
-                        && supported_topics >= minimum
+                        && (supported_topics >= minimum
+                            || self.facts.has_unit() && !self.facts.metric())
                         && self.intent.action
                         && !self.intent.literal)
         })

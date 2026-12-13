@@ -243,6 +243,35 @@ pub(super) fn rank(
     result
 }
 
+// Compare a proposed translation with unrelated text and with the
+// *rest of the same passage*. A set of pages about one employer can
+// have almost identical full-query scores. The missing attribute
+// should not gain support just because the employer matches.
+pub(super) fn sentence_support(topic: &str, passage: &str) -> bool {
+    if topic.trim().is_empty() {
+        return false;
+    }
+    let mut parts = GENERIC_PAGES.to_vec();
+    parts.extend(
+        passage
+            .split(['.', '!', '?', ';', '\n'])
+            .map(str::trim)
+            .filter(|s| s.split_whitespace().count() >= 3)
+            .take(8),
+    );
+    if parts.len() == GENERIC_PAGES.len() {
+        return false;
+    }
+    let Some(scores) = encoder::scores(&[topic], &parts) else {
+        return false;
+    };
+    let background = scores[0][0].max(scores[1][0]);
+    let mut hits = scores[2..].iter().map(|row| row[0]).collect::<Vec<_>>();
+    hits.sort_by(f32::total_cmp);
+    let best = hits[hits.len() - 1];
+    best > background + 0.035 && (hits.len() == 1 || best > hits[(hits.len() - 1) / 2] + 0.012)
+}
+
 // A question that explicitly connects two documents may name its topic
 // in neither document's wording. Check the actual excerpts, never the
 // untrimmed pages. Do not use this fallback to validate a requested value.
@@ -282,6 +311,11 @@ mod tests {
                 "Predicción meteorológica de lluvias intensas en el norte.",
             ),
         ];
+        assert!(super::sentence_support(
+            "rainfall forecasting",
+            sources[0].1
+        ));
+        assert!(!super::sentence_support("vacation allowance", sources[0].1));
         assert!(translated_topic("rainfall forecasting", &sources));
         assert!(!translated_topic("vacation allowance", &sources));
         assert!(!translated_topic("rainfall forecasting", &sources[..1]));
