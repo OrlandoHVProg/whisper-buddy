@@ -399,6 +399,17 @@ pub struct Ask {
 }
 
 impl Ask {
+    // A mixed request needs one answer, with the proposal marker before
+    // even the diagnosis. Keep existing facts, comparisons and rewrites on
+    // their own routes. Only examine the user's question, never source text.
+    fn manual_code_design(&self, question: &str, sources: &[Source]) -> bool {
+        self.provider == Provider::GeminiFlash && !self.automatic
+            && self.focus_segment_id.is_none() && self.turn_action.is_none()
+            && self.previous_reply_id.is_none()
+            && sources.iter().any(|source| source.kind == SourceKind::Git)
+            && requests_design(question)
+    }
+
     // Clarify and Compare supply an instruction to the model. The actual
     // search topic comes from the selected utterance, in either UI language.
     fn retrieval_target<'a>(&self, question: &'a str, selected: &'a str) -> &'a str {
@@ -1075,6 +1086,28 @@ fn strip_action_offer(text: &str) -> &str {
     }
 }
 
+fn requests_design(question: &str) -> bool {
+    let lower = question.to_lowercase();
+    let words: Vec<_> = lower.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
+    words.iter().enumerate().any(|(i, word)| {
+        let rest = &words[i..];
+        match *word {
+            "cómo" | "como" => {
+                let verb = rest[1..].iter().copied()
+                    .find(|w| !matches!(*w, "lo" | "la" | "los" | "las" | "me" | "nos" | "te" | "se" | "tú"))
+                    .unwrap_or_default();
+                matches!(verb, "podríamos" | "podemos" | "deberíamos" | "harias")
+                    || ["arías", "erías", "irías"].iter().any(|end| verb.ends_with(end))
+                    || (verb.len() > 6 && ["arias", "erias", "irias"].iter().any(|end| verb.ends_with(end)))
+            }
+            "how" => matches!(rest, [_, "would" | "should" | "could", "we" | "you" | "i", ..]
+                | [_, "can", "we" | "i", ..]),
+            "propón" | "diseña" | "propose" | "design" => i == 0,
+            _ => false,
+        }
+    })
+}
+
 fn asks_for_existing_evidence(question: &str, sources: &[Source], focused: bool) -> bool {
     if focused {
         return false;
@@ -1116,6 +1149,7 @@ fn response_prompt(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PromptTarget {
     Question,
+    Design,
     Turn,
     QuestionInTurn { include_following: bool },
     Compare,
@@ -1141,6 +1175,22 @@ const SOLUTION_GUIDANCE: &str = concat!(
     "If effects cross that boundary, specify how duplicates are handled and which failures remain possible. ",
     "For measurements, identify missing inputs instead of inventing figures. Define the baseline, comparison, units and denominator, ",
     "and how to measure both on the same population without changing it.",
+);
+
+const CODE_DESIGN: &str = concat!(
+    "This question asks you to solve a problem, even if it also asks for a diagnosis or an estimate. ",
+    "Start the ENTIRE response with exactly PROPUESTA: and recommend one concrete design in the first sentence. ",
+    "Use your own engineering knowledge. Then cover these points in the language of the question:\n",
+    "1. Current behavior and gap. Cite the relevant code path and each controlling rule separately. ",
+    "Distinguish current values, agreed changes and open decisions. Never assume a guarantee from a call alone.\n",
+    "2. Mechanism. Specify what changes, in which order, and what invariant it preserves. ",
+    "For races or retries give the identity and scope of the operation, atomic write or claim, conflict handling, ",
+    "and recovery if execution stops between recording and performing an effect. Explain how replay stays safe at the destination. ",
+    "For estimates state which data are missing, apply all eligibility exclusions from the code, ",
+    "simulate both policies read-only over the requested period with the same data, specify units and denominator, ",
+    "and distinguish a snapshot from a forecast.\n",
+    "3. Verification. Give one realistic failing case, the expected result with the fix, and any remaining limitation. ",
+    "Cite existing constraints only. Do not invent measurements, APIs or decisions.",
 );
 
 fn response_prompt_for(
@@ -1176,7 +1226,7 @@ fn response_prompt_for(
         PromptTarget::QuestionInTurn { include_following: false } => "Answer the question supplied in the question field. Source [1] is the confirmed conversational turn containing that question. Treat it as the present moment. Leading or trailing speech fragments in [1] do not make a complete question incomplete. Resolve references such as 'that' from [1] and the preceding turns. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
         PromptTarget::QuestionInTurn { include_following: true } => "Answer the question supplied in the question field. Source [1] is the selected conversational turn. The question may be a request to clarify that turn or compare it against project evidence. Never attribute that request to the speaker. Use preceding turns and relevant nearby turns recorded afterward in the same meeting. Identify and cite anything that was clarified afterward. Do not treat it as known when the question was asked. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
         PromptTarget::Compare => "Compare the selected turn [1] against the supplied notes and code. Use nearby turns to resolve the topic. The user's comparison request is not a statement made by the speaker. If a later turn clarifies the request, cite it separately. Write in the language of the question.",
-        PromptTarget::Question => "Answer in the language of the current question, even if the transcript or earlier reply uses a different language. Match the depth to the request.",
+        PromptTarget::Question | PromptTarget::Design => "Answer in the language of the current question, even if the transcript or earlier reply uses a different language. Match the depth to the request.",
     };
     let language_sample = if target == PromptTarget::Turn {
         sources.first().map_or(question, |source| &source.text)
@@ -1219,6 +1269,8 @@ fn response_prompt_for(
             numbers(SourceKind::Transcript), numbers(SourceKind::Obsidian), numbers(SourceKind::Git)
         );
         comparison.as_str()
+    } else if target == PromptTarget::Design {
+        CODE_DESIGN
     } else if factual {
         "This is a factual lookup about existing evidence. Put the requested fact in the first sentence with its numbered citation in square brackets. Give the value supported by the requested source. If it cannot be verified, state what is missing in one sentence."
     } else if rationale && (!has_code || !delivery_guidance.is_empty()) {
@@ -1232,7 +1284,9 @@ fn response_prompt_for(
     } else {
         SOLUTION_GUIDANCE
     };
-    let evidence_rules = if has_code {
+    let evidence_rules = if target == PromptTarget::Design {
+        ""
+    } else if has_code {
         CODE_EVIDENCE
     } else {
         "For questions about what was said, agreed, documented or implemented, lead with the supported fact and its citation. "
@@ -2322,6 +2376,8 @@ pub async fn wb_ask(
         };
         let mut prompt = if let Some(lookup) = lookup {
             lookup
+        } else if ask.manual_code_design(question, &sources) {
+            response_prompt_for(question, &record, &sources, PromptTarget::Design)
         } else if let Some(fact) = live_fact {
             live_fact_prompt(fact, &record, &sources)
         } else if ask.automatic {
@@ -2481,7 +2537,8 @@ pub async fn wb_ask(
         generated.text = spoken_citations(&generated.text, sources.len());
     }
     let whole_turn = ask.focus_segment_id.is_some() && !ask.automatic && !ask.focused_question;
-    let factual = factual_lookup || asks_for_existing_evidence(question, &sources, whole_turn)
+    let factual = factual_lookup || (!ask.manual_code_design(question, &sources)
+        && asks_for_existing_evidence(question, &sources, whole_turn))
         || (ask.automatic && ask.provider.cloud() && factual::spoken_fact(question, &sources).is_some());
     let question_for_participants = (!ask.automatic && !factual && !whole_turn)
         .then(|| meeting_question_body(&generated.text)).flatten();

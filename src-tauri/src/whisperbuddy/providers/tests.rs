@@ -260,6 +260,44 @@ fn repository_answers_trace_actual_behavior_without_imposing_a_design_outline() 
 }
 
 #[test]
+fn flash_mixed_design_requests_have_one_unambiguous_answer_mode() {
+    let mut code = transcript("example", "dispatch(task)", 0);
+    code.kind = SourceKind::Git;
+    let sources = [code];
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    for question in [
+        "¿Qué fallo permite la implementación y cómo lo solucionarías?",
+        "¿Cuánto ganamos? Explica cómo lo medirías sin modificar producción.",
+        "What happens today? How would you fix it?",
+        "How can we validate the migration?",
+    ] {
+        assert!(ask.manual_code_design(question, &sources), "{question}");
+        let mut prompt = response_prompt_for(question, &prompt_test_meeting(), &sources, PromptTarget::Design);
+        prompt.apply_response_length(ResponseLength::Standard, false);
+        assert!(prompt.instructions.contains(CODE_DESIGN));
+        assert!(!prompt.instructions.contains(CODE_EVIDENCE));
+        assert!(prompt.instructions.contains("ENTIRE response with exactly PROPUESTA:"));
+        assert_eq!(prompt.evidence["question"], question);
+    }
+    for question in [
+        "¿Cómo se procesan las tareas hoy?", "What would the code return?",
+        "¿Se aceptó la propuesta de diseño?", "How would the scheduler handle it?",
+    ] {
+        assert!(!ask.manual_code_design(question, &sources));
+    }
+    let question = "¿Cómo evitarías el fallo?";
+    assert!(!ask.manual_code_design(question, &[]));
+    for provider in [Provider::GeminiLive, Provider::Ollama] {
+        assert!(!policy_test_ask(provider, false).manual_code_design(question, &sources));
+    }
+    ask.automatic = true;
+    assert!(!ask.manual_code_design(question, &sources));
+    ask.automatic = false;
+    ask.focus_segment_id = Some("selected".into());
+    assert!(!ask.manual_code_design(question, &sources));
+}
+
+#[test]
 fn requested_solutions_address_atomicity_replay_and_unknown_measurements() {
     let mut code = transcript("caller", "dispatch(task)", 0);
     code.kind = SourceKind::Git;
