@@ -666,6 +666,12 @@ pub(super) fn interview(
             .copied()
             .or_else(|| document_role(&name, &text));
         if q.strict
+            && !(q.multi
+                && q.lookup
+                && !q.intent.literal
+                && scoped != 0
+                && known.count_ones() > 1
+                && !doc_entities.values().any(|&mask| mask == known))
             && known != scoped
             && (q.facts.constrained() || q.intent.literal || known != 0)
             && !(q.roles.len() == 1
@@ -719,19 +725,26 @@ pub(super) fn interview(
         // A specific number, unit or name must still be found in the
         // text. Semantic evidence is only used for the surrounding
         // language, never as the value itself.
+        let lexical_scope = q.coverage(&passage) & !name_terms;
         let translated = direct
             && !q.same_language(&passage)
             && meaning.boost >= 36
-            && (!q.roles.is_empty() || named || q.coverage(&passage) & !name_terms != 0)
+            && (!q.roles.is_empty() || named || lexical_scope != 0)
             && semantic::sentence_support(
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
             );
-        if !on_topic && !translated {
+        if !translated
+            && (!on_topic
+                || !q.noun_support(&passage, name_terms)
+                    && !q.preferred(role)
+                    && !named
+                    && q.intent.subjects.is_empty())
+        {
             continue;
         }
         if q.strict && !q.facts.constrained() {
-            let topical = q.coverage(&passage) & !name_terms;
+            let topical = lexical_scope;
             let focus = q.coverage(&q.intent.topic) & !name_terms;
             let matches = topical & focus;
             let same = q.same_language(&passage);
@@ -745,14 +758,15 @@ pub(super) fn interview(
                 && (q.intent.head.is_none()
                     || q.intent.action && same && matches != 0
                     || matches.count_ones() >= 2);
-            // With no explicit role or named source, a single word
-            // on a related page cannot prove a multi-part attribute.
+            // A broad action may appear in several files. Require a
+            // second concept when the source has not been specified.
             if !q.multi
                 && !topical_translation
                 && !named
                 && (q.roles.is_empty() || !same && !q.preferred(role) && topical.count_ones() < 2)
                 && focus.count_ones() >= 2
                 && matches.count_ones() < 2
+                && (q.intent.subjects.is_empty() || page_scope == 0)
             {
                 continue;
             }

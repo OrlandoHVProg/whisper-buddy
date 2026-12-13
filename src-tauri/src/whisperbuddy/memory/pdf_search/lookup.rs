@@ -28,6 +28,7 @@ fn language(text: &str) -> i32 {
 
 pub(super) struct Intent {
     pub topic: String,
+    nouns: String,
     pub literal: bool,
     pub attribute: Option<String>,
     pub head: Option<String>,
@@ -226,6 +227,51 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
             && !label(w)
             && !names.iter().any(|n| n.split_whitespace().any(|t| t == w))
     };
+    let nouns = words
+        .iter()
+        .filter(|(_, tag)| tag == "Noun")
+        .map(|(w, _)| fold(w))
+        .filter(|w| {
+            useful(w)
+                && !any(
+                    w,
+                    &[
+                        "time",
+                        "tiempo",
+                        "duration",
+                        "duracion",
+                        "date",
+                        "fecha",
+                        "year",
+                        "ano",
+                        "hora",
+                        "hour",
+                        "day",
+                        "dia",
+                        "person",
+                        "persona",
+                        "name",
+                        "nombre",
+                        "cantidad",
+                        "amount",
+                        "value",
+                        "valor",
+                        "tool",
+                        "herramient",
+                        "metodo",
+                        "method",
+                        "way",
+                        "forma",
+                        "company",
+                        "empresa",
+                        "project",
+                        "proyecto",
+                    ],
+                )
+        })
+        .take(10)
+        .collect::<Vec<_>>()
+        .join(" ");
     let topic = words
         .iter()
         .filter(|(_, tag)| matches!(tag.as_str(), "Noun" | "Adjective"))
@@ -322,6 +368,7 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
     ) && !any(&q, &["phone", "correo", "email", "telefono", "extension"]);
     Intent {
         topic,
+        nouns,
         subjects: entities(raw),
         separate_predicates,
         action,
@@ -633,7 +680,7 @@ impl Question {
             if !category
                 && key != 0
                 && key & matches == 0
-                && (same || intent.literal || !intent.action || self.roles.is_empty())
+                && (same || intent.literal || !intent.action)
                 && !self.facts.has_unit()
                 && (!self.facts.constrained() || self.facts.unbound_value())
             {
@@ -650,6 +697,33 @@ impl Question {
             return false;
         }
         true
+    }
+
+    // Find the object of a direct question without the organization,
+    // units or surrounding adjectives. A single shared heading must
+    // not validate two different attributes on the same project.
+    pub(super) fn noun_support(&self, passage: &str, names: u32) -> bool {
+        if self.multi || !self.strict || self.facts.has_unit() || self.intent.person.is_some() {
+            return true;
+        }
+        let nouns = self.coverage(&self.intent.nouns) & !names;
+        if nouns == 0 {
+            return true;
+        }
+        let matched = self.coverage(passage) & nouns;
+        if self.facts.constrained() && !self.facts.unbound_value() {
+            return true;
+        }
+        if self.intent.head.is_some() && self.supports_focus(passage) && matched != 0 {
+            return true;
+        }
+        // Require independent evidence for a compound requested
+        // property, not merely a repeated place, modifier or date.
+        let needed = nouns.count_ones().min(2);
+        matched.count_ones() >= needed
+            || matched != 0
+                && self.intent.action
+                && (!self.roles.is_empty() || entity_mask(passage, &self.intent.subjects) != 0)
     }
 
     pub(super) fn same_language(&self, text: &str) -> bool {

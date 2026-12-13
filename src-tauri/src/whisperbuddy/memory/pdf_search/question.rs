@@ -832,6 +832,16 @@ mod tests {
     }
 
     #[test]
+    fn interview_conditional_comparison_keeps_both_document_roles() {
+        let q = Question::new(
+            "If the posting requires two seasons, does my CV demonstrate enough experience?",
+        );
+        assert!(q.multi && !q.lookup);
+        let q = Question::new("Según el CV, ¿qué ciudad figura como dirección postal?");
+        assert!(q.strict && !q.multi);
+    }
+
+    #[test]
     fn interview_relative_clauses_can_link_a_result_and_a_requirement() {
         for raw in [
             "Where does my output stand relative to the requirement?",
