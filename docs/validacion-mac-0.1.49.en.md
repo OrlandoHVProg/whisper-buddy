@@ -14,6 +14,8 @@ On three project notes and the repository, both builds returned 11/12 references
 
 In an end-to-end Ollama test, Gemma 3 4B retrieved 37 days from a synthetic note and three attempts from the local checkout, even though the last commit specified two. It cited both sources in 4.48 s. Both citations were verified and the cloud lookup returned no passages.
 
+A check after editing the notes preserved 11/12 hits and all four exclusions. With other processes active, both builds exceeded the 100 ms target. The previous build took 151.08 ms and the candidate took 122.37 ms. A repeat measured 80.09 and 90.88 ms respectively. Performance under load remains variable.
+
 ## Earlier retrieval measurements
 
 These measurements used temporary local indexes without sending questions to a model. A hit means that the expected passage or target line of code appeared among the first five citations, unless specified otherwise.

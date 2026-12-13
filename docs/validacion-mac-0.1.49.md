@@ -14,6 +14,8 @@ Con tres notas de proyecto y el repositorio, ambas devolvieron 11/12 referencias
 
 En una prueba de principio a fin con Ollama y Gemma 3 4B, el modelo recuperó los 37 días de una nota ficticia y los tres intentos del código local, aunque el último commit indicaba dos. Citó las dos fuentes en 4,48 s. Se verificaron ambas citas y que el acceso para la nube no devolviera fragmentos.
 
+Una comprobación tras actualizar las notas conservó los 11/12 aciertos y las cuatro exclusiones. Con otros procesos activos, las dos compilaciones superaron el objetivo de 100 ms. Se midieron 151,08 ms en la anterior y 122,37 ms en la candidata. Al repetir la prueba se midieron 80,09 y 90,88 ms respectivamente. El rendimiento bajo carga sigue siendo variable.
+
 ## Mediciones anteriores de búsqueda
 
 Se usaron índices locales temporales. Las preguntas no se enviaron a un modelo en estas mediciones. Una cita cuenta como acierto si contiene el pasaje esperado o, en las pruebas de código, la línea fijada. La posición se mide entre las cinco primeras citas.
