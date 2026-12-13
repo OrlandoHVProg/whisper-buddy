@@ -102,6 +102,13 @@ cmp "$helper_cache/$helper_binary" "$work/image/WhisperBuddy.app/$helper_rel/$he
 /usr/bin/codesign -d -r- "$work/image/WhisperBuddy.app"
 ln -s /Applications "$work/image/Applications"
 hdiutil create -ov -format UDZO -volname 'WhisperBuddy' -srcfolder "$work/image" "$work/WhisperBuddy.dmg"
-hdiutil verify "$work/WhisperBuddy.dmg"
+# Disk arbitration can still hold a newly created image. Always require a successful verify.
+for attempt in 1 2 3; do
+  if hdiutil verify "$work/WhisperBuddy.dmg"; then
+    break
+  fi
+  [[ "$attempt" -lt 3 ]] || exit 1
+  sleep "$attempt"
+done
 mv -- "$work/WhisperBuddy.dmg" "$dmg"
 printf 'DMG firmado: %s\n' "$dmg"

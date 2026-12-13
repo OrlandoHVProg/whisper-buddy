@@ -26,6 +26,7 @@ OBJC2_VERSIONS = {
     "objc2-encode": "4.1.0",
     "objc2-exception-helper": "0.1.1",
     "objc2-foundation": "0.3.2",
+    "objc2-osa-kit": "0.3.2",
     "objc2-quartz-core": "0.3.2",
     "objc2-web-kit": "0.3.2",
 }

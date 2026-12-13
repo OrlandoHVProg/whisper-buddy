@@ -1160,6 +1160,11 @@ mime 0.3.17 (Cargo)
   Source: https://static.crates.io/crates/mime/mime-0.3.17.crate
   Notice text: 954f335b8baf5e1a, a302dc760d97dc62
 
+minisign-verify 0.3.2 (Cargo)
+  License metadata: MIT
+  Source: https://static.crates.io/crates/minisign-verify/minisign-verify-0.3.2.crate
+  Notice text: 593d2f6e823ccb63
+
 miniz_oxide 0.8.9 (Cargo)
   License metadata: MIT OR Zlib OR Apache-2.0
   Source: https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.8.9.crate
@@ -1270,6 +1275,11 @@ objc2-foundation 0.3.2 (Cargo)
   Source: https://static.crates.io/crates/objc2-foundation/objc2-foundation-0.3.2.crate
   Notice text: 1aa0a34224480ff9
 
+objc2-osa-kit 0.3.2 (Cargo)
+  License metadata: Zlib OR Apache-2.0 OR MIT
+  Source: https://static.crates.io/crates/objc2-osa-kit/objc2-osa-kit-0.3.2.crate
+  Notice text: 1aa0a34224480ff9
+
 objc2-quartz-core 0.3.2 (Cargo)
   License metadata: Zlib OR Apache-2.0 OR MIT
   Source: https://static.crates.io/crates/objc2-quartz-core/objc2-quartz-core-0.3.2.crate
@@ -1299,6 +1309,11 @@ ort-sys 2.0.0-rc.12 (Cargo)
   License metadata: MIT OR Apache-2.0
   Source: https://static.crates.io/crates/ort-sys/ort-sys-2.0.0-rc.12.crate
   Notice text: 283ea6cc2997a1a7, b2653abd3fa13ffa
+
+osakit 0.3.1 (Cargo)
+  License metadata: MIT OR Apache-2.0
+  Source: https://static.crates.io/crates/osakit/osakit-0.3.1.crate
+  Notice text: 6ca34f7d0a421357, 85ad950cce8752f7
 
 parking_lot 0.12.5 (Cargo)
   License metadata: MIT OR Apache-2.0
@@ -1474,6 +1489,11 @@ reqwest 0.12.28 (Cargo)
   License metadata: MIT OR Apache-2.0
   Source: https://static.crates.io/crates/reqwest/reqwest-0.12.28.crate
   Notice text: 54987d63f2660141, 5c3866f31ed28362
+
+reqwest 0.13.5 (Cargo)
+  License metadata: MIT OR Apache-2.0
+  Source: https://static.crates.io/crates/reqwest/reqwest-0.13.5.crate
+  Notice text: 5c3866f31ed28362, bde59a7e336fcb58
 
 rfd 0.17.2 (Cargo)
   License metadata: MIT
@@ -1809,6 +1829,11 @@ tauri-plugin-single-instance 2.5.5 (Cargo)
   License metadata: Apache-2.0 OR MIT
   Source: https://static.crates.io/crates/tauri-plugin-single-instance/tauri-plugin-single-instance-2.5.5.crate
   Notice text: 4bf96504d6e83ce5, b7f455413bfe5f9d, eb8a6c84630461b3
+
+tauri-plugin-updater 2.14.1 (Cargo)
+  License metadata: Apache-2.0 OR MIT
+  Source: https://static.crates.io/crates/tauri-plugin-updater/tauri-plugin-updater-2.14.1.crate
+  Notice text: 4bf96504d6e83ce5, 89ff9689dcf9dd53, eb8a6c84630461b3
 
 tauri-runtime 2.12.2 (Cargo)
   License metadata: Apache-2.0 OR MIT
@@ -6188,6 +6213,71 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+----- 593d2f6e823ccb63 -----
+Copyright (c) 2019-2026 Frank Denis
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--
+
+The sha512.rs, sha256.rs and slh_dsa.rs files in the src/crypto folder
+are covered by the license above.
+
+The other files in the src/crypto folder (blake2b.rs, cryptoutil.rs,
+curve25519.rs and ed25519.rs) are derived from the rust-crypto project:
+https://github.com/DaGenix/rust-crypto
+
+Original ISC license follows:
+
+Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
 ----- 5a7d13c6710cdec2 -----
 The MIT License (MIT)
 
@@ -7161,6 +7251,33 @@ Redistribution and use in source and binary forms, with or without modification,
 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----- 6ca34f7d0a421357 -----
+Copyright (c) 2024 Marat Dulin
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ----- 6d3a9431e65e69c7 -----
 Copyright (c) 2014 Huon Wilson
@@ -11600,6 +11717,27 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+----- bde59a7e336fcb58 -----
+Copyright (c) 2016-2026 Sean McArthur
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ----- c0fdcda1a4ffc5fd -----
 MIT License
