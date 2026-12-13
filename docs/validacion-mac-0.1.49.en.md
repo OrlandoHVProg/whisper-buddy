@@ -4,11 +4,21 @@
 
 This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
-## Notes and code
+## Final retrieval check · `d3155bb`
+
+The updated search looks for conditions, limits and fallback paths. It found 17/18 lines on familiar questions, 9/12 on exploratory questions and 7/8 on the other modules. All three sets were available during development. On synthetic Git and Markdown data, 40/43 targets ranked first, 43/43 appeared in the first five and all 11 exclusions held.
+
+A separate blind comparison fixed ten questions and their target lines before scoring. The previous 0.1.49 build and this candidate searched the same checkout. Both found 5/10 targets among the first five. First place improved from 2/10 to 3/10 and the first three from 3/10 to 5/10. The candidate gained the focus rule for the floating window and lost the rule excluding legacy reviews from confirmed decisions. English went from 3/5 to 4/5 and Spanish from 2/5 to 1/5. This measures retrieval only. The graph did not change the counts.
+
+On three project notes and the repository, both builds returned 11/12 references, seven in first place, and respected all four exclusions. The candidate exceeded the 100 ms p95 target twice during tuning. After limiting descriptive searches to 128 candidates per source type and simplifying prefix comparisons, repeat measurements were 84.73 and 86.96 ms. The previous build took 73.71 ms on the paired run. Indexing 10,000 synthetic notes took 4.64 s and p95 was 3.52 ms over 100 queries.
+
+In an end-to-end Ollama test, Gemma 3 4B retrieved 37 days from a synthetic note and three attempts from the local checkout, even though the last commit specified two. It cited both sources in 4.48 s. Both citations were verified and the cloud lookup returned no passages.
+
+## Earlier retrieval measurements
 
 These measurements used temporary local indexes without sending questions to a model. A hit means that the expected passage or target line of code appeared among the first five citations, unless specified otherwise.
 
-| Test | 0.1.48 | 0.1.49 |
+| Test | 0.1.48 | 0.1.49 (first pass) |
 | --- | ---: | ---: |
 | Synthetic Markdown and Git, first result | 39/43 | 41/43 |
 | Same set, first five | 43/43 | 43/43 |
@@ -28,7 +38,23 @@ In two Ollama runs using Gemma 3 4B on the saved transcript of the 50-minute bil
 
 In the [local pilot](validation.en.md), Ollama with Gemma 3 4B found the 37 days in a synthetic note and the three attempts configured in the working tree, despite two in the last commit. Both citations opened and the cloud search returned zero passages. A cold request took 6.76 s. On one run with 10,000 notes, indexing took 5.68 s and the 95th percentile of 100 searches was 5.24 ms. Another run under load took 19.36 s and 30.77 ms.
 
-## Gemini in the installed app
+## Ten distinct questions with Auto-Answer
+
+Three interviews used the same two synthetic tracks played at normal speed with Parakeet Ultra Auto. Each contained ten local statements and ten remote questions in English and Spanish, including pauses, corrections and negations. There were no attachments, notes, repositories, prior sessions or WAV recording. Only Live received audio. Flash received text. The review checked each answer against the cited turn.
+
+| Build and provider | Fact and supporting citation | Median from request | Under 5 s from request | Median from turn end | Under 5 s from end |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous 0.1.49 · Live | 9/10 | 3.99 s | 9/10 | 6.14 s | 0/10 |
+| `d3155bb` · Live | 10/10 | 3.91 s | 9/10 | 5.28 s | 3/10 |
+| `d3155bb` · Flash | 7/10 | 2.31 s | 5/10 | 4.45 s | 4/10 |
+
+Request time ends when the full answer is available. The second clock estimates the delay between the end timestamp of the transcribed turn and the saved answer. It includes speech finalization and the Auto-Answer grace period. It does not measure screen rendering. Medians include only answers with the fact and its supporting citation. The score counts supported facts with citations to the relevant turns out of all ten questions.
+
+The earlier build missed the question starting with “Wait a second”. After the change, Live identified the corrected limit of twelve users. Median delay before the request fell from 2.17 to 1.37 s. The last response distinguished the approved 30 days from the unapproved proposal of 90 days and cited each separately. It was the slowest Live answer at 6.73 s from turn end. Live answered the first English question in Spanish. Speech recognition also confused “se encarga” with “se carga” but the answer identified the right person. Flash left three questions unanswered and labeled two factual answers as proposals. The table counts those two because the facts and citations were verified. On the final question it retrieved both citations and flagged the agreement for human review.
+
+The target is eight useful answers with evidence in under five seconds. Both providers fell short when timed from the end of the question. These runs used synthetic voices and a single script. Spontaneous speech remains untested.
+
+## Earlier Gemini measurements
 
 Two synthetic bilingual tracks played at normal speed during an interview without attachments, linked sources or a previous meeting. The question concerned an approved 30-day policy and a pending proposal for 90 days. Repeating the question increased the turn count. These samples measure completed answers. A trial with ten distinct questions and spontaneous speech is still pending.
 
@@ -45,9 +71,9 @@ All three voice answers retained the agreement and the rejection. Two mentioned 
 
 ## Scope and distribution
 
-Gemini and Ollama measurements used validation build `059de98`, before adding the duration warning, correcting the input byte count and completing work on the index. The earlier 50-minute call is documented in [0.1.48](validacion-mac-0.1.48.en.md). History and permissions were compared against a backup made with the app closed.
+The initial Gemini and Ollama measurements used validation build `059de98`, before adding the duration warning, correcting the input byte count and completing work on the index. The earlier 50-minute call is documented in [0.1.48](validacion-mac-0.1.48.en.md). History and permissions were compared against a backup made with the app closed.
 
-The frontend passed 138 tests with one skipped. Rust passed 268 tests on `e109390` with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 96 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
+The frontend passed 172 tests with one skipped. Rust passed 271 tests on `d3155bb` with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 96 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
 
 The first refresh of an old index can use significant CPU and delay other index writes. Bulk migrations stage metadata, validate each reference and rebuild FTS5 in a transaction per repository. Updating 2,048 synthetic passages took 533 ms individually and 23 ms in a batch. A partially migrated copy of five repositories refreshed in 77.51 s and the repeat took 239 ms. Each pass included an integrity check. Back up the application data before upgrading.
 

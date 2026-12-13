@@ -4,11 +4,21 @@
 
 La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
-## Notas y código
+## Comprobación final de búsqueda · `d3155bb`
+
+El buscador da más peso a condiciones, límites y alternativas. Encontró 17/18 líneas en las preguntas conocidas, 9/12 en las exploratorias y 7/8 en los otros módulos. Los tres juegos de preguntas estuvieron disponibles durante el desarrollo. Con Git y Markdown ficticios se obtuvieron 40/43 referencias en primera posición y 43/43 entre las cinco primeras. Se cumplieron las 11 exclusiones.
+
+En una comparación ciega se fijaron diez preguntas con sus líneas objetivo antes de puntuar. La compilación previa de 0.1.49 y esta candidata buscaron sobre el mismo árbol. Ambas encontraron 5/10 líneas entre las cinco primeras citas. La primera posición pasó de 2/10 a 3/10 y las tres primeras de 3/10 a 5/10. La candidata ganó la regla de foco del flotante y perdió la que excluye las revisiones heredadas de las decisiones confirmadas. En inglés pasó de 3/5 a 4/5 y en español de 2/5 a 1/5. Se midió solo la búsqueda. El grafo no cambió los aciertos.
+
+Con tres notas de proyecto y el repositorio, ambas devolvieron 11/12 referencias, siete en primera posición, y respetaron las cuatro exclusiones. Durante el ajuste la candidata superó dos veces el objetivo de 100 ms en el percentil 95. Tras limitar la búsqueda descriptiva a 128 candidatos por tipo de fuente y simplificar la comparación de prefijos se midieron 84,73 y 86,96 ms. La compilación previa tardó 73,71 ms en la pasada emparejada. Indexar 10.000 notas ficticias llevó 4,64 s y el percentil 95 de 100 búsquedas fue de 3,52 ms.
+
+En una prueba de principio a fin con Ollama y Gemma 3 4B, el modelo recuperó los 37 días de una nota ficticia y los tres intentos del código local, aunque el último commit indicaba dos. Citó las dos fuentes en 4,48 s. Se verificaron ambas citas y que el acceso para la nube no devolviera fragmentos.
+
+## Mediciones anteriores de búsqueda
 
 Se usaron índices locales temporales. Las preguntas no se enviaron a un modelo en estas mediciones. Una cita cuenta como acierto si contiene el pasaje esperado o, en las pruebas de código, la línea fijada. La posición se mide entre las cinco primeras citas.
 
-| Prueba | 0.1.48 | 0.1.49 |
+| Prueba | 0.1.48 | 0.1.49 (primer pase) |
 | --- | ---: | ---: |
 | Markdown y Git ficticios, primera posición | 39/43 | 41/43 |
 | Mismo conjunto, primeras cinco | 43/43 | 43/43 |
@@ -28,7 +38,23 @@ En dos pasadas de Ollama con Gemma 3 4B sobre la transcripción guardada del gui
 
 En el [piloto local](validation.md#recuperación-nativa-con-markdown-y-git), Ollama con Gemma 3 4B identificó los 37 días de una nota ficticia y los tres intentos configurados en Git, aunque el último commit indicaba dos. Se abrieron las dos citas y el acceso para la nube devolvió cero fragmentos. La consulta en frío tardó 6,76 s. En una pasada con 10.000 notas, el índice tardó 5,68 s y el percentil 95 de 100 búsquedas fue 5,24 ms. Bajo carga concurrente se midieron también 19,36 s y 30,77 ms.
 
-## Gemini en la app instalada
+## Diez preguntas distintas con Auto-Answer
+
+Se reprodujeron las mismas dos pistas ficticias a velocidad normal en tres entrevistas con Parakeet Ultra Auto. Cada una tenía diez intervenciones locales y diez preguntas remotas en español e inglés, con pausas, correcciones y negativas. Sin adjuntos, notas, repositorios, sesiones previas ni grabación WAV. Solo Live recibió audio. Flash recibió texto. La revisión comprobó la respuesta y el turno citado en cada caso.
+
+| Versión y proveedor | Respuestas con el dato y la cita | Mediana desde petición | Menos de 5 s desde petición | Mediana desde fin del turno | Menos de 5 s desde fin |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.1.49 previa · Live | 9/10 | 3,99 s | 9/10 | 6,14 s | 0/10 |
+| `d3155bb` · Live | 10/10 | 3,91 s | 9/10 | 5,28 s | 3/10 |
+| `d3155bb` · Flash | 7/10 | 2,31 s | 5/10 | 4,45 s | 4/10 |
+
+El tiempo de petición termina al completarse la respuesta. El segundo reloj estima la espera a partir de la marca final del turno transcrito y la hora de guardado de la respuesta. Incluye la confirmación de voz y el margen de Auto-Answer. No cronometra el último fotograma de la interfaz. Las medianas incluyen solo respuestas con el dato y la cita. Se contaron aciertos con datos y citas de los turnos pertinentes, con las diez preguntas como denominador.
+
+La primera versión omitió la pregunta que comenzaba por «Wait a second». Tras el ajuste, Live recuperó el límite corregido de doce usuarios. La espera mediana previa al envío bajó de 2,17 a 1,37 s. La última respuesta separó los 30 días aprobados de los 90 propuestos sin aprobar, con una cita por cada cifra. Fue la más lenta de Live, con 6,73 s desde el fin de turno. En la primera pregunta, Live respondió en español a una pregunta en inglés. La transcripción también confundió «se encarga» con «se carga», aunque se identificó a la responsable correcta. Flash dejó tres preguntas sin respuesta y etiquetó como «Propuesta» dos respuestas factuales. La tabla cuenta esas dos porque se comprobó el dato y la cita. En la última consulta recuperó ambas citas y mostró el acuerdo como pendiente de revisión humana.
+
+El objetivo es obtener ocho respuestas útiles con evidencia en menos de cinco segundos. Ambos proveedores quedaron por debajo al medir desde el final de la pregunta. Estas pruebas usaron voces sintéticas y un solo guion. Falta comprobar el resultado con habla espontánea.
+
+## Primeras mediciones de Gemini
 
 Se reprodujeron dos pistas bilingües sintéticas a velocidad normal en una entrevista sin adjuntos, fuentes ni reunión anterior. Se preguntó por el acuerdo de 30 días y el cambio pendiente a 90. Se repitió la misma pregunta, con lo que aumentó el número de intervenciones. Las muestras miden la espera hasta la respuesta completa y no sustituyen diez preguntas distintas con habla espontánea.
 
@@ -45,9 +71,9 @@ Las tres respuestas con voz mantuvieron el acuerdo y la negativa. Dos mencionaro
 
 ## Alcance y distribución
 
-Las mediciones de Gemini y el ensayo de Ollama corresponden a la instalación de validación `059de98`, anterior al aviso de plazos, al ajuste de los bytes de entrada y a los últimos cambios en el índice. La llamada de 50 minutos sigue documentada en [0.1.48](validacion-mac-0.1.48.md). El historial y los permisos se verificaron contra una copia con la app cerrada.
+Las primeras mediciones de Gemini y el ensayo de Ollama corresponden a la instalación de validación `059de98`, anterior al aviso de plazos, al ajuste de los bytes de entrada y a los últimos cambios en el índice. La llamada de 50 minutos sigue documentada en [0.1.48](validacion-mac-0.1.48.md). El historial y los permisos se verificaron contra una copia con la app cerrada.
 
-Pasaron 138 pruebas de frontend, con una omitida, y 268 de Rust en `e109390`, con 19 opcionales excluidas de la ejecución normal. Se ejecutaron aparte pruebas de recuperación, permisos, escala, historial, migración y Ollama. Pasaron 96 casos en Chrome con el puente Tauri simulado, las pruebas nativas de PDF, Vision y calendario y seis comprobaciones sin conexión del empaquetado. Clippy conserva las mismas 34 advertencias de la base. El análisis de npm no encontró vulnerabilidades conocidas en las dependencias instaladas.
+Pasaron 172 pruebas de frontend, con una omitida, y 271 de Rust en `d3155bb`, con 19 opcionales excluidas de la ejecución normal. Se ejecutaron aparte pruebas de recuperación, permisos, escala, historial, migración y Ollama. Pasaron 96 casos en Chrome con el puente Tauri simulado, las pruebas nativas de PDF, Vision y calendario y seis comprobaciones sin conexión del empaquetado. Clippy conserva las mismas 34 advertencias de la base. El análisis de npm no encontró vulnerabilidades conocidas en las dependencias instaladas.
 
 La primera actualización de un índice antiguo puede ocupar CPU y retrasar otras escrituras del índice. Las migraciones grandes preparan los metadatos antes de escribir, verifican la identidad de cada referencia y reconstruyen FTS5 en una transacción por repositorio. Con 2.048 fragmentos sintéticos se midieron 533 ms al reemplazarlos uno a uno y 23 ms en lote. Actualizar una copia parcialmente migrada de cinco repositorios tardó 77,51 s y repetirla 239 ms, con comprobación de integridad después de cada pasada. Conserva una [copia antes de actualizar](whisperbuddy.md#datos-y-copia-del-mac).
 

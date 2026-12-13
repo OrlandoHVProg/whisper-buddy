@@ -27,6 +27,8 @@ La interfaz sigue el idioma preferido de macOS. Elige **Sistema**, **Español** 
 
 **Auto-Answer** separa la cláusula interrogativa cuando está claramente delimitada y conserva la intervención completa para contextualizarla. Una pregunta válida queda en **Asistencia** con **Sin respuesta** si el proveedor termina sin una respuesta respaldada. Un reintento manual puede incorporar hasta dos intervenciones confirmadas de los siguientes 30 segundos, además del contexto anterior.
 
+Una expresión como «espera un momento» puede introducir una pregunta. En Gemini Live, al confirmar una pregunta directa y completa, Auto-Answer puede descontar el silencio remoto que ya observó tras la última palabra. Deja al menos 220 ms por si hay una corrección. Sin una lectura reciente del nivel de audio mantiene la espera completa.
+
 Ambas pistas aprovechan grafías técnicas de los últimos turnos de esa reunión en español, inglés o ambos idiomas. Por ejemplo, un `OpenTelemetry` anterior puede recuperar la grafía de `open telemetry` al confirmar la intervención. **Revisar → Texto original** muestra lo que reconoció el motor antes de aplicar el contexto.
 
 Antes de entrar, elige **Ajustes → Audio → Probar audio durante 10 s**. Habla y reproduce un sonido en la fuente remota. Cada pista indica si hay sonido, si el nivel es bajo o si dejó de recibir datos. Puedes detener la prueba cuando quieras. Se ejecuta en el Mac, sin guardar pistas, crear una reunión ni llamar a un proveedor.

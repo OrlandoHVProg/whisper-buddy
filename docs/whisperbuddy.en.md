@@ -60,6 +60,8 @@ The live transcript distinguishes draft captions from confirmed turns. WhisperBu
 
 **Auto-Answer** checks whether a confirmed remote turn contains a complete question or request addressed to the participants. It can extract the question while preserving the original turn as context. Use **Mute** in **Assistant options** or **Auto** on the toolbar to cancel an automatic request in progress. A valid question stays in the Assistant history with **No answer** if evidence was insufficient. A manual **Retry** can use up to two confirmed turns from the next 30 seconds as well as prior context. Manual questions and **Reply** remain available. **Details** shows the model, response time, and which types of excerpts were used. Saved responses and their available citations reopen with the meeting.
 
+A phrase such as “wait a second” can introduce a question. When Gemini Live receives a complete, confirmed direct question, Auto-Answer can count remote silence already observed after the last word. It still waits at least 220 ms for a correction. Without a fresh audio level reading it keeps the full delay.
+
 ### Control screen visibility
 
 **Settings → Window & language → Hide when sharing the screen** is on by default and remembers your last choice. You can change it during capture, including in the floating window. It asks macOS to exclude WhisperBuddy from screenshots and screen sharing. For Meet, share the intended tab or window. If presenting the entire monitor, check from a second participant's view because the capture method determines whether exclusion is honored. Turn off **Hide when sharing the screen** when you want to show WhisperBuddy. [Screen-sharing behavior and tests](screen-sharing.en.md).
