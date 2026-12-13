@@ -20,7 +20,7 @@ const FIELDS: &[&[&str]] = &[
     ],
     &["grade", "gpa", "calificac", "puntuac", "score", "marks"],
     &["visado", "visa", "patrocin", "sponsor"],
-    &["telefono", "telephone", "phone", "tel", "movil", "celular"],
+    &["telefono", "telephone", "phone", "tel", "celular"],
     &["correo", "email", "mail", "e-mail"],
     &["domicil", "postal", "postcode", "address", "direccion"],
     &["vacacion", "holiday", "vacation", "pto"],

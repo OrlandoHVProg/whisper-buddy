@@ -12,6 +12,7 @@ const MAX_CHARS: usize = 760;
 
 mod encoder;
 mod facts;
+mod lookup;
 mod semantic;
 mod terms;
 use facts::Facts;
@@ -35,7 +36,8 @@ struct Question {
     compare: bool,
     multiple: bool,
     timed: bool,
-    lookup: bool,
+    focus: Option<String>,
+    literal: bool,
     facts: Facts,
 }
 
@@ -119,6 +121,18 @@ impl Question {
             &q,
             &[
                 "compar",
+                "against",
+                "respecto",
+                "equivale",
+                "respalda",
+                "relaciona",
+                "encaja",
+                "relevant",
+                "concord",
+                "justify",
+                "justific",
+                "ilustra",
+                "correspon",
                 "contrast",
                 "frente",
                 "versus",
@@ -182,6 +196,64 @@ impl Question {
                     "resume", "cv", "oferta",
                 ],
             );
+        let personal = any(
+            &q,
+            &[
+                "mi",
+                "my",
+                "i",
+                "mis",
+                "me",
+                "hice",
+                "acredito",
+                "llevo",
+                "nuestro",
+                "trabaje",
+                "tengo",
+                "dirigi",
+                "utilice",
+                "use",
+                "realice",
+                "gestione",
+                "logre",
+                "reduje",
+                "consegui",
+                "implemente",
+                "maneje",
+                "delivered",
+                "achieved",
+            ],
+        );
+        let external = any(
+            &q,
+            &[
+                "pide",
+                "piden",
+                "solicit",
+                "exig",
+                "requier",
+                "require",
+                "busca",
+                "required",
+                "seeks",
+                "desired",
+                "wants",
+                "asking",
+                "expects",
+                "esperan",
+                "necesitan",
+                "demands",
+                "anuncio",
+                "solicitan",
+                "necesita",
+            ],
+        );
+        if external && personal && !roles.contains(&JOB) {
+            roles.push(JOB);
+        }
+        if external && personal && !roles.contains(&CV) {
+            roles.push(CV);
+        }
         let compare =
             multiple || comparative || roles.len() > 1 || named_subjects(raw).len() > 1 || compound;
         // A posting can use "my" without requiring the candidate's history.
@@ -206,6 +278,9 @@ impl Question {
                         "exceso",
                     ],
                 );
+        if compare && external && !roles.contains(&JOB) {
+            roles.push(JOB);
+        }
         if compare
             && !roles.contains(&CV)
             && any(
@@ -215,6 +290,11 @@ impl Question {
                     "mis",
                     "tu",
                     "your",
+                    "mi",
+                    "i",
+                    "me",
+                    "nuestro",
+                    "mine",
                     "previous",
                     "logro",
                     "trabaje",
@@ -287,27 +367,34 @@ impl Question {
         }
         let facts = Facts::new(&q, derived);
         facts.expand(&mut terms);
-        // The text of a proper name cannot by itself answer a direct
-        // lookup. Keep open questions and comparisons eligible for paraphrases.
-        let lookup = !compare
-            && !facts.constrained()
-            && [
-                "what is ",
-                "what was ",
-                "what are ",
-                "which ",
-                "what specific ",
-                "cual es ",
-                "cual era ",
-                "cual fue ",
-                "cuales son ",
-                "que tipo de ",
-            ]
-            .iter()
-            .any(|prefix| q.contains(prefix));
+        let focus = if !compare && !facts.constrained() {
+            lookup::focus(&q)
+        } else {
+            None
+        };
+        let literal = any(
+            &q,
+            &[
+                "exact",
+                "specific",
+                "concret",
+                "precis",
+                "literal",
+                "apellido",
+                "identific",
+                "marca",
+                "brand",
+                "modelo",
+                "model",
+                "version",
+                "official",
+                "oficial",
+            ],
+        );
         Self {
             facts,
-            lookup,
+            focus,
+            literal,
             multiple,
             timed: any(
                 &q,
@@ -733,11 +820,11 @@ pub(super) fn interview(
         }
     }
     let mut weights = counts.map(|n| 2 + shortlist.len() / (1 + n));
+    let mut name_terms = 0u32;
     // A repeated header can contain several words of a proper name.
     // Keep those terms for page selection without letting them drown
     // out the actual question in a distant paragraph.
     let names = named_subjects(query);
-    let mut name_terms = 0u32;
     for name in &names {
         for (_, mask) in q.matches(name) {
             name_terms |= mask;
@@ -780,16 +867,21 @@ pub(super) fn interview(
         let Some((score, passage)) = passage(&text, q.timed, &hits, &weights, meaning) else {
             continue;
         };
+        let score = if q.compare {
+            score + meaning.boost.min(90) / 4
+        } else {
+            score
+        };
         let named = linked.contains(&id);
-        if q.lookup
-            && !names.is_empty()
-            && (!named
-                || !q
-                    .matches(&passage)
-                    .iter()
-                    .any(|(_, mask)| mask & !name_terms != 0))
-        {
-            continue;
+        // Avoid blocking paraphrases of a broad request. For a named
+        // entity or a literal attribute the subject itself is not evidence.
+        if q.focus.is_some() && !q.supports_focus(&passage) {
+            // A paraphrase can still be located by independent content
+            // terms. A repeated title or company name never counts twice.
+            let evidence = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
+            if q.literal || evidence == 0 && !names.is_empty() {
+                continue;
+            }
         }
         if !q.facts.supports(&passage) {
             continue;
@@ -801,7 +893,11 @@ pub(super) fn interview(
         // A comparison with the candidate can also use their own CV, but
         // a competing employer cannot supply the requested field.
         let personal_side = q.compare && role == Some(CV) && q.roles.contains(&CV);
-        if q.facts.constrained() && !names.is_empty() && !named && !personal_side {
+        if (q.facts.constrained() || q.literal && q.focus.is_some())
+            && !names.is_empty()
+            && !named
+            && !personal_side
+        {
             continue;
         }
         if q.facts.constrained()
@@ -854,10 +950,12 @@ pub(super) fn interview(
                     && new_doc
                     && ((q.multiple && *role == Some(JOB))
                         || !selected.iter().any(|(_, _, r, ..)| r == role));
+                let preferred = q.preferred(*role);
                 let gain = score
+                    + 24 * usize::from(preferred)
                     + 40 * (mask & !entities).count_ones() as usize
                     + 12 * (covered & !clauses).count_ones() as usize
-                    + 110 * usize::from(new_role)
+                    + 180 * usize::from(new_role)
                     + 38 * usize::from(new_doc && (next == 1 || q.multiple));
                 if gain > high {
                     best = i;
