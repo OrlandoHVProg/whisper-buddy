@@ -594,6 +594,7 @@ pub(super) fn interview(
     } else {
         vec![semantic::Match::default(); shortlist.len()]
     };
+    let mut originals = std::collections::HashMap::new();
     let mut candidates = Vec::new();
     for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
         let Some((score, passage)) = passage(&text, &q, &hits, &weights, meaning) else {
@@ -703,10 +704,14 @@ pub(super) fn interview(
             && backed
             && q.supports_focus(&passage);
         let score = score + 72 * usize::from(field_evidence);
+        let selected = source(id, name, page, passage);
+        if q.multi && text.len() > selected.text.len() {
+            originals.insert(selected.id.clone(), text);
+        }
         candidates.push((
             (score + bonus)
                 .saturating_sub(usize::from(role == Some(ARCHIVE) && !q.historical) * 46),
-            source(id, name, page, passage),
+            selected,
             role,
             entities,
             meaning.clauses,
@@ -866,5 +871,97 @@ pub(super) fn interview(
             result.clear();
         }
     }
+    // Spend unused room on context around the selected evidence, not
+    // extra files. Expanding after validation cannot satisfy an absent
+    // field with an unrelated number from the edge of the page.
+    if q.multi
+        && result
+            .iter()
+            .any(|page| page.document_id != result[0].document_id)
+    {
+        let mut remaining = MAX_EVIDENCE.saturating_sub(size);
+        let count = result.len();
+        for (i, page) in result.iter_mut().enumerate() {
+            let Some(original) = originals.get(&page.id) else {
+                continue;
+            };
+            let old = page.text.chars().count();
+            let limit = (old + remaining / (count - i)).min(1400);
+            let longer = expand_excerpt(original, &page.text, limit);
+            if let Some(longer) = longer {
+                remaining -= longer.chars().count() - old;
+                page.text = longer;
+            }
+        }
+    }
     Ok(result)
+}
+
+// Always preserve the exact, already ranked excerpt, including UTF-8
+// boundaries. Distribute context on either side, then use any spare
+// space when one side reaches the page edge.
+fn expand_excerpt(text: &str, excerpt: &str, limit: usize) -> Option<String> {
+    let core = excerpt.strip_prefix("… ").unwrap_or(excerpt);
+    let core = core.strip_suffix(" …").unwrap_or(core);
+    let (left, right) = text.split_once(core)?;
+    if left.contains(core) || right.contains(core) {
+        return None;
+    }
+    let old = excerpt.chars().count();
+    let room = limit.checked_sub(core.chars().count() + 4)?;
+    if room < 12 {
+        return None;
+    }
+    if text.chars().count() <= limit {
+        return Some(text.to_owned());
+    }
+    let before = left.chars().count();
+    let after = right.chars().count();
+    let extra_left = before.min((room / 2).max(room.saturating_sub(after)));
+    let extra_right = after.min(room - extra_left);
+    let start = left
+        .char_indices()
+        .nth(before - extra_left)
+        .map_or(left.len(), |(n, _)| n);
+    let end = right
+        .char_indices()
+        .nth(extra_right)
+        .map_or(right.len(), |(n, _)| n);
+    let prefix = if start == 0 {
+        left
+    } else {
+        left[start..]
+            .split_once(char::is_whitespace)
+            .map_or("", |(_, tail)| tail)
+    };
+    let suffix = if end == right.len() {
+        right
+    } else {
+        right[..end]
+            .rsplit_once(char::is_whitespace)
+            .map_or("", |(head, _)| head)
+    };
+    let a = if start == 0 { "" } else { "… " };
+    let b = if end == right.len() { "" } else { " …" };
+    let expanded = format!("{a}{prefix}{core}{suffix}{b}");
+    (expanded.chars().count() > old).then_some(expanded)
+}
+
+#[cfg(test)]
+mod context_tests {
+    use super::expand_excerpt;
+    #[test]
+    fn interview_context_preserves_utf8_and_the_selected_span() {
+        let text = "Árbol 🧭 validación mensual. Las cifras de revisión incluyen 68 plazas para el grupo de tarde.";
+        let quote = "… Las cifras de revisión …";
+        for limit in 0..110 {
+            if let Some(excerpt) = expand_excerpt(text, quote, limit) {
+                assert!(excerpt.chars().count() <= limit);
+                assert!(excerpt.contains("Las cifras de revisión"));
+                assert!(text.contains(excerpt.trim_start_matches("… ").trim_end_matches(" …")));
+            }
+        }
+        assert_eq!(expand_excerpt(text, quote, 100).as_deref(), Some(text));
+        assert!(expand_excerpt("Una vez. Una vez.", "… Una vez. …", 60).is_none());
+    }
 }
