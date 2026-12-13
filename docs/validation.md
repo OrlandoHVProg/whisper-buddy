@@ -61,6 +61,13 @@ export WB_LOCAL_CONTEXT_PILOT_RESULT="$work/metrics.json"
 (cd src-tauri && cargo test --locked --lib local_context_pilot -- --ignored --test-threads=1)
 ```
 
+Para medir la ruta de una reunión, repite el piloto en la misma terminal. Esta variante consulta las notas y el código en paralelo, con el plazo compartido de 400 ms y la selección final de cinco referencias. Falla si alguna búsqueda se interrumpe o si se incumplen los límites del piloto original. Usa las preguntas tal como aparecen en el archivo. No abre la interfaz ni genera respuestas.
+
+```sh
+(cd src-tauri && WB_LOCAL_CONTEXT_PARALLEL=1 WB_LOCAL_CONTEXT_PILOT_RESULT="$work/parallel.json" \
+  cargo test --release --locked --lib local_context_pilot -- --ignored --test-threads=1)
+```
+
 Para comprobar también la respuesta, inicia Ollama local con `gemma3:4b` disponible. Ejecuta este bloque en la misma terminal. Usa una carpeta nueva en cada intento. El ejemplo documenta 37 días en Markdown y cambia de dos a tres los intentos en el código local. La prueba abre ambas citas y comprueba la revisión.
 
 ```sh

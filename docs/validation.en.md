@@ -61,6 +61,13 @@ export WB_LOCAL_CONTEXT_PILOT_RESULT="$work/metrics.json"
 (cd src-tauri && cargo test --locked --lib local_context_pilot -- --ignored --test-threads=1)
 ```
 
+To measure the meeting search path, repeat the pilot in the same terminal. This variant searches notes and code in parallel with a shared 400 ms deadline and merges the results into five references. An interrupted search or a failure to meet the original thresholds fails the test. It uses the questions as written in the fixture, without opening the UI or generating answers.
+
+```sh
+(cd src-tauri && WB_LOCAL_CONTEXT_PARALLEL=1 WB_LOCAL_CONTEXT_PILOT_RESULT="$work/parallel.json" \
+  cargo test --release --locked --lib local_context_pilot -- --ignored --test-threads=1)
+```
+
 To test the generated answer too, start a local Ollama server with `gemma3:4b` available. Run this block in the same terminal. Use a fresh directory for each run. The sample documents 37 days in Markdown and changes the number of attempts from two to three in the working tree. The test resolves both citations and checks the revision.
 
 ```sh

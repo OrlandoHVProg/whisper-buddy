@@ -2371,6 +2371,32 @@ pub(super) async fn local_search(
     }
 }
 
+/// Exercise the meeting workers without creating a meeting or sending data to a provider.
+#[cfg(test)]
+pub(super) async fn pilot_meeting_hits(
+    index: &local_context::Index,
+    scope: SearchScope<'_>,
+    query: &str,
+    cloud: bool,
+    limit: usize,
+) -> Vec<ContextHit> {
+    let profile = Profile::from_db(scope.profile).as_str();
+    assert_eq!(profile, scope.profile);
+    assert!(scope.project.is_none());
+    let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
+    let search = |kind| {
+        search_local_kind(
+            index.clone(), scope.meeting_id.to_owned(), profile, query.to_owned(),
+            cloud, kind, limit, deadline,
+        )
+    };
+    let ((mut notes, notes_issue), (code, code_issue)) =
+        tokio::join!(search(Kind::Obsidian), search(Kind::Git));
+    assert!(notes_issue.is_none() && code_issue.is_none(), "incomplete meeting search");
+    notes.extend(code);
+    local_context::merge_verified_hits(query, notes, limit)
+}
+
 async fn search_local_kind(
     index: local_context::Index,
     meeting_id: String,

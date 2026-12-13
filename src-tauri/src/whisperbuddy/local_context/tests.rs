@@ -1752,10 +1752,11 @@ impl PilotExpected {
     }
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "requires the synthetic pilot manifest in WB_LOCAL_CONTEXT_PILOT"]
-fn local_context_pilot() {
+async fn local_context_pilot() {
     let input = std::env::var_os("WB_LOCAL_CONTEXT_PILOT").expect("set WB_LOCAL_CONTEXT_PILOT");
+    let parallel = std::env::var("WB_LOCAL_CONTEXT_PARALLEL").as_deref() == Ok("1");
     let pilot: Pilot = serde_json::from_slice(&fs::read(input).unwrap()).unwrap();
     let fixture = Fixture::new();
     let index = fixture.index();
@@ -1794,7 +1795,11 @@ fn local_context_pilot() {
         let mut case_times = Vec::new();
         for _ in 0..5 {
             let started = Instant::now();
-            hits = index.search(scope, &case.query, case.cloud, 5).unwrap();
+            hits = if parallel {
+                memory::pilot_meeting_hits(&index, scope, &case.query, case.cloud, 5).await
+            } else {
+                index.search(scope, &case.query, case.cloud, 5).unwrap()
+            };
             case_times.push(started.elapsed().as_secs_f64() * 1000.0);
         }
         let rank = hits
@@ -1816,7 +1821,7 @@ fn local_context_pilot() {
     }
     times.sort_by(f64::total_cmp);
     let p95 = times[times.len() * 95 / 100];
-    let report = json!({"index_ms":index_ms,"top1":top1,"top5":top5,"positive_cases":positives,"negative_cases":negatives,"negative_failures":misses,
+    let report = json!({"parallel":parallel,"index_ms":index_ms,"top1":top1,"top5":top5,"positive_cases":positives,"negative_cases":negatives,"negative_failures":misses,
         "p50_ms":times[times.len()/2],"p95_ms":p95,"p99_ms":times[times.len()*99/100],"cases":rows});
     if let Some(output) = std::env::var_os("WB_LOCAL_CONTEXT_PILOT_RESULT") {
         fs::write(output, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
