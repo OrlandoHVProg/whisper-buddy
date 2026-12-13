@@ -342,3 +342,29 @@ fn single_units_and_gross_figures_are_valid_but_belong_to_their_source() {
         assert_eq!(ask(&mut db, &m, q).len(), 1, "{q}");
     }
 }
+
+#[test]
+fn managing_a_budget_is_not_proof_of_the_amount() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "posting.pdf",
+        &["Blue Ridge manages a budget for its team. Applications close in 2027."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "archive.pdf",
+        &["Gold Ridge has a budget of 25000 euros."],
+        true,
+    );
+    assert!(ask(&mut db, &m, "What budget does Blue Ridge have?").is_empty());
+    assert_eq!(
+        ask(&mut db, &m, "What budget does Gold Ridge have?").len(),
+        1
+    );
+    assert!(!ask(&mut db, &m, "Who manages the budget at Blue Ridge?").is_empty());
+}

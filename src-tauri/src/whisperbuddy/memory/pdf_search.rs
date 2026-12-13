@@ -32,6 +32,7 @@ struct Question {
     roles: Vec<&'static [&'static str]>,
     compare: bool,
     each_job: bool,
+    timed: bool,
     facts: Facts,
 }
 
@@ -191,6 +192,13 @@ impl Question {
         Self {
             facts: Facts::new(&q, compare),
             each_job,
+            timed: any(
+                &q,
+                &[
+                    "tiempo", "time", "length", "long", "minut", "segundo", "second", "hora",
+                    "hour", "durac", "durat",
+                ],
+            ),
             terms,
             roles,
             compare,
@@ -236,8 +244,30 @@ fn weight(mut mask: u32, weights: &[usize; 32]) -> usize {
     total
 }
 
-fn passage(text: &str, hits: &[(usize, u32)], weights: &[usize; 32]) -> Option<(usize, String)> {
+fn passage(
+    text: &str,
+    timed: bool,
+    hits: &[(usize, u32)],
+    weights: &[usize; 32],
+) -> Option<(usize, String)> {
     let tokens: Vec<_> = text.split_whitespace().collect();
+    // A concrete time is better evidence for a duration question than
+    // "meeting time" in an unrelated section, especially after OCR.
+    let durations: Vec<_> = if timed {
+        tokens
+            .iter()
+            .enumerate()
+            .filter_map(|(i, word)| {
+                let w = fold(word);
+                (any(&w, &["minut", "segundo", "second", "hora", "hour"])
+                    && (w.starts_with(|c: char| c.is_ascii_digit())
+                        || (i > 0 && facts::number(&fold(tokens[i - 1])))))
+                .then_some(i)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut best = None;
     let mut start = 0;
     for &(i, _) in hits {
@@ -260,7 +290,14 @@ fn passage(text: &str, hits: &[(usize, u32)], weights: &[usize; 32]) -> Option<(
                 tight |= mask;
             }
         }
-        let score = weight(all, weights) + weight(near, weights) * 2 + weight(tight, weights) * 4;
+        let duration = durations.partition_point(|j| *j < i.saturating_sub(12));
+        let bonus = if durations.get(duration).is_some_and(|j| j.abs_diff(i) <= 12) {
+            24
+        } else {
+            0
+        };
+        let score =
+            bonus + weight(all, weights) + weight(near, weights) * 2 + weight(tight, weights) * 4;
         if best.is_none_or(|b| score > b) {
             best = Some(score);
             start = from;
@@ -549,7 +586,7 @@ pub(super) fn interview(
         .collect();
     let mut candidates = Vec::new();
     for ((id, name, page, text), hits) in shortlist {
-        let Some((score, passage)) = passage(&text, &hits, &weights) else {
+        let Some((score, passage)) = passage(&text, q.timed, &hits, &weights) else {
             continue;
         };
         let named = linked.contains(&id);
@@ -562,11 +599,8 @@ pub(super) fn interview(
             .or_else(|| document_role(&name, &text));
         // A comparison with the candidate can also use their own CV, but
         // a competing employer cannot supply the requested field.
-        if q.facts.constrained()
-            && !names.is_empty()
-            && !named
-            && !(q.compare && role == Some(CV) && q.roles.contains(&CV))
-        {
+        let personal_side = q.compare && role == Some(CV) && q.roles.contains(&CV);
+        if q.facts.constrained() && !names.is_empty() && !named && !personal_side {
             continue;
         }
         if q.facts.constrained()

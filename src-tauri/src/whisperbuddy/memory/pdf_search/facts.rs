@@ -47,6 +47,7 @@ pub(super) struct Facts {
     start: bool,
     measure: Option<Measure>,
     percentage: bool,
+    amount: Option<&'static [&'static str]>,
     contract_length: bool,
 }
 
@@ -79,8 +80,47 @@ impl Facts {
                 "trial period",
             ]);
         }
+        // Requests for amounts often omit "how many" entirely. A
+        // responsibility to manage funds or estimate volumes is insufficient.
+        let amounts: &[&'static [&'static str]] = &[
+            &["presupuest", "budget", "dotacion", "allocation"],
+            &["indemniz", "payout", "settlement", "reembols", "refund"],
+            &["coste", "costo", "cost", "precio", "price", "tarifa", "fee"],
+            &["aforo", "capacity"],
+            &["tirada", "print run", "copies", "ejemplar"],
+            &["headcount", "team size", "tamano del equipo"],
+        ];
+        let amount = if compare {
+            None
+        } else {
+            // Match the object of the question. "What budget did I have?"
+            // needs a value, "What did I learn managing a budget?" does not.
+            let question = words(q).collect::<Vec<_>>().join(" ");
+            let lead = [
+                "what is the ",
+                "what was the ",
+                "what ",
+                "que ",
+                "cual es el ",
+                "cual era el ",
+                "cual fue el ",
+                "cual es la ",
+                "cual fue la ",
+                "cuanto ",
+                "how much ",
+            ];
+            let question = format!(" {question}");
+            amounts.iter().copied().find(|field| {
+                lead.iter().any(|prefix| {
+                    question
+                        .split_once(&format!(" {prefix}"))
+                        .is_some_and(|(_, tail)| field.iter().any(|t| tail.starts_with(t)))
+                })
+            })
+        };
         Self {
             fields,
+            amount,
             start: any(
                 q,
                 &[
@@ -101,6 +141,7 @@ impl Facts {
 
     pub(super) fn constrained(&self) -> bool {
         self.date
+            || self.amount.is_some()
             || self.percentage
             || self.contract_length
             || !self.fields.is_empty()
@@ -112,6 +153,28 @@ impl Facts {
             return true;
         }
         let text = fold(passage);
+        if let Some(field) = self.amount {
+            return text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
+                (any(s, field) || field.iter().any(|t| t.contains(' ') && s.contains(t)))
+                    && (words(s).any(|w| number(w) && !matches!(w, "un" | "una" | "one" | "media"))
+                        || any(
+                            s,
+                            &[
+                                "unknown",
+                                "unspecified",
+                                "undisclosed",
+                                "none",
+                                "pending",
+                                "pendient",
+                                "desconocid",
+                                "ningun",
+                                "sin",
+                                "no",
+                                "not",
+                            ],
+                        ))
+            });
+        }
         if self.percentage {
             return text.split(['.', ';', '!', '?']).any(|s| {
                 let digits = words(s)
@@ -251,7 +314,7 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
         .filter(|w| !w.is_empty())
 }
 
-fn number(word: &str) -> bool {
+pub(super) fn number(word: &str) -> bool {
     const NUMBERS: &str = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety dozen hundred thousand half cero un una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa cien mil media ningun ninguna none";
     word.starts_with(|c: char| c.is_ascii_digit())
         || word.starts_with("veinti")
