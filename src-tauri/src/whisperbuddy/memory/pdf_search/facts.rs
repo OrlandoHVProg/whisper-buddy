@@ -34,6 +34,31 @@ const FIELDS: &[&[&str]] = &[
     &["overtime", "extraordinarias"],
     &["version", "release"],
     &["invoice", "factura"],
+    &[
+        "bitrate",
+        "bit rate",
+        "tasa de bits",
+        "kbps",
+        "mbps",
+        "kbit",
+        "mbit",
+    ],
+    &[
+        "frecuencia de muestreo",
+        "sample rate",
+        "sampling rate",
+        "khz",
+        "mhz",
+        "hz",
+    ],
+    &[
+        "resolucion de imagen",
+        "image resolution",
+        "pixels",
+        "pixeles",
+        "dpi",
+    ],
+    &["codec", "codificacion de audio", "audio encoding"],
 ];
 const CONTRACT: &[&str] = &["contrat", "contract"];
 const LENGTH: &[&str] = &[
@@ -51,12 +76,16 @@ pub(super) struct Facts {
     contract_length: bool,
 }
 
+fn contains_field(text: &str, field: &[&str]) -> bool {
+    any(text, field) || field.iter().any(|t| t.contains(' ') && text.contains(t))
+}
+
 impl Facts {
     pub(super) fn new(q: &str, compare: bool) -> Self {
         let mut fields: Vec<_> = FIELDS
             .iter()
             .copied()
-            .filter(|group| any(q, group))
+            .filter(|group| contains_field(q, group))
             .collect();
         if q.contains("cuanto paga") || q.contains("how much does") && any(q, &["pay"]) {
             fields.push(&[
@@ -155,7 +184,7 @@ impl Facts {
         let text = fold(passage);
         if let Some(field) = self.amount {
             return text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
-                (any(s, field) || field.iter().any(|t| t.contains(' ') && s.contains(t)))
+                contains_field(s, field)
                     && (words(s).any(|w| number(w) && !matches!(w, "un" | "una" | "one" | "media"))
                         || any(
                             s,
@@ -199,11 +228,7 @@ impl Facts {
         }
         // Keep supported parts of compound questions and explicit negatives.
         self.fields.iter().any(|field| {
-            any(&text, field)
-                || (field.contains(&"email") && text.contains('@'))
-                || field
-                    .iter()
-                    .any(|phrase| phrase.contains(' ') && text.contains(phrase))
+            contains_field(&text, field) || (field.contains(&"email") && text.contains('@'))
         }) || (self.date
             && text.split(['.', ';', '!', '?']).any(|s| {
                 has_date(s)

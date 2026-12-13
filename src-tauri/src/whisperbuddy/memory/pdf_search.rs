@@ -112,6 +112,9 @@ impl Question {
             || roles.len() > 1
             || (any(&q, &["sirve", "servir", "qualif", "suitab"])
                 && any(&q, &["caso", "entrevist", "example", "interview"]))
+            || q.contains("pasar de")
+            || q.contains("switch from")
+            || q.contains("change from")
             || q.contains("still need")
             || q.contains("me faltan")
             || any(
@@ -307,8 +310,17 @@ fn passage(
     // split_whitespace returns slices of the original string. Keep its
     // punctuation and line breaks rather than synthesizing a quotation.
     let first = tokens[start].as_ptr() as usize - text.as_ptr() as usize;
+    // Avoid ending immediately before the figure or qualification in
+    // the last sentence. The character budget still applies.
+    let mut stop = (start + WINDOW).min(tokens.len());
+    while stop < tokens.len()
+        && stop < start + WINDOW + 24
+        && !tokens[stop - 1].ends_with(['.', '!', '?'])
+    {
+        stop += 1;
+    }
     let end = tokens
-        .get(start + WINDOW)
+        .get(stop)
         .map_or(text.len(), |t| t.as_ptr() as usize - text.as_ptr() as usize);
     let slice = &text[first..end];
     let mut body: String = slice.chars().take(MAX_CHARS).collect();

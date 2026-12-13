@@ -368,3 +368,28 @@ fn managing_a_budget_is_not_proof_of_the_amount() {
     );
     assert!(!ask(&mut db, &m, "Who manages the budget at Blue Ridge?").is_empty());
 }
+
+#[test]
+fn technical_specification_must_be_in_the_requested_document() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    attach(
+        &mut db,
+        &m,
+        "vacancy.pdf",
+        &["Cobalt Grove requires one audio file."],
+        true,
+    );
+    attach(
+        &mut db,
+        &m,
+        "job.pdf",
+        &["Violet Park requires audio at 192 kbps."],
+        true,
+    );
+    assert!(ask(&mut db, &m, "What audio bitrate does Cobalt Grove require?").is_empty());
+    assert_eq!(
+        ask(&mut db, &m, "What audio bitrate does Violet Park require?").len(),
+        1
+    );
+}
