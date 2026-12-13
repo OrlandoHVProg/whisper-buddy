@@ -2514,7 +2514,7 @@ pub async fn wb_ask(
             context_by_kind
         };
         Ok::<_, String>((generated, sources, prompt.bytes(), dependencies, retrieval_ms, previous_meeting_id,
-            attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats))
+            attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design))
     };
     let mut interrupted = None;
     let result = tokio::select! {
@@ -2544,7 +2544,7 @@ pub async fn wb_ask(
         }
     }
     let (mut generated, sources, prompt_bytes, dependencies, retrieval_ms, previous_meeting_id,
-        attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats) = result?;
+        attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design) = result?;
     let missing_text = generated.text.trim().is_empty() && !ask.automatic;
     let filtered_len = strip_action_offer(&generated.text).len();
     generated.text.truncate(filtered_len);
@@ -2552,7 +2552,6 @@ pub async fn wb_ask(
         generated.text = spoken_citations(&generated.text, sources.len());
     }
     let whole_turn = ask.focus_segment_id.is_some() && !ask.automatic && !ask.focused_question;
-    let design = flash_code::mode(&ask, question, &sources) == Some(flash_code::Mode::Design);
     let factual = factual_lookup || (!design && (asks_for_existing_evidence(question, &sources, whole_turn)
         || (ask.automatic && ask.provider.cloud() && factual::spoken_fact(question, &sources).is_some())));
     let question_for_participants = (!ask.automatic && !factual && !whole_turn)

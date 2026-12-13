@@ -2277,6 +2277,19 @@ fn engineering_routing_preserves_the_request_and_keeps_facts_separate() {
 }
 
 #[test]
+fn flash_estimates_distinguish_eligibility_from_actual_impact() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let q = "How would you measure the impact of a new retry rule in our API client?";
+    let mode = flash_code::mode(&ask, q, &[]).unwrap();
+    assert_eq!(mode, flash_code::Mode::Design);
+    let prompt = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &[], None);
+    assert!(prompt.instructions.contains("randomized control"));
+    assert!(prompt.instructions.contains("replay the same events"));
+    assert!(prompt.instructions.contains("Never wrap citations"));
+    assert!(citation_indices("The result is `[1]`", 1).is_empty());
+}
+
+#[test]
 fn technical_flash_body_uses_the_same_final_question_in_auto_and_manual_mode() {
     let q = "Dos procesos comparten el mismo recurso. ¿Cómo lo harías seguro ante concurrencia?";
     let mut code = transcript("private-id", "fn reserve() {}", 0);
