@@ -50,7 +50,7 @@ Retrieval separates sources mentioned in an introductory phrase from the request
 | All comparison and absence sets | 594/1040 | 821/1040 | 263 | 36 |
 | Additional direct controls | 145/208 | 123/208 | 15 | 37 |
 
-The larger replay scored **78.9%** on the primary metric. In particular, single-document controls dropped from 145 to 123 correct lookups. A stricter rejection rule can miss a real answer. A missing excerpt is not proof that the original file lacks a fact. The final block clears the retrieval threshold, but this build is still a release candidate.
+The larger replay scored **78.9%** on the primary metric. In particular, single-document controls dropped from 145 to 123 correct lookups. A stricter rejection rule can miss a real answer. A missing excerpt is not proof that the original file lacks a fact. The final block clears the retrieval threshold. The larger replay remains below 80%.
 
 The entire series includes repeated questions. Changing layout or selecting a transcript turn does not add new questions either. Remaining errors include missing one side of a comparison, returning a related passage without the requested fact, and text lost during OCR.
 

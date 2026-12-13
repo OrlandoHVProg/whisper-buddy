@@ -1,14 +1,24 @@
-# WhisperBuddy
+# WhisperBuddy · Local meeting transcription for macOS
 
-<img src="docs/media/whisperbuddy-banner.webp" alt="WhisperBuddy" width="100%">
+<img src="docs/media/whisperbuddy-banner.webp" alt="WhisperBuddy by WhisperDev" width="100%">
 
-WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and Spanish interface. It transcribes the microphone and the call audio separately in Spanish and English. Ask what the team agreed on or get a suggestion for what to say next. Citations link to a moment in the meeting, a PDF page, a Markdown note, or a line in a repository you authorized.
+**[WhisperDev](https://whisperdev.es/#whisperbuddy)** builds this open-source meeting and interview assistant for Apple Silicon Macs. Transcribe the microphone and system audio separately in English and Spanish. Ask a question during a call and open the citation to check what was agreed, review a PDF page or read the original line of code.
 
-[Download for Mac](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Detailed user guide](docs/whisperbuddy.en.md) · [Español](README.md) · [WhisperDev](https://whisperdev.es/)
+[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.50](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
 
-[0.1.50 release candidate](docs/validacion-mac-0.1.50.en.md) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
+![A sample meeting with the live transcript alongside an answer citing the agreed 30 days and a pending proposal for 90](docs/media/whisperbuddy-live.webp)
 
-From 0.1.49, **Settings → Updates** lets you check GitHub for a new release or turn off startup checks. If you have 0.1.48 or earlier, install the new DMG once. [How to update](docs/whisperbuddy.en.md#update-whisperbuddy).
+## Meeting notes, interview preparation and code search
+
+| Ask during a call | What you can check |
+| --- | --- |
+| “Did we agree to 30 days or 90?” | Jump to the original turn, then confirm the decision for your meeting minutes and action items. |
+| “Which experience on my CV meets this requirement?” | Compare an English résumé with a Spanish job posting. Open cited pages in the original PDFs, including scans with OCR. |
+| “Does the code match our decision?” | Compare the transcript with Obsidian or Markdown notes and the implementation in a Git repository. Follow the citation to the relevant lines. |
+
+Transcription runs on your Mac. For AI answers, choose a local model through Ollama or configure Gemini with your own key. You control which sources may send excerpts to Gemini. Gemini Live requires separate permission for audio. [Data and permissions](docs/whisperbuddy.en.md#answer-providers-and-permissions) · [Test results and limits](docs/validacion-mac-0.1.50.en.md) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
+
+**Upgrading from 0.1.48 or earlier?** Back up your data, quit the app and install the new DMG once. Refresh linked repositories to include the new search terms. In the community build, use **Settings → Updates** to check for releases or turn off startup checks. Install verified updates and restart from the library. [Update guide](docs/whisperbuddy.en.md#update-whisperbuddy)
 
 ## First meeting
 
@@ -46,6 +56,10 @@ In **Settings → This session**, check the provider, models, audio devices and 
 | Host a private archive | [Docker Compose, backup and restore](docs/self-hosted.en.md) |
 | Understand the code or contribute | [Architecture](docs/ARCHITECTURE.en.md) · [Development](docs/DEVELOPMENT.en.md) · [Validation](docs/validation.en.md) · [Contributing](CONTRIBUTING.en.md) |
 | Report a problem | [Issues](https://github.com/OrlandoHVProg/whisper-buddy/issues) · [Privacy and security](SECURITY.en.md) |
+
+## About WhisperDev
+
+[WhisperDev](https://whisperdev.es/) is the independent studio behind WhisperBuddy. [Explore the interactive demo](https://whisperdev.es/#whisperbuddy) or [contribute to WhisperBuddy](CONTRIBUTING.en.md). Please use fictional material when filing an issue.
 
 ## License
 

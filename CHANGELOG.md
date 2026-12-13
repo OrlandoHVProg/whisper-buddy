@@ -1,10 +1,16 @@
 # Cambios de WhisperBuddy
 
-## 0.1.50 · Candidata
+## [0.1.50](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50) · 2026-12-13
 
 [Pruebas, resultados y límites](docs/validacion-mac-0.1.50.md) · [English notes and results](docs/validacion-mac-0.1.50.en.md)
 
-Esta candidata incluye los cambios locales de la 0.1.49. Para actualizar desde la 0.1.48 hay que instalar el DMG una vez. Las siguientes versiones comunitarias se pueden consultar desde **Ajustes → Actualizaciones**.
+Primera versión pública de [WhisperDev](https://whisperdev.es/#whisperbuddy) con actualizaciones desde la app. Incluye los cambios de la 0.1.49, que solo se distribuyó en pruebas locales. [Comparar con la 0.1.48](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.48...v0.1.50).
+
+**Al actualizar desde la 0.1.48 o anterior**, guarda una copia de los datos, cierra la app e instala el DMG una vez. Actualiza los repositorios vinculados para renovar el índice.
+
+- **Actualizaciones.** La biblioteca avisa al abrir si hay una versión nueva. Puedes desactivar el aviso en **Ajustes → Actualizaciones** e instalar la actualización verificada desde la biblioteca de la edición comunitaria.
+- **Reuniones.** El flotante mantiene a la vista la respuesta y la transcripción. La biblioteca y Ajustes enlazan al estudio. Contrastar separa lo hablado, las notas y el código, y avisa si faltan citas.
+- **Transcripción y audio.** Parakeet aprovecha las pausas de voz y Gemini Live acota el audio autorizado de las preguntas directas.
 
 - En Entrevista se comparan CV, ofertas y preparación con citas por página. Un modelo multilingüe incluido en la app busca pasajes en español e inglés sin conexión. La búsqueda separa las fuentes del dato solicitado, contrasta varias páginas y comprueba la relación entre la empresa, la acción y la cifra antes de proponer una cita. Si una consulta documental carece de respaldo, la app puede avisar en local sin enviar la pregunta. El OCR recupera también escaneos con un pie digital breve. Para recuperar un cuerpo perdido, vuelve a añadir el original. [Pruebas locales](docs/pdf-retrieval.md).
 - La búsqueda local reconoce operaciones en español e inglés y puede recuperar la función auxiliar que explica un cálculo.

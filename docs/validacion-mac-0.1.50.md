@@ -1,4 +1,4 @@
-# WhisperBuddy 0.1.50 · Validación de la candidata
+# WhisperBuddy 0.1.50 · Validación de la versión pública
 
 [English](validacion-mac-0.1.50.en.md) · 2026-12-13 · macOS Apple Silicon
 
@@ -12,7 +12,7 @@ En la última batería inédita completa, `74701b1` (product), hubo 16/30 aciert
 
 ## Cambios e instalación
 
-Esta candidata incorpora los cambios locales de la [0.1.49](validacion-mac-0.1.49.md). En JavaScript y TypeScript algunos fragmentos llevan indicaciones sobre mutación de arreglos, orden estable o redondeo. El asistente distingue el comportamiento del código de una propuesta y pide comprobar el cambio con los datos de la pregunta. La búsqueda local relaciona código y notas y comprueba el permiso de cada fragmento. Pulsa los números de las citas para comprobar si las líneas justifican la respuesta.
+Esta versión incorpora los cambios locales de la [0.1.49](validacion-mac-0.1.49.md). En JavaScript y TypeScript algunos fragmentos llevan indicaciones sobre mutación de arreglos, orden estable o redondeo. El asistente distingue el comportamiento del código de una propuesta y pide comprobar el cambio con los datos de la pregunta. La búsqueda local relaciona código y notas y comprueba el permiso de cada fragmento. Pulsa los números de las citas para comprobar si las líneas justifican la respuesta.
 
 Haz una copia de los datos y cierra la aplicación antes de actualizar. Si vienes de la 0.1.48 o anterior, instala el DMG una vez y actualiza los repositorios antiguos. La edición comunitaria tiene firma ad hoc sin notarizar. Los siguientes paquetes de actualización se verifican antes de instalar. Las ediciones con firma propia mantienen su vía de actualización.
 
@@ -73,4 +73,4 @@ En los tres proyectos inéditos de `field`, el piloto local recuperó entre los 
 
 ## Paquetes y límites
 
-Pasaron 359 pruebas de Rust y se omitieron 21. Pasaron 189 pruebas de interfaz y se omitió una. También pasaron el ensayo separado de actualización firmada, las integraciones nativas, la integridad del DMG y la comparación de paquetes. Clippy sigue señalando 34 advertencias. Esta compilación no requiere suscripción de desarrollador de Apple. Comprueba los cálculos, las operaciones simultáneas y el alcance exacto de una regla antes de aplicar una solución.
+Pasaron 415 pruebas de Rust y se omitieron 27. Pasaron 189 pruebas de interfaz y se omitió una. También pasaron el ensayo separado de actualización firmada, las integraciones nativas, la integridad del DMG y la comparación de paquetes. Clippy sigue señalando 34 advertencias. Esta compilación no requiere suscripción de desarrollador de Apple. Comprueba los cálculos, las operaciones simultáneas y el alcance exacto de una regla antes de aplicar una solución.

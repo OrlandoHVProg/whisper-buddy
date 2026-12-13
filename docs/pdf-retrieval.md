@@ -50,7 +50,7 @@ Los cambios separan las fuentes mencionadas en la introducción del dato solicit
 | Todas las comparaciones y ausencias de esta serie | 594/1040 | 821/1040 | 263 | 36 |
 | Controles directos de la serie | 145/208 | 123/208 | 15 | 37 |
 
-Al repetir la serie completa, la métrica principal quedó en **78,9 %**. Los controles de un solo documento bajaron de 145 a 123 aciertos. Una regla más estricta puede descartar una respuesta válida. Que la app no recupere un fragmento no demuestra que falte el dato en el original. El último bloque supera el umbral de recuperación y esta compilación sigue siendo candidata.
+Al repetir la serie completa, la métrica principal quedó en **78,9 %**. Los controles de un solo documento bajaron de 145 a 123 aciertos. Una regla más estricta puede descartar una respuesta válida. Que la app no recupere un fragmento no demuestra que falte el dato en el original. El último bloque supera el umbral de recuperación. El conjunto ampliado queda por debajo del 80 %.
 
 La serie completa reutiliza preguntas. Los formatos y el turno seleccionado tampoco añaden preguntas inéditas. Algunos fallos son omisiones de una fuente, coincidencias sobre el mismo tema sin el dato y pérdida de texto por OCR.
 

@@ -1,4 +1,4 @@
-# WhisperBuddy 0.1.50 · Release candidate validation
+# WhisperBuddy 0.1.50 · Public release validation
 
 [Español](validacion-mac-0.1.50.md) · 2026-12-13 · macOS Apple Silicon
 
@@ -12,7 +12,7 @@ On the last full unseen set, `74701b1` (product), 16/30 answers were correct wit
 
 ## Changes and installation
 
-This candidate includes the local changes from [0.1.49](validacion-mac-0.1.49.en.md). For JavaScript and TypeScript, individual excerpts can carry local reminders about array mutation, stable sorting, or rounding. The assistant separates code behavior from proposed changes and asks for a check using the inputs in the question. Local retrieval links related code and notes, with permission checks for each excerpt. Source numbers are clickable. Open the source to verify the claim.
+This release includes the local changes from [0.1.49](validacion-mac-0.1.49.en.md). For JavaScript and TypeScript, individual excerpts can carry local reminders about array mutation, stable sorting, or rounding. The assistant separates code behavior from proposed changes and asks for a check using the inputs in the question. Local retrieval links related code and notes, with permission checks for each excerpt. Source numbers are clickable. Open the source to verify the claim.
 
 Back up your data and quit the app before upgrading. For 0.1.48 and earlier, install the DMG once and refresh older repositories. The community build is ad hoc signed and not notarized. Future signed update packages are checked before installation. Custom-signed builds keep their own update process.
 
@@ -73,4 +73,4 @@ On the three unseen `field` projects the separate local pilot recovered all 104 
 
 ## Packaging and limitations
 
-359 Rust tests passed and 21 were ignored. 189 frontend tests passed and one was skipped. The separate signed update round trip, native integrations, disk image integrity and package comparison passed. Local static analysis still reports 34 Clippy warnings. No Apple Developer subscription is required for this build. Verify calculations, concurrent updates and the precise scope of a rule before acting on an answer.
+415 Rust tests passed and 27 were ignored. 189 frontend tests passed and one was skipped. The separate signed update round trip, native integrations, disk image integrity and package comparison passed. Local static analysis still reports 34 Clippy warnings. No Apple Developer subscription is required for this build. Verify calculations, concurrent updates and the precise scope of a rule before acting on an answer.
