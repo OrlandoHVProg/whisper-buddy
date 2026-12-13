@@ -2250,3 +2250,30 @@ fn api_citations_reopen_the_exact_comment_and_preserve_legacy_ranges() {
     assert!(updated.changed);
     assert!(updated.hit.text.contains("23"));
 }
+
+#[test]
+fn api_lookup_matches_an_operation_instead_of_a_repeated_type() {
+    let (fixture, root, _) = graph_repo();
+    let mut src = String::new();
+    for i in 0..18 {
+        src.push_str(&format!(
+            "pub fn show_{i}(catalog: &Catalog) {{ render(catalog.items, catalog.list); }}\n"
+        ));
+    }
+    src.push_str(concat!(
+        "/// Returns a mutable list of catalog entries.\n",
+        "pub fn entries_mut(catalog: &mut Catalog) -> &mut Vec<Item> { &mut catalog.items }\n",
+    ));
+    fixture.write("repo/src/catalog.rs", &src);
+    git(&root, &["add", "src/catalog.rs"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    add(&index, Kind::Git, root, Scope::Meeting("work".into()), false);
+    let question = "¿Qué método permite modificar la lista de entradas de Catalog?";
+    let hits = index.search(meeting("work"), question, false, 5).unwrap();
+    let definition = hits.iter().find(|h| h.heading.as_deref() == Some("entries_mut")).unwrap();
+    assert!(definition.text.contains("&mut catalog.items"));
+    assert!(definition.text.contains("Returns a mutable list"));
+    assert!(index.search(meeting("work"), question, true, 5).unwrap().is_empty());
+    assert!(index.search(meeting("other"), question, false, 5).unwrap().is_empty());
+}

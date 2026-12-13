@@ -29,6 +29,10 @@ Actualiza el índice de las fuentes antiguas para recuperar texto omitido. Las l
 
 Las preguntas en español pueden usar términos de tipos y colecciones aunque los identificadores estén en inglés. La búsqueda valora que varios conceptos aparezcan en una misma operación o en llamadas asíncronas consecutivas. Calcula la frecuencia de los términos solo entre los candidatos permitidos. Si necesitas verificar una condición concreta, añade el nombre del módulo o la función y abre la línea citada. [Resultados con preguntas inéditas](validacion-mac-0.1.49.md).
 
+En las preguntas sobre el comportamiento de una función, el buscador puede seguir una llamada hasta una declaración en el mismo repositorio. Usa como pistas hasta 12 nombres compuestos, comprueba hasta 32 definiciones y puede incorporar una a partir de la cuarta posición. Sigue exigiendo acceso a la fuente y el mismo contenido del archivo. Un nombre compartido por varias funciones no demuestra qué implementación se ejecutó.
+
+Cuando el comentario y la declaración caben juntos en 42 líneas y 1.450 caracteres, la cita puede incluir las líneas originales que explican esa función. Omite la ampliación si detecta un ejemplo delimitado o un límite ambiguo. Las citas guardadas antes del cambio conservan sus rangos. La búsqueda funciona en el Mac, sin pedir otra traducción a un modelo. Los permisos de nube de cada fuente siguen determinando qué puede recibir Gemini.
+
 ## Graphify y comprobación de citas
 
 En un repo que ya tenga un artefacto Graphify compatible, WhisperBuddy puede seguir relaciones para consultas de arquitectura. La fuente debe seguir en la revisión que describe el grafo. Cuando falta el grafo o está desactualizado, la búsqueda sigue con FTS5. La cita se verifica contra el archivo actual antes de incorporar el pasaje.

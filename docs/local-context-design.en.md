@@ -29,6 +29,10 @@ Refresh sources indexed by older versions to include omitted text. Lines over 1,
 
 Spanish questions can use type and collection names even when identifiers are in English. Ranking rewards concepts that occur together in an operation or adjacent asynchronous calls. Term frequencies come only from authorized candidates. To check a specific condition, include the module or function name and open the cited line. [Results on unseen questions](validacion-mac-0.1.49.en.md).
 
+For a behavior question, search can follow a call to a declaration in the same repository. It considers up to 12 compound names, checks up to 32 definitions and may include one from the fourth position onward. The file contents and the grant must still be current. A name shared by multiple functions does not prove which implementation ran.
+
+When the comment and declaration fit together in 42 lines and 1,450 characters, the citation can include the original lines documenting the function. Search skips this extension for fenced examples or ambiguous boundaries. Earlier saved citations keep their original ranges. Search runs on the Mac without requesting an additional model translation. Each source’s cloud permission still determines what Gemini can receive.
+
 ## Graphify and citation verification
 
 In a repo with a compatible Graphify artifact, WhisperBuddy can follow relationships for architecture queries. The source must still match the revision described by the graph. When the graph is missing or stale, search continues with FTS5. The app checks citations against the current file before including an excerpt.

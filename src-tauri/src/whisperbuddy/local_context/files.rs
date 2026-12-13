@@ -1192,6 +1192,7 @@ pub(super) struct SearchTerms {
     caller_symbols: Vec<String>,
     named_symbols: Vec<String>,
     implementation: bool,
+    api_lookup: bool,
     behavior: bool,
     conditional: bool,
     sequence: bool,
@@ -1326,6 +1327,8 @@ impl SearchTerms {
             "dónde ", "donde ", "en qué archivo", "which file", "what file", "cómo ", "como ", "qué parte", "que parte",
             "implement", "en el código", "en el codigo", "qué función", "que funcion",
         ].iter().any(|cue| lower.contains(cue));
+        let api_lookup = descriptive && literal_words.iter().any(|w| matches!(w.as_str(),
+            "método" | "metodo" | "función" | "funcion" | "function" | "method" | "api" | "biblioteca"));
         let documentation = literal_words.iter().any(|word| matches!(word.as_str(),
             "history" | "changelog" | "docs" | "documentation" | "documentación" | "documentacion"
                 | "historial" | "release" | "translation" | "traducción" | "i18n"
@@ -1522,6 +1525,32 @@ impl SearchTerms {
         const CODE_TERMS: &[(&str, &[&str])] = &[
             // Spoken operations, input formats and error handling. Use
             // whole word families, never app-specific symbols or paths.
+            ("mutable", &["mut"]), ("modific", &["mut", "modify", "change"]),
+            ("contien", &["contains", "has"]), ("contener", &["contains", "has"]),
+            ("pertenec", &["belongs", "contains"]), ("opcional", &["option", "none"]),
+            ("escritor", &["writer", "write"]), ("lectura", &["read", "input"]),
+            ("encontrad", &["found"]), ("ausencia", &["absent", "none"]),
+            ("comparar", &["compare", "cmp"]), ("igualdad", &["equal", "eq"]),
+            ("coincide", &["matches", "match"]), ("intercambi", &["swap", "exchange"]),
+            ("unir", &["join", "merge"]), ("concaten", &["concat", "join"]),
+            ("incorpora", &["append", "extend"]), ("inserta", &["insert"]),
+            ("búsqueda", &["find", "search"]), ("quita", &["remove", "drop"]),
+            ("repetid", &["duplicate", "repeat"]), ("subcadena", &["substring", "slice"]),
+            ("divid", &["split", "divide"]), ("vaciar", &["clear", "empty"]),
+            ("transform", &["transform", "convert"]), ("deriva", &["derive"]),
+            ("resultado", &["result", "output"]),
+            ("proveedor", &["provider", "vendor"]), ("etiquet", &["label", "tag"]),
+            ("parámetro", &["parameter", "param"]), ("parametro", &["parameter", "param"]),
+            ("argumento", &["argument", "arg"]), ("componente", &["component", "segment"]),
+            ("tramo", &["segment"]), ("relativ", &["relative", "join"]),
+            ("absolut", &["absolute"]), ("dominio", &["domain", "host"]),
+            ("servidor", &["server", "host"]), ("puerto", &["port"]),
+            ("protocolo", &["protocol", "scheme"]),
+            ("fragmento", &["fragment"]), ("origen", &["origin", "source"]),
+            ("usuario", &["user"]), ("anfitri", &["host"]), ("redirec", &["redirect"]),
+            ("analiz", &["parse", "analyze"]), ("resolv", &["resolve", "join"]),
+            ("especif", &["specif"]), ("explícit", &["explicit"]),
+            ("raíz", &["root"]), ("raiz", &["root"]),
             ("aclar", &["clarif"]), ("recomiend", &["recommend"]), ("recomend", &["recommend"]),
             ("español", &["spanish"]), ("inglés", &["english"]), ("ingles", &["english"]),
             ("actualizaci", &["update", "upgrade"]), ("arran", &["startup", "launch", "boot"]),
@@ -1785,6 +1814,7 @@ impl SearchTerms {
             caller_symbols,
             named_symbols,
             implementation,
+            api_lookup,
             behavior: behavior && !shortcut_lookup,
             conditional,
             sequence,
@@ -2219,6 +2249,7 @@ impl SearchTerms {
         let literals: Vec<_> = self.exact.iter().filter(|word| {
             word.bytes().any(|b| b.is_ascii_digit()) && word.bytes().any(|b| b.is_ascii_alphabetic())
         }).take(3).collect();
+        let encoding = self.behavior && self.exact.iter().any(|w| w.starts_with("codifica") || w.starts_with("encod"));
         let default = if self.behavior {
             self.coverage("default").0
         } else { 0 };
@@ -2249,11 +2280,32 @@ impl SearchTerms {
                 if sentence { *weight += 26; }
             }
             if self.behavior && *mask != 0 && hit.kind == Kind::Git && is_code(&hit.relative_path) {
+                if encoding && mask.count_ones() >= 2 && hit.text.lines().any(|line| {
+                    let line = line.trim_start();
+                    !line.starts_with(['/', '#', '*']) && (line.contains(".encode") || line.contains(".to_bytes("))
+                }) { *weight += 30; }
                 let near = [0, 24].into_iter().fold(0, |seen, offset| {
                     let key = (hit.path.clone(), offset, (hit.start_line + offset) / 48);
                     seen | context.get(&key).copied().unwrap_or(0)
                 });
                 let identifiers = self.coverage(&candidate.metadata).0;
+                // Public API discovery differs from following callers. Match
+                // the requested operation on the declaration itself. Do not
+                // reward a file for merely repeating the package name.
+                if self.api_lookup && !super::graphify::is_test_path(&hit.relative_path) {
+                    let name = hit.heading.as_deref().unwrap_or_default();
+                    let first = hit.text.lines().next().unwrap_or_default();
+                    if !name.is_empty() && first.contains(name) && first.contains('(')
+                        && first.split_whitespace().take(6).any(|s| matches!(s,
+                            "fn" | "func" | "def" | "function" | "fun" | "public" | "export")) {
+                        let matched = self.coverage(name).0.count_ones();
+                        let docs = candidate.metadata.split_once("\n@doc ")
+                            .map_or(0, |(_, docs)| self.coverage(docs).0.count_ones());
+                        if matched > 0 && (*mask).count_ones() >= 2 {
+                            *weight += (16 * matched.min(3) + 6 * docs.min(4)) as i32;
+                        }
+                    }
+                }
                 if !literals.is_empty() && !super::graphify::is_test_path(&hit.relative_path)
                     && hit.text.split(|c: char| !c.is_ascii_alphanumeric())
                         .any(|token| literals.iter().any(|word| token.eq_ignore_ascii_case(word))) {
