@@ -842,6 +842,13 @@ mod tests {
     }
 
     #[test]
+    fn interview_a_repeated_project_name_cannot_prove_an_unseen_property() {
+        let q = Question::new("What is the exact barcode of the ceramic sample?");
+        let page = "The ceramic sample was made in the studio in March.";
+        assert!(!q.supported_object(page, 0, q.coverage(page), false, false));
+    }
+
+    #[test]
     fn interview_relative_clauses_can_link_a_result_and_a_requirement() {
         for raw in [
             "Where does my output stand relative to the requirement?",

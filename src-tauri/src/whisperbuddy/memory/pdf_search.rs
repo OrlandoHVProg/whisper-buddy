@@ -561,6 +561,16 @@ pub(super) fn interview(
             }
         }
     }
+    let indexed = counts.iter().enumerate().fold(
+        0u32,
+        |mask, (i, n)| {
+            if *n > 0 {
+                mask | (1 << i)
+            } else {
+                mask
+            }
+        },
+    );
     let relevant = shortlist
         .iter()
         .filter(|(_, hits)| !hits.is_empty())
@@ -734,12 +744,14 @@ pub(super) fn interview(
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
             );
-        let predicates = q.coverage(&q.intent.predicates) & !name_terms;
-        let action_match = !q.intent.literal && predicates & lexical_scope != 0;
-        let named_action = !q.intent.literal && q.intent.action && (named || q.preferred(role));
-        if !translated
-            && (!on_topic
-                || !q.noun_support(&passage, name_terms) && !named_action && !action_match)
+        if (!translated && !on_topic)
+            || !q.supported_object(
+                &passage,
+                name_terms,
+                indexed,
+                q.preferred(role) || named,
+                translated,
+            )
         {
             continue;
         }
@@ -769,8 +781,9 @@ pub(super) fn interview(
                 && (q.roles.is_empty() || !same && !q.preferred(role) && topical.count_ones() < 2)
                 && focus.count_ones() >= 2
                 && matches.count_ones() < 2
-                && !action_match
-                && !named_action
+                && !(q.intent.action
+                    && topical & q.coverage(&q.intent.predicates) != 0
+                    && (matches != 0 || q.preferred(role)))
             {
                 continue;
             }

@@ -708,39 +708,55 @@ impl Question {
         true
     }
 
-    // Find the object of a direct question without the organization,
-    // units or surrounding adjectives. A single shared heading must
-    // not validate two different attributes on the same project.
-    pub(super) fn noun_support(&self, passage: &str, names: u32) -> bool {
-        if self.multi || !self.strict || self.facts.has_unit() || self.intent.person.is_some() {
+    // A project and an action can occur in many passages. Compare the
+    // requested object's words against the text of the authorized
+    // documents, not just against the best-scoring page. This separates
+    // a topic found elsewhere from a property that has no textual support.
+    pub(super) fn supported_object(
+        &self,
+        passage: &str,
+        names: u32,
+        indexed: u32,
+        preferred: bool,
+        translated: bool,
+    ) -> bool {
+        if self.multi || !self.strict || self.intent.person.is_some() {
             return true;
         }
         let nouns = self.coverage(&self.intent.nouns) & !names;
         if nouns == 0 {
             return true;
         }
-        let matched = self.coverage(passage) & nouns;
-        if self.facts.constrained() && !self.facts.unbound_value() {
+        let present = self.coverage(passage) & !names;
+        let matched = present & nouns;
+        let missing = nouns & !indexed;
+        let named = entity_mask(passage, &self.intent.subjects) != 0;
+        if named && self.intent.action && !self.intent.literal && matched != 0 {
             return true;
         }
-        if self.intent.head.is_some()
-            && self.supports_focus(passage)
-            && matched != 0
-            && !self.intent.literal
+        let predicate = present & self.coverage(&self.intent.predicates);
+        // Keep units and typed attributes tied to their statement.
+        // A missing incidental modifier need not invalidate these.
+        if self.facts.has_unit() || self.facts.constrained() && !self.facts.unbound_value() {
+            return true;
+        }
+        if self.intent.head.is_some() && self.supports_focus(passage) && matched != 0 {
+            return true;
+        }
+        if translated && (preferred || matched != 0) {
+            return true;
+        }
+        if self.intent.literal && missing != 0 {
+            return false;
+        }
+        if missing != 0
+            && matched.count_ones() < 2
+            && !preferred
+            && (predicate == 0 || !self.intent.action)
         {
-            return true;
+            return false;
         }
-        // Require independent evidence for a compound requested
-        // property, not merely a repeated place, modifier or date.
-        let needed = if self.intent.literal {
-            nouns.count_ones()
-        } else {
-            nouns.count_ones().min(2)
-        };
-        matched.count_ones() >= needed
-            || matched != 0
-                && self.intent.action
-                && (!self.roles.is_empty() || entity_mask(passage, &self.intent.subjects) != 0)
+        matched != 0 || preferred && predicate != 0
     }
 
     pub(super) fn same_language(&self, text: &str) -> bool {
