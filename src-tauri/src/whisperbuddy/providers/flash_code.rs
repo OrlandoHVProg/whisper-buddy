@@ -186,6 +186,16 @@ fn design_clause(text: &str) -> bool {
                     matches!(
                         *verb,
                         "propondrias"
+                            | "pondrias"
+                            | "agregarias"
+                            | "definirias"
+                            | "garantizarias"
+                            | "reemplazarias"
+                            | "pedirias"
+                            | "introduciriamos"
+                            | "corregiriamos"
+                            | "propondriamos"
+                            | "deberiamos"
                             | "corregirias"
                             | "modificarias"
                             | "quitarias"
@@ -903,6 +913,25 @@ pub(super) fn prompt(
 #[cfg(test)]
 mod tests {
     use super::execution_checks;
+
+    #[test]
+    fn proposed_conditions_are_distinct_from_observed_results() {
+        for q in [
+            "¿Qué condición pondrías antes de guardar?",
+            "¿Qué garantía adicional definirías?",
+            "¿Qué validación deberíamos añadir?",
+            "¿Cuál reemplazarías?",
+        ] {
+            assert!(super::design_request(q), "{q}");
+        }
+        for q in [
+            "¿Qué resultado obtendrías hoy?",
+            "¿Qué condición se aprobó?",
+            "¿Qué salida verías con cero?",
+        ] {
+            assert!(!super::design_request(q), "{q}");
+        }
+    }
 
     #[test]
     fn javascript_checks_are_bounded_and_do_not_apply_to_other_languages() {

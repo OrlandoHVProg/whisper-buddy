@@ -2660,3 +2660,39 @@ fn structured_code_requires_file_backed_code_and_respects_user_choices() {
     p.evidence["sources"][1] = json!({"kind":"transcript", "text":"a meeting"});
     assert!(!contract(&p, &ask));
 }
+
+#[test]
+fn gemini_flash_keeps_only_known_numeric_usage_counters() {
+    let response = json!({"usageMetadata": {
+        "promptTokenCount": 13, "candidatesTokenCount": 7, "totalTokenCount": 20,
+        "thoughtsTokenCount": 0, "cachedContentTokenCount": 3,
+        "toolUsePromptTokenCount": "private text", "responseTokenCount": -2,
+        "promptTokensDetails": {"unexpected": "private text"},
+        "notes": "private text", "extraTokenCount": 4
+    }});
+    assert_eq!(response_value(&response, Provider::GeminiFlash).1, Some(json!({
+        "promptTokenCount": 13, "candidatesTokenCount": 7, "totalTokenCount": 20,
+        "thoughtsTokenCount": 0, "cachedContentTokenCount": 3
+    })));
+    for metadata in [json!(false), json!("private text"), json!({"thoughtsTokenCount": 1.5})] {
+        assert!(gemini_usage(&json!({"usageMetadata": metadata})).is_none());
+    }
+}
+
+#[tokio::test]
+async fn gemini_live_keeps_only_recognized_modality_counts() {
+    let answer = live_text_sequence("gemini-3.8-live", vec![
+        json!({"serverContent": {"outputTranscription": {"text": "30 days"}}}),
+        json!({"serverContent": {"turnComplete": true}, "usageMetadata": {
+            "responseTokenCount": 4, "debug": "private text",
+            "promptTokensDetails": [
+                {"modality": "AUDIO", "tokenCount": 20, "extra": "private text"},
+                {"modality": "private text", "tokenCount": 10},
+                {"modality": "TEXT", "tokenCount": {"data": "private text"}}
+            ]
+        }})
+    ]).await.unwrap();
+    assert_eq!(answer.usage, Some(json!({
+        "responseTokenCount": 4, "promptTokensDetails": [{"modality": "AUDIO", "tokenCount": 20}]
+    })));
+}

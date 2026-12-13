@@ -1501,13 +1501,44 @@ fn push(generated: &mut Generation, value: &str, notify: impl FnOnce(&str), star
     notify(&generated.text);
 }
 
+// Usage is written to providers.jsonl. Rebuild the counters we use so an
+// unexpected field in a Flash or Live response cannot persist arbitrary text.
+fn gemini_usage(value: &Value) -> Option<Value> {
+    let usage = value.get("usageMetadata")?.as_object()?;
+    let mut counts = serde_json::Map::new();
+    for key in [
+        "promptTokenCount", "cachedContentTokenCount", "candidatesTokenCount",
+        "responseTokenCount", "toolUsePromptTokenCount", "thoughtsTokenCount", "totalTokenCount",
+    ] {
+        if let Some(count) = usage.get(key).and_then(Value::as_u64) {
+            counts.insert(key.to_owned(), Value::from(count));
+        }
+    }
+    for key in [
+        "promptTokensDetails", "cacheTokensDetails", "candidatesTokensDetails",
+        "responseTokensDetails", "toolUsePromptTokensDetails",
+    ] {
+        let Some(details) = usage.get(key).and_then(Value::as_array) else { continue };
+        let safe = details.iter().filter_map(|detail| {
+            let modality = detail.get("modality")?.as_str()?;
+            let count = detail.get("tokenCount")?.as_u64()?;
+            matches!(modality, "TEXT" | "AUDIO" | "IMAGE" | "VIDEO" | "DOCUMENT")
+                .then(|| json!({"modality": modality, "tokenCount": count}))
+        }).collect::<Vec<_>>();
+        if !safe.is_empty() {
+            counts.insert(key.to_owned(), Value::Array(safe));
+        }
+    }
+    (!counts.is_empty()).then_some(Value::Object(counts))
+}
+
 fn response_value(value: &Value, provider: Provider) -> (String, Option<Value>) {
     match provider {
         Provider::Ollama => (value.pointer("/message/content").and_then(Value::as_str).unwrap_or_default().to_owned(),
             value.get("eval_count").map(|_| json!({"promptTokens":value["prompt_eval_count"],"outputTokens":value["eval_count"]}))),
         _ => (value.pointer("/candidates/0/content/parts").and_then(Value::as_array).into_iter().flatten()
             .filter(|part| part.get("thought") != Some(&Value::Bool(true)))
-            .filter_map(|part| part.get("text").and_then(Value::as_str)).collect::<String>(), value.get("usageMetadata").cloned()),
+            .filter_map(|part| part.get("text").and_then(Value::as_str)).collect::<String>(), gemini_usage(value)),
     }
 }
 
@@ -2195,8 +2226,8 @@ where
             }
             timing.input_sent_ms = Some(elapsed_ms());
         }
-        if let Some(usage) = value.get("usageMetadata") {
-            generated.usage = Some(usage.clone());
+        if let Some(usage) = gemini_usage(&value) {
+            generated.usage = Some(usage);
         }
         if timing.input_sent_ms.is_none() || content.is_null() {
             continue;
@@ -2486,7 +2517,7 @@ pub async fn wb_ask(
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":10,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":11,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -2633,7 +2664,7 @@ pub async fn wb_ask(
     if ask.provider == Provider::GeminiLive {
         generated.text = spoken_citations(&generated.text, sources.len());
     }
-    if request_stats.is_some() && generated.text.contains('`') {
+    if request_stats.as_ref().is_some_and(|s| s["structuredCode"] != true) && generated.text.contains('`') {
         generated.text = technical_citations(&generated.text, sources.len());
     }
     let whole_turn = ask.focus_segment_id.is_some() && !ask.automatic && !ask.focused_question;
