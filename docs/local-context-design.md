@@ -39,6 +39,8 @@ Una cita nueva puede incorporar hasta tres líneas de comentario en prosa inmedi
 
 Cuando varias funciones coinciden, el buscador distingue valores iniciales, condiciones, lecturas y cambios de estado. En Rust considera si el método puede modificar el receptor, si devuelve un valor y si el ejemplo ilustra la explicación. Puede subir una función del mismo archivo cuando la llama directamente el primer resultado y ambas puntuaciones son próximas. La búsqueda solo ordena fragmentos autorizados.
 
+Cuando una declaración local corta una rama de código, una cita `:body1` puede completar el cuerpo de la función en el mismo archivo. La función debe tener un cierre inequívoco y respetar los límites de 42 líneas y 1.450 caracteres. Las citas guardadas con otro formato conservan sus rangos. La instrucción de diseño pide exponer el comportamiento actual, el cambio y una prueba con resultado observable. Para reintentos, pide separar una operación pendiente de una completada.
+
 Gemini Flash recibe las referencias numeradas como datos y la pregunta en una parte final independiente. Para describir código, la instrucción pide seguir las ramas, los límites y las unidades. Para proponer una solución, pide identificar el comportamiento observado con citas, recomendar un mecanismo y ponerlo a prueba. El registro local conserva la ruta de respuesta, el tamaño de las instrucciones, el nivel solicitado, el límite de salida y si se usó un intercambio anterior. Estos campos no incluyen preguntas, fragmentos ni rutas del Mac.
 
 ## Graphify y comprobación de citas

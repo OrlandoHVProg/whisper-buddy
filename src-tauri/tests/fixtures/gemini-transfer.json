@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "T01",
+      "question": "En la pizarra guardé una miniatura para una pantalla de 800 píxeles de ancho. Dos minutos después pasé a una de 1600 y siguió viéndose pequeña. ¿Por qué puede pasar y cómo lo corregirías sin volver a generar la imagen en cada cambio de tamaño?",
+      "expected": "Los anchos calculados son 200 y 400 píxeles. La comprobación de renovación solo mira el tiempo y a los dos minutos no han pasado los dieciocho necesarios. Si se reutiliza la misma entrada, esa comprobación no detecta el cambio. Hacer que la reutilización tenga en cuenta el ancho efectivo y la vigencia, por ejemplo conservando variantes o validando el tamaño guardado. Dos pantallas que den el mismo ancho efectivo pueden compartir una miniatura vigente. No se conoce cómo se identifica hoy cada entrada fuera de las funciones mostradas.",
+      "sources": [
+        {
+          "path": "pizarra/miniaturas.ts",
+          "contains": "ahoraMs - guardadaMs >= 18 * MINUTO"
+        },
+        {
+          "path": "pizarra/miniaturas.ts",
+          "contains": "Math.min(420, Math.floor(pantalla / 4))"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T02",
+      "question": "En una asamblea de ocho personas hay cuatro presentes, pero una se queda sin votar. Las otras tres votan dos a favor y una en contra. ¿Por qué puede salir que falta quórum y cómo lo arreglarías sin apuntarle una abstención a quien no votó?",
+      "expected": "Si solo se pasan los tres votos, el programa usa tres como asistencia y devuelve sin quórum porque seis es menor que ocho. Cuatro presentes sí alcanzan la mitad según el acuerdo. Separar asistencia acreditada y votos emitidos, contando a cada presente una vez, también si se abstiene. No inventar un voto para quien no votó. Conservando la comparación actual de síes y noes, dos frente a uno da aprobación. No se exige una tecnología concreta.",
+      "sources": [
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "if (votos.length * 2 < censo) return \"sin quórum\""
+        },
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "if (si > no) return \"aprobada\""
+        },
+        {
+          "path": "decisiones/asamblea.md",
+          "contains": "al menos la mitad del censo presente, incluidas las abstenciones"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T03",
+      "question": "La limpieza de la pizarra prepara una lista de borradores y tarda en retirarlos. Mientras espera, alguien edita uno de los elegidos y fija otro. ¿Por qué no basta con la lista inicial y qué garantía pedirías al retirar cada uno?",
+      "expected": "Una decisión previa de caducidad puede quedar obsoleta. La función solo evalúa los datos recibidos y no acredita que exista un borrado protegido. Exigir que al retirar siga sin publicar ni fijar y haya transcurrido el plazo desde la edición más reciente. Aplicar la decisión al mismo estado comprobado, por ejemplo con una operación condicional que falle si cambió o con protección equivalente. El editado reinicia el cómputo y el fijado queda excluido. El acuerdo fija 24 horas y la comparación actual usa 42.",
+      "sources": [
+        {
+          "path": "pizarra/borradores.ts",
+          "contains": "if (b.fijado || b.publicado) return false;"
+        },
+        {
+          "path": "pizarra/borradores.ts",
+          "contains": "ahoraMs - b.ultimaEdicionMs >= 42 * HORA"
+        },
+        {
+          "path": "decisiones/pizarra.md",
+          "contains": "veinticuatro horas de la última edición"
+        },
+        {
+          "path": "decisiones/pizarra.md",
+          "contains": "Los elementos fijados y las publicaciones quedan fuera del barrido."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T04",
+      "question": "Vamos a permitir reuniones que empiecen antes de medianoche y terminen al día siguiente. Al pedir una sala de 23:50 a 00:15, ¿qué se rompe si solo pasamos las horas y cómo impedirías que otra sesión empiece demasiado pronto al día siguiente?",
+      "expected": "En minutos de cada día la petición sería de 1430 a 15 y falla la comprobación de inicio anterior al fin. Hay que poder distinguir fechas y comparar extremos e intervalos en una cronología común, sin aceptar por defecto cualquier intervalo invertido. Al consultar conflictos se deben incluir las reuniones que continúen desde la víspera y el margen aplicable en la misma sala, descartando cancelaciones. Con el margen aprobado de diez minutos, la siguiente sesión podría empezar a las 00:25 si no hay más bloqueos. Los siete minutos actuales no cumplen el acuerdo.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "inicio: number; // minutos desde el inicio del día"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "nueva.inicio >= nueva.fin"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "const CAMBIO_DE_SALA = 7;"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "nueva.inicio < actual.fin + CAMBIO_DE_SALA"
+        },
+        {
+          "path": "decisiones/salas.md",
+          "contains": "diez minutos entre reservas consecutivas de la misma sala"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T05",
+      "question": "Durante la concentración llega un incidente de alguien que no está silenciado. Si falla el intento de mostrarlo en pantalla, ¿se guarda automáticamente en la bandeja o qué le llega a quien pidió entregar el aviso?",
+      "expected": "El incidente se dirige a pantalla. Si mostrarlo falla y la operación devuelve un rechazo, el flujo de entrega no captura el fallo y quien espera la entrega recibe el error. La bandeja es una ruta distinta y no se usa como respaldo automático. No se puede afirmar qué hará un nivel exterior.",
+      "sources": [
+        {
+          "path": "avisos/foco.ts",
+          "contains": "if (concentracion && a.clase !== \"incidente\") return \"bandeja\";"
+        },
+        {
+          "path": "avisos/foco.ts",
+          "contains": "return \"pantalla\";"
+        },
+        {
+          "path": "avisos/entrega.ts",
+          "contains": "if (canal === \"pantalla\") await panel.mostrar(a);"
+        },
+        {
+          "path": "avisos/entrega.ts",
+          "contains": "if (canal === \"bandeja\") await panel.guardar(a);"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "T06",
+      "question": "Una miniatura de pizarra lleva guardada quince minutos. Me dicen que en el taller se habló de acortar la espera y que ya lo cubre el acuerdo de conservación. ¿Toca renovarla ahora, qué pasaría con la idea del taller y qué se aprobó realmente?",
+      "expected": "La comprobación actual exige al menos 18 minutos y a los 15 todavía no corresponde renovar. En el ensayo se sugirieron 12 minutos, con lo que sí tocaría, pero es una sugerencia. La decisión de conservación trata de los borradores y excluye explícitamente la caché de miniaturas. No acredita la aprobación del cambio de espera.",
+      "sources": [
+        {
+          "path": "pizarra/miniaturas.ts",
+          "contains": "ahoraMs - guardadaMs >= 18 * MINUTO"
+        },
+        {
+          "path": "ideas/ensayo.md",
+          "contains": "Se sugirió acortar el tiempo de caché de las miniaturas a doce minutos."
+        },
+        {
+          "path": "decisiones/pizarra.md",
+          "contains": "Esta regla no afecta a la caché de miniaturas."
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

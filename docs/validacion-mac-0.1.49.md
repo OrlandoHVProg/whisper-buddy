@@ -4,6 +4,59 @@
 
 La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
+## Gemini en la app instalada · `50ac75c`
+
+**23 de 42 respuestas fueron correctas, con evidencia y en menos de cinco segundos.** La mediana hasta la respuesta completa fue de 4,06 s. En las ocho preguntas inéditas, cinco respuestas cumplieron la rúbrica y dos cumplieron además el plazo. Esta prueba de asistencia técnica por texto queda por debajo del objetivo de ocho de cada diez. Conviene verificar los cálculos, las referencias y el comportamiento ante fallos antes de aplicar una propuesta.
+
+| Tarea | Correctas | Antes de 5 s | Ambas | Mediana total |
+| --- | ---: | ---: | ---: | ---: |
+| Proponer una solución | 15/28 | 24/28 | 12/28 | 4,36 s |
+| Explicar el código | 5/7 | 7/7 | 5/7 | 2,42 s |
+| Contrastar código y notas | 6/7 | 7/7 | 6/7 | 2,92 s |
+| Total | 26/42 | 38/42 | 23/42 | 4,06 s |
+
+Se puntuó la primera respuesta de `gemini-3.5-flash-lite` en dos entrevistas sin audio, con preguntas manuales en español y longitud estándar. El tiempo incluye la recuperación, la red y la generación hasta terminar. Las medianas de búsqueda local y primer token fueron de 14 ms y 3,49 s. En B01–B12, la mediana de entrada pasó de 7.075 a 4.238 bytes y la duración de 5,31 a 3,92 s. Las respuestas correctas en plazo pasaron de 5 a 10 sobre las mismas 12 preguntas. Una ejecución por pregunta no aísla el efecto de cada cambio.
+
+| Conjunto | Correctas | Antes de 5 s | Ambas | Mediana total |
+| --- | ---: | ---: | ---: | ---: |
+| [Imprenta B y C](../src-tauri/tests/fixtures/gemini-engineering.json) | 17/22 | 22/22 | 17/22 | 3,41 s |
+| [Salas G11–G15 y G18](../src-tauri/tests/fixtures/gemini-code.json) | 2/6 | 6/6 | 2/6 | 4,32 s |
+| [Salas T](../src-tauri/tests/fixtures/gemini-transfer.json) | 2/6 | 6/6 | 2/6 | 3,95 s |
+| [Inéditas N](../src-tauri/tests/fixtures/gemini-novel.json) | 5/8 | 4/8 | 2/8 | 4,79 s |
+
+Para reproducirlo, crea los archivos de G en la primera entrevista y pregunta primero los seis G indicados, luego T y después N. En otra entrevista, usa solo los archivos de imprenta para B y C. El procedimiento de creación de las dos fuentes figura en la sección de `2b85e35`. Mantén las rúbricas fuera de la carpeta vinculada. Solo N era inédito en esta compilación. Se agruparon las respuestas según lo que pedía cada pregunta. Por ejemplo, N06 se clasificó como explicación del código y se evaluó como diseño.
+
+### Qué falló
+
+Los 94 fragmentos adjuntos coincidieron con sus archivos y líneas. Cubrieron 122 de los 128 pasajes de referencia. Se admite evidencia equivalente para un hecho. En B07 el cálculo era correcto, pero se mencionó una segunda referencia ausente. En T03, Gemini volvió a comprobar la caducidad sin garantizar que la eliminación se aplicara a la misma versión. En C04 recomendó cinco etiquetas donde solo cabían cuatro. La coincidencia del texto de una cita no acredita la conclusión del modelo.
+
+### Búsqueda local y paquete
+
+En cuatro repositorios, sin proveedor externo, la línea de referencia apareció entre las cinco primeras citas en 135/170 consultas, frente a 133 con el motor anterior sobre el mismo contenido. No se perdió ningún acierto. Los tres grupos dieron 120/148, 10/10 y 5/12. En este último grupo, seis respuestas podían fundamentarse con los fragmentos recuperados. Las doce consultas ya se conocían. Los 170 controles de vigencia y acceso pasaron. En otra prueba con 10.000 notas, la indexación tardó 3,64 s y el percentil 95 de búsqueda fue de 2,20 ms.
+
+Pasaron 326 pruebas de Rust y 188 de interfaz. La ejecución ordinaria excluyó 21 pruebas opcionales de Rust y una de interfaz. Se comprobaron aparte la consulta a GitHub, la actualización firmada sobre una copia y nueve integraciones nativas en cada DMG. Clippy mantuvo 34 advertencias. El instalador comunitario y el paquete de actualización contienen las mismas 24 entradas, con idénticos permisos y contenido. El DMG tiene firma ad hoc sin notarizar. Las mediciones de voz y de interfaz que siguen corresponden a compilaciones anteriores.
+
+## Gemini con código y notas · `3dd64a5`
+
+Los [22 controles de imprenta](../src-tauri/tests/fixtures/gemini-engineering.json) terminaron en menos de cinco segundos. **Aprobaron 17**, con 8/12 en ingeniería, 5/5 en comportamiento y 4/5 en contraste. Las citas cubrieron los 66 pasajes exigidos. Una solución evitó una entrega falsa pero omitió la revisión obligatoria.
+
+Se evaluó la primera respuesta completa de `gemini-3.5-flash-lite` por pregunta escrita en español. Se comprobaron cálculos, conclusiones, citas y garantías sobre código y notas ficticios. Al cotejar preguntas y fuentes se excluyó una ejecución de B01–B12 que usó por error los archivos de reuniones.
+
+| Casos | Versión | Correctas | Correctas antes de 5 s | Mediana total |
+| --- | --- | ---: | ---: | ---: |
+| B01–B12 | Inicial | 8/12 | 5/12 | 5,31 s |
+| B01–B12 | `2bd9182` | 8/12 | 8/12 | 2,57 s |
+| B01–B12 | `efbed9e` | 9/12 | 8/12 | 3,61 s |
+| B01–B12 | `c9c2279` | 9/12 | 9/12 | 3,77 s |
+| B01–B12 | `3dd64a5` | 10/12 | 10/12 | 3,34 s |
+| B01–B16 y C01–C06 | `c9c2279` | 14/22 | 13/22 | 3,62 s |
+| B01–B16 y C01–C06 | `3dd64a5` | 17/22 | 17/22 | 3,26 s |
+| [G11–G15 y G18](../src-tauri/tests/fixtures/gemini-code.json) | `2b85e35` | 1/6 | 0/6 | 8,39 s |
+| G11–G15 y G18 | `3dd64a5` | 2/6 | 1/6 | 3,86 s |
+| [T01–T06](../src-tauri/tests/fixtures/gemini-transfer.json) | `3dd64a5` | 2/6 | 2/6 | 3,67 s |
+
+Los 22 controles incluyen B01–B12. Las seis T, nuevas preguntas sobre reuniones, terminaron en plazo. Solo dos aprobaron. En T03 todavía podía editarse un borrador entre comprobar su caducidad y borrarlo. La muestra pequeña y la repetición de casos conocidos limitan la generalización. Una ejecución por pregunta no garantiza la latencia.
+
 ## Gemini con código y notas · `2b85e35`
 
 En la app instalada, `gemini-3.5-flash-lite` respondió por texto a veinte preguntas en español. La entrevista solo tenía acceso a ocho ficheros TypeScript y seis notas Markdown ficticias. Se fijaron los criterios antes de preguntar. Se puntuó el primer intento, incluida la explicación, las citas y, en los diseños, la viabilidad ante fallos. El tiempo va desde la consulta manual hasta la respuesta completa. Esta prueba no mide audio ni Auto-Answer.

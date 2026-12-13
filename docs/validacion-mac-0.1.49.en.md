@@ -4,6 +4,59 @@
 
 This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
+## Gemini in the installed app · `50ac75c`
+
+**23 of 42 answers were correct, supported by evidence and complete in under five seconds.** Median completion time was 4.06 s. Of eight previously unseen questions, five passed the rubric and two also met the deadline. This text-based engineering test falls short of the eight-in-ten target. Check calculations, references and failure cases before implementing a proposal.
+
+| Task | Correct | Under 5 s | Both | Median total |
+| --- | ---: | ---: | ---: | ---: |
+| Engineering solution | 15/28 | 24/28 | 12/28 | 4.36 s |
+| Code behavior | 5/7 | 7/7 | 5/7 | 2.42 s |
+| Code against notes | 6/7 | 7/7 | 6/7 | 2.92 s |
+| Total | 26/42 | 38/42 | 23/42 | 4.06 s |
+
+We graded the first response from `gemini-3.5-flash-lite` to each manual Spanish question in two text-only interviews at Standard length. Timing includes retrieval, network and generation through completion. Median local retrieval took 14 ms and the first token arrived after a median of 3.49 s. On B01–B12, median input dropped from 7,075 to 4,238 bytes and median completion from 5.31 to 3.92 s. Correct answers within the deadline rose from 5 to 10 on the same 12 questions. One trial per question cannot isolate the effect of individual changes.
+
+| Set | Correct | Under 5 s | Both | Median total |
+| --- | ---: | ---: | ---: | ---: |
+| [Print shop B and C](../src-tauri/tests/fixtures/gemini-engineering.json) | 17/22 | 22/22 | 17/22 | 3.41 s |
+| [Meeting rooms G11–G15 and G18](../src-tauri/tests/fixtures/gemini-code.json) | 2/6 | 6/6 | 2/6 | 4.32 s |
+| [Meeting rooms T](../src-tauri/tests/fixtures/gemini-transfer.json) | 2/6 | 6/6 | 2/6 | 3.95 s |
+| [Unseen questions N](../src-tauri/tests/fixtures/gemini-novel.json) | 5/8 | 4/8 | 2/8 | 4.79 s |
+
+To reproduce the test, create the files in G for the first interview, then ask the six G questions listed above, followed by T and N. Use only the print shop files for B and C in a separate interview. The `2b85e35` section explains how to set up both sources. Keep the rubrics outside the linked folders. Only N was unseen in this build. We grouped answers by what the question required. For example, N06 was routed to code tracing and graded as engineering.
+
+### Failure analysis
+
+All 94 attached excerpts matched the original files and line ranges. They covered 122 of 128 target passages. Equivalent evidence can support a fact. B07 got the calculation right but referred to a missing second source. In T03, Gemini rechecked expiry without ensuring that deletion applied to the same version. In C04 it recommended five labels where only four would fit. A faithful excerpt does not establish that the model drew the right conclusion.
+
+### Local retrieval and packaging
+
+Across four repositories with no external provider, the expected line appeared in the first five citations for 135/170 queries, up from 133 on the same content with the previous engine. No previous hits were lost. The three groups scored 120/148, 10/10 and 5/12. In the last group, six questions had sufficient evidence for an answer. These twelve questions were already known. All 170 freshness and permission checks passed. In a separate test, indexing 10,000 notes took 3.64 s and the 95th percentile for search was 2.20 ms.
+
+326 Rust and 188 frontend tests passed. The default runs excluded 21 optional Rust tests and one frontend test. Separate checks covered GitHub release lookup, a signed update on a copy and nine native integrations on each disk image. Clippy retained 34 warnings. The community disk image and update archive contained the same 24 entries with identical content and permissions. The disk image is ad hoc signed and unnotarized. The voice and UI measurements below come from earlier builds.
+
+## Gemini with code and notes · `3dd64a5`
+
+All [22 print shop controls](../src-tauri/tests/fixtures/gemini-engineering.json) finished in under five seconds. **17 met all criteria**, including 8/12 engineering solutions, 5/5 code behavior answers and 4/5 comparisons. Citations covered all 66 required passages. One solution prevented a false delivery confirmation but omitted the required review.
+
+We scored the first complete answer from `gemini-3.5-flash-lite` to each written question in Spanish. We checked calculations, conclusions, citations and guarantees against fictional code and notes. Matching questions to sources revealed one B01–B12 run that used meeting files by mistake. We excluded it.
+
+| Cases | Build | Correct | Correct under 5 s | Median total |
+| --- | --- | ---: | ---: | ---: |
+| B01–B12 | Initial | 8/12 | 5/12 | 5.31 s |
+| B01–B12 | `2bd9182` | 8/12 | 8/12 | 2.57 s |
+| B01–B12 | `efbed9e` | 9/12 | 8/12 | 3.61 s |
+| B01–B12 | `c9c2279` | 9/12 | 9/12 | 3.77 s |
+| B01–B12 | `3dd64a5` | 10/12 | 10/12 | 3.34 s |
+| B01–B16 and C01–C06 | `c9c2279` | 14/22 | 13/22 | 3.62 s |
+| B01–B16 and C01–C06 | `3dd64a5` | 17/22 | 17/22 | 3.26 s |
+| [G11–G15 and G18](../src-tauri/tests/fixtures/gemini-code.json) | `2b85e35` | 1/6 | 0/6 | 8.39 s |
+| G11–G15 and G18 | `3dd64a5` | 2/6 | 1/6 | 3.86 s |
+| [T01–T06](../src-tauri/tests/fixtures/gemini-transfer.json) | `3dd64a5` | 2/6 | 2/6 | 3.67 s |
+
+The 22 controls include B01–B12. All six new T questions on meetings finished in time. Only two passed. In T03, a draft could still change between checking expiry and deleting it. The small sample and repeated use of known cases limit generalization. One run per question cannot guarantee latency.
+
 ## Gemini with code and notes · `2b85e35`
 
 In the installed app, `gemini-3.5-flash-lite` answered twenty written questions in Spanish. The interview had access only to eight synthetic TypeScript files and six synthetic Markdown notes. Criteria were fixed before testing. The first attempt was graded on the answer, explanation, citations and, for designs, handling of failures. Times run from manual submission to the complete answer. Audio and Auto-Answer were outside this test.

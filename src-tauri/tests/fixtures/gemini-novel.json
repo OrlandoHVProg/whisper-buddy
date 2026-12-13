@@ -1,0 +1,176 @@
+{
+  "cases": [
+    {
+      "id": "N01",
+      "question": "El puesto 4 pidió palabra normal a las 9:00 y urgente a las 9:05. El puesto 8 la pidió normal a las 9:02. Nadie se ha retirado. Si concedo el primer turno y vuelvo a pedir el siguiente con la misma cola, ¿qué ocurre hoy? ¿Cómo harías que se consumiera solo la petición atendida, incluso si hay dos del mismo puesto, y en qué orden saldrían las tres?",
+      "expected": "Las dos consultas actuales devuelven el puesto 4 por la misma petición prioritaria. Se ordena una lista filtrada y se devuelve un puesto sin quitar ni marcar la petición en la cola original. Al conceder, identificar y quitar o marcar únicamente la petición elegida, por referencia, índice original, identificador de solicitud o equivalente. Mantener el orden de selección actual. La secuencia deseada es 4 urgente, 4 normal y 8 normal. No basta borrar todas las peticiones del puesto ni descartar la primera coincidencia por puesto.",
+      "sources": [
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "const validas = cola.filter(p => !p.retirada);"
+        },
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "Number(b.prioridad) - Number(a.prioridad) || a.minuto - b.minuto"
+        },
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "return validas[0]?.puesto ?? null;"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N02",
+      "question": "En una votación con censo de seis, una persona envió tres síes y después cambió a no. Otras dos personas votaron una sí y otra no. Si llegan los seis envíos en ese orden, ¿qué resultado da hoy el recuento y cuál debería dar si solo vale el último voto de cada persona? ¿Qué información hace falta para aplicar esa regla y cómo contarías los votos y el quórum?",
+      "expected": "Hoy entran seis votos, cuatro síes y dos noes. Hay quórum y se aprueba. Si solo vale el último de cada persona, cuentan tres personas, un sí y dos noes. Hay quórum justo con tres de seis y la propuesta se rechaza. Los valores actuales de voto por sí solos no dicen quién votó. Hace falta asociar cada envío a un votante dentro de la votación, conservar el último según el orden dado y contar una vez por persona para quórum y recuento. Se acepta hacerlo antes de la función. No exigir gestionar desorden de red.",
+      "sources": [
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "type Voto = \"sí\" | \"no\" | \"abstención\";"
+        },
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "votos.length * 2 < censo"
+        },
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "if (si > no) return \"aprobada\";"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N03",
+      "question": "Quiero mover mi reunión de 11:00–12:00 a 11:15–12:15 en la misma sala, donde hay otra de 12:30–13:00. ¿Por qué falla si lo intento como reserva nueva? ¿Qué cambiarías para poder moverla respetando el margen aprobado, sin ignorar reuniones ajenas ni perder la original si falla el cambio? ¿Admitirías que terminara a las 12:21?",
+      "expected": "Como alta nueva choca con la propia reserva anterior. Identificar con precisión la reserva que se modifica, por ejemplo mediante una identidad estable, y excluir solo esa al comprobar las demás. Con diez minutos aprobados, 12:15 sí deja margen y 12:21 solo deja nueve, por lo que se rechaza. Mantener el original hasta sustituirlo con éxito o asegurar reversión ante un fallo. La interfaz visible ofrece listar e insertar, así que hay que proponer una modificación o capacidad equivalente y evitar presentar el reemplazo como ya disponible.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "listar(sala: string): Promise<Reserva[]>;"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "insertar(reserva: Reserva): Promise<void>;"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "if (turnos.some(r => hayCruce(r, nueva))) return \"ocupada\";"
+        },
+        {
+          "path": "decisiones/salas.md",
+          "contains": "diez minutos entre reservas consecutivas de la misma sala"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N04",
+      "question": "Queremos que el aviso de descanso dependa de la actividad seguida. Una persona lleva 30 minutos sin parar y otra hizo 20, se detuvo y lleva 10 desde que volvió. Ninguna proyecta ni ha recibido avisos. Si la aplicación recibe 30 minutos activos para ambas, ¿qué decide ahora y qué le falta para distinguirlas? Propón el cambio y di cuándo podría ver el primer aviso la segunda persona si sigue activa.",
+      "expected": "Con 30 minutos recibidos, sin proyección ni aviso anterior, la función permite sugerir una pausa a las dos. No se puede reconstruir el corte a partir del acumulado. Medir o proporcionar la duración del tramo activo desde la última interrupción, por ejemplo reiniciando la cuenta al volver. Así la primera cumple y la segunda queda en 10 minutos. Completará 26 tras otros 16 minutos. No hace falta suponer cómo se mide la actividad fuera de esta función.",
+      "sources": [
+        {
+          "path": "salas/pausas.ts",
+          "contains": "minutosActivos: number;"
+        },
+        {
+          "path": "salas/pausas.ts",
+          "contains": "if (b.proyectando || b.minutosActivos < 26) return false;"
+        },
+        {
+          "path": "salas/pausas.ts",
+          "contains": "b.minutosDesdeAviso === null || b.minutosDesdeAviso >= 18"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N05",
+      "question": "La pizarra se edita dos veces en un minuto. Se genera una miniatura para cada edición y la de la primera termina después de la segunda. ¿Basta la regla de renovación actual para impedir que acabe viéndose la antigua? Explica qué se puede saber del código y cómo evitarías que el último resultado en llegar estropee el correcto, sin retrasar la segunda edición.",
+      "expected": "La renovación compara la edad de la miniatura con 18 minutos y no identifica la edición representada. No demuestra qué hace la capa que guarda o muestra los resultados. Si se comparte una entrada y el resultado antiguo se publica al final, puede quedar una imagen obsoleta. Vincular cada tarea a su edición o generación y permitir que solo el resultado de la edición vigente se publique, o separar versiones y consultar la vigente. Se acepta descartar tareas si se garantiza que una tardía no sobrescriba lo actual. No obligar a esperar la primera para iniciar la segunda.",
+      "sources": [
+        {
+          "path": "pizarra/miniaturas.ts",
+          "contains": "renovarMiniatura(guardadaMs: number, ahoraMs: number)"
+        },
+        {
+          "path": "pizarra/miniaturas.ts",
+          "contains": "ahoraMs - guardadaMs >= 18 * MINUTO"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N06",
+      "question": "El historial de avisos debe distinguir los que se mostraron, los que se guardaron en la bandeja y los que se descartaron. Si todas las operaciones del panel terminan bien, ¿puede saberlo hoy quien llama a la entrega solo por el valor que recibe? ¿Cómo le darías ese dato sin mandar dos veces el aviso y sin registrar como entregado uno que haya fallado?",
+      "expected": "Hoy no hay un resultado de entrega que distinga las tres salidas. Se determina el canal y las dos operaciones del panel no devuelven datos. Para distinguir los resultados, usar la decisión de destino ya calculada y devolver o registrar el desenlace tras completarse la acción correspondiente. Si se descarta, indicarlo sin invocar el panel. Si hay un error, propagarlo o registrar fallo por separado, sin éxito falso. No repetir el envío para averiguar su resultado. Se aceptan variantes que informen los tres estados.",
+      "sources": [
+        {
+          "path": "avisos/entrega.ts",
+          "contains": "const canal = destino(a, foco);"
+        },
+        {
+          "path": "avisos/entrega.ts",
+          "contains": "if (canal === \"pantalla\") await panel.mostrar(a);"
+        },
+        {
+          "path": "avisos/entrega.ts",
+          "contains": "if (canal === \"bandeja\") await panel.guardar(a);"
+        },
+        {
+          "path": "avisos/foco.ts",
+          "contains": "if (a.silenciado) return \"descartar\";"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N07",
+      "question": "Al importar una reserva que ya viene marcada como anulada, ¿qué hace la aplicación si la sala está vacía? ¿Y si ya hay una reunión en firme exactamente a esa hora? Supón que las horas son válidas y que la agenda responde bien. Indica en cada caso qué devuelve y si intenta guardarla.",
+      "expected": "Con la sala vacía se intenta insertar la nueva reserva, aunque venga anulada, y se devuelve confirmada si la inserción termina bien. Si hay una reserva vigente idéntica en la misma sala detecta el cruce, devuelve ocupada y no la inserta. El descarte por anulación comprueba el registro existente, no el entrante. No concluir cómo persiste los datos una agenda externa.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "if (actual.sala !== nueva.sala || actual.anulada) return false;"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "if (turnos.some(r => hayCruce(r, nueva))) return \"ocupada\";"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "await agenda.insertar(nueva);"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "return \"confirmada\";"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "N08",
+      "question": "En el taller se probaron diez puestos de palabra. Si la única petición activa es la del puesto 11, ¿qué devuelve el selector actual? ¿Qué permite concluir el ensayo sobre un posible tope de puestos y qué dice realmente el acuerdo de la asamblea sobre la cola?",
+      "expected": "El selector devuelve el puesto 11. No hay un límite numérico visible en la selección, que conserva las peticiones no retiradas. El ensayo describe una simulación con diez puestos y no fija un máximo. El acuerdo remite a la norma de accesibilidad vigente sin especificar un tope. No atribuir a todo el sistema la ausencia de otras posibles restricciones.",
+      "sources": [
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "const validas = cola.filter(p => !p.retirada);"
+        },
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "return validas[0]?.puesto ?? null;"
+        },
+        {
+          "path": "ideas/ensayo.md",
+          "contains": "En una simulación se probaron diez puestos de palabra"
+        },
+        {
+          "path": "decisiones/asamblea.md",
+          "contains": "La cola de palabra sigue bajo la norma de accesibilidad vigente."
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}
