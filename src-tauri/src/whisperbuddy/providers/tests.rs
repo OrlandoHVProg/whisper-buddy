@@ -2571,13 +2571,13 @@ fn engineering_checks_for_user_examples_are_specific_to_the_question() {
     ).instructions;
     let plain = request("How would you avoid this error?");
     assert!(!plain.contains("regression case"));
-    assert!(!plain.contains("equation"));
+    assert!(!plain.contains("For each numeric case"));
     for question in [
         "¿Cómo ajustarías el cálculo con 4 cajas? Da una prueba.",
         "How would you handle 4 boxes? Include a regression test.",
     ] {
         let prompt = request(question);
-        assert!(prompt.contains("regression case") && prompt.contains("equation"));
+        assert!(prompt.contains("regression case") && prompt.contains("For each numeric case"));
         assert!(prompt.contains("alternative scenarios"));
     }
 }
