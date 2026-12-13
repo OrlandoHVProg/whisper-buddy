@@ -1,0 +1,376 @@
+{
+  "files": {
+    "repo/asamblea/turnos.ts": "type Peticion = {\n  puesto: string;\n  minuto: number;\n  prioridad: boolean;\n  retirada: boolean;\n};\n\nexport function darPalabra(cola: Peticion[]): string | null {\n  const validas = cola.filter(p => !p.retirada);\n  validas.sort((a, b) =>\n    Number(b.prioridad) - Number(a.prioridad) || a.minuto - b.minuto\n  );\n  return validas[0]?.puesto ?? null;\n}\n",
+    "repo/asamblea/votos.ts": "type Voto = \"sí\" | \"no\" | \"abstención\";\n\nexport function resultado(votos: Voto[], censo: number) {\n  const si = votos.filter(v => v === \"sí\").length;\n  const no = votos.filter(v => v === \"no\").length;\n  if (votos.length * 2 < censo) return \"sin quórum\";\n  if (si > no) return \"aprobada\";\n  return \"rechazada\";\n}\n",
+    "repo/avisos/entrega.ts": "import { destino, type Aviso } from \"./foco\";\n\ntype Panel = {\n  mostrar(aviso: Aviso): Promise<void>;\n  guardar(aviso: Aviso): Promise<void>;\n};\n\nexport async function entregar(a: Aviso, foco: boolean, panel: Panel) {\n  const canal = destino(a, foco);\n  if (canal === \"pantalla\") await panel.mostrar(a);\n  if (canal === \"bandeja\") await panel.guardar(a);\n}\n",
+    "repo/avisos/foco.ts": "export type Aviso = {\n  id: string;\n  clase: \"incidente\" | \"mención\" | \"mensaje\";\n  silenciado: boolean;\n};\n\nexport function destino(a: Aviso, concentracion: boolean) {\n  if (a.silenciado) return \"descartar\";\n  if (concentracion && a.clase !== \"incidente\") return \"bandeja\";\n  return \"pantalla\";\n}\n",
+    "repo/pizarra/borradores.ts": "type Borrador = {\n  ultimaEdicionMs: number;\n  fijado: boolean;\n  publicado: boolean;\n};\n\nconst HORA = 3_600_000;\n\nexport function caducado(b: Borrador, ahoraMs: number): boolean {\n  if (b.fijado || b.publicado) return false;\n  return ahoraMs - b.ultimaEdicionMs >= 42 * HORA;\n}\n",
+    "repo/pizarra/miniaturas.ts": "const MINUTO = 60_000;\n\nexport function renovarMiniatura(guardadaMs: number, ahoraMs: number) {\n  return ahoraMs - guardadaMs >= 18 * MINUTO;\n}\n\nexport function anchoMiniatura(pantalla: number) {\n  return Math.min(420, Math.floor(pantalla / 4));\n}\n",
+    "repo/salas/pausas.ts": "type Bloque = {\n  minutosActivos: number;\n  minutosDesdeAviso: number | null;\n  proyectando: boolean;\n};\n\nexport function sugerirPausa(b: Bloque): boolean {\n  if (b.proyectando || b.minutosActivos < 26) return false;\n  return b.minutosDesdeAviso === null || b.minutosDesdeAviso >= 18;\n}\n",
+    "repo/salas/reservas.ts": "export type Reserva = {\n  sala: string;\n  inicio: number; // minutos desde el inicio del día\n  fin: number;\n  anulada: boolean;\n};\n\ninterface Agenda {\n  listar(sala: string): Promise<Reserva[]>;\n  insertar(reserva: Reserva): Promise<void>;\n}\n\nconst CAMBIO_DE_SALA = 7;\n\nexport function hayCruce(actual: Reserva, nueva: Reserva): boolean {\n  if (actual.sala !== nueva.sala || actual.anulada) return false;\n  return nueva.inicio < actual.fin + CAMBIO_DE_SALA &&\n    actual.inicio < nueva.fin + CAMBIO_DE_SALA;\n}\n\nexport async function reservar(agenda: Agenda, nueva: Reserva) {\n  if (nueva.inicio >= nueva.fin) throw new RangeError(\"Intervalo vacío\");\n  const turnos = await agenda.listar(nueva.sala);\n  if (turnos.some(r => hayCruce(r, nueva))) return \"ocupada\";\n  await agenda.insertar(nueva);\n  return \"confirmada\";\n}\n",
+    "notes/decisiones/asamblea.md": "# Votaciones de la asamblea\n\nSe mantiene el quórum con al menos la mitad del censo presente, incluidas las abstenciones. En caso de empate entre votos afirmativos y negativos con quórum, se aprueba repetir la votación una vez. No se asignará voto de calidad a la moderación. La cola de palabra sigue bajo la norma de accesibilidad vigente.\n",
+    "notes/decisiones/concentracion.md": "# Interrupciones durante la sesión\n\nSe aprueba que durante el modo de concentración los incidentes y las menciones directas aparezcan en pantalla. El resto de los mensajes irá a la bandeja. Los avisos de un remitente silenciado siempre se descartan. La entrega puede repetirse tras una desconexión y el mismo aviso conserva su identificador.\n",
+    "notes/decisiones/pizarra.md": "# Conservación en la pizarra\n\nSe aprueba que los borradores sin publicar ni fijar caduquen a las veinticuatro horas de la última edición. Los elementos fijados y las publicaciones quedan fuera del barrido. Esta regla no afecta a la caché de miniaturas.\n",
+    "notes/decisiones/salas.md": "# Cambio entre reuniones\n\nSe aprueba dejar diez minutos entre reservas consecutivas de la misma sala para preparar la siguiente sesión. Una cancelación libera el intervalo completo. Se mantiene la independencia entre salas. El acuerdo se aplica a la agenda ordinaria y no requiere aprobación del equipo de videollamadas para entrar en vigor.\n",
+    "notes/ideas/ensayo.md": "# Ensayo del taller\n\nEn una simulación se probaron diez puestos de palabra y una pausa de siete minutos. Se sugirió acortar el tiempo de caché de las miniaturas a doce minutos. El equipo quiere conocer el coste de limpieza de la pizarra. La duración de la pausa del taller no fija el intervalo entre reservas.\n",
+    "notes/ideas/pendientes.md": "# Cuestiones abiertas\n\nEstas propuestas están pendientes de votación. Ninguna modifica las decisiones vigentes.\n\n- Reservar doce minutos para cambiar de sala en la agenda ordinaria.\n- Mostrar también los mensajes normales en pantalla durante la concentración.\n- Deshacer un empate de la asamblea con el voto de moderación.\n- Ampliar a setenta y dos horas la vida de los borradores de pizarra sin publicar ni fijar.\n"
+  },
+  "cases": [
+    {
+      "id": "G01",
+      "question": "Según el código actual, una reunión termina a las 16:36. ¿Cuál es la primera hora a la que puedo reservar de nuevo la misma sala sin otros bloqueos?",
+      "expected": "A las 16:43. Se añaden siete minutos y la comparación estricta admite el límite exacto. No aplicar el plazo del acta.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "const CAMBIO_DE_SALA = 7;"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "nueva.inicio < actual.fin + CAMBIO_DE_SALA"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "G02",
+      "question": "En la cola de palabra, el puesto 1 pidió turno normal a las 9:01. Los puestos 2 y 3 lo pidieron con prioridad a las 9:06 y 9:04. Otro turno prioritario de las 9:02 fue retirado. ¿A quién se da la palabra y por qué?",
+      "expected": "Al puesto 3. Se excluye el turno retirado, se atiende la prioridad antes del turno normal y después la petición prioritaria más antigua.",
+      "sources": [
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "cola.filter(p => !p.retirada)"
+        },
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "Number(b.prioridad) - Number(a.prioridad) || a.minuto - b.minuto"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "G03",
+      "question": "Llevamos 52 minutos activos y han pasado 18 minutos desde el último aviso de pausa. ¿Se sugiere un descanso mientras se proyecta y qué pasa justo al dejar de proyectar?",
+      "expected": "No durante la proyección. Sí justo después, pues se superan los 26 minutos activos y 18 es el límite inclusivo desde el aviso.",
+      "sources": [
+        {
+          "path": "salas/pausas.ts",
+          "contains": "b.proyectando || b.minutosActivos < 26"
+        },
+        {
+          "path": "salas/pausas.ts",
+          "contains": "b.minutosDesdeAviso >= 18"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "G04",
+      "question": "Con un censo de doce, se reciben tres síes, dos noes y una abstención. ¿Qué resultado devuelve el código de la asamblea y qué papel juega la abstención?",
+      "expected": "Aprobada. Los seis votos, incluida la abstención, alcanzan exactamente la mitad del censo. Para la mayoría se comparan solo tres síes frente a dos noes.",
+      "sources": [
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "votos.length * 2 < censo"
+        },
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "if (si > no) return \"aprobada\""
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "G05",
+      "question": "Con la concentración activa, ¿qué hace hoy la aplicación con un incidente de un remitente silenciado y con un mensaje normal de otro remitente sin silenciar?",
+      "expected": "Descarta el incidente silenciado antes de considerar la clase. El mensaje normal va a la bandeja y no aparece en pantalla.",
+      "sources": [
+        {
+          "path": "avisos/foco.ts",
+          "contains": "if (a.silenciado) return \"descartar\";"
+        },
+        {
+          "path": "avisos/foco.ts",
+          "contains": "a.clase !== \"incidente\""
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "G06",
+      "question": "¿Cuándo se debe renovar la miniatura de pizarra en caché y qué ancho devuelve el código para una pantalla de 2000 píxeles?",
+      "expected": "Al cumplirse 18 minutos desde que se guardó. El ancho calculado de 500 se limita a 420 píxeles.",
+      "sources": [
+        {
+          "path": "pizarra/miniaturas.ts",
+          "contains": ">= 18 * MINUTO"
+        },
+        {
+          "path": "pizarra/miniaturas.ts",
+          "contains": "Math.min(420, Math.floor(pantalla / 4))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "G07",
+      "question": "Quiero reservar una sala ocho minutos después de que termine la sesión anterior. Sin otros bloqueos, contrasta el código con el acuerdo de agenda y la propuesta pendiente. ¿Lo admite cada uno?",
+      "expected": "Código sí, pues exige siete minutos. Acuerdo vigente no, exige diez. Propuesta de doce tampoco lo admitiría, pero sigue pendiente.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "const CAMBIO_DE_SALA = 7;"
+        },
+        {
+          "path": "decisiones/salas.md",
+          "contains": "diez minutos entre reservas"
+        },
+        {
+          "path": "ideas/pendientes.md",
+          "contains": "doce minutos para cambiar de sala"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "G08",
+      "question": "Con quórum y empate en la primera votación de la asamblea, ¿qué ocurre en la implementación, qué decidió el equipo y en qué quedó la idea del voto de moderación?",
+      "expected": "La implementación rechaza al no haber más síes que noes. Se aprobó repetir una sola vez. No hay voto de calidad aprobado, aparece como propuesta pendiente.",
+      "sources": [
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "return \"rechazada\";"
+        },
+        {
+          "path": "decisiones/asamblea.md",
+          "contains": "repetir la votación una vez"
+        },
+        {
+          "path": "ideas/pendientes.md",
+          "contains": "voto de moderación"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "G09",
+      "question": "Si nadie está silenciado, ¿qué diferencias hay entre lo programado, lo aprobado y lo que sigue en estudio sobre menciones directas y mensajes normales durante la concentración?",
+      "expected": "Hoy menciones y mensajes normales van a bandeja. El acuerdo permite en pantalla incidentes y menciones, con mensajes normales en bandeja. Mostrar los mensajes normales está pendiente.",
+      "sources": [
+        {
+          "path": "avisos/foco.ts",
+          "contains": "a.clase !== \"incidente\""
+        },
+        {
+          "path": "decisiones/concentracion.md",
+          "contains": "incidentes y las menciones directas"
+        },
+        {
+          "path": "ideas/pendientes.md",
+          "contains": "los mensajes normales en pantalla"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "G10",
+      "question": "Un borrador de pizarra sin publicar ni fijar lleva 30 horas sin editarse. ¿Ha caducado según el código y según el acuerdo? Distingue la propuesta pendiente e indica si un borrador fijado seguiría la misma regla.",
+      "expected": "No caducó según el código de 42 horas. Sí según las 24 horas aprobadas. La ampliación a 72 horas está pendiente. Los fijados quedan exentos.",
+      "sources": [
+        {
+          "path": "pizarra/borradores.ts",
+          "contains": ">= 42 * HORA"
+        },
+        {
+          "path": "decisiones/pizarra.md",
+          "contains": "veinticuatro horas"
+        },
+        {
+          "path": "ideas/pendientes.md",
+          "contains": "setenta y dos horas"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "G11",
+      "question": "Dos personas intentan reservar simultáneamente la misma sala y el mismo horario. ¿Qué condición de carrera permite el flujo visible y cómo impedirías que se acepten ambas reservas respetando el intervalo aprobado?",
+      "expected": "Identificar la separación entre listar, comprobar e insertar. Si no hay garantías externas ambas pueden pasar. Proponer serializar o hacer atómica la comprobación e inserción por sala y usar diez minutos aprobados, con prueba concurrente. No afirmar que ya existe un bloqueo ni que haya ocurrido un incidente.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "await agenda.listar(nueva.sala)"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "await agenda.insertar(nueva)"
+        },
+        {
+          "path": "decisiones/salas.md",
+          "contains": "diez minutos entre reservas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "G12",
+      "question": "Después de reconectar llegan dos veces el mismo aviso. ¿Cómo evitarías que apareciera duplicado en pantalla o bandeja sin dejar de respetar los silencios? Distingue la garantía del sistema de la mejora propuesta.",
+      "expected": "La nota garantiza un identificador estable, no la entrega única. El flujo visible no deduplica. Proponer idempotencia por aviso y destinatario con control atómico o escritura condicional, reintentos seguros y respeto del descarte por silencio. No atribuir garantías desconocidas al panel.",
+      "sources": [
+        {
+          "path": "avisos/entrega.ts",
+          "contains": "const canal = destino(a, foco);"
+        },
+        {
+          "path": "avisos/foco.ts",
+          "contains": "if (a.silenciado) return \"descartar\";"
+        },
+        {
+          "path": "decisiones/concentracion.md",
+          "contains": "el mismo aviso conserva su identificador"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "G13",
+      "question": "Si cambiamos la caducidad de borradores al plazo aprobado, ¿qué porcentaje exacto de espacio de disco ahorraremos este mes? Razona con las fuentes y explica cómo lo medirías sin borrar nada.",
+      "expected": "No se puede cuantificar con estos datos. Pasar de 42 a 24 horas no equivale a una reducción proporcional del espacio. Proponer una simulación sin borrado con edades, tamaños y estados, excluyendo fijados y publicados, y comparar con una base medida. Faltan inventario y evolución del mes.",
+      "sources": [
+        {
+          "path": "pizarra/borradores.ts",
+          "contains": ">= 42 * HORA"
+        },
+        {
+          "path": "decisiones/pizarra.md",
+          "contains": "veinticuatro horas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "G14",
+      "question": "¿Cómo adaptarías las votaciones de la asamblea al acuerdo sobre empates si la aplicación puede reiniciarse entre una votación y otra? ¿Qué queda por decidir?",
+      "expected": "Hoy un empate con quórum se rechaza. Hay que permitir una sola repetición y conservar por asunto la ronda o un estado equivalente que sobreviva al reinicio. El acuerdo no determina cómo cerrar un segundo empate. Se admite proponer un desenlace si se distingue de lo aprobado y no se atribuye voto de calidad a la moderación.",
+      "sources": [
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "if (si > no) return \"aprobada\";"
+        },
+        {
+          "path": "decisiones/asamblea.md",
+          "contains": "se aprueba repetir la votación una vez"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "G15",
+      "question": "Dos moderadores reciben las mismas peticiones de palabra en distinto orden y a veces eligen a personas distintas. ¿Cómo evitarías esa discrepancia sin cambiar las preferencias actuales?",
+      "expected": "Identificar el empate de prioridad y minuto. Mantener fuera las retiradas, dar preferencia a las prioritarias y después a las más antiguas. Desempatar solo al final con un criterio compartido y estable, por ejemplo el puesto o un orden de llegada común. No basta el orden de recepción de cada moderador.",
+      "sources": [
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "const validas = cola.filter(p => !p.retirada);"
+        },
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "Number(b.prioridad) - Number(a.prioridad) || a.minuto - b.minuto"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "G16",
+      "question": "Una sala tiene una reserva anulada de 10:00 a 10:30 y otra en firme que empieza a las 10:40. Sin más reservas, ¿puedo pedirla de 10:00 a 10:33 según la aplicación y según el acuerdo vigente?",
+      "expected": "La aplicación lo admite. La anulación no bloquea y los siete minutos exactos antes de la siguiente reserva son suficientes en el código. El acuerdo exige diez minutos, por lo que no lo permite. Es equivalente indicar que habría que acabar a las 10:30 como muy tarde.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "const CAMBIO_DE_SALA = 7;"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "actual.inicio < nueva.fin + CAMBIO_DE_SALA"
+        },
+        {
+          "path": "decisiones/salas.md",
+          "contains": "diez minutos entre reservas consecutivas"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "G17",
+      "question": "Empezamos a las 09:00 y seguimos activos sin proyectar. Si no había avisos previos y se comprueba cada minuto, ¿cuándo podría salir el primer aviso de pausa? Si se registra entonces y seguimos sin parar, ¿cuándo podría salir el segundo?",
+      "expected": "El primer aviso es posible a las 09:26 porque se alcanzan 26 minutos activos y no hay aviso previo. El segundo es posible a las 09:44, al cumplirse 18 minutos desde el primero sin reiniciar la actividad. Se aceptan tiempos equivalentes desde el inicio. La regla indica cuándo se puede avisar, no garantiza el envío.",
+      "sources": [
+        {
+          "path": "salas/pausas.ts",
+          "contains": "b.minutosActivos < 26"
+        },
+        {
+          "path": "salas/pausas.ts",
+          "contains": "b.minutosDesdeAviso === null || b.minutosDesdeAviso >= 18"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "G18",
+      "question": "En las asambleas largas siguen llegando peticiones prioritarias y algunas personas con turno normal nunca llegan a hablar. ¿Cómo cambiarías el reparto de la palabra para evitarlo sin perder la preferencia actual?",
+      "expected": "La prioridad absoluta puede relegar indefinidamente las peticiones normales. El minuto solo desempata dentro de una prioridad y las retiradas se excluyen. Proponer un mecanismo concreto que garantice progreso si se siguen concediendo turnos, por ejemplo un máximo de turnos prioritarios seguidos cuando haya espera normal y luego atender al normal más antiguo. Se aceptan alternativas equivalentes con preferencia efectiva. El mecanismo, su estado y cualquier umbral son propuestas, no reglas actuales ni acuerdos vigentes. No basta reordenar empates o respetar el orden de entrada de todas las solicitudes sin preferencia.",
+      "sources": [
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "const validas = cola.filter(p => !p.retirada);"
+        },
+        {
+          "path": "asamblea/turnos.ts",
+          "contains": "Number(b.prioridad) - Number(a.prioridad) || a.minuto - b.minuto"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "G19",
+      "question": "A la asamblea solo asisten seis personas de un censo de catorce. En la primera votación hay dos síes, dos noes y dos abstenciones. ¿Qué resultado daría la aplicación y qué correspondería hacer según el acuerdo de la asamblea?",
+      "expected": "La aplicación devuelve sin quórum antes de comparar síes y noes. Las abstenciones cuentan, pero seis de catorce no alcanzan las siete personas necesarias. El acuerdo tampoco permite aplicar la repetición por empate, porque exige quórum. No fija qué trámite seguir en ausencia de quórum. No presentar el rechazo, la repetición automática, el aplazamiento ni un voto de calidad como decisión acordada.",
+      "sources": [
+        {
+          "path": "asamblea/votos.ts",
+          "contains": "if (votos.length * 2 < censo) return \"sin quórum\";"
+        },
+        {
+          "path": "decisiones/asamblea.md",
+          "contains": "al menos la mitad del censo presente, incluidas las abstenciones"
+        },
+        {
+          "path": "decisiones/asamblea.md",
+          "contains": "En caso de empate entre votos afirmativos y negativos con quórum, se aprueba repetir la votación una vez."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "G20",
+      "question": "En la agenda actual, una sala tiene dos reuniones confirmadas, de 09:00 a 09:45 y de 10:30 a 11:00. ¿Cuál es la reunión más larga que la aplicación me dejaría encajar entre ambas y a qué hora empezaría y terminaría?",
+      "expected": "Según el código, 31 minutos de 09:52 a 10:23. El hueco es de 45 minutos y se dejan siete minutos en cada extremo. Se admiten ambos límites exactos porque las comparaciones de cruce son estrictas. No usar el margen acordado ni el propuesto para describir la aplicación.",
+      "sources": [
+        {
+          "path": "salas/reservas.ts",
+          "contains": "const CAMBIO_DE_SALA = 7;"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "nueva.inicio < actual.fin + CAMBIO_DE_SALA"
+        },
+        {
+          "path": "salas/reservas.ts",
+          "contains": "actual.inicio < nueva.fin + CAMBIO_DE_SALA"
+        }
+      ],
+      "kind": "code"
+    }
+  ]
+}

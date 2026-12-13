@@ -4,6 +4,29 @@
 
 This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
+## Gemini with code and notes · `2b85e35`
+
+In the installed app, `gemini-3.5-flash-lite` answered twenty written questions in Spanish. The interview had access only to eight synthetic TypeScript files and six synthetic Markdown notes. Criteria were fixed before testing. The first attempt was graded on the answer, explanation, citations and, for designs, handling of failures. Times run from manual submission to the complete answer. Audio and Auto-Answer were outside this test.
+
+To reproduce the test, use the [synthetic data set](../src-tauri/tests/fixtures/gemini-code.json). Write the paths and contents from `files` into an empty folder and commit the eight files under `repo` in Git. Link only `repo` as a repository and `notes` as a Markdown folder in an interview with no other sources. Grant Gemini access to these two fixtures. Keep the JSON with the grading criteria outside both folders. Submit each `question` in order with standard length. Compare the first answer with `expected` and check each passage in `sources`. A correct conclusion with faulty reasoning or unsupported guarantees counts as a failure.
+
+| Question type | Correct with evidence | Correct within 5 s | Median total |
+| --- | ---: | ---: | ---: |
+| Code behavior | 8/8 | 7/8 | 3.76 s |
+| Code versus decisions and proposals | 6/6 | 4/6 | 4.43 s |
+| Engineering solutions | 1/6 | 0/6 | 8.39 s |
+| Total | 15/20 | 11/20 | 4.84 s |
+
+On the original thirteen questions, the score rose from 8 to 11 between `b91d6ac` and this version. Median latency rose from 1.20 to 3.77 s. The seventeen shared with `fa9b49d` went from 10 to 13 correct. Two of three held-out questions passed and none finished within five seconds. Across all twenty, median retrieval was 13 ms and median time to first token was 4.51 s. No answers were truncated. Retrieval, instructions and reasoning budgets all changed. One run per question cannot isolate their effects.
+
+All 88 citation markers resolved to stored excerpts. The app retrieved all 49 required passages in this small example. Gemini distinguished the seven-minute buffer in code, the ten minutes approved and the twelve under consideration. It proposed locking the room across the availability check and insertion. Its deduplication design missed recovery after a failed delivery. It also confused a snapshot with monthly savings and treated some code as proof of approval. Check assumptions and test boundary cases. This set fell short of the target of eight correct answers out of ten within five seconds.
+
+A separate `gemini-3.8-flash` control that named the symbols gave the correct buffer in 15.55 s on `f638470`. A concurrency question hit the 45 s timeout twice. On `2b85e35`, a deduplication question took 33.30 s. The proposed atomic operation could lose a notification if the app stopped before displaying it. This sample is too small to rank models.
+
+Retrieval tests without sending code to Gemini kept 75 of 88 target citations in the top five. On 60 open questions, general search provided sufficient context in 36 and placed the exact target in the top five in 29. All four parallel open-question pilots missed their coverage target. Optimized p95 was 15.81 ms across those 60 parallel queries. Some debug batches exceeded 100 ms. Indexing 10,000 notes took 3.02 s, with a p95 of 1.99 ms over 100 queries.
+
+310 Rust tests passed. The standard run skipped 21 tests. The signed update on a copy and public release lookup were checked separately. Clippy kept 34 test warnings. Each DMG passed nine native checks. Distribution assets exclude the private build for this Mac.
+
 ## Parallel meeting search · `b91d6ac`
 
 The [retrieval test](validation.en.md) used three project notes and one repository. It ran the app’s two search workers with a shared 400 ms deadline and merged the results into five citations. Questions were passed directly to search, without transcription or model calls.

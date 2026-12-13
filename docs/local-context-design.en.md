@@ -33,6 +33,8 @@ For a behavior question, search can follow a call to a declaration in the same r
 
 When the comment and declaration fit together in 42 lines and 1,450 characters, the citation can include the original lines documenting the function. Search skips this extension for fenced examples or ambiguous boundaries. Earlier saved citations keep their original ranges. Search runs on the Mac without requesting an additional model translation. Each source’s cloud permission still determines what Gemini can receive.
 
+In per-source meeting searches, a verified code passage can expand to a short function, one adjacent helper it calls and nearby constants it uses. The range stays within the same file, 42 lines and 1,450 characters. This only applies to recognized top-level declarations in TypeScript, JavaScript and Rust. Ambiguous cases keep the original passage. Citations ending in `:routine1` recheck the file when opened. The app flags revision changes. Older citations retain their original ranges. A descriptive flow query can use this expansion if the graph yields no candidates for that repository. For manual Flash questions with code, the app filters the previous proposal by references to the topic, question length and shared terms. Short questions can still carry over a proposal after a topic change.
+
 ## Graphify and citation verification
 
 In a repo with a compatible Graphify artifact, WhisperBuddy can follow relationships for architecture queries. The source must still match the revision described by the graph. When the graph is missing or stale, search continues with FTS5. The app checks citations against the current file before including an excerpt.

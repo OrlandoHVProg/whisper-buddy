@@ -4,6 +4,29 @@
 
 La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
+## Gemini con código y notas · `2b85e35`
+
+En la app instalada, `gemini-3.5-flash-lite` respondió por texto a veinte preguntas en español. La entrevista solo tenía acceso a ocho ficheros TypeScript y seis notas Markdown ficticias. Se fijaron los criterios antes de preguntar. Se puntuó el primer intento, incluida la explicación, las citas y, en los diseños, la viabilidad ante fallos. El tiempo va desde la consulta manual hasta la respuesta completa. Esta prueba no mide audio ni Auto-Answer.
+
+Para repetir la prueba usa el [conjunto ficticio](../src-tauri/tests/fixtures/gemini-code.json). En una carpeta vacía, crea los archivos indicados en `files` con su contenido y guarda los ocho archivos de `repo` en un commit Git. Vincula únicamente `repo` como repositorio y `notes` como carpeta Markdown en una entrevista sin otras fuentes, con permiso para Gemini. Mantén fuera el JSON con los criterios. Envía cada `question` en orden, con longitud estándar. Compara el primer resultado con `expected` y verifica cada pasaje de `sources`. Cuenta un fallo si la conclusión es correcta pero el razonamiento o las garantías no lo son.
+
+| Preguntas | Correctas con evidencia | Correctas antes de 5 s | Mediana total |
+| --- | ---: | ---: | ---: |
+| Comportamiento del código | 8/8 | 7/8 | 3,76 s |
+| Código frente a acuerdos y propuestas | 6/6 | 4/6 | 4,43 s |
+| Soluciones de ingeniería | 1/6 | 0/6 | 8,39 s |
+| Total | 15/20 | 11/20 | 4,84 s |
+
+Las trece preguntas iniciales pasaron de 8 a 11 aciertos entre `b91d6ac` y esta versión. La mediana subió de 1,20 a 3,77 s. Las diecisiete comunes con `fa9b49d` pasaron de 10 a 13 aciertos. De las tres reservadas para el final, dos pasaron y ninguna terminó antes de cinco segundos. En las veinte la mediana de búsqueda fue de 13 ms y la del primer token de 4,51 s. No hubo respuestas cortadas. Cambiaron la búsqueda, las instrucciones y el presupuesto de razonamiento. Una ejecución por pregunta no aísla el efecto de cada cambio.
+
+Las 88 marcas de cita correspondieron a fragmentos registrados. La app recuperó los 49 pasajes exigidos en este ejemplo pequeño. Gemini distinguió los siete minutos de margen en el código de los diez aprobados y los doce en estudio. Propuso bloquear la sala durante la comprobación e inserción. En cambio, su propuesta para evitar duplicados no garantizaba la recuperación tras una entrega fallida. También confundió una estimación puntual con un ahorro mensual y atribuyó reglas al equipo basándose solo en el código. Conviene verificar supuestos y probar los casos límite. El objetivo de ocho respuestas correctas de cada diez en menos de cinco segundos sigue sin alcanzarse en este conjunto.
+
+Un control separado con `gemini-3.8-flash` y los símbolos nombrados acertó el margen en 15,55 s en `f638470`. Una consulta de concurrencia agotó dos veces los 45 s. En `2b85e35`, una consulta sobre duplicados tardó 33,30 s. La operación atómica propuesta podía perder un aviso si la app se interrumpía antes de mostrarlo. Estas pruebas son demasiado pequeñas para comparar modelos en general.
+
+En búsquedas sin enviar código a Gemini, los 88 controles conservaron 75 citas objetivo entre las primeras cinco. En 60 preguntas abiertas, la búsqueda general aportó contexto suficiente en 36 y encontró la cita exacta entre las primeras cinco en 29. Los cuatro pilotos paralelos de preguntas abiertas quedaron por debajo del umbral de cobertura. El percentil 95 optimizado fue de 15,81 ms en esas 60 búsquedas paralelas. En depuración algunos lotes superaron los 100 ms. Con 10.000 notas el índice tardó 3,02 s y el percentil 95 fue de 1,99 ms en 100 consultas.
+
+Pasaron 310 pruebas de Rust. Se omitieron 21 en la ejecución habitual y se comprobaron aparte la actualización firmada sobre una copia y la consulta de la versión pública. Clippy mantuvo 34 advertencias en pruebas. Cada DMG superó nueve comprobaciones nativas. La versión privada para este Mac queda fuera de los archivos de distribución.
+
 ## Búsqueda en paralelo durante una reunión · `b91d6ac`
 
 Se probó el [flujo de recuperación](validation.md#recuperación-nativa-con-markdown-y-git) con tres notas de proyecto y un repositorio. Usa las dos búsquedas de la app, el plazo compartido de 400 ms y la selección de cinco citas. Se enviaron las preguntas del piloto directamente al buscador, sin transcribir audio ni consultar a un modelo.

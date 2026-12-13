@@ -4,6 +4,7 @@
 
 [Resultados y límites](docs/validacion-mac-0.1.49.md) · [English notes and results](docs/validacion-mac-0.1.49.en.md)
 
+- **Gemini y código.** Al preguntar por el comportamiento de una función, el asistente distingue el resultado actual de una solución propuesta. La búsqueda puede recuperar una función auxiliar y las constantes que usa junto con la llamada. Las consultas manuales estándar y detalladas con código reservan más espacio para el razonamiento en los dos modelos de Flash incluidos. Pueden tardar más y consumir más tokens.
 - **Preguntas sobre código.** La búsqueda sigue llamadas dentro del repositorio autorizado y distingue operaciones de lectura y escritura. Al abrir una cita nueva puedes ver el comentario de la función junto a su implementación. Las referencias anteriores conservan sus líneas.
 - **Fuentes locales.** Las preguntas en español e inglés pueden encontrar palabras dentro de identificadores compuestos. El índice tiene en cuenta declaraciones cercanas y la función que contiene una variable. La búsqueda reconoce filtros SQL, condiciones y llamadas asíncronas contiguas. Las preguntas en español pueden encontrar tipos de datos y operaciones de colecciones escritos en inglés. Actualiza la fuente para incorporar esas pistas. Un archivo correcto puede contener varios fragmentos parecidos.
 - **Contrastar.** La respuesta distingue lo dicho, lo documentado y lo implementado. El aviso «Fuentes sin citar» señala los grupos de evidencia enviados sin una cita que se pueda abrir.
