@@ -503,6 +503,7 @@ pub(super) fn prompt_excluding_turn(
     ProviderPrompt {
         instructions: INSTRUCTIONS.into(),
         evidence: json!({"question":selected_question,"source_passages":passages}),
+        flash_mode: None,
         lookup: Some(Lookup {
             allowed,
             topic,

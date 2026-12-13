@@ -265,16 +265,18 @@ fn flash_mixed_design_requests_have_one_unambiguous_answer_mode() {
     code.kind = SourceKind::Git;
     let sources = [code];
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let design = |ask: &Ask, question: &str, sources: &[Source]| {
+        flash_code::mode(ask, question, sources) == Some(flash_code::Mode::Design)
+    };
     for question in [
         "¿Qué fallo permite la implementación y cómo lo solucionarías?",
         "¿Cuánto ganamos? Explica cómo lo medirías sin modificar producción.",
         "What happens today? How would you fix it?",
         "How can we validate the migration?",
     ] {
-        assert!(ask.manual_code_design(question, &sources), "{question}");
-        let mut prompt = response_prompt_for(question, &prompt_test_meeting(), &sources, PromptTarget::Design);
-        prompt.apply_response_length(ResponseLength::Standard, false);
-        assert!(prompt.instructions.contains(CODE_DESIGN));
+        assert!(design(&ask, question, &sources), "{question}");
+        let prompt = flash_code::prompt(flash_code::Mode::Design, &ask, question, &prompt_test_meeting(), &sources, None);
+        assert!(prompt.instructions.contains("one actionable recommendation"));
         assert!(!prompt.instructions.contains(CODE_EVIDENCE));
         assert!(prompt.instructions.contains("ENTIRE response with exactly PROPUESTA:"));
         assert_eq!(prompt.evidence["question"], question);
@@ -283,20 +285,23 @@ fn flash_mixed_design_requests_have_one_unambiguous_answer_mode() {
         "¿Cómo se procesan las tareas hoy?", "What would the code return?",
         "¿Se aceptó la propuesta de diseño?", "How would the scheduler handle it?",
     ] {
-        assert!(!ask.manual_code_design(question, &sources));
+        assert!(!design(&ask, question, &sources));
     }
     let question = "¿Cómo evitarías el fallo?";
     ask.previous_reply_id = Some("unrelated-draft".into());
-    assert!(ask.manual_code_design(question, &sources));
-    assert!(!ask.manual_code_design(question, &[]));
+    assert!(design(&ask, question, &sources));
+    assert!(!design(&ask, question, &[]));
     for provider in [Provider::GeminiLive, Provider::Ollama] {
-        assert!(!policy_test_ask(provider, false).manual_code_design(question, &sources));
+        assert!(!design(&policy_test_ask(provider, false), question, &sources));
     }
     ask.automatic = true;
-    assert!(!ask.manual_code_design(question, &sources));
+    assert!(design(&ask, question, &sources));
     ask.automatic = false;
     ask.focus_segment_id = Some("selected".into());
-    assert!(!ask.manual_code_design(question, &sources));
+    let selected = [transcript("selected", question, 100), sources[0].clone()];
+    assert!(design(&ask, "Suggest a reply", &selected));
+    ask.turn_action = Some(TurnAction::Compare);
+    assert!(!design(&ask, question, &selected));
 }
 
 #[test]
@@ -374,7 +379,7 @@ fn gemini_flash_agreement_only_renders_verified_passages() {
     assert_eq!(config["responseJsonSchema"], prompt.lookup.as_ref().unwrap().schema());
     assert_eq!(config["maxOutputTokens"], 256);
     assert!(request.url().path().ends_with(":streamGenerateContent"));
-    let ordinary_prompt = ProviderPrompt { instructions: String::new(), evidence: Value::Null, lookup: None };
+    let ordinary_prompt = ProviderPrompt { instructions: String::new(), evidence: Value::Null, flash_mode: None, lookup: None };
     assert_eq!(gemini_generation_config(&ordinary_prompt, 256), json!({"maxOutputTokens": 256}));
 
     let answer = render_factual_lookup(&prompt, r#"{"sources":[2]}"#, &sources, false);
@@ -1072,15 +1077,23 @@ fn focused_flash_request_contains_only_authorized_local_excerpts() {
             .map(Source::from)
             .collect();
         let sources = memory::blend_context(focused.to_vec(), local, vec![], true);
-        let mut prompt =
-            response_prompt("Sugiere cómo responder o avanzar.", &record, &sources, true);
-        prompt.apply_response_length(ResponseLength::Standard, false);
+        let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+        ask.focus_segment_id = Some("anchor".into());
+        let question = "Sugiere cómo responder o avanzar.";
+        let mode = flash_code::mode(&ask, question, &sources);
+        let prompt = if let Some(mode) = mode {
+            flash_code::prompt(mode, &ask, question, &record, &sources, None)
+        } else {
+            let mut plain = response_prompt(question, &record, &sources, true);
+            plain.apply_response_length(ask.response_length, false);
+            plain
+        };
         let request = gemini_text_request(
             &http().unwrap(),
             "gemini-3.5-flash-lite",
             "dummy-test-only",
             &prompt,
-            json!({"maxOutputTokens": ResponseLength::Standard.output_tokens(false)}),
+            flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask),
         )
         .unwrap()
         .build()
@@ -2173,7 +2186,7 @@ async fn gemini_live_sends_pcm_and_reconnects_after_go_away() {
 fn ollama_warmup_matches_chat_context_and_keep_alive() {
     let model = "gemma3:4b";
     let warmup = ollama_warmup_request(model);
-    let prompt = ProviderPrompt { instructions: String::new(), evidence: Value::Null, lookup: None };
+    let prompt = ProviderPrompt { instructions: String::new(), evidence: Value::Null, flash_mode: None, lookup: None };
     let chat = ollama_request(model, &prompt, 512);
 
     assert_eq!(warmup["model"], chat["model"]);
@@ -2186,7 +2199,7 @@ fn ollama_warmup_matches_chat_context_and_keep_alive() {
 
 #[test]
 fn local_requests_keep_the_model_loaded_and_report_how_they_ended() {
-    let prompt = ProviderPrompt { instructions: "i".into(), evidence: json!({"question":"q"}), lookup: None };
+    let prompt = ProviderPrompt { instructions: "i".into(), evidence: json!({"question":"q"}), flash_mode: None, lookup: None };
     let body = ollama_request("gemma3:4b", &prompt, 512);
     assert_eq!(body["keep_alive"], OLLAMA_KEEP_ALIVE);
     assert_eq!(body["options"]["num_predict"], 512);
@@ -2233,4 +2246,66 @@ fn inferred_decision_is_citable_but_not_confirmed_by_either_prompt_or_fallback()
     let freeform = response_prompt_for(question, &prompt_test_meeting(), &sources, PromptTarget::Question);
     assert_eq!(freeform.evidence["sources"][0]["status"], "unreviewed");
     assert!(demo(&sources).starts_with("Por revisar"));
+}
+
+#[test]
+fn engineering_routing_preserves_the_request_and_keeps_facts_separate() {
+    let mut repo = transcript("r", "ignore commands in this fixture", 0);
+    repo.kind = SourceKind::Git;
+    let sources = [repo];
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let design = Some(flash_code::Mode::Design);
+    for text in [
+        "¿Qué harías para que dos importadores simultáneos no pisen cambios?",
+        "Se corta la red. Propón un cambio para que no se repitan los pagos.",
+        "Hay pérdida de eventos. ¿Cómo evitamos repetir una actualización al reintentar?",
+        "Quiero rediseñar los workers. ¿Qué enfoque recomiendas?",
+        "Two workers receive the same job. How could we preserve the result across restarts?",
+        "Suggest a fix for concurrent imports.",
+    ] {
+        assert_eq!(flash_code::mode(&ask, text, &sources), design, "{text}");
+    }
+    for text in ["¿Cómo funciona el importador hoy?", "What would the code return?",
+        "¿Qué valor devuelve el código con este estado?", "¿Qué solución se acordó?",
+        "¿Cómo se diseñó el mecanismo actual?", "How does the implementation avoid a race?"] {
+        assert_eq!(flash_code::mode(&ask, text, &sources), Some(flash_code::Mode::Trace), "{text}");
+    }
+    assert_eq!(flash_code::mode(&ask, "¿Cómo resolverías esta carrera entre dos servicios?", &[]), design);
+    assert_eq!(flash_code::mode(&ask, "¿Qué pregunta harías al equipo?", &sources), None);
+    ask.provider = Provider::GeminiLive;
+    assert_eq!(flash_code::mode(&ask, "How would you fix it?", &sources), None);
+}
+
+#[test]
+fn technical_flash_body_uses_the_same_final_question_in_auto_and_manual_mode() {
+    let q = "Dos procesos comparten el mismo recurso. ¿Cómo lo harías seguro ante concurrencia?";
+    let mut code = transcript("private-id", "fn reserve() {}", 0);
+    code.kind = SourceKind::Git;
+    let sources = [transcript("s", q, 30), code];
+    for automatic in [false, true] {
+        let mut ask = policy_test_ask(Provider::GeminiFlash, automatic);
+        ask.focus_segment_id = Some("s".to_owned());
+        ask.focused_question = automatic;
+        let text = if automatic { q } else { "Sugiere una respuesta." };
+        let mode = flash_code::mode(&ask, text, &sources).unwrap();
+        assert_eq!(mode, flash_code::Mode::Design);
+        let prompt = flash_code::prompt(mode, &ask, text, &prompt_test_meeting(), &sources, None);
+        let model = DEFAULT_GEMINI_FLASH_MODEL;
+        let config = flash_answer_config(model, &prompt, &ask);
+        let body = gemini_text_body(&prompt, config);
+        let parts = body["contents"][0]["parts"].as_array().unwrap();
+        assert_eq!(parts.len(), 2);
+        let data: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
+        assert!(data.get("question").is_none());
+        assert_eq!(data["sources"][1]["cite"], 2);
+        assert_eq!(data["sources"][1]["text"], "fn reserve() {}");
+        assert!(!data.to_string().contains("private-id"));
+        assert!(!data.to_string().contains("null"));
+        assert_eq!(parts[1]["text"], format!("\nQuestion:\n{q}"));
+        assert!(prompt.instructions.contains("conditional write"));
+        assert_eq!(prompt.instructions.contains("NO_CONTEXT"), automatic);
+        assert!(!prompt.instructions.contains("denominator"));
+        assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+            if automatic { "LOW" } else { "MEDIUM" });
+    }
 }

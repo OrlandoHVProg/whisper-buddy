@@ -42,6 +42,9 @@ const answerLead = /^(?:the answer is|la respuesta es)\s+\p{L}/iu;
 const clarificationLead = /^(?:(?:i(?:['’]m| am) asking|i (?:want|need) to (?:know|understand))|(?:pregunto|(?:quiero|necesito) (?:saber|entender)))\b/iu;
 const trailingTag = /[,;]\s*¿?\s*(?:no|cierto|verdad|right|correct)\s*[?？]$/iu;
 const questionEnd = /[?？]\s*$/u;
+// In Spanish the problem can precede the opening question mark, including
+// in mixed requests ("qué ocurre y cómo lo resolverías").
+const asksForApproach = /\b(?:c[oó]mo|qu[eé])\s+(?:(?:lo|la|los|las|me|nos|te|se|t[uú])\s+)*(?:\p{L}+r[ií]a(?:s|mos)?|podemos|propones|recomiendas)\b/iu;
 const reportedConversation = /(?:^|[^\p{L}])(?:(?:habl(?:ar|ando|é|amos|aba)|convers(?:ar|ando|é|amos|aba)|me reun[ií]) con|(?:spoke|talked|was talking) (?:to|with)|met with)\s+\p{L}/iu;
 const reportedOutcome = /^(?:al final|finalmente|in the end|ultimately|as it turned out)[, ]+(?:[\p{L}\p{M}’'-]+\s+){0,5}(?:(?:me|nos) (?:dice[n]?|dijo|dijeron|explic[óoa]|explicaron|confirm[óoa]|confirmaron) que|(?:told|said to|confirmed to|explained to) (?:me|us)(?: that)?)\s+\p{L}/iu;
 
@@ -123,10 +126,23 @@ function detectedQuestion(text: string): string | undefined {
   if (indices.length === 0) return;
   if (indices.length !== 1) return text;
   const index = indices[0];
-  const marked = markedQuestion(parts[index]);
+  const part = parts[index];
+  const marked = markedQuestion(part);
   // The original turn is sent as evidence. Keep longer clarifications in the
   // question itself and separate short trailing acknowledgements.
-  return marked && spokenWords(parts.slice(index + 1).join(" ")).length <= 3 ? `¿${marked}?` : text;
+  const tail = parts.slice(index + 1).join(" ").trim();
+  if (!marked || spokenWords(tail).length > 3) return text;
+  if (asksForApproach.test(marked)) {
+    const start = text.lastIndexOf(part);
+    const premise = sentenceBody(text.slice(0, start + part.lastIndexOf("¿"))).replace(pauseLead, "");
+    const keepPremise = (givesContext(premise) || /^(?:si|sin|con|cuando|ante|bajo)\s+\S+/iu.test(premise))
+      && !aboutTheCall.test(spokenWords(premise).join(" "));
+    const question = keepPremise ? text.slice(0, start + part.length) : `¿${marked}?`;
+    const request = /^(?:sin|con|solo|excepto|salvo)\s+\S+/iu.test(tail) ? `${question} ${tail}` : question;
+    // wb_ask rejects questions over 4,000 UTF-8 bytes. Keep the original question usable.
+    if (new TextEncoder().encode(request).length <= 4_000) return request;
+  }
+  return `¿${marked}?`;
 }
 
 function isFollowup(text: string) {

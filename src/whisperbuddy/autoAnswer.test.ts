@@ -251,6 +251,52 @@ describe("Automatic answer turn handling", () => {
     expect(ask).toHaveBeenCalledExactlyOnceWith("¿Por qué están pidiendo eso?", remote.id);
   });
 
+  it.each([
+    "Los fragmentos llegan desordenados y el lector solo admite una pasada. ¿Cómo los procesarías?",
+    "Un proceso sigue escribiendo mientras otro lee. ¿Qué riesgo hay y cómo lo solucionarías?",
+    "Sin conexión, ¿cómo podemos validar el formulario?",
+    "Si falla un nodo, ¿cómo lo recuperarías? Sin reiniciar.",
+    "No hay espacio para otra copia. ¿Qué recomiendas para reducir el consumo?",
+    "The input is larger than memory. How would you process it?",
+  ])("keeps the problem and constraints with an engineering request: %s", (text) => {
+    const { auto, ask } = detector();
+    const remote = caption("problem", text);
+    auto.feed(remote, false);
+    vi.advanceTimersByTime(1_100);
+    expect(ask).not.toHaveBeenCalled();
+    auto.feed(remote, true);
+    vi.advanceTimersByTime(999);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(text, remote.id);
+  });
+
+  it.each([
+    ["Bueno, vale, a ver, ¿cómo lo harías?", "¿cómo lo harías?"],
+    ["¿Puedes activar tu micrófono? ¿Cómo probarías el algoritmo?", "¿Cómo probarías el algoritmo?"],
+    ["Los datos no caben en memoria. ¿Cómo los leerías? Sí, vale.", "Los datos no caben en memoria. ¿Cómo los leerías?"],
+    ["Las pruebas se publicaron esta mañana. ¿Quién las revisó?", "¿Quién las revisó?"],
+    [`La cadena no se puede codificar: ${"á".repeat(2_000)}. ¿Cómo la convertirías?`, "¿Cómo la convertirías?"],
+  ])("keeps the question separate from small talk and acknowledgements: %s", (text, expected) => {
+    const { auto, ask } = detector();
+    auto.feed(caption("turn", text), true);
+    vi.advanceTimersByTime(1_000);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(expected, "turn");
+  });
+
+  it("keeps the same quiet window for a final engineering question and ignores an earlier turn", () => {
+    const { auto, ask, remote, origin } = liveQuestion();
+    auto.feed(caption("earlier", "Estamos pendientes de revisar el contrato."), true);
+    remote.text = "El lector solo admite una pasada. ¿Cómo lo resolverías?";
+    auto.feed(remote, true, origin);
+    vi.advanceTimersByTime(150);
+    auto.liveLevel(16);
+    vi.advanceTimersByTime(69);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(remote.text, remote.id);
+  });
+
   it("does not turn a detached relative clause into a new request", () => {
     const { auto, ask } = detector();
     auto.feed(caption("context", "Aquí quedaron las alertas de las últimas ejecuciones."), true);
