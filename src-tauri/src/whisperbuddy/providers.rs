@@ -609,6 +609,12 @@ pub(super) struct ProviderPrompt {
 }
 
 impl ProviderPrompt {
+    fn includes_git(&self) -> bool {
+        self.evidence["sources"].as_array().is_some_and(|sources| {
+            sources.iter().any(|source| source["kind"] == "git")
+        })
+    }
+
     fn bytes(&self) -> usize {
         self.instructions.len() + self.evidence.to_string().len()
     }
@@ -626,6 +632,15 @@ impl ProviderPrompt {
     }
 
     fn apply_response_length(&mut self, length: ResponseLength, automatic: bool) {
+        // A fixed outline for technical proposals can distort a code lookup.
+        if self.includes_git() {
+            self.instructions.push_str(match length {
+                ResponseLength::Brief => "\nBe brief. Keep the result, decisive condition and citations.",
+                ResponseLength::Standard => "\nLead with the result. Give only the explanation needed for each case. For a requested design, include how the team could check the result.",
+                ResponseLength::Detailed => "\nExplain material branches, calculations and limits. For a requested design, include failure handling and validation.",
+            });
+            return;
+        }
         let guidance = match (length, automatic) {
             (ResponseLength::Brief, _) => "Use a short paragraph or a few bullets. For a technical proposal, name the mechanism and the most important reason to choose it.",
             (ResponseLength::Standard, true) => "Lead with something the listener can say aloud. For a technical proposal, name the concrete mechanism, the constraint that changes the recommendation, and one check with its expected outcome. Keep each point short. Skip details irrelevant to the active question.",
@@ -1106,6 +1121,28 @@ enum PromptTarget {
     Compare,
 }
 
+const CODE_EVIDENCE: &str = concat!(
+    "For current behavior, a hypothetical input, a calculation or a comparison of existing rules, ",
+    "give the result for each case with its citation. Omit the proposal marker, design advice, examples and test plans for facts. ",
+    "Trace the relevant implementation in execution order, including early exits, defaults and precedence. ",
+    "Substitute the supplied inputs, check each comparison at equality, recompute arithmetic and units, ",
+    "and preserve exact return literals. Show only the decisive calculation or condition. ",
+    "Apply implementation, documented requirements and pending ideas separately to the same inputs. ",
+    "A call alone proves no guarantee about the missing body. Cite the definition or state exactly what remains unknown. ",
+);
+
+const SOLUTION_GUIDANCE: &str = concat!(
+    "Only when asked to solve a problem or recommend a change, propose your own concrete approach. ",
+    "For that solution only, begin with exactly PROPUESTA: and give the solution first in words the user could say aloud. ",
+    "Use general technical knowledge. Separate observed constraints with citations from your assumptions and changes. ",
+    "State what the mechanism guarantees and where it stops, explain the main trade-off or failure mode, and give a concrete check. ",
+    "For concurrency or retries, identify the competing operations and the atomic boundary protecting the effect. ",
+    "A separate check before a write is racy. Explain conflict, rollback, and replay after a lost acknowledgement. ",
+    "If effects cross that boundary, specify how duplicates are handled and which failures remain possible. ",
+    "For measurements, identify missing inputs instead of inventing figures. Define the baseline, comparison, units and denominator, ",
+    "and how to measure both on the same population without changing it.",
+);
+
 fn response_prompt_for(
     question: &str,
     record: &memory::Meeting,
@@ -1132,7 +1169,9 @@ fn response_prompt_for(
         "summary": source.summary.as_ref().map(|text| text.chars().take(800).collect::<String>()),
         "text": source.text.chars().take(1600).collect::<String>(),
     })).collect();
+    let has_code = sources.iter().any(|source| source.kind == SourceKind::Git);
     let instruction = match target {
+        PromptTarget::Turn if has_code => "Respond to the selected conversational turn [1] in its language as of that moment. Use preceding turns to resolve references. A request to suggest what to say does not turn a factual question into a design request.",
         PromptTarget::Turn => "Respond to source [1], the selected conversational turn. Treat that turn as the present moment. Use the preceding turns to recover the topic if [1] is a fragment, a short follow-up, or refers to something already said. If those turns give a concrete mechanism for this question, explain it first and preserve its guarantees. The selected turn and its immediate conversation define the question. Use repository, note and PDF material only if it directly answers that particular question or establishes a relevant constraint. A shared word, a similar number or an analogy from another subsystem is insufficient. Write in the language of that turn. Lead with an answer the user could say aloud, after the required proposal marker when applicable. Add technical points the user can bring into the conversation. Cite the source of each relevant constraint. Never claim the user knows, did, or agreed to anything unsupported.",
         PromptTarget::QuestionInTurn { include_following: false } => "Answer the question supplied in the question field. Source [1] is the confirmed conversational turn containing that question. Treat it as the present moment. Leading or trailing speech fragments in [1] do not make a complete question incomplete. Resolve references such as 'that' from [1] and the preceding turns. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
         PromptTarget::QuestionInTurn { include_following: true } => "Answer the question supplied in the question field. Source [1] is the selected conversational turn. The question may be a request to clarify that turn or compare it against project evidence. Never attribute that request to the speaker. Use preceding turns and relevant nearby turns recorded afterward in the same meeting. Identify and cite anything that was clarified afterward. Do not treat it as known when the question was asked. Use other sources only if they directly answer this question or establish a relevant constraint. Write in the language of the question.",
@@ -1182,7 +1221,7 @@ fn response_prompt_for(
         comparison.as_str()
     } else if factual {
         "This is a factual lookup about existing evidence. Put the requested fact in the first sentence with its numbered citation in square brackets. Give the value supported by the requested source. If it cannot be verified, state what is missing in one sentence."
-    } else if rationale {
+    } else if rationale && (!has_code || !delivery_guidance.is_empty()) {
         concat!(
             "If the numbered evidence confirms why the team uses this approach, lead with that reason and its citation. Otherwise answer the purpose question with a conditional technical proposal beginning with exactly PROPUESTA:. ",
             "Start with what concrete benefit would make the approach worthwhile and when that benefit applies. Then state what you would do otherwise. ",
@@ -1191,20 +1230,12 @@ fn response_prompt_for(
             "Use technical knowledge for options. Use citations only for what the participants said or the supplied documents establish."
         )
     } else {
-        concat!(
-            "Choose factual lookup for questions about what was said, agreed, documented, or implemented. Lead with the supported fact and its citation. ",
-            "Choose a proposal for requests to explain an approach, suggest a change, troubleshoot, or move the discussion forward. ",
-            "For a proposal, the first characters of the answer must be exactly PROPUESTA: (uppercase in every language, with no title or preface), immediately followed by a direct sentence giving the concrete solution first in words the user could say to the participants. ",
-            "Use general technical knowledge and the supplied constraints. Prefer the simplest design that meets them with the existing components. ",
-            "For technical questions, name the mechanism, explain how it would work, explain the main trade-off or failure mode, and give a concrete check. ",
-            "In a comparison, state what actually changes the decision. When the evidence does not establish that condition, give the two practical cases as proposals instead of treating either as an existing fact. ",
-            "For a concurrency or retry guarantee, specify an atomic operation, enforced constraint, or lock that covers the side effect, and explain conflict and rollback. ",
-            "An independent read before a write is racy, and a row lock requires an existing row. ",
-            "For PostgreSQL INSERT ... ON CONFLICT DO NOTHING RETURNING, an ignored insert returns no row; it does not return the existing ID. ",
-            "Explain how the team could test the identified failure mode. ",
-            "Tie the proposal to cited project constraints. Use a short code or configuration example when asked or when it makes the design easier to discuss. ",
-            "State assumptions about unspecified infrastructure and outline conditional alternatives only when they change the recommendation."
-        )
+        SOLUTION_GUIDANCE
+    };
+    let evidence_rules = if has_code {
+        CODE_EVIDENCE
+    } else {
+        "For questions about what was said, agreed, documented or implemented, lead with the supported fact and its citation. "
     };
     let chronology = if sources.iter().any(|source| source.meeting_id.is_some()) {
         " Sources marked previous_meeting are from the preceding session. Name that session when referring to its facts. Use it when explicitly asked about the earlier conversation or as background. Prefer confirmed findings from the current session for current facts. A pending proposal does not supersede an approved decision. Never present an earlier-session decision as an agreement in this session."
@@ -1214,14 +1245,13 @@ fn response_prompt_for(
     ProviderPrompt {
         instructions: format!(
             "{delivery_guidance}You are a private copilot for a live conversation, focused on {profile}. \
-             Help the user decide what to say to the participants. Give a direct answer, practical talking points, or a proposal they can voice. \
+             Give a direct answer the user can say aloud. \
              Never offer to execute, implement, inspect, or continue work for the user, and never ask the user to confirm an action. \
              End with the substantive answer. Do not append a follow-up question or invitation to continue. \
              If the user explicitly asks for questions to bring up, give those as suggested words for the participants. For that request, begin with PREGUNTA: and then give the question or questions as utterances for the participants, with no other commentary. Use that marker only for a direct user request to formulate questions. \
-             When a detail is missing, state an assumption or give a conditional answer. \
-             {instruction}{language} Respond to the user's request. {answer_mode} \
+             {instruction}{language} {evidence_rules}{answer_mode} \
              Support claims about the meeting or project with numbered evidence. Distinguish approved decisions from pending ideas. Only transcript passages marked agreed or requirement have a verified decision. Quote unreviewed wording as provisional, never as confirmed. \
-             Build suggestions around relevant specifics from the briefing or evidence: the named component, workflow step, acceptance condition or known constraint. Cite the passage that supports any project fact. If no relevant project detail was provided, make the key assumption explicit and give a concrete conditional option. Avoid generic advice such as reviewing the flow or improving efficiency without saying what to change and how to verify it. \
+             For requested suggestions, use the specific constraints in the briefing and evidence. When a detail is missing, state an assumption or give a conditional answer. \
              Attribute Obsidian claims to the cited note and Git claims to the cited file. When sources disagree, identify the discrepancy and cite each side. \
              A Git file with working_tree_changed describes the current local checkout. Report call relationships or implemented behavior only when the supplied code supports them. \
              Cite [number] only for facts supported by the current numbered sources. Never invent project facts or reuse citation numbers from an earlier reply. \
@@ -1521,6 +1551,21 @@ fn gemini_generation_config(prompt: &ProviderPrompt, output_tokens: u32) -> Valu
     config
 }
 
+fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask) -> Value {
+    let tokens = ask.response_length.output_tokens(ask.automatic);
+    let mut config = gemini_generation_config(prompt, tokens);
+    // Reasoning and visible text share the output budget. Bound this change
+    // to manual technical questions on models that support this level.
+    if matches!(model, DEFAULT_GEMINI_FLASH_MODEL | "gemini-3.8-flash")
+        && !ask.automatic && prompt.lookup.is_none() && prompt.includes_git()
+        && !matches!(ask.response_length, ResponseLength::Brief)
+    {
+        config["thinkingConfig"] = json!({"thinkingLevel": "LOW"});
+        config["maxOutputTokens"] = json!(tokens + 1024);
+    }
+    config
+}
+
 pub(super) async fn summarize_text(
     client: &reqwest::Client,
     provider: Provider,
@@ -1592,7 +1637,7 @@ async fn stream_text(
     let output_tokens = ask.response_length.output_tokens(ask.automatic);
     let request = if let Some(key) = gemini_key {
         gemini_text_request(&client, model, key, prompt,
-            gemini_generation_config(prompt, output_tokens))
+            flash_answer_config(model, prompt, ask))
             .map_err(|message| TextFailure::new(message, "configuration", 0))?
     } else {
         client
@@ -2161,8 +2206,9 @@ pub async fn wb_ask(
         let local_query = compact_query.as_deref()
             .filter(|query| focused && !query.is_empty() && !local_context::requests_graph(search_text))
             .unwrap_or(search_text);
-        let local_limit = if focused { 3 } else { 5 };
-        let local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), local_limit).await;
+        // Rank a full shortlist before filtering by the selected turn. The
+        // provider still gets at most three local passages in focused mode.
+        let local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), 5).await;
         let (local_search_timed_out, local_search_failed) = (local.timed_out, local.failed);
         let mut local_sources = local.sources;
         let mut previous = if let Some(id) = ask.previous_reply_id.as_deref() {
@@ -2199,6 +2245,16 @@ pub async fn wb_ask(
         });
         if let Some(topic) = focus_topic.filter(|_| focused) {
             local_sources.retain(|source| topic.matches(source));
+        }
+        if focused {
+            if let Some(first) = local_sources.first() {
+                if let Some(other) = local_sources.iter().position(|source| source.kind != first.kind) {
+                    if other >= 3 {
+                        local_sources.swap(2, other);
+                    }
+                }
+            }
+            local_sources.truncate(3);
         }
         let current_previous = memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())?;
         let previous = previous.filter(|reply| {

@@ -1739,10 +1739,18 @@ impl FocusTopic {
     }
 
     pub(super) fn search_query(&self, text: &str) -> String {
+        // A spoken introduction may use up the compact topic budget before
+        // the actual symbol. Preserve paths, qualification and identifier case.
+        if text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| {
+            word.len() >= 3 && (word.contains('_') || word.as_bytes().windows(2)
+                .any(|p| p[0].is_ascii_lowercase() && p[1].is_ascii_uppercase()))
+        }) || text.contains("::") || text.contains('/') {
+            return text.to_owned();
+        }
         let mut seen = HashSet::new();
         text.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
             .filter(|word| self.0.score_text(word).0 > 0 && seen.insert(fold(word)))
-            .take(6)
+            .take(12)
             .collect::<Vec<_>>()
             .join(" ")
     }

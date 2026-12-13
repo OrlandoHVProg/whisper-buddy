@@ -7,6 +7,7 @@ mod files;
 mod graphify;
 mod graphify_evidence;
 mod implementation;
+mod routine_passage;
 #[cfg(test)]
 mod tests;
 mod vocabulary;
@@ -243,8 +244,17 @@ struct Candidate {
 // Preserve the original range for existing citations. A new API citation
 // records that the verified declaration was shown with its own docs.
 const API_CITATION: &str = ":api1";
+const ROUTINE_CITATION: &str = ":routine1";
 
 impl Candidate {
+    fn align_routine(&mut self, text: &str) -> bool {
+        if self.hit.kind == Kind::Git && routine_passage::align(&mut self.hit, text) {
+            self.hit.id.push_str(ROUTINE_CITATION);
+            return true;
+        }
+        false
+    }
+
     fn align_api(&mut self, text: &str) -> bool {
         if self.hit.kind == Kind::Git
             && self.metadata.contains("\n@doc ")
@@ -420,7 +430,22 @@ pub(super) fn merge_verified_hits(query: &str, mut hits: Vec<ContextHit>, limit:
     }
     let mixed = hits.first().is_some_and(|first| hits.iter().any(|hit| hit.kind != first.kind));
     if mixed {
-        hits.sort_by_cached_key(|hit| std::cmp::Reverse((terms.exact_score(hit), terms.relevance(hit))));
+        // A decision about the symbol we just retrieved is more useful than
+        // an unrelated note with a matching verb in its title. Only reward
+        // concepts present in the question, the code and the note itself.
+        let subject = hits.iter().find(|h| h.kind == Kind::Git && files::is_code(&h.relative_path))
+            .map_or(0, |h| {
+                (terms.concepts(&h.title) | terms.concepts(h.heading.as_deref().unwrap_or_default()))
+                    & terms.concepts(&h.text)
+            });
+        hits.sort_by_cached_key(|hit| {
+            let support = if subject != 0 && hit.kind == Kind::Obsidian {
+                (subject & terms.concepts(&hit.text)).count_ones().min(2) as i32
+            } else {
+                0
+            };
+            std::cmp::Reverse((terms.exact_score(hit), terms.relevance(hit) + 6 * support))
+        });
         let kind = hits[0].kind;
         if limit > 1 && hits.iter().take(limit).all(|hit| hit.kind == kind) {
             if let Some(alternate) = hits.iter().enumerate().skip(limit).find_map(|(index, hit)| {
@@ -1137,7 +1162,19 @@ impl Index {
                 candidate.hit.allow_cloud = allow_cloud;
                 candidate.hit.commit = file.commit;
                 candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
-                candidate.align_api(&file.text);
+                if !candidate.align_api(&file.text) && kind == Some(Kind::Git) && graph_query.is_none() {
+                    candidate.align_routine(&file.text);
+                }
+                // Several local declarations may now point to the same body.
+                // Do not spend another slot on a passage fully covered above.
+                if kind == Some(Kind::Git) && hits.iter().any(|old| {
+                    old.path == candidate.hit.path
+                        && old.start_line <= candidate.hit.start_line
+                        && old.end_line >= candidate.hit.end_line
+                        && old.text.contains(&candidate.hit.text)
+                }) {
+                    continue;
+                }
                 seen.insert(key);
                 *count += 1;
                 if need_alternate {
@@ -1456,6 +1493,9 @@ impl Index {
         let changed = revision != candidate.hit.revision;
         if citation_id.ends_with(API_CITATION) && !candidate.align_api(&file.text) && !changed {
             return Err(tr("El pasaje de la API ya no está disponible", "The API passage is no longer available").into());
+        }
+        if citation_id.ends_with(ROUTINE_CITATION) && !candidate.align_routine(&file.text) && !changed {
+            return Err(tr("La función ya no está disponible", "The function is no longer available").into());
         }
         Ok(ResolvedCitation {
             changed,
@@ -1864,7 +1904,7 @@ fn citation(id: &str, revision: &str) -> String {
 }
 
 fn parse_citation(id: &str) -> Result<(&str, &str)> {
-    let id = id.strip_suffix(API_CITATION).unwrap_or(id);
+    let id = id.strip_suffix(API_CITATION).or_else(|| id.strip_suffix(ROUTINE_CITATION)).unwrap_or(id);
     let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]
         .into_iter()

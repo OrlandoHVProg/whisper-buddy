@@ -1,0 +1,504 @@
+//! Extend a cited fragment inside the same verified file. Only accept small,
+//! flush-left routines with a complete body and an unambiguous end.
+use super::{files::MAX_FRAGMENT_CHARS, graphify, ContextHit, Kind};
+use std::path::Component;
+
+const MAX_LINES: usize = 42;
+
+pub(super) fn align(hit: &mut ContextHit, source: &str) -> bool {
+    let Some((start, end, text)) = passage(hit, source) else {
+        return false;
+    };
+    hit.start_line = start;
+    hit.end_line = end;
+    hit.text = text;
+    true
+}
+
+fn passage(hit: &ContextHit, source: &str) -> Option<(usize, usize, String)> {
+    let path = &hit.relative_path;
+    if hit.kind != Kind::Git
+        || graphify::is_test_path(path)
+        || path
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+        || path.iter().any(|part| {
+            matches!(
+                part.to_str().and_then(|s| s.split('.').next()),
+                Some("example" | "examples")
+            )
+        })
+    {
+        return None;
+    }
+    let rust = match path.extension()?.to_str()? {
+        "rs" => true,
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => false,
+        _ => return None,
+    };
+    let first = hit.start_line.checked_sub(1)?;
+    let len = hit.end_line.checked_sub(first)?;
+    if !(1..=MAX_LINES).contains(&len) || hit.end_line > source.len() {
+        return None;
+    }
+
+    // Only keep the lines within reach of the citation. All slice indices
+    // below are relative to this bounded window, not to an external row.
+    let base = first.saturating_sub(MAX_LINES);
+    let at = first - base;
+    let end = at + len;
+    let lines: Vec<_> = source.lines().skip(base).take(at + MAX_LINES).collect();
+    let original = lines.get(at..end)?;
+    if !fits(original) || original.join("\n").trim() != hit.text.trim() {
+        return None;
+    }
+
+    let mut start = header(&lines[..=at])?;
+    let routine = Routine::parse(&lines[start..], rust)?;
+    let close = start + routine.len;
+    if close <= at || (end > close && lines[close..end].iter().any(|s| !s.trim().is_empty())) {
+        return None;
+    }
+    // A blank line sometimes belongs to the last indexed fragment.
+    let stop = end.max(close);
+    if !fits(&lines[start..stop]) {
+        return None;
+    }
+
+    let mut helper = None;
+    while let Some(prev) = lines[..start]
+        .iter()
+        .rposition(|line| !line.trim().is_empty())
+    {
+        let line = lines[prev];
+        if !fits(&lines[prev..stop]) {
+            break;
+        }
+        if let Some(name) = constant(line, rust) {
+            if !routine.references(name, false)
+                && !helper
+                    .as_ref()
+                    .is_some_and(|r: &Routine<'_>| r.references(name, false))
+            {
+                break;
+            }
+            start = prev;
+            continue;
+        }
+        // Never skip an intervening item to reach another declaration.
+        // Include at most one directly invoked free function, not its callers.
+        if helper.is_some() {
+            break;
+        }
+        let limit = if matches!(line.trim_end(), "}" | "};") {
+            prev
+        } else {
+            prev + 1
+        };
+        let Some(index) = header(&lines[..limit]) else {
+            break;
+        };
+        if !fits(&lines[index..stop]) {
+            break;
+        }
+        let Some(other) = Routine::parse(&lines[index..=prev], rust) else {
+            break;
+        };
+        if index + other.len != prev + 1 || !routine.references(other.name, true) {
+            break;
+        }
+        helper = Some(other);
+        start = index;
+    }
+
+    if start == at && stop == end {
+        return None;
+    }
+    let excerpt = &lines[start..stop];
+    // Flush-left text inside a comment or a template can look like code.
+    let offset = (lines[start].as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
+    let prefix = source.get(..offset)?;
+    if prefix.rfind("/*") > prefix.rfind("*/")
+        || (!rust && prefix.matches('`').count() % 2 != 0)
+        || prefix
+            .lines()
+            .rev()
+            .take(MAX_LINES)
+            .find(|line| !line.trim().is_empty())
+            .is_some_and(|line| {
+                let code = line.trim_end();
+                code.contains("@example")
+                    || code.starts_with("#[test")
+                    || code.starts_with(char::is_whitespace)
+                    || !(code.ends_with([';', '}', ']', ')'])
+                        || code.starts_with("//")
+                        || code.ends_with("*/"))
+            })
+        || excerpt
+            .iter()
+            .any(|line| line.contains("@example") || line.contains("```") || line.contains("~~~"))
+    {
+        return None;
+    }
+    Some((
+        base.checked_add(start + 1)?,
+        base.checked_add(stop)?,
+        excerpt.join("\n"),
+    ))
+}
+
+fn fits(lines: &[&str]) -> bool {
+    if lines.is_empty() || lines.len() > MAX_LINES {
+        return false;
+    }
+    let mut left = MAX_FRAGMENT_CHARS - (lines.len() - 1);
+    for line in lines {
+        let Some(rest) = left.checked_sub(line.chars().take(left + 1).count()) else {
+            return false;
+        };
+        left = rest;
+    }
+    true
+}
+
+fn header(lines: &[&str]) -> Option<usize> {
+    lines
+        .iter()
+        .rposition(|line| !line.is_empty() && !line.starts_with(char::is_whitespace))
+}
+
+fn without_export(line: &str, rust: bool) -> &str {
+    if rust {
+        line.strip_prefix("pub ")
+            .or_else(|| line.strip_prefix("pub(crate) "))
+            .or_else(|| line.strip_prefix("pub(super) "))
+            .unwrap_or(line)
+    } else {
+        line.strip_prefix("export ").unwrap_or(line)
+    }
+}
+
+fn name_and_tail(text: &str) -> Option<(&str, &str)> {
+    let len = text
+        .bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        .count();
+    if len == 0 || text.as_bytes()[0].is_ascii_digit() {
+        return None;
+    }
+    Some((&text[..len], text[len..].trim_start()))
+}
+
+fn constant(line: &str, rust: bool) -> Option<&str> {
+    let text = without_export(line, rust).strip_prefix("const ")?;
+    let (name, tail) = name_and_tail(text)?;
+    let (ty, value) = tail.split_once('=')?;
+    if !ty.is_empty() && !ty.starts_with(':') {
+        return None;
+    }
+    let value = value.trim().strip_suffix(';').unwrap_or(value.trim());
+    if value.is_empty()
+        || value.contains([';', '{', '}', '(', ')', '`', ','])
+        || value.contains("=>")
+        || value.ends_with(['+', '-', '*', '/', '=', '\\'])
+    {
+        return None;
+    }
+    Some(name)
+}
+
+struct Routine<'a> {
+    name: &'a str,
+    len: usize,
+    tokens: Vec<&'a str>,
+    body: usize,
+}
+
+impl<'a> Routine<'a> {
+    fn parse(lines: &[&'a str], rust: bool) -> Option<Self> {
+        let line = without_export(lines.first()?, rust);
+        let line = line.strip_prefix("default ").unwrap_or(line);
+        let line = line.strip_prefix("async ").unwrap_or(line);
+        let (name, tail) =
+            if let Some(text) = line.strip_prefix(if rust { "fn " } else { "function " }) {
+                name_and_tail(text)?
+            } else if !rust && line.contains("=>") {
+                let (name, tail) = name_and_tail(line.strip_prefix("const ")?)?;
+                let args = tail.strip_prefix('=')?.trim_start();
+                (name, args.strip_prefix("async ").unwrap_or(args))
+            } else {
+                return None;
+            };
+        let signature = tail.split_once('{')?.0;
+        if !signature.starts_with('(') || !signature.contains(')') || signature.contains(';') {
+            return None;
+        }
+        let mut tokens = Vec::new();
+        let mut budget = MAX_FRAGMENT_CHARS;
+        let mut depth = 0usize;
+        let mut body = None;
+        for (i, line) in lines.iter().take(MAX_LINES).enumerate() {
+            if line.len() > MAX_FRAGMENT_CHARS * 4 {
+                return None;
+            }
+            budget = budget.checked_sub(line.chars().count() + usize::from(i != 0))?;
+            if i != 0
+                && !line.is_empty()
+                && !line.starts_with(char::is_whitespace)
+                && !matches!(line.trim_end(), "}" | "};")
+            {
+                return None;
+            }
+            let before = tokens.len();
+            tokenize(line, &mut tokens)?;
+            for (j, token) in tokens.iter().enumerate().skip(before) {
+                match *token {
+                    "{" => {
+                        body.get_or_insert(j);
+                        depth += 1;
+                    }
+                    "}" => {
+                        depth = depth.checked_sub(1)?;
+                        if depth == 0 {
+                            if !matches!(&tokens[j + 1..], [] | [";"])
+                                || (i != 0 && !matches!(line.trim_end(), "}" | "};"))
+                            {
+                                return None;
+                            }
+                            return Some(Self {
+                                name,
+                                len: i + 1,
+                                tokens,
+                                body: body?,
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        None
+    }
+
+    fn references(&self, name: &str, call: bool) -> bool {
+        // A parameter or a local binding can shadow an adjacent declaration.
+        if self.tokens[..self.body].contains(&name) {
+            return false;
+        }
+        let mut found = false;
+        for (i, token) in self.tokens.iter().enumerate().skip(self.body + 1) {
+            if *token != name {
+                continue;
+            }
+            let prev = self.tokens[i - 1];
+            let next = self.tokens.get(i + 1).copied();
+            if matches!(prev, "let" | "const" | "var" | "fn" | "function" | "mut")
+                || next == Some("=") && self.tokens.get(i + 2) == Some(&">")
+            {
+                return false;
+            }
+            if !matches!(prev, "." | ":") && next != Some(":") && (!call || next == Some("(")) {
+                found = true;
+            }
+        }
+        found
+    }
+}
+
+// Limit lexical recognition to plain statements. Strip strings and line
+// comments before inspecting names and braces. Decline ambiguous syntax.
+fn tokenize<'a>(mut text: &'a str, out: &mut Vec<&'a str>) -> Option<()> {
+    while !text.trim_start().is_empty() {
+        text = text.trim_start();
+        if text.starts_with("//") {
+            break;
+        }
+        let first = text.chars().next()?;
+        if first == '`' || text.starts_with("/*") {
+            return None;
+        }
+        if first == '/'
+            && !text.starts_with("/>")
+            && !out.last().is_some_and(|token| {
+                matches!(*token, "<" | ")" | "]")
+                    || (*token != "return" && token.starts_with(|c: char| c.is_alphanumeric()))
+            })
+        {
+            return None;
+        }
+        if first == '"' || first == '\'' {
+            let mut chars = text[1..].chars();
+            loop {
+                match chars.next()? {
+                    '\\' => {
+                        chars.next()?;
+                    }
+                    c if c == first => break,
+                    _ => {}
+                }
+            }
+            text = chars.as_str();
+            out.push("");
+        } else {
+            let n = if first.is_alphanumeric() || matches!(first, '_' | '$') {
+                text.find(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+                    .unwrap_or(text.len())
+            } else {
+                first.len_utf8()
+            };
+            out.push(&text[..n]);
+            text = &text[n..];
+        }
+    }
+    Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fragment(path: &str, source: &str, start: usize, end: usize) -> ContextHit {
+        ContextHit {
+            id: "original".into(),
+            source_id: "source".into(),
+            kind: Kind::Git,
+            label: String::new(),
+            title: String::new(),
+            path: path.into(),
+            relative_path: path.into(),
+            heading: None,
+            block: None,
+            text: source
+                .lines()
+                .skip(start - 1)
+                .take(end - start + 1)
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_owned(),
+            start_line: start,
+            end_line: end,
+            revision: "checked".into(),
+            commit: None,
+            dirty: false,
+            allow_cloud: false,
+        }
+    }
+
+    #[test]
+    fn internal_declaration_gets_caller_helper_and_only_its_referenced_constant() {
+        let source = concat!(
+            "const OTHER = 0;\n",
+            "const MAX_GAP = 3;\n",
+            "\n",
+            "export function accepts(a: number, b: number): boolean {\n",
+            "  return a + MAX_GAP < b;\n",
+            "}\n",
+            "\n",
+            "export async function inspect(batch: Batch) {\n",
+            "  if (!batch.ready) return false;\n",
+            "  const samples = await batch.read();\n",
+            "  return samples.some(s => accepts(s.min, s.max));\n",
+            "}\n",
+            "function unrelated() { return 0; }",
+        );
+        for (start, end) in [(8, 9), (10, 12)] {
+            let mut hit = fragment("src/check.ts", source, start, end);
+            assert!(align(&mut hit, source));
+            assert_eq!((hit.start_line, hit.end_line), (2, 12));
+            assert_eq!(
+                hit.text,
+                source
+                    .lines()
+                    .skip(1)
+                    .take(11)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
+            assert_eq!(hit.id, "original");
+            assert_eq!(hit.revision, "checked");
+            assert!(!hit.allow_cloud);
+            assert!(!align(&mut hit, source));
+        }
+    }
+
+    #[test]
+    fn rust_uses_only_the_adjacent_called_function() {
+        let source = concat!(
+            "fn spare() -> u32 { 99 }\n",
+            "pub const WIDTH: u32 = 8;\n",
+            "fn scale(n: u32) -> u32 { n * WIDTH }\n",
+            "pub(crate) fn render(value: u32) -> u32 {\n",
+            "    const OFFSET: u32 = 2;\n",
+            "    scale(value) + OFFSET\n",
+            "}",
+        );
+        let mut hit = fragment("src/pixel.rs", source, 5, 7);
+        assert!(align(&mut hit, source));
+        assert_eq!((hit.start_line, hit.end_line), (2, 7));
+        assert_eq!(hit.text, source.split_once('\n').unwrap().1);
+    }
+
+    #[test]
+    fn ignores_strings_comments_fields_and_similarly_named_symbols() {
+        let source = concat!(
+            "function read() { return 0; }\n",
+            "export const calculate = (obj) => {\n",
+            "  const label = 'read() }'; // read()\n",
+            "  return obj.read(label) + reread();\n",
+            "};",
+        );
+        for path in ["src/app.js", "src/app.tsx", "src/app.jsx"] {
+            let mut hit = fragment(path, source, 3, 5);
+            assert!(align(&mut hit, source));
+            assert_eq!((hit.start_line, hit.end_line), (2, 5));
+        }
+    }
+
+    #[test]
+    fn ambiguous_or_partial_source_is_never_rewritten() {
+        for (path, source) in [
+            ("docs/page.md", "function f() {\n  const n = 1;\n}"),
+            ("examples/demo.ts", "function f() {\n  const n = 1;\n}"),
+            ("src/x.ts", "function f() {\n  const n = 1;"),
+            (
+                "src/x.ts",
+                "function f() {\n  const n = 1;\n} function g() {}",
+            ),
+            ("src/x.ts", "function f() {\n  const n = `multi\nline`;\n}"),
+            ("src/x.ts", "/*\nfunction f() {\n  const n = 1;\n}\n*/"),
+        ] {
+            let at = if source.starts_with("/*") { 3 } else { 2 };
+            let mut hit = fragment(path, source, at, at);
+            let before = hit.text.clone();
+            assert!(!align(&mut hit, source));
+            assert_eq!((hit.start_line, hit.end_line, hit.text), (at, at, before));
+        }
+        let source = "function f() {\n  const n = 1;\n}";
+        let mut hit = fragment("app.ts", source, 2, 2);
+        hit.text.truncate(6);
+        assert!(!align(&mut hit, source));
+        hit.start_line = usize::MAX;
+        hit.end_line = usize::MAX;
+        assert!(!align(&mut hit, source));
+    }
+
+    #[test]
+    fn entire_routine_must_fit_both_limits() {
+        for (count, ok) in [(40, true), (41, false)] {
+            let source = format!("function f() {{\n{}}}", "  run();\n".repeat(count));
+            let mut hit = fragment("app.js", &source, 2, 2);
+            assert_eq!(align(&mut hit, &source), ok);
+        }
+        for (size, ok) in [(MAX_FRAGMENT_CHARS, true), (MAX_FRAGMENT_CHARS + 1, false)] {
+            let prefix = "function f() {\n  const s = '";
+            let suffix = "';\n}";
+            let source = format!(
+                "{prefix}{}{suffix}",
+                "ç".repeat(size - prefix.len() - suffix.len())
+            );
+            let mut hit = fragment("app.js", &source, 2, 2);
+            assert_eq!(align(&mut hit, &source), ok);
+        }
+    }
+}

@@ -2249,6 +2249,48 @@ fn follows_an_actual_call_only_within_the_same_authorized_checkout() {
 }
 
 #[test]
+fn meeting_search_can_reopen_a_checked_helper_and_its_limit() {
+    let (fixture, root, _) = graph_repo();
+    let source = concat!(
+        "const CAPACITY = 45;\n\n",
+        "function fitsParcel(weight: number) {\n",
+        "  return weight <= CAPACITY;\n",
+        "}\n\n",
+        "export function shipParcel(weight: number) {\n",
+        "  const permitted = fitsParcel(weight);\n",
+        "  return permitted ? 'send' : 'hold';\n",
+        "}\n",
+    );
+    let path = fixture.write("repo/src/dispatch.ts", source);
+    git(&root, &["add", "src/dispatch.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("dispatch");
+    let grant = add(&index, Kind::Git, root, Scope::Meeting("dispatch".into()), true);
+    let search = || index.search_with_progress(
+        scope, "shipParcel", true, Some(Kind::Git), 5, None, |_| true,
+    ).unwrap();
+    let found = search();
+    let hit = found.iter().find(|h| h.heading.as_deref() == Some("shipParcel")).unwrap();
+    assert_eq!(hit.text.trim(), source.trim());
+    assert_eq!((hit.start_line, hit.end_line), (1, 10));
+    let old = hit.id.strip_suffix(ROUTINE_CITATION).unwrap();
+    assert!(!index.resolve(scope, old).unwrap().hit.text.contains("CAPACITY"));
+    let reopened = index.resolve(scope, &hit.id).unwrap();
+    assert!(!reopened.changed);
+    assert_eq!(reopened.hit.text, hit.text);
+    assert_eq!(reopened.hit.id, hit.id);
+    assert!(index.resolve(meeting("another"), &hit.id).is_err());
+    index.configure(&grant.id, false).unwrap();
+    assert!(search().is_empty());
+    fs::write(&path, source.replace("45", "32")).unwrap();
+    assert!(!index.revisions_current(scope, std::slice::from_ref(&hit.id)).unwrap());
+    assert!(index.resolve(scope, &hit.id).unwrap().changed);
+    index.revoke(&grant.id).unwrap();
+    assert!(index.resolve(scope, &hit.id).is_err());
+}
+
+#[test]
 fn api_citations_reopen_the_exact_comment_and_preserve_legacy_ranges() {
     let (fixture, root, _) = graph_repo();
     let src = concat!(
