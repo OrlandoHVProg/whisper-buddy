@@ -2298,7 +2298,8 @@ fn design_answers_require_observable_results_without_mislabeling_pending_work() 
     }
     let trace = flash_code::prompt(flash_code::Mode::Trace, &ask, "What happens today?", &prompt_test_meeting(), &sources, None);
     assert!(!trace.instructions.contains("mark DONE"));
-    assert!(trace.instructions.contains("outcome for the same input"));
+    assert!(trace.instructions.contains("from code alone first"));
+    assert!(trace.instructions.contains("the same input under the note"));
 }
 
 #[test]
