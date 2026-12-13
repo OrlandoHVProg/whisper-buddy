@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "CV_panaderia.pdf",
+      "pages": [
+        "Responsable de obrador en Miga de Sol. Durante tres años coordiné a seis panaderos en el turno de madrugada.\nLa producción diaria de mi turno alcanzó las 720 barras integrales. Los sábados también preparábamos pan de centeno para las tiendas del barrio.\nReunía al equipo junto a las amasadoras antes de encender los hornos.",
+        "En la campaña de invierno impartí dos talleres sobre fermentación lenta y diseñé una ficha para evaluar la corteza.\nNegocié con el molino una entrega semanal de harina en sacos de papel. El ahorro en costes de embalaje fue del 12 por ciento.\nLa cooperativa me invitó a presentar el acuerdo en su encuentro anual."
+      ]
+    },
+    {
+      "name": "Shift_lead.pdf",
+      "pages": [
+        "Night shift lead vacancy. We need someone who has managed at least five bakers for a minimum of two years.\nThe daily target is 800 wholemeal loaves. The café also orders buns for weekends.\nPlease provide an example of a sourdough batch kept below 26 degrees Celsius during mixing.",
+        "Operational standards for the new lead. Packaging errors must stay below 2 percent of bags during each shift.\nA scheduled oven changeover should take at most 25 minutes. Record the time from the last loaf out until the next load goes in.\nAll new starters need to attend a briefing on allergens before their first shift."
+      ]
+    },
+    {
+      "name": "Caso_turno.pdf",
+      "pages": [
+        "Parte del martes en el obrador piloto. En el amasado, la masa madre alcanzó un máximo de 24 grados centígrados.\nEl cambio de hornada duró 21 minutos desde la última salida hasta la nueva carga.\nSe ajustó el caudal de agua al incorporar un lote de harina más seca de lo habitual.",
+        "En el cierre del martes hubo errores de envasado en el 3 por ciento de las bolsas. Se sustituyó un rodillo de la selladora.\nTras el ajuste se recuperaron 36 bolsas sin dañar el pan. El resto de bolsas defectuosas se desechó. El equipo colocó una señal amarilla junto a la línea en revisión.\nLa limpieza final se hizo con vapor."
+      ]
+    },
+    {
+      "name": "Panel_notes.pdf",
+      "pages": [
+        "Panel notes. Bring an example where a supplier agreement cut packaging costs by at least 10 percent.\nFor the teaching exercise, describe three or more workshops on a single baking technique.\nAllow eight minutes to present both examples, followed by questions from the production manager.",
+        "For the incident exercise, choose a case where at least 30 bags were salvaged. Be ready to name the part that was replaced.\nThe panel expects the candidate to identify the colour marking a line under review. Our sample layout uses a red sign.\nThe last exercise is a blind tasting of rye bread in the training kitchen."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h54-01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Does my early shift crew in the CV clear the vacancy's minimum team size?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 1,
+          "text": "seis panaderos"
+        },
+        {
+          "name": "Shift_lead.pdf",
+          "page": 1,
+          "text": "at least five bakers"
+        }
+      ],
+      "rubric": "Six bakers is one above the minimum of five."
+    },
+    {
+      "id": "h54-02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Me alcanza la experiencia del currículum para los años de supervisión que exige la vacante?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 1,
+          "text": "Durante tres años"
+        },
+        {
+          "name": "Shift_lead.pdf",
+          "page": 1,
+          "text": "minimum of two years"
+        }
+      ],
+      "rubric": "Sí, tres años superan los dos requeridos."
+    },
+    {
+      "id": "h54-03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many extra wholemeal loaves would my shift have to make per day to meet the new target?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 1,
+          "text": "720 barras integrales"
+        },
+        {
+          "name": "Shift_lead.pdf",
+          "page": 1,
+          "text": "800 wholemeal loaves"
+        }
+      ],
+      "rubric": "80 more per day, from 720 to 800."
+    },
+    {
+      "id": "h54-04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Por cuántos puntos supera el ahorro con el molino el mínimo del ejercicio sobre proveedores?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 2,
+          "text": "ahorro en costes de embalaje fue del 12 por ciento"
+        },
+        {
+          "name": "Panel_notes.pdf",
+          "page": 1,
+          "text": "packaging costs by at least 10 percent"
+        }
+      ],
+      "rubric": "El 12 por ciento supera el 10 por dos puntos."
+    },
+    {
+      "id": "h54-05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Do I have enough workshops on slow fermentation for the panel's teaching exercise?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 2,
+          "text": "dos talleres sobre fermentación lenta"
+        },
+        {
+          "name": "Panel_notes.pdf",
+          "page": 1,
+          "text": "three or more workshops"
+        }
+      ],
+      "rubric": "No, two are documented while three or more are requested."
+    },
+    {
+      "id": "h54-06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿La temperatura máxima del amasado del martes se ajusta al ejemplo de masa madre que piden para el puesto?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 1,
+          "text": "24 grados centígrados"
+        },
+        {
+          "name": "Shift_lead.pdf",
+          "page": 1,
+          "text": "below 26 degrees Celsius"
+        }
+      ],
+      "rubric": "Sí, 24 grados están por debajo de 26."
+    },
+    {
+      "id": "h54-07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much time did Tuesday's oven changeover have to spare under the operational standard?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 1,
+          "text": "cambio de hornada duró 21 minutos"
+        },
+        {
+          "name": "Shift_lead.pdf",
+          "page": 2,
+          "text": "at most 25 minutes"
+        }
+      ],
+      "rubric": "Four minutes, 21 instead of the 25 minute cap."
+    },
+    {
+      "id": "h54-08",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cumplimos el límite de errores de envasado del puesto durante el cierre del martes?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 2,
+          "text": "3 por ciento de las bolsas"
+        },
+        {
+          "name": "Shift_lead.pdf",
+          "page": 2,
+          "text": "below 2 percent of bags"
+        }
+      ],
+      "rubric": "No, el 3 por ciento supera el umbral del 2 por ciento."
+    },
+    {
+      "id": "h54-09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Were enough bags saved after the repair on Tuesday to use that incident for the panel?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 2,
+          "text": "recuperaron 36 bolsas"
+        },
+        {
+          "name": "Panel_notes.pdf",
+          "page": 2,
+          "text": "at least 30 bags"
+        }
+      ],
+      "rubric": "Yes, 36 exceed the required 30."
+    },
+    {
+      "id": "h54-10",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Coincide el color de la señal en la línea del martes con el del ejemplo del panel?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 2,
+          "text": "señal amarilla"
+        },
+        {
+          "name": "Panel_notes.pdf",
+          "page": 2,
+          "text": "a red sign"
+        }
+      ],
+      "rubric": "No. Amarilla el martes y roja en el ejemplo."
+    },
+    {
+      "id": "h54-11",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many wholemeal loaves did my team discard on Saturdays?",
+      "expected": [],
+      "rubric": "The CV gives production quantities only, with no Saturday waste data."
+    },
+    {
+      "id": "h54-12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué variedad de trigo contenía la harina más seca que se usó el martes?",
+      "expected": [],
+      "rubric": "El parte no identifica la variedad de trigo."
+    },
+    {
+      "id": "h54-13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "At what time did the night shift start at Miga de Sol?",
+      "expected": [],
+      "rubric": "There is no start time."
+    },
+    {
+      "id": "h54-14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué precio por saco se pactó al negociar con el molino?",
+      "expected": [],
+      "rubric": "Se indica el ahorro en embalajes, pero falta el precio por saco."
+    },
+    {
+      "id": "h54-15",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many people attended the winter workshops on slow fermentation?",
+      "expected": [],
+      "rubric": "The number of participants is unspecified."
+    },
+    {
+      "id": "h54-16",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas bolsas se envasaron en total durante el turno del martes?",
+      "expected": [],
+      "rubric": "El registro no indica el total ni cuántas bolsas quedaron irrecuperables."
+    },
+    {
+      "id": "h54-17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What is the duration of the allergen briefing for new starters?",
+      "expected": [],
+      "rubric": "The vacancy sets a deadline but omits the duration."
+    },
+    {
+      "id": "h54-18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué marca de selladora se usaba cuando falló el rodillo?",
+      "expected": [],
+      "rubric": "El parte no identifica la marca de la máquina."
+    },
+    {
+      "id": "h54-19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What hourly wage does the bakery offer the new shift lead?",
+      "expected": [],
+      "rubric": "There is no pay rate in the vacancy."
+    },
+    {
+      "id": "h54-20",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Quién del equipo hizo la limpieza final con vapor el martes?",
+      "expected": [],
+      "rubric": "El responsable de la limpieza no consta."
+    },
+    {
+      "id": "h54-21",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How often did the mill deliver flour under my agreement?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 2,
+          "text": "entrega semanal de harina"
+        }
+      ],
+      "rubric": "Weekly."
+    },
+    {
+      "id": "h54-22",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿De cuánto tiempo dispongo para exponer en conjunto los dos ejemplos al panel?",
+      "expected": [
+        {
+          "name": "Panel_notes.pdf",
+          "page": 1,
+          "text": "eight minutes to present"
+        }
+      ],
+      "rubric": "Ocho minutos."
+    },
+    {
+      "id": "h54-23",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What part of the bag sealer was replaced on Tuesday?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 2,
+          "text": "rodillo de la selladora"
+        }
+      ],
+      "rubric": "A roller."
+    },
+    {
+      "id": "h54-24",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué deben hacer las nuevas incorporaciones antes del primer turno según la oferta?",
+      "expected": [
+        {
+          "name": "Shift_lead.pdf",
+          "page": 2,
+          "text": "briefing on allergens"
+        }
+      ],
+      "rubric": "Asistir a una sesión sobre alérgenos."
+    }
+  ]
+}

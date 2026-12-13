@@ -1,0 +1,388 @@
+{
+  "documents": [
+    {
+      "name": "Bike_Service_Vacancy.pdf",
+      "pages": [
+        "Community bicycle scheme seeking a mobile workshop coordinator.\nThe role covers a fleet of 180 bicycles.\nAt least four mechanics must have reported directly to the applicant.\nThe job includes a Saturday shift every other week.\nThe service target is to reopen a docking station within six hours.",
+        "The coordinator also runs the environmental programme.\nWe aim to reuse at least 60 percent of removed components.\nThe post requires quarterly repair clinics for residents.\nThe public report goes to the neighbourhood council.\nThe van must carry 30 spare inner tubes at the start of each route."
+      ]
+    },
+    {
+      "name": "CV_Taller.pdf",
+      "pages": [
+        "Fui responsable del mantenimiento de bicicletas compartidas.\nMi flota tenía 210 bicicletas.\nTuve a mi cargo directo a cinco mecánicos.\nIntroduje una revisión visual de los reflectores antes de cada salida.\nLas inspecciones de frenos se registraban en fichas de papel.",
+        "Experiencia en economía circular y atención al barrio.\nReutilizamos el 72 por ciento de las piezas retiradas.\nOrganicé seis jornadas de reparación vecinal al año.\nLos comercios locales aportaron herramientas para las jornadas.\nMi charla sobre reutilización ocupaba 18 diapositivas."
+      ]
+    },
+    {
+      "name": "Interview_Brief.pdf",
+      "pages": [
+        "Prepare an example of a maintenance decision for the technical round.\nThe panel wants to see how brake inspections were documented.\nBring a case where rain forced a route change.\nExplain the method used to rank urgent repairs.\nThere will be five minutes of follow-up questions.",
+        "Instructions for the final presentation.\nUse no more than 12 slides on component reuse.\nInclude the distance covered on a real service round.\nThe presentation must be delivered without a projector."
+      ]
+    },
+    {
+      "name": "Informe_de_ruta.pdf",
+      "pages": [
+        "Parte de servicio del circuito del río.\nReabrimos la estación de anclaje en cuatro horas.\nDesviamos la furgoneta por el puente alto por las lluvias.\nOrdenamos las reparaciones urgentes según el número de usuarios afectados.\nLa ronda comenzó en el mercado central.",
+        "Anexo del recorrido por los parques.\nLa furgoneta salió con 27 cámaras de repuesto.\nEl recorrido sumó 32 kilómetros.\nTransportamos los neumáticos usados en sacos de lona."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "beta-01",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How much bigger was the fleet I managed than the one in the vacancy?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 1,
+          "text": "The role covers a fleet of 180 bicycles"
+        },
+        {
+          "name": "CV_Taller.pdf",
+          "page": 1,
+          "text": "Mi flota tenía 210 bicicletas"
+        }
+      ]
+    },
+    {
+      "id": "beta-02",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos puntos porcentuales separan mi resultado de reutilización del objetivo ambiental del puesto?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 2,
+          "text": "We aim to reuse at least 60 percent of removed components"
+        },
+        {
+          "name": "CV_Taller.pdf",
+          "page": 2,
+          "text": "Reutilizamos el 72 por ciento de las piezas retiradas"
+        }
+      ]
+    },
+    {
+      "id": "beta-03",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Does my CV meet the direct supervision requirement for mechanics, and by what margin?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 1,
+          "text": "At least four mechanics must have reported directly to the applicant"
+        },
+        {
+          "name": "CV_Taller.pdf",
+          "page": 1,
+          "text": "Tuve a mi cargo directo a cinco mecánicos"
+        }
+      ]
+    },
+    {
+      "id": "beta-04",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué evidencia concreta ofrece mi CV para la pregunta del panel sobre los registros de frenos?",
+      "expected": [
+        {
+          "name": "Interview_Brief.pdf",
+          "page": 1,
+          "text": "The panel wants to see how brake inspections were documented"
+        },
+        {
+          "name": "CV_Taller.pdf",
+          "page": 1,
+          "text": "Las inspecciones de frenos se registraban en fichas de papel"
+        }
+      ]
+    },
+    {
+      "id": "beta-05",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How does my annual number of community repair clinics compare with the advertised frequency over a year?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 2,
+          "text": "The post requires quarterly repair clinics for residents"
+        },
+        {
+          "name": "CV_Taller.pdf",
+          "page": 2,
+          "text": "Organicé seis jornadas de reparación vecinal al año"
+        }
+      ]
+    },
+    {
+      "id": "beta-06",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué margen dejó el equipo del circuito del río al reabrir la estación respecto al plazo de servicio requerido?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 1,
+          "text": "The service target is to reopen a docking station within six hours"
+        },
+        {
+          "name": "Informe_de_ruta.pdf",
+          "page": 1,
+          "text": "Reabrimos la estación de anclaje en cuatro horas"
+        }
+      ]
+    },
+    {
+      "id": "beta-07",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which route change from my field report would meet the interview brief about bad weather?",
+      "expected": [
+        {
+          "name": "Interview_Brief.pdf",
+          "page": 1,
+          "text": "Bring a case where rain forced a route change"
+        },
+        {
+          "name": "Informe_de_ruta.pdf",
+          "page": 1,
+          "text": "Desviamos la furgoneta por el puente alto por las lluvias"
+        }
+      ]
+    },
+    {
+      "id": "beta-08",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas diapositivas tendría que quitar de la charla sobre reutilización de mi CV para la presentación final?",
+      "expected": [
+        {
+          "name": "Interview_Brief.pdf",
+          "page": 2,
+          "text": "Use no more than 12 slides on component reuse"
+        },
+        {
+          "name": "CV_Taller.pdf",
+          "page": 2,
+          "text": "Mi charla sobre reutilización ocupaba 18 diapositivas"
+        }
+      ]
+    },
+    {
+      "id": "beta-09",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What field measurement does the presentation brief ask for, and what value can I quote from the park route?",
+      "expected": [
+        {
+          "name": "Interview_Brief.pdf",
+          "page": 2,
+          "text": "Include the distance covered on a real service round"
+        },
+        {
+          "name": "Informe_de_ruta.pdf",
+          "page": 2,
+          "text": "El recorrido sumó 32 kilómetros"
+        }
+      ]
+    },
+    {
+      "id": "beta-10",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con cuántas cámaras de repuesto más tendría que haber salido la furgoneta de los parques para cumplir lo exigido?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 2,
+          "text": "The van must carry 30 spare inner tubes at the start of each route"
+        },
+        {
+          "name": "Informe_de_ruta.pdf",
+          "page": 2,
+          "text": "La furgoneta salió con 27 cámaras de repuesto"
+        }
+      ]
+    },
+    {
+      "id": "beta-11",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many electric bikes were in the fleet I managed?",
+      "expected": []
+    },
+    {
+      "id": "beta-12",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál es el presupuesto anual para comprar repuestos?",
+      "expected": []
+    },
+    {
+      "id": "beta-13",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What licence category does the employer require to drive the van?",
+      "expected": []
+    },
+    {
+      "id": "beta-14",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto duraba mi jornada laboral como responsable de mantenimiento?",
+      "expected": []
+    },
+    {
+      "id": "beta-15",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which software did I use for stock control?",
+      "expected": []
+    },
+    {
+      "id": "beta-16",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos usuarios se quedaron sin bicicleta durante el cierre de la estación del río?",
+      "expected": []
+    },
+    {
+      "id": "beta-17",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much will residents pay to attend a repair clinic?",
+      "expected": []
+    },
+    {
+      "id": "beta-18",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas rondas de selección hay antes de la prueba técnica?",
+      "expected": []
+    },
+    {
+      "id": "beta-19",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the total weight of the tyres collected in the parks?",
+      "expected": []
+    },
+    {
+      "id": "beta-20",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué porcentaje de las bicicletas tenía los frenos desgastados?",
+      "expected": []
+    },
+    {
+      "id": "beta-21",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How often does the job require Saturday work?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 1,
+          "text": "The job includes a Saturday shift every other week"
+        }
+      ]
+    },
+    {
+      "id": "beta-22",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Quién debe recibir el informe público del programa ambiental?",
+      "expected": [
+        {
+          "name": "Bike_Service_Vacancy.pdf",
+          "page": 2,
+          "text": "The public report goes to the neighbourhood council"
+        }
+      ]
+    },
+    {
+      "id": "beta-23",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What check did I introduce before each departure?",
+      "expected": [
+        {
+          "name": "CV_Taller.pdf",
+          "page": 1,
+          "text": "Introduje una revisión visual de los reflectores antes de cada salida"
+        }
+      ]
+    },
+    {
+      "id": "beta-24",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Quién facilitó las herramientas para las jornadas vecinales?",
+      "expected": [
+        {
+          "name": "CV_Taller.pdf",
+          "page": 2,
+          "text": "Los comercios locales aportaron herramientas para las jornadas"
+        }
+      ]
+    },
+    {
+      "id": "beta-25",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How much time is set aside for follow-up questions?",
+      "expected": [
+        {
+          "name": "Interview_Brief.pdf",
+          "page": 1,
+          "text": "There will be five minutes of follow-up questions"
+        }
+      ]
+    },
+    {
+      "id": "beta-26",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué recurso audiovisual no podré usar en la presentación final?",
+      "expected": [
+        {
+          "name": "Interview_Brief.pdf",
+          "page": 2,
+          "text": "The presentation must be delivered without a projector"
+        }
+      ]
+    },
+    {
+      "id": "beta-27",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where did the river service round start?",
+      "expected": [
+        {
+          "name": "Informe_de_ruta.pdf",
+          "page": 1,
+          "text": "La ronda comenzó en el mercado central"
+        }
+      ]
+    },
+    {
+      "id": "beta-28",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿En qué se transportaron los neumáticos usados según el anexo?",
+      "expected": [
+        {
+          "name": "Informe_de_ruta.pdf",
+          "page": 2,
+          "text": "Transportamos los neumáticos usados en sacos de lona"
+        }
+      ]
+    }
+  ]
+}

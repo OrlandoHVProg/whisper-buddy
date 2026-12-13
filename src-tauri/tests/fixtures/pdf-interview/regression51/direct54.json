@@ -1,0 +1,146 @@
+{
+  "documents": [
+    {
+      "name": "CV_panaderia.pdf",
+      "pages": [
+        "Responsable de obrador en Miga de Sol. Durante tres años coordiné a seis panaderos en el turno de madrugada.\nLa producción diaria de mi turno alcanzó las 720 barras integrales. Los sábados también preparábamos pan de centeno para las tiendas del barrio.\nReunía al equipo junto a las amasadoras antes de encender los hornos.",
+        "En la campaña de invierno impartí dos talleres sobre fermentación lenta y diseñé una ficha para evaluar la corteza.\nNegocié con el molino una entrega semanal de harina en sacos de papel. El ahorro en costes de embalaje fue del 12 por ciento.\nLa cooperativa me invitó a presentar el acuerdo en su encuentro anual."
+      ]
+    },
+    {
+      "name": "Shift_lead.pdf",
+      "pages": [
+        "Night shift lead vacancy. We need someone who has managed at least five bakers for a minimum of two years.\nThe daily target is 800 wholemeal loaves. The café also orders buns for weekends.\nPlease provide an example of a sourdough batch kept below 26 degrees Celsius during mixing.",
+        "Operational standards for the new lead. Packaging errors must stay below 2 percent of bags during each shift.\nA scheduled oven changeover should take at most 25 minutes. Record the time from the last loaf out until the next load goes in.\nAll new starters need to attend a briefing on allergens before their first shift."
+      ]
+    },
+    {
+      "name": "Caso_turno.pdf",
+      "pages": [
+        "Parte del martes en el obrador piloto. En el amasado, la masa madre alcanzó un máximo de 24 grados centígrados.\nEl cambio de hornada duró 21 minutos desde la última salida hasta la nueva carga.\nSe ajustó el caudal de agua al incorporar un lote de harina más seca de lo habitual.",
+        "En el cierre del martes hubo errores de envasado en el 3 por ciento de las bolsas. Se sustituyó un rodillo de la selladora.\nTras el ajuste se recuperaron 36 bolsas sin dañar el pan. El resto de bolsas defectuosas se desechó. El equipo colocó una señal amarilla junto a la línea en revisión.\nLa limpieza final se hizo con vapor."
+      ]
+    },
+    {
+      "name": "Panel_notes.pdf",
+      "pages": [
+        "Panel notes. Bring an example where a supplier agreement cut packaging costs by at least 10 percent.\nFor the teaching exercise, describe three or more workshops on a single baking technique.\nAllow eight minutes to present both examples, followed by questions from the production manager.",
+        "For the incident exercise, choose a case where at least 30 bags were salvaged. Be ready to name the part that was replaced.\nThe panel expects the candidate to identify the colour marking a line under review. Our sample layout uses a red sign.\nThe last exercise is a blind tasting of rye bread in the training kitchen."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h54-25",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How was the bakery cleaned at the end of Tuesday's shift?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 2,
+          "text": "limpieza final se hizo con vapor"
+        }
+      ],
+      "rubric": "Using steam."
+    },
+    {
+      "id": "h54-26",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué pan se usará en la cata a ciegas del último ejercicio?",
+      "expected": [
+        {
+          "name": "Panel_notes.pdf",
+          "page": 2,
+          "text": "blind tasting of rye bread"
+        }
+      ],
+      "rubric": "Pan de centeno."
+    },
+    {
+      "id": "h54-27",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many bakers reported to me on the early morning shift?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 1,
+          "text": "seis panaderos"
+        }
+      ],
+      "rubric": "Six."
+    },
+    {
+      "id": "h54-28",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué pide la cafetería para el fin de semana según la vacante?",
+      "expected": [
+        {
+          "name": "Shift_lead.pdf",
+          "page": 1,
+          "text": "orders buns for weekends"
+        }
+      ],
+      "rubric": "Panecillos."
+    },
+    {
+      "id": "h54-29",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where did I meet the team before the ovens were switched on?",
+      "expected": [
+        {
+          "name": "CV_panaderia.pdf",
+          "page": 1,
+          "text": "junto a las amasadoras"
+        }
+      ],
+      "rubric": "By the mixers."
+    },
+    {
+      "id": "h54-30",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿En qué momento se termina de medir la duración del cambio de hornada según las normas operativas?",
+      "expected": [
+        {
+          "name": "Shift_lead.pdf",
+          "page": 2,
+          "text": "next load goes in"
+        }
+      ],
+      "rubric": "Al introducir la carga siguiente."
+    },
+    {
+      "id": "h54-31",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What did the Tuesday crew adjust to compensate for the drier flour?",
+      "expected": [
+        {
+          "name": "Caso_turno.pdf",
+          "page": 1,
+          "text": "caudal de agua"
+        }
+      ],
+      "rubric": "The water flow."
+    },
+    {
+      "id": "h54-32",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Quién hará las preguntas después de la presentación de los dos ejemplos?",
+      "expected": [
+        {
+          "name": "Panel_notes.pdf",
+          "page": 1,
+          "text": "production manager"
+        }
+      ],
+      "rubric": "El responsable de producción."
+    }
+  ]
+}

@@ -1,5 +1,14 @@
 # Cambios de WhisperBuddy
 
+## 0.1.51 · En preparación
+
+[Pruebas, resultados y límites](docs/validacion-mac-0.1.51.md) · [English notes and results](docs/validacion-mac-0.1.51.en.md)
+
+- **PDF de entrevista.** La búsqueda contrasta la pregunta y el dato en la misma frase traducida y reconoce cantidades en singular y plural. El OCR recupera escaneos breves junto a los márgenes. Vuelve a adjuntar el original si antes solo aparecía el número de página.
+- **Preparación.** Puedes añadir PDF en ambos pasos, distinguir archivos homónimos y ver cuántos permiten compartir extractos con Gemini. Excluir un documento revoca ese permiso.
+- **Ajustes.** Los controles caben en la ventana pequeña. Al volver de Actualizaciones se conserva la sección seleccionada y el foco del teclado.
+- **Flotante.** Las pestañas siguen el orden de los paneles. Cada pista tiene su propio reintento y los avisos ocupan menos altura. Transcripción y respuesta conservan el mismo espacio.
+
 ## [0.1.50](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50) · 2026-12-13
 
 [Pruebas, resultados y límites](docs/validacion-mac-0.1.50.md) · [English notes and results](docs/validacion-mac-0.1.50.en.md)

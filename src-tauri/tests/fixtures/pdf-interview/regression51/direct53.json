@@ -1,0 +1,146 @@
+{
+  "documents": [
+    {
+      "name": "CV_museum.pdf",
+      "pages": [
+        "Collections assistant, Marsh Gallery. I catalogued 360 ceramic objects in one quarter, including vessels found in storage.\nI wrote condition reports in English and Dutch. Each report contained a scale drawing and a short description of the glaze.\nThe registrar checked my early entries before releasing them to the public catalogue.",
+        "My team arranged five outgoing loans to regional galleries last year. I prepared object lists and worked with the packing crew.\nI used MuseumPlus to track locations. On the floor I trained three volunteers to attach temporary labels.\nA separate display of glasswork was postponed during building repairs."
+      ]
+    },
+    {
+      "name": "Oferta_registro.pdf",
+      "pages": [
+        "El museo busca un técnico de registro. La meta trimestral es catalogar 400 piezas de cerámica sin perder el vínculo con sus fotografías.\nLos informes de conservación deben redactarse en inglés y francés. El equipo facilita un glosario para las descripciones del esmalte.\nLa plaza implica coordinar al menos cuatro préstamos salientes al año.",
+        "El puesto requiere experiencia con MuseumPlus y formación de dos voluntarios como mínimo.\nAntes de autorizar un traslado, el personal comprueba que la humedad relativa de la sala se mantenga entre el 45 y el 55 por ciento.\nPara cada envío se exige un mínimo de tres fotografías por objeto y cajas con sensores de impacto."
+      ]
+    },
+    {
+      "name": "Portfolio_loan.pdf",
+      "pages": [
+        "Loan portfolio, project Willow. The receiving room held steady at 49 percent relative humidity during the survey.\nWe took four photographs per object before departure, with extra detail shots for chipped edges. The crates carried impact sensors.\nThe crate lids were numbered to match the loading plan.",
+        "For Willow I packed 18 bowls in reusable foam and kept the lids in a separate tray.\nA courier inspected the seals before the van left. The journey took six hours including the rest stop.\nAt arrival I recorded the crate numbers on a paper form and returned the signed copy to the lender."
+      ]
+    },
+    {
+      "name": "Preparacion_panel.pdf",
+      "pages": [
+        "Preparación para el panel. Para ilustrar el embalaje, elige un préstamo con al menos quince cuencos y explica cómo se protegieron las tapas.\nEl ejemplo de transporte debe durar menos de ocho horas incluido el descanso.\nLleva una foto del interior de la caja y otra del precinto intacto.",
+        "Durante la entrevista habrá una demostración de siete minutos. No hace falta llevar piezas originales.\nLa comisión revisará una ficha impresa y hará preguntas sobre el estado de conservación.\nConviene describir un error de inventario y contar cómo se detectó en el almacén."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h53-25",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué dos idiomas usaba para los informes de conservación en mi empleo anterior?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 1,
+          "text": "English and Dutch"
+        }
+      ],
+      "rubric": "Inglés y neerlandés."
+    },
+    {
+      "id": "h53-26",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What did the courier examine before departure according to the loan portfolio?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 2,
+          "text": "inspected the seals"
+        }
+      ],
+      "rubric": "The seals are the only inspection reported."
+    },
+    {
+      "id": "h53-27",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué tenía que coincidir con la numeración de las tapas de las cajas?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 1,
+          "text": "loading plan"
+        }
+      ],
+      "rubric": "El plano de carga."
+    },
+    {
+      "id": "h53-28",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many outgoing loans per year does the vacancy call for at minimum?",
+      "expected": [
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 1,
+          "text": "cuatro préstamos salientes"
+        }
+      ],
+      "rubric": "Four."
+    },
+    {
+      "id": "h53-29",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué clase de error me recomiendan comentar con la comisión?",
+      "expected": [
+        {
+          "name": "Preparacion_panel.pdf",
+          "page": 2,
+          "text": "error de inventario"
+        }
+      ],
+      "rubric": "Un error de inventario."
+    },
+    {
+      "id": "h53-30",
+      "lang": "en",
+      "kind": "positive",
+      "question": "According to the vacancy, what should stay linked to each ceramic piece in the catalogue?",
+      "expected": [
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 1,
+          "text": "vínculo con sus fotografías"
+        }
+      ],
+      "rubric": "Keep the connection with their photographs."
+    },
+    {
+      "id": "h53-31",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué enseñé a poner a los voluntarios en la sala?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 2,
+          "text": "temporary labels"
+        }
+      ],
+      "rubric": "Etiquetas temporales."
+    },
+    {
+      "id": "h53-32",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which two pictures should I bring for the interview?",
+      "expected": [
+        {
+          "name": "Preparacion_panel.pdf",
+          "page": 1,
+          "text": "interior de la caja y otra del precinto"
+        }
+      ],
+      "rubric": "The crate interior and the intact seal."
+    }
+  ]
+}

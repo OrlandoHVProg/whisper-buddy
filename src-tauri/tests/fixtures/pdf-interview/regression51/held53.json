@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "CV_museum.pdf",
+      "pages": [
+        "Collections assistant, Marsh Gallery. I catalogued 360 ceramic objects in one quarter, including vessels found in storage.\nI wrote condition reports in English and Dutch. Each report contained a scale drawing and a short description of the glaze.\nThe registrar checked my early entries before releasing them to the public catalogue.",
+        "My team arranged five outgoing loans to regional galleries last year. I prepared object lists and worked with the packing crew.\nI used MuseumPlus to track locations. On the floor I trained three volunteers to attach temporary labels.\nA separate display of glasswork was postponed during building repairs."
+      ]
+    },
+    {
+      "name": "Oferta_registro.pdf",
+      "pages": [
+        "El museo busca un técnico de registro. La meta trimestral es catalogar 400 piezas de cerámica sin perder el vínculo con sus fotografías.\nLos informes de conservación deben redactarse en inglés y francés. El equipo facilita un glosario para las descripciones del esmalte.\nLa plaza implica coordinar al menos cuatro préstamos salientes al año.",
+        "El puesto requiere experiencia con MuseumPlus y formación de dos voluntarios como mínimo.\nAntes de autorizar un traslado, el personal comprueba que la humedad relativa de la sala se mantenga entre el 45 y el 55 por ciento.\nPara cada envío se exige un mínimo de tres fotografías por objeto y cajas con sensores de impacto."
+      ]
+    },
+    {
+      "name": "Portfolio_loan.pdf",
+      "pages": [
+        "Loan portfolio, project Willow. The receiving room held steady at 49 percent relative humidity during the survey.\nWe took four photographs per object before departure, with extra detail shots for chipped edges. The crates carried impact sensors.\nThe crate lids were numbered to match the loading plan.",
+        "For Willow I packed 18 bowls in reusable foam and kept the lids in a separate tray.\nA courier inspected the seals before the van left. The journey took six hours including the rest stop.\nAt arrival I recorded the crate numbers on a paper form and returned the signed copy to the lender."
+      ]
+    },
+    {
+      "name": "Preparacion_panel.pdf",
+      "pages": [
+        "Preparación para el panel. Para ilustrar el embalaje, elige un préstamo con al menos quince cuencos y explica cómo se protegieron las tapas.\nEl ejemplo de transporte debe durar menos de ocho horas incluido el descanso.\nLleva una foto del interior de la caja y otra del precinto intacto.",
+        "Durante la entrevista habrá una demostración de siete minutos. No hace falta llevar piezas originales.\nLa comisión revisará una ficha impresa y hará preguntas sobre el estado de conservación.\nConviene describir un error de inventario y contar cómo se detectó en el almacén."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h53-01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas piezas más tendría que haber catalogado en el trimestre del CV para alcanzar la meta de cerámica del museo?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 1,
+          "text": "360 ceramic objects"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 1,
+          "text": "400 piezas de cerámica"
+        }
+      ],
+      "rubric": "Faltaron 40 piezas, de 360 a 400."
+    },
+    {
+      "id": "h53-02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which language for condition reports does the job require that the CV doesn't mention?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 1,
+          "text": "in English and Dutch"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 1,
+          "text": "en inglés y francés"
+        }
+      ],
+      "rubric": "French is required and absent from the CV. English is shared."
+    },
+    {
+      "id": "h53-03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿La experiencia anual del equipo en préstamos salientes supera el mínimo del puesto y por cuánto?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 2,
+          "text": "five outgoing loans"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 1,
+          "text": "cuatro préstamos salientes al año"
+        }
+      ],
+      "rubric": "Sí, cinco frente a cuatro, uno más."
+    },
+    {
+      "id": "h53-04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Does my volunteer training experience meet the vacancy's headcount requirement?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 2,
+          "text": "trained three volunteers"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 2,
+          "text": "formación de dos voluntarios"
+        }
+      ],
+      "rubric": "Yes, three volunteers trained against a minimum of two."
+    },
+    {
+      "id": "h53-05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué programa de gestión de colecciones aparece tanto en mi experiencia como en los requisitos del puesto?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 2,
+          "text": "used MuseumPlus"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 2,
+          "text": "experiencia con MuseumPlus"
+        }
+      ],
+      "rubric": "Los dos citan MuseumPlus."
+    },
+    {
+      "id": "h53-06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Was the humidity measured at Willow within the permitted range for a move?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 1,
+          "text": "49 percent relative humidity"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 2,
+          "text": "el 45 y el 55 por ciento"
+        }
+      ],
+      "rubric": "Yes, 49 percent lies between 45 and 55 percent."
+    },
+    {
+      "id": "h53-07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas fotos por objeto se tomaron en Willow por encima del mínimo de la oferta?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 1,
+          "text": "four photographs per object"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 2,
+          "text": "tres fotografías por objeto"
+        }
+      ],
+      "rubric": "Una más por objeto, cuatro frente a tres."
+    },
+    {
+      "id": "h53-08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Did the Willow crates include the monitoring device specified in the job posting?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 1,
+          "text": "crates carried impact sensors"
+        },
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 2,
+          "text": "cajas con sensores de impacto"
+        }
+      ],
+      "rubric": "Yes, both identify impact sensors."
+    },
+    {
+      "id": "h53-09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Sirven los cuencos embalados en Willow para el ejemplo que pide la guía del panel?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 2,
+          "text": "18 bowls"
+        },
+        {
+          "name": "Preparacion_panel.pdf",
+          "page": 1,
+          "text": "al menos quince cuencos"
+        }
+      ],
+      "rubric": "Sí, son 18 frente a los 15 mínimos."
+    },
+    {
+      "id": "h53-10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Does the Willow journey fit the travel time limit in my interview notes, with the break included?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 2,
+          "text": "six hours including the rest stop"
+        },
+        {
+          "name": "Preparacion_panel.pdf",
+          "page": 1,
+          "text": "menos de ocho horas"
+        }
+      ],
+      "rubric": "Yes, six hours is under eight."
+    },
+    {
+      "id": "h53-11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántas de las piezas catalogadas ese trimestre procedían del almacén?",
+      "expected": [],
+      "rubric": "No se desglosa cuántas procedían del almacén."
+    },
+    {
+      "id": "h53-12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the name of the registrar who checked my early catalogue entries?",
+      "expected": [],
+      "rubric": "The registrar is unnamed."
+    },
+    {
+      "id": "h53-13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día salió la furgoneta de Willow del museo?",
+      "expected": [],
+      "rubric": "No se indica la fecha de salida."
+    },
+    {
+      "id": "h53-14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which version of MuseumPlus did I use to track locations?",
+      "expected": [],
+      "rubric": "The software version is missing."
+    },
+    {
+      "id": "h53-15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál fue el pico de impacto medido por los sensores de las cajas de Willow?",
+      "expected": [],
+      "rubric": "No se publican las lecturas de los sensores."
+    },
+    {
+      "id": "h53-16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did the courier charge for checking the seals?",
+      "expected": [],
+      "rubric": "There is no fee stated."
+    },
+    {
+      "id": "h53-17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué temperatura máxima autoriza el museo en la sala de recepción?",
+      "expected": [],
+      "rubric": "Se especifica la humedad, pero falta la temperatura máxima."
+    },
+    {
+      "id": "h53-18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many chipped bowls did we photograph for the Willow loan?",
+      "expected": [],
+      "rubric": "No count of chipped bowls is given."
+    },
+    {
+      "id": "h53-19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué idioma debo hacer la demostración de siete minutos?",
+      "expected": [],
+      "rubric": "Los requisitos lingüísticos de los informes no indican el idioma de la demostración."
+    },
+    {
+      "id": "h53-20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the insurance value of the 18 bowls in Willow?",
+      "expected": [],
+      "rubric": "No insured amount appears."
+    },
+    {
+      "id": "h53-21",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿De qué material era la protección reutilizable de los cuencos de Willow?",
+      "expected": [
+        {
+          "name": "Portfolio_loan.pdf",
+          "page": 2,
+          "text": "reusable foam"
+        }
+      ],
+      "rubric": "Espuma reutilizable."
+    },
+    {
+      "id": "h53-22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How long will I have for the demonstration at the interview?",
+      "expected": [
+        {
+          "name": "Preparacion_panel.pdf",
+          "page": 2,
+          "text": "demostración de siete minutos"
+        }
+      ],
+      "rubric": "Seven minutes."
+    },
+    {
+      "id": "h53-23",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué exposición se aplazó durante las obras según mi currículum?",
+      "expected": [
+        {
+          "name": "CV_museum.pdf",
+          "page": 2,
+          "text": "display of glasswork"
+        }
+      ],
+      "rubric": "La exposición de vidrio."
+    },
+    {
+      "id": "h53-24",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What does the museum provide to help describe glazes in reports?",
+      "expected": [
+        {
+          "name": "Oferta_registro.pdf",
+          "page": 1,
+          "text": "facilita un glosario"
+        }
+      ],
+      "rubric": "A glossary."
+    }
+  ]
+}

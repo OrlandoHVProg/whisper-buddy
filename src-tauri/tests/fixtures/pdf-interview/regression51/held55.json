@@ -1,0 +1,360 @@
+{
+  "documents": [
+    {
+      "name": "Resume_subtitles.pdf",
+      "pages": [
+        "Accessibility editor, Lantern Stage. I subtitled 14 documentaries in my first season and coordinated a remote team in two time zones.\nMy delivery languages were Portuguese and Spanish. I reviewed translations against the director's cut before each festival screening.\nFor the evening previews I operated the caption console from the front row.",
+        "I built a glossary of 85 sailing terms for the film Night Ferry. A retired navigator reviewed it with me.\nFor that production I exported captions in WebVTT and kept the timing sheets in a separate folder.\nOn a later comedy I used a bell icon to mark the start of each musical interlude."
+      ]
+    },
+    {
+      "name": "Oferta_accesibilidad.pdf",
+      "pages": [
+        "Oferta para coordinación de subtítulos accesibles. Se valorará haber subtitulado al menos doce documentales en una temporada.\nLas entregas habituales tienen dos idiomas, español e italiano. El equipo trabaja a distancia desde tres husos horarios.\nEn el primer mes se revisan traducciones y se comprueba la sincronía con el montaje final.",
+        "Condiciones de entrega. El paquete del festival solo admite subtítulos en formato SRT.\nLa prueba en sala debe mantener un máximo de 38 caracteres por línea. Cada subtítulo debe permanecer visible al menos dos segundos.\nLos nombres de los hablantes se escriben entre corchetes cuando sus voces vienen de fuera de plano."
+      ]
+    },
+    {
+      "name": "Test_screening.pdf",
+      "pages": [
+        "Test screening report, Paper Moons. The longest line had 36 characters. The shortest caption stayed on screen for 1.5 seconds.\nOffscreen speakers were identified by names in parentheses. A reviewer asked for a pause after the opening sequence.\nWe screened the film with the original sound mix in the smaller auditorium.",
+        "Feedback from the Paper Moons preview. Nine viewers joined the discussion. Four raised concerns about the speed of the opening captions.\nThe moderator collected comments on blue index cards and passed them to the editor.\nWe agreed to test an extra line break in the final scene. The revised cut has not yet been screened."
+      ]
+    },
+    {
+      "name": "Guia_practica.pdf",
+      "pages": [
+        "Guía para la entrevista práctica. Trae un glosario técnico con al menos cien términos de una misma especialidad.\nPara la parte de investigación, describe una sesión de comentarios en la que participaran entre ocho y diez espectadores.\nReserva un minuto para resumir los desacuerdos del grupo sin identificar a nadie.",
+        "En el ejercicio de moderación se recomienda recoger las opiniones de los asistentes en tarjetas de cartulina.\nEl tribunal pide separar las sugerencias pendientes de los cambios ya verificados.\nLa prueba termina con una lectura individual de una escena de animación. Se permite consultar un diccionario en papel."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h55-01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Me bastan los documentales que subtitulé en mi primera temporada para el criterio de la oferta?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 1,
+          "text": "subtitled 14 documentaries"
+        },
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 1,
+          "text": "al menos doce documentales"
+        }
+      ],
+      "rubric": "Sí, catorce superan el mínimo de doce."
+    },
+    {
+      "id": "h55-02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Which delivery language do my previous role and the coordination job have in common?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 1,
+          "text": "Portuguese and Spanish"
+        },
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 1,
+          "text": "español e italiano"
+        }
+      ],
+      "rubric": "Spanish is the overlap between Portuguese and Spanish, and Spanish and Italian."
+    },
+    {
+      "id": "h55-03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos husos horarios más cubre el equipo de la oferta que el que coordiné en mi empleo anterior?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 1,
+          "text": "two time zones"
+        },
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 1,
+          "text": "tres husos horarios"
+        }
+      ],
+      "rubric": "A uno más, de dos a tres."
+    },
+    {
+      "id": "h55-04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Can I submit the Night Ferry caption export to the festival in its existing format?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 2,
+          "text": "in WebVTT"
+        },
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 2,
+          "text": "formato SRT"
+        }
+      ],
+      "rubric": "No, WebVTT is different from the required SRT format."
+    },
+    {
+      "id": "h55-05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántas entradas tendría que añadir al glosario de navegación para llevarlo a la entrevista práctica?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 2,
+          "text": "85 sailing terms"
+        },
+        {
+          "name": "Guia_practica.pdf",
+          "page": 1,
+          "text": "al menos cien términos"
+        }
+      ],
+      "rubric": "Quince términos para pasar de 85 a 100."
+    },
+    {
+      "id": "h55-06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How close did the longest line at the Paper Moons screening come to the job's character limit?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 1,
+          "text": "36 characters"
+        },
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 2,
+          "text": "38 caracteres por línea"
+        }
+      ],
+      "rubric": "36 out of 38 characters, two below the ceiling."
+    },
+    {
+      "id": "h55-07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuánto tiempo hay que añadir al subtítulo más breve de Paper Moons para respetar la duración mínima de entrega?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 1,
+          "text": "1.5 seconds"
+        },
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 2,
+          "text": "al menos dos segundos"
+        }
+      ],
+      "rubric": "Medio segundo, de 1,5 a 2 segundos."
+    },
+    {
+      "id": "h55-08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How should I change the punctuation around offscreen speakers' names in the screening sample to meet the vacancy rules?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 1,
+          "text": "names in parentheses"
+        },
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 2,
+          "text": "entre corchetes"
+        }
+      ],
+      "rubric": "Replace parentheses with square brackets."
+    },
+    {
+      "id": "h55-09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿El número de espectadores del coloquio de Paper Moons encaja en el intervalo de la guía de investigación?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 2,
+          "text": "Nine viewers"
+        },
+        {
+          "name": "Guia_practica.pdf",
+          "page": 1,
+          "text": "entre ocho y diez espectadores"
+        }
+      ],
+      "rubric": "Sí, nueve está entre ocho y diez."
+    },
+    {
+      "id": "h55-10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Did the Paper Moons moderator use the feedback medium recommended in the interview guide?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 2,
+          "text": "blue index cards"
+        },
+        {
+          "name": "Guia_practica.pdf",
+          "page": 2,
+          "text": "tarjetas de cartulina"
+        }
+      ],
+      "rubric": "Yes, index cards correspond to the suggested cards."
+    },
+    {
+      "id": "h55-11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuántos de los catorce documentales tenían diálogos en italiano?",
+      "expected": [],
+      "rubric": "No se indica el idioma original de esos documentales."
+    },
+    {
+      "id": "h55-12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What rate per finished minute does the festival coordination role pay?",
+      "expected": [],
+      "rubric": "There is no rate specified."
+    },
+    {
+      "id": "h55-13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué nombre tenía el navegante que revisó el glosario técnico?",
+      "expected": [],
+      "rubric": "El navegante no está identificado."
+    },
+    {
+      "id": "h55-14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many days did it take to prepare the Night Ferry captions?",
+      "expected": [],
+      "rubric": "The duration of the work is missing."
+    },
+    {
+      "id": "h55-15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué velocidad de lectura máxima en palabras por minuto permite el festival?",
+      "expected": [],
+      "rubric": "La duración y la longitud no especifican un límite de palabras por minuto."
+    },
+    {
+      "id": "h55-16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many offscreen speakers appeared in Paper Moons?",
+      "expected": [],
+      "rubric": "The report gives punctuation but no count of speakers."
+    },
+    {
+      "id": "h55-17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué aforo tenía la sala pequeña del pase de prueba?",
+      "expected": [],
+      "rubric": "El tamaño relativo y el grupo del coloquio no indican el aforo."
+    },
+    {
+      "id": "h55-18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the title of the comedy where I used a bell icon?",
+      "expected": [],
+      "rubric": "The comedy has no title listed."
+    },
+    {
+      "id": "h55-19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué fecha está previsto el siguiente pase del montaje revisado de Paper Moons?",
+      "expected": [],
+      "rubric": "No hay fecha prevista en el informe."
+    },
+    {
+      "id": "h55-20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many people sit on the panel for my practical interview?",
+      "expected": [],
+      "rubric": "The panel size is not stated."
+    },
+    {
+      "id": "h55-21",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿De qué color eran las tarjetas que se usaron en el coloquio de Paper Moons?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 2,
+          "text": "blue index cards"
+        }
+      ],
+      "rubric": "Azules."
+    },
+    {
+      "id": "h55-22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What reference book can I consult during the individual reading?",
+      "expected": [
+        {
+          "name": "Guia_practica.pdf",
+          "page": 2,
+          "text": "diccionario en papel"
+        }
+      ],
+      "rubric": "A paper dictionary."
+    },
+    {
+      "id": "h55-23",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué símbolo usé en la comedia para señalar el comienzo de la música?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 2,
+          "text": "a bell icon"
+        }
+      ],
+      "rubric": "Una campana."
+    },
+    {
+      "id": "h55-24",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What does the team check against the final cut in the first month of the role?",
+      "expected": [
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 1,
+          "text": "la sincronía con el montaje final"
+        }
+      ],
+      "rubric": "Synchronization."
+    }
+  ]
+}

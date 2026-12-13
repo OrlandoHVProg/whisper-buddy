@@ -2,9 +2,11 @@
 
 [English](pdf-retrieval.en.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
+[Cambios y mediciones de la 0.1.51 local](validacion-mac-0.1.51.md)
+
 ## Recuperación en entrevistas con `03e9566`
 
-La versión instalada acertó **118/140 (84,3 %)** en siete tandas inéditas. Recuperó las dos partes de 62/70 comparaciones y se abstuvo correctamente en 56/70 ausencias. Los controles directos dieron 20/28. Las cuatro primeras tandas obtuvieron 14, 18, 19 y 14 sobre 20. Las tres siguientes superaron el criterio en un bloque independiente con el **mismo ejecutable**.
+La 0.1.50 acertó **118/140 (84,3 %)** en siete tandas inéditas. Recuperó las dos partes de 62/70 comparaciones y se abstuvo correctamente en 56/70 ausencias. Los controles directos dieron 20/28. Las cuatro primeras tandas obtuvieron 14, 18, 19 y 14 sobre 20. Las tres siguientes superaron el criterio en un bloque independiente con el **mismo ejecutable**.
 
 Las tres últimas tandas dieron **17/20, 16/20, 20/20**, en total **53/60**, con 27/30 comparaciones completas y 26/30 abstenciones correctas. En las preguntas en español obtuvo 26/30 y en inglés 27/30. Los controles directos dieron 10/12. En la serie completa, la mediana de pasajes por comparación pasó de tres a seis. El máximo es de ocho extractos cuando hay al menos cuatro archivos, con un límite conjunto de 7.200 caracteres.
 

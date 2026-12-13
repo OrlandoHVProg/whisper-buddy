@@ -1,0 +1,388 @@
+{
+  "documents": [
+    {
+      "name": "Oferta_Editorial.pdf",
+      "pages": [
+        "Vacante de coordinación editorial para libros ilustrados.\nEl calendario anual incluye 16 novedades.\nSe requiere experiencia negociando derechos de traducción al italiano.\nLa editorial trabaja con dos imprentas regionales.\nLa prueba de corrección asigna veinte minutos por capítulo.",
+        "Responsabilidades de distribución y promoción.\nLa meta es colocar cada título en 35 librerías independientes.\nEl puesto exige coordinar al menos tres presentaciones por temporada.\nLos ejemplares de prensa se envían antes de la preventa.\nLa propuesta comercial debe incluir una tirada inicial de 900 ejemplares."
+      ]
+    },
+    {
+      "name": "Publishing_CV.pdf",
+      "pages": [
+        "I led the illustrated book programme at a small publisher.\nI took 19 new titles to publication in one year.\nI negotiated translation rights for the Italian edition of a picture book.\nI developed a checklist for reviewing page proofs.\nMy biggest advance payment to an illustrator was 400 euros.",
+        "At my next imprint I managed events and retail outreach.\nOur latest title reached 41 independent bookshops.\nI coordinated two launch events per season.\nI started a monthly newsletter for booksellers.\nWe sold 260 books at the autumn fair."
+      ]
+    },
+    {
+      "name": "Panel_Preparation.pdf",
+      "pages": [
+        "The panel will ask about a difficult production decision.\nBring an example of a change that reduced paper waste.\nShow the longest delay caused by a colour correction.\nThe interview starts with a silent reading exercise.\nPrepare a comparison of sales at the two seasonal fairs.",
+        "Practice material for the second round.\nThe sample chapter took 26 minutes to proofread in rehearsal.\nThe mock sales pitch proposed a first print run of 750 copies.\nThe panel wants to hear how my largest illustrator advance compared with the collection ceiling.\nBring one bound copy for the interview chair."
+      ]
+    },
+    {
+      "name": "Balance_de_coleccion.pdf",
+      "pages": [
+        "Balance de producción de la colección de cuentos.\nAl reducir los márgenes de corte ahorramos papel.\nLa corrección del azul provocó el retraso máximo de cinco días.\nEl tope para el anticipo inicial de ilustración era de 500 euros.\nLa encuadernación elegida fue de tapa dura.",
+        "Resultados del circuito de ferias y promoción.\nEn la feria de primavera vendimos 315 libros.\nNuestro expositor ganó el premio al diseño más accesible.\nEl principal canal de promoción fue la radio universitaria."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "gamma-01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Puedo respaldar con mi CV la negociación de derechos para el idioma concreto que pide la oferta?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 1,
+          "text": "Se requiere experiencia negociando derechos de traducción al italiano"
+        },
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 1,
+          "text": "I negotiated translation rights for the Italian edition of a picture book"
+        }
+      ]
+    },
+    {
+      "id": "gamma-02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How far above or below the vacancy's independent bookshop target was my latest title?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 2,
+          "text": "La meta es colocar cada título en 35 librerías independientes"
+        },
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 2,
+          "text": "Our latest title reached 41 independent bookshops"
+        }
+      ]
+    },
+    {
+      "id": "gamma-03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué me pedirán sobre el desperdicio de papel y qué ajuste de producción de la colección puedo explicar?",
+      "expected": [
+        {
+          "name": "Panel_Preparation.pdf",
+          "page": 1,
+          "text": "Bring an example of a change that reduced paper waste"
+        },
+        {
+          "name": "Balance_de_coleccion.pdf",
+          "page": 1,
+          "text": "Al reducir los márgenes de corte ahorramos papel"
+        }
+      ]
+    },
+    {
+      "id": "gamma-04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "By how much would I need to speed up my proofing rehearsal to meet the time allowed for a chapter?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 1,
+          "text": "La prueba de corrección asigna veinte minutos por capítulo"
+        },
+        {
+          "name": "Panel_Preparation.pdf",
+          "page": 2,
+          "text": "The sample chapter took 26 minutes to proofread in rehearsal"
+        }
+      ]
+    },
+    {
+      "id": "gamma-05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué margen había entre mi mayor anticipo a un ilustrador y el tope de la colección?",
+      "expected": [
+        {
+          "name": "Balance_de_coleccion.pdf",
+          "page": 1,
+          "text": "El tope para el anticipo inicial de ilustración era de 500 euros"
+        },
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 1,
+          "text": "My biggest advance payment to an illustrator was 400 euros"
+        }
+      ]
+    },
+    {
+      "id": "gamma-06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many additional launches per season would I have to handle compared with my previous events role?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 2,
+          "text": "El puesto exige coordinar al menos tres presentaciones por temporada"
+        },
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 2,
+          "text": "I coordinated two launch events per season"
+        }
+      ]
+    },
+    {
+      "id": "gamma-07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos libros más se vendieron en primavera según el balance que en otoño según mi CV?",
+      "expected": [
+        {
+          "name": "Balance_de_coleccion.pdf",
+          "page": 2,
+          "text": "En la feria de primavera vendimos 315 libros"
+        },
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 2,
+          "text": "We sold 260 books at the autumn fair"
+        }
+      ]
+    },
+    {
+      "id": "gamma-08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What colour correction delay was I asked to discuss, and what happened in the story collection?",
+      "expected": [
+        {
+          "name": "Panel_Preparation.pdf",
+          "page": 1,
+          "text": "Show the longest delay caused by a colour correction"
+        },
+        {
+          "name": "Balance_de_coleccion.pdf",
+          "page": 1,
+          "text": "La corrección del azul provocó el retraso máximo de cinco días"
+        }
+      ]
+    },
+    {
+      "id": "gamma-09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cuántos ejemplares faltaron en la tirada que propuse durante el ensayo para llegar a la cifra de la oferta?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 2,
+          "text": "La propuesta comercial debe incluir una tirada inicial de 900 ejemplares"
+        },
+        {
+          "name": "Panel_Preparation.pdf",
+          "page": 2,
+          "text": "The mock sales pitch proposed a first print run of 750 copies"
+        }
+      ]
+    },
+    {
+      "id": "gamma-10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What was my annual output of new books against the publishing schedule for this role?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 1,
+          "text": "El calendario anual incluye 16 novedades"
+        },
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 1,
+          "text": "I took 19 new titles to publication in one year"
+        }
+      ]
+    },
+    {
+      "id": "gamma-11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué mes firmé el contrato de traducción al italiano?",
+      "expected": []
+    },
+    {
+      "id": "gamma-12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How much did it cost to send the press copies?",
+      "expected": []
+    },
+    {
+      "id": "gamma-13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuál fue el porcentaje de devoluciones de las librerías independientes?",
+      "expected": []
+    },
+    {
+      "id": "gamma-14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many illustrators would report to me in the new role?",
+      "expected": []
+    },
+    {
+      "id": "gamma-15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto papel ahorramos en kilos al cambiar los márgenes?",
+      "expected": []
+    },
+    {
+      "id": "gamma-16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which typeface did we use on the book covers?",
+      "expected": []
+    },
+    {
+      "id": "gamma-17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto costó alquilar el puesto en la feria de otoño?",
+      "expected": []
+    },
+    {
+      "id": "gamma-18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "How many chapters will I have to proofread during the test?",
+      "expected": []
+    },
+    {
+      "id": "gamma-19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué descuento se ofreció en la preventa del último libro?",
+      "expected": []
+    },
+    {
+      "id": "gamma-20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What was the open rate of my bookseller newsletter?",
+      "expected": []
+    },
+    {
+      "id": "gamma-21",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Con cuántas imprentas regionales colabora la editorial?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 1,
+          "text": "La editorial trabaja con dos imprentas regionales"
+        }
+      ]
+    },
+    {
+      "id": "gamma-22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "When should review copies go out relative to pre-orders?",
+      "expected": [
+        {
+          "name": "Oferta_Editorial.pdf",
+          "page": 2,
+          "text": "Los ejemplares de prensa se envían antes de la preventa"
+        }
+      ]
+    },
+    {
+      "id": "gamma-23",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué herramienta de revisión preparé para comprobar las pruebas de imprenta?",
+      "expected": [
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 1,
+          "text": "I developed a checklist for reviewing page proofs"
+        }
+      ]
+    },
+    {
+      "id": "gamma-24",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What regular publication did I start for retailers?",
+      "expected": [
+        {
+          "name": "Publishing_CV.pdf",
+          "page": 2,
+          "text": "I started a monthly newsletter for booksellers"
+        }
+      ]
+    },
+    {
+      "id": "gamma-25",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué ejercicio abre la entrevista según la guía del panel?",
+      "expected": [
+        {
+          "name": "Panel_Preparation.pdf",
+          "page": 1,
+          "text": "The interview starts with a silent reading exercise"
+        }
+      ]
+    },
+    {
+      "id": "gamma-26",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many bound copies should I bring for the person chairing the interview?",
+      "expected": [
+        {
+          "name": "Panel_Preparation.pdf",
+          "page": 2,
+          "text": "Bring one bound copy for the interview chair"
+        }
+      ]
+    },
+    {
+      "id": "gamma-27",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué tipo de encuadernación usó la colección de cuentos?",
+      "expected": [
+        {
+          "name": "Balance_de_coleccion.pdf",
+          "page": 1,
+          "text": "La encuadernación elegida fue de tapa dura"
+        }
+      ]
+    },
+    {
+      "id": "gamma-28",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which promotional channel mattered most in the fairs report?",
+      "expected": [
+        {
+          "name": "Balance_de_coleccion.pdf",
+          "page": 2,
+          "text": "El principal canal de promoción fue la radio universitaria"
+        }
+      ]
+    }
+  ]
+}

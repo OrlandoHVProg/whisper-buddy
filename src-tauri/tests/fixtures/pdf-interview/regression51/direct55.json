@@ -1,0 +1,146 @@
+{
+  "documents": [
+    {
+      "name": "Resume_subtitles.pdf",
+      "pages": [
+        "Accessibility editor, Lantern Stage. I subtitled 14 documentaries in my first season and coordinated a remote team in two time zones.\nMy delivery languages were Portuguese and Spanish. I reviewed translations against the director's cut before each festival screening.\nFor the evening previews I operated the caption console from the front row.",
+        "I built a glossary of 85 sailing terms for the film Night Ferry. A retired navigator reviewed it with me.\nFor that production I exported captions in WebVTT and kept the timing sheets in a separate folder.\nOn a later comedy I used a bell icon to mark the start of each musical interlude."
+      ]
+    },
+    {
+      "name": "Oferta_accesibilidad.pdf",
+      "pages": [
+        "Oferta para coordinación de subtítulos accesibles. Se valorará haber subtitulado al menos doce documentales en una temporada.\nLas entregas habituales tienen dos idiomas, español e italiano. El equipo trabaja a distancia desde tres husos horarios.\nEn el primer mes se revisan traducciones y se comprueba la sincronía con el montaje final.",
+        "Condiciones de entrega. El paquete del festival solo admite subtítulos en formato SRT.\nLa prueba en sala debe mantener un máximo de 38 caracteres por línea. Cada subtítulo debe permanecer visible al menos dos segundos.\nLos nombres de los hablantes se escriben entre corchetes cuando sus voces vienen de fuera de plano."
+      ]
+    },
+    {
+      "name": "Test_screening.pdf",
+      "pages": [
+        "Test screening report, Paper Moons. The longest line had 36 characters. The shortest caption stayed on screen for 1.5 seconds.\nOffscreen speakers were identified by names in parentheses. A reviewer asked for a pause after the opening sequence.\nWe screened the film with the original sound mix in the smaller auditorium.",
+        "Feedback from the Paper Moons preview. Nine viewers joined the discussion. Four raised concerns about the speed of the opening captions.\nThe moderator collected comments on blue index cards and passed them to the editor.\nWe agreed to test an extra line break in the final scene. The revised cut has not yet been screened."
+      ]
+    },
+    {
+      "name": "Guia_practica.pdf",
+      "pages": [
+        "Guía para la entrevista práctica. Trae un glosario técnico con al menos cien términos de una misma especialidad.\nPara la parte de investigación, describe una sesión de comentarios en la que participaran entre ocho y diez espectadores.\nReserva un minuto para resumir los desacuerdos del grupo sin identificar a nadie.",
+        "En el ejercicio de moderación se recomienda recoger las opiniones de los asistentes en tarjetas de cartulina.\nEl tribunal pide separar las sugerencias pendientes de los cambios ya verificados.\nLa prueba termina con una lectura individual de una escena de animación. Se permite consultar un diccionario en papel."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "h55-25",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Desde dónde manejaba la consola de subtítulos en los preestrenos nocturnos?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 1,
+          "text": "from the front row"
+        }
+      ],
+      "rubric": "Desde la primera fila."
+    },
+    {
+      "id": "h55-26",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How long should I spend summarising differences of opinion in the interview?",
+      "expected": [
+        {
+          "name": "Guia_practica.pdf",
+          "page": 1,
+          "text": "Reserva un minuto"
+        }
+      ],
+      "rubric": "One minute."
+    },
+    {
+      "id": "h55-27",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuántos espectadores plantearon dudas sobre la velocidad de los subtítulos iniciales?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 2,
+          "text": "Four raised concerns"
+        }
+      ],
+      "rubric": "Cuatro."
+    },
+    {
+      "id": "h55-28",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which type of scene is used for the last reading exercise?",
+      "expected": [
+        {
+          "name": "Guia_practica.pdf",
+          "page": 2,
+          "text": "escena de animación"
+        }
+      ],
+      "rubric": "Animation."
+    },
+    {
+      "id": "h55-29",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué acordaron probar en la última escena de Paper Moons?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 2,
+          "text": "extra line break"
+        }
+      ],
+      "rubric": "Un salto de línea adicional."
+    },
+    {
+      "id": "h55-30",
+      "lang": "en",
+      "kind": "positive",
+      "question": "What is the only subtitle file format the festival package supports?",
+      "expected": [
+        {
+          "name": "Oferta_accesibilidad.pdf",
+          "page": 2,
+          "text": "formato SRT"
+        }
+      ],
+      "rubric": "SRT."
+    },
+    {
+      "id": "h55-31",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué mezcla de sonido se usó en la sala pequeña?",
+      "expected": [
+        {
+          "name": "Test_screening.pdf",
+          "page": 1,
+          "text": "original sound mix"
+        }
+      ],
+      "rubric": "La mezcla original."
+    },
+    {
+      "id": "h55-32",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Who helped me review the glossary for Night Ferry?",
+      "expected": [
+        {
+          "name": "Resume_subtitles.pdf",
+          "page": 2,
+          "text": "retired navigator"
+        }
+      ],
+      "rubric": "A retired navigator."
+    }
+  ]
+}

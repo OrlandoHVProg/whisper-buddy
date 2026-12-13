@@ -1,0 +1,388 @@
+{
+  "documents": [
+    {
+      "name": "Oferta_Archivo_sonoro.pdf",
+      "pages": [
+        "El archivo busca a quien coordine la recuperación de programas de radio.\nEl objetivo semanal es digitalizar 45 cintas.\nSe exige experiencia con carretes de un cuarto de pulgada.\nEl laboratorio abre de martes a sábado.\nSe requiere preparar dos copias de conservación por grabación.",
+        "El puesto incluye dar acceso a la colección educativa.\nLas consultas escolares deben resolverse en 48 horas.\nSe espera impartir un taller mensual a docentes.\nLa sede reserva los jueves para visitas escolares.\nEl catálogo exige un resumen de hasta 80 palabras por episodio."
+      ]
+    },
+    {
+      "name": "CV_Audio_Collections.pdf",
+      "pages": [
+        "I supervised a small sound archive for a community station.\nOur digitisation rate reached 52 tapes per week.\nI restored quarter-inch reel recordings.\nMy first job involved repairing cassette players.\nWe trained six volunteers to inspect tape splices.",
+        "I ran the education desk for two seasons.\nI answered school enquiries within 36 hours.\nI taught three teacher workshops a month.\nI developed listening exercises for primary school pupils.\nMy presentation on oral history lasted 25 minutes."
+      ]
+    },
+    {
+      "name": "Preparacion_entrevista.pdf",
+      "pages": [
+        "Preparación para la prueba de sonido.\nLa demostración debe incluir un ejemplo de corrección de velocidad.\nLlevar un registro de la limpieza de cabezales.\nEl panel quiere ver cómo se enseña a revisar empalmes.\nSe dispone de diez minutos para reproducir muestras.",
+        "Consejos para la parte de divulgación.\nLa exposición sobre historia oral tendrá un límite de 15 minutos.\nConviene explicar cómo se eligieron las voces para la muestra.\nLlevar el guion impreso por duplicado."
+      ]
+    },
+    {
+      "name": "Radio_Portfolio.pdf",
+      "pages": [
+        "Preservation project at an independent radio workshop.\nWe kept three preservation copies of each recording.\nMy demo fixes the playback speed of a slow recording.\nI logged head cleaning in a maintenance diary.\nThe project rescued the complete dawn news series.",
+        "Highlights from my public listening exhibition.\nEach episode description contained 65 words.\nWe chose voices to represent contrasting regional accents.\nListeners borrowed headphones from the information desk."
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-01",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Por cuánto superaba mi ritmo semanal del CV el objetivo de digitalización de la oferta?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 1,
+          "text": "El objetivo semanal es digitalizar 45 cintas"
+        },
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 1,
+          "text": "Our digitisation rate reached 52 tapes per week"
+        }
+      ]
+    },
+    {
+      "id": "alpha-02",
+      "lang": "en",
+      "kind": "compare",
+      "question": "Does my résumé show experience with the exact reel size required by the sound archive?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 1,
+          "text": "Se exige experiencia con carretes de un cuarto de pulgada"
+        },
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 1,
+          "text": "I restored quarter-inch reel recordings"
+        }
+      ]
+    },
+    {
+      "id": "alpha-03",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con cuántas horas de margen respondía a los colegios frente al plazo del puesto?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 2,
+          "text": "Las consultas escolares deben resolverse en 48 horas"
+        },
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 2,
+          "text": "I answered school enquiries within 36 hours"
+        }
+      ]
+    },
+    {
+      "id": "alpha-04",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many more teacher workshops did I deliver per month than the vacancy calls for?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 2,
+          "text": "Se espera impartir un taller mensual a docentes"
+        },
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 2,
+          "text": "I taught three teacher workshops a month"
+        }
+      ]
+    },
+    {
+      "id": "alpha-05",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Con qué ejemplo de mi portafolio cubriría la corrección que me piden demostrar en la prueba de sonido?",
+      "expected": [
+        {
+          "name": "Preparacion_entrevista.pdf",
+          "page": 1,
+          "text": "La demostración debe incluir un ejemplo de corrección de velocidad"
+        },
+        {
+          "name": "Radio_Portfolio.pdf",
+          "page": 1,
+          "text": "My demo fixes the playback speed of a slow recording"
+        }
+      ]
+    },
+    {
+      "id": "alpha-06",
+      "lang": "en",
+      "kind": "compare",
+      "question": "What selection decision should I explain at the interview, and how did we make that choice in the exhibition?",
+      "expected": [
+        {
+          "name": "Preparacion_entrevista.pdf",
+          "page": 2,
+          "text": "Conviene explicar cómo se eligieron las voces para la muestra"
+        },
+        {
+          "name": "Radio_Portfolio.pdf",
+          "page": 2,
+          "text": "We chose voices to represent contrasting regional accents"
+        }
+      ]
+    },
+    {
+      "id": "alpha-07",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Qué pide el panel sobre los empalmes y a cuántas personas enseñé esa tarea según mi CV?",
+      "expected": [
+        {
+          "name": "Preparacion_entrevista.pdf",
+          "page": 1,
+          "text": "El panel quiere ver cómo se enseña a revisar empalmes"
+        },
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 1,
+          "text": "We trained six volunteers to inspect tape splices"
+        }
+      ]
+    },
+    {
+      "id": "alpha-08",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How many minutes must I cut from the oral history presentation in my résumé to fit the interview limit?",
+      "expected": [
+        {
+          "name": "Preparacion_entrevista.pdf",
+          "page": 2,
+          "text": "La exposición sobre historia oral tendrá un límite de 15 minutos"
+        },
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 2,
+          "text": "My presentation on oral history lasted 25 minutes"
+        }
+      ]
+    },
+    {
+      "id": "alpha-09",
+      "lang": "es",
+      "kind": "compare",
+      "question": "¿Cómo se compara el número de copias de conservación del proyecto de radio con el mínimo de la oferta?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 1,
+          "text": "Se requiere preparar dos copias de conservación por grabación"
+        },
+        {
+          "name": "Radio_Portfolio.pdf",
+          "page": 1,
+          "text": "We kept three preservation copies of each recording"
+        }
+      ]
+    },
+    {
+      "id": "alpha-10",
+      "lang": "en",
+      "kind": "compare",
+      "question": "How far below the cataloguing word limit were the episode descriptions in my exhibition?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 2,
+          "text": "El catálogo exige un resumen de hasta 80 palabras por episodio"
+        },
+        {
+          "name": "Radio_Portfolio.pdf",
+          "page": 2,
+          "text": "Each episode description contained 65 words"
+        }
+      ]
+    },
+    {
+      "id": "alpha-11",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué sueldo anual ofrece el archivo sonoro?",
+      "expected": []
+    },
+    {
+      "id": "alpha-12",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which brand of tape deck did I use for the restoration work?",
+      "expected": []
+    },
+    {
+      "id": "alpha-13",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Durante cuántas semanas se impartió la formación de los voluntarios?",
+      "expected": []
+    },
+    {
+      "id": "alpha-14",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What is the maximum class size for the teacher workshops?",
+      "expected": []
+    },
+    {
+      "id": "alpha-15",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Qué día del mes se celebra la entrevista?",
+      "expected": []
+    },
+    {
+      "id": "alpha-16",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Who funded the public listening exhibition?",
+      "expected": []
+    },
+    {
+      "id": "alpha-17",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿En qué ciudad estaba la emisora de mi primer trabajo?",
+      "expected": []
+    },
+    {
+      "id": "alpha-18",
+      "lang": "en",
+      "kind": "absent",
+      "question": "Which file format is mandatory for each preservation copy?",
+      "expected": []
+    },
+    {
+      "id": "alpha-19",
+      "lang": "es",
+      "kind": "absent",
+      "question": "¿Cuánto se cobraba por alquilar los auriculares en la muestra?",
+      "expected": []
+    },
+    {
+      "id": "alpha-20",
+      "lang": "en",
+      "kind": "absent",
+      "question": "What sample rate did I use when digitising the dawn news recordings?",
+      "expected": []
+    },
+    {
+      "id": "alpha-21",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué días abre el laboratorio del puesto?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 1,
+          "text": "El laboratorio abre de martes a sábado"
+        }
+      ]
+    },
+    {
+      "id": "alpha-22",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Which weekday is set aside for school visits?",
+      "expected": [
+        {
+          "name": "Oferta_Archivo_sonoro.pdf",
+          "page": 2,
+          "text": "La sede reserva los jueves para visitas escolares"
+        }
+      ]
+    },
+    {
+      "id": "alpha-23",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué aparatos reparaba en mi primer empleo?",
+      "expected": [
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 1,
+          "text": "My first job involved repairing cassette players"
+        }
+      ]
+    },
+    {
+      "id": "alpha-24",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Who were the listening exercises in my résumé designed for?",
+      "expected": [
+        {
+          "name": "CV_Audio_Collections.pdf",
+          "page": 2,
+          "text": "I developed listening exercises for primary school pupils"
+        }
+      ]
+    },
+    {
+      "id": "alpha-25",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Cuánto tiempo tengo para reproducir muestras en la prueba?",
+      "expected": [
+        {
+          "name": "Preparacion_entrevista.pdf",
+          "page": 1,
+          "text": "Se dispone de diez minutos para reproducir muestras"
+        }
+      ]
+    },
+    {
+      "id": "alpha-26",
+      "lang": "en",
+      "kind": "positive",
+      "question": "How many printed copies of the script should I bring?",
+      "expected": [
+        {
+          "name": "Preparacion_entrevista.pdf",
+          "page": 2,
+          "text": "Llevar el guion impreso por duplicado"
+        }
+      ]
+    },
+    {
+      "id": "alpha-27",
+      "lang": "es",
+      "kind": "positive",
+      "question": "¿Qué serie logró rescatar completa el proyecto de conservación?",
+      "expected": [
+        {
+          "name": "Radio_Portfolio.pdf",
+          "page": 1,
+          "text": "The project rescued the complete dawn news series"
+        }
+      ]
+    },
+    {
+      "id": "alpha-28",
+      "lang": "en",
+      "kind": "positive",
+      "question": "Where could exhibition visitors borrow headphones?",
+      "expected": [
+        {
+          "name": "Radio_Portfolio.pdf",
+          "page": 2,
+          "text": "Listeners borrowed headphones from the information desk"
+        }
+      ]
+    }
+  ]
+}

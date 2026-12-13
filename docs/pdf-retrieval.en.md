@@ -2,9 +2,11 @@
 
 [Español](pdf-retrieval.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
+[Changes and results for local 0.1.51](validacion-mac-0.1.51.en.md)
+
 ## Interview retrieval with `03e9566`
 
-The installed build scored **118/140 (84.3%)** on seven unseen sets, with 62/70 complete comparisons and 56/70 correct abstentions. Separate direct controls scored 20/28. The first four sets scored 14, 18, 19 and 14 out of 20. The next three met the threshold in a full independent block with the **same executable**.
+Version 0.1.50 scored **118/140 (84.3%)** on seven unseen sets, with 62/70 complete comparisons and 56/70 correct abstentions. Separate direct controls scored 20/28. The first four sets scored 14, 18, 19 and 14 out of 20. The next three met the threshold in a full independent block with the **same executable**.
 
 The final three sets scored **17/20, 16/20, 20/20**, totaling **53/60**, with 27/30 complete comparisons and 26/30 correct abstentions. Spanish questions scored 26/30 and English questions scored 27/30. Direct controls scored 10/12. The median context for a comparison in the entire series grew from three to six passages. The limit is eight excerpts across at least four documents, with a combined budget of 7,200 characters.
 
