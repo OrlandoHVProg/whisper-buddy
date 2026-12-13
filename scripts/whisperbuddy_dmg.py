@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import stat
 import subprocess
 import tempfile
 
@@ -77,6 +78,11 @@ def check_contents(volume, config):
     require(all(item.is_dir() or item.is_file() for item in entries), "unexpected bundle item")
     require({item.relative_to(contents) for item in entries if item.is_file()} == manifest,
             "unexpected or missing bundle files")
+    # The update archive preserves modes from the mounted image. A private
+    # build umask must not prevent a second Mac account from launching it.
+    for item in [app, *entries]:
+        mode = 0o755 if item.is_dir() or item == contents / binary or item.suffix == ".dylib" else 0o644
+        require(stat.S_IMODE(item.stat().st_mode) == mode, "unexpected public bundle permissions")
     for relative in manifest:
         data = (contents / relative).read_bytes()
         if relative in resources:

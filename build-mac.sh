@@ -43,7 +43,16 @@ if [[ "${1:-}" == --local-delivery ]]; then
 else
   dmg="src-tauri/target/release/bundle/dmg/WhisperBuddy_${version}_aarch64.dmg"
   previous="$(stat -f '%i:%m:%z' "$dmg" 2>/dev/null || true)"
-  npm run tauri -- build "$@"
+  # A restrictive local umask must not turn the community DMG into an
+  # owner-only app. Tauri can reuse an executable from an earlier build.
+  (
+    umask 022
+    binary=src-tauri/target/release/whisperbuddy
+    if [[ -f "$binary" && ! -L "$binary" ]]; then
+      chmod 0755 "$binary"
+    fi
+    npm run tauri -- build "$@"
+  )
   if [[ -f "$dmg" && "$(stat -f '%i:%m:%z' "$dmg")" != "$previous" ]]; then
     python3 scripts/test-whisperbuddy-public-dmg.py
   fi
