@@ -1320,7 +1320,8 @@ impl SearchTerms {
         let descriptive = words.len() >= 2
             && !lower.contains('/')
             && (identifiers.is_empty() || (words.len() >= 4
-                && identifiers.iter().all(|word| word.starts_with(char::is_uppercase) && !word.contains('_'))
+                && identifiers.iter().all(|word| !word.contains('_') && (word.starts_with(char::is_uppercase)
+                    || word.as_bytes().iter().rev().take_while(|b| b.is_ascii_uppercase()).count() >= 2))
                 && super::graph_direction(query).is_none()));
         let implementation = descriptive && [
             "where ", "how does ", "which part", "what part", "in the code", "which function",
@@ -1341,7 +1342,7 @@ impl SearchTerms {
             "cada cuanto", "cuántos segundos", "how many seconds", "timeout", "duration", "intervalo"]
             .iter().any(|phrase| lower.contains(phrase));
         let creation = behavior && literal_words.iter().any(|w| matches!(w.as_str(),
-            "crear" | "crea" | "inicial" | "create" | "creates" | "initialize" | "initial" | "new"));
+            "crear" | "crea" | "inicial" | "nueva" | "nuevo" | "newly" | "create" | "creates" | "initialize" | "initial" | "new"));
         let mutation = behavior && literal_words.iter().any(|w| {
             ["extraig", "extraer", "extract", "recort", "trim", "truncate",
                 "cancel", "duplic", "dedup", "desapare"].iter().any(|stem| w.starts_with(stem))
@@ -1529,6 +1530,7 @@ impl SearchTerms {
             ("contien", &["contains", "has"]), ("contener", &["contains", "has"]),
             ("pertenec", &["belongs", "contains"]), ("opcional", &["option", "none"]),
             ("escritor", &["writer", "write"]), ("lectura", &["read", "input"]),
+            ("guardado", &["stored", "saved"]),
             ("encontrad", &["found"]), ("ausencia", &["absent", "none"]),
             ("comparar", &["compare", "cmp"]), ("igualdad", &["equal", "eq"]),
             ("coincide", &["matches", "match"]), ("intercambi", &["swap", "exchange"]),
@@ -1545,7 +1547,12 @@ impl SearchTerms {
             ("tramo", &["segment"]), ("relativ", &["relative", "join"]),
             ("absolut", &["absolute"]), ("dominio", &["domain", "host"]),
             ("servidor", &["server", "host"]), ("puerto", &["port"]),
-            ("protocolo", &["protocol", "scheme"]),
+            ("protocolo", &["protocol", "scheme"]), ("esquema", &["scheme", "schema"]),
+            ("enlace", &["link", "url"]), ("vista", &["view"]), ("menú", &["menu"]),
+            ("válid", &["valid"]), ("marca", &["mark", "tag"]),
+            ("recuper", &["get", "retrieve", "recover"]), ("texto", &["text"]),
+            ("mantien", &["retain", "keep"]),
+            ("consum", &["consume", "into"]),
             ("fragmento", &["fragment"]), ("origen", &["origin", "source"]),
             ("usuario", &["user"]), ("anfitri", &["host"]), ("redirec", &["redirect"]),
             ("analiz", &["parse", "analyze"]), ("resolv", &["resolve", "join"]),
@@ -1690,6 +1697,12 @@ impl SearchTerms {
                     if matches!(word.as_str(), "revisión" | "revision" | "revisiones" | "revisions") {
                         return seen_roots.insert("revis").then(|| vec![
                             "revis".into(), "review".into(), "version".into()]);
+                    }
+                    if calendar && word.starts_with("cita") {
+                        return Some(vec!["event".into(), "appointment".into()]);
+                    }
+                    if matches!(word.as_str(), "lectura" | "escritura") && lower.contains("lectura") && lower.contains("escritura") {
+                        return seen_roots.insert("io").then(|| vec!["io".into(), "read".into(), "write".into()]);
                     }
                     if calendar && (word.starts_with("meeting") || word.starts_with("reuni")) {
                         return seen_roots.insert("event").then(|| vec![
@@ -2034,12 +2047,39 @@ impl SearchTerms {
             if self.conditional && concepts > 0 && (prefix.contains(".starts_with(") || prefix.contains(".ends_with(")) {
                 operation = operation.max(24);
             }
+            if concepts > 0 && !self.duration && self.conditional && line.contains(" ? ") && line.contains(" : ") && line.contains(" = ")
+                && line.contains(" === ") && (line.contains("||") || line.matches(" === ").nth(1).is_some()) {
+                // A conditional initializer often chooses between current and replacement values.
+                operation = operation.max(24 + 6 * self.coverage(line).0.count_ones().min(3) as i32);
+            }
             if concepts >= 2 && !self.duration {
                 let initial = [": false", ": true", ": None", ": null", " = false", " = true"]
                     .iter().any(|value| prefix.contains(value));
                 if initial && self.creation {
                     operation = operation.max(16 * concepts.min(4) as i32);
                 }
+            }
+            if (self.technical || self.creation) && self.conditional && !self.duration && line.contains(": ") && line.contains(',') {
+                // In object initializers a quoted literal may precede the field that
+                // gets a default. Require a matching field outside the label.
+                let mut fields = 0u32;
+                let mut initial = false;
+                for property in line.split(',') {
+                    let Some((key, value)) = property.rsplit_once(':') else { continue };
+                    let key = key.split_whitespace().last().unwrap_or_default();
+                    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') { continue; }
+                    fields |= self.coverage(key).0;
+                    initial |= matches!(value.trim_start().split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next(),
+                        Some("false" | "true"));
+                }
+                let spread = line.contains("...") && (line.contains("return {") || line.contains("({") || line.contains("[..."));
+                if initial && fields != 0 && (spread || (self.creation && self.coverage("default").0 != 0)) {
+                    operation = operation.max(28 * self.coverage(line).0.count_ones().min(3) as i32);
+                }
+            }
+            if self.technical && self.conditional && line.contains("?.") && line.contains('(')
+                && self.coverage(line.rsplit_once("?.").map_or("", |(_, call)| call.split('(').next().unwrap_or_default())).0 != 0 {
+                operation = operation.max(22);
             }
             if self.normalization && concepts > 0 && [
                 ".normalize(", ".replace(", "lowercase(", "uppercase(", "LowerCase(",
@@ -2215,6 +2255,61 @@ impl SearchTerms {
     /// Reward distinctions present in just a few *permitted* passages. Using
     /// the shortlist avoids a second database scan and cannot count documents
     /// behind another meeting's grants. Require more than a lone rare word.
+    // A compact explanation can answer a behavior question more directly
+    // than a call site. Count each concept once across adjacent comment
+    // lines, using only the authorized shortlist to estimate specificity.
+    fn reference_score(&self, text: &str, frequencies: &[usize], total: usize) -> i32 {
+        let mut best = 0;
+        let mut previous = 0;
+        for line in text.lines().map(str::trim_start) {
+            if !line.starts_with("///") && !line.starts_with("//!") && !line.starts_with("* ") {
+                previous = 0;
+                continue;
+            }
+            let words = self.coverage(line).0;
+            let nearby = words | previous;
+            previous = words;
+            let concepts = nearby.count_ones();
+            if concepts < 2 { continue; }
+            let mut rare = 0;
+            let mut remaining = nearby;
+            while remaining != 0 {
+                let count = frequencies[remaining.trailing_zeros() as usize];
+                if count > 0 && count * 5 <= total { rare += 1; }
+                remaining &= remaining - 1;
+            }
+            best = best.max(8 * concepts.min(5) as i32 + 16 * rare.min(3));
+        }
+        best
+    }
+
+    // Public conversions often differ only by direction or return type.
+    // Require a concept in the function name, not merely in its comments.
+    fn accessor_score(&self, hit: &super::ContextHit) -> i32 {
+        let Some(name) = hit.heading.as_deref() else { return 0 };
+        let first = hit.text.lines().next().unwrap_or_default().trim_start();
+        if !first.starts_with("pub fn ") || !first.contains(name) || self.coverage(name).0 == 0 {
+            return 0;
+        }
+        let query = |s: &str| self.coverage(s).0 != 0;
+        let predicate = first.contains("-> bool");
+        let matches_direction = (name.starts_with("from_") && query("read load input"))
+            || (name.starts_with("to_") && query("write output"))
+            || (name.starts_with("as_") && query("read get"))
+            || (name.starts_with("is_") && predicate && self.api_lookup);
+        let mut score = if self.api_lookup && self.technical { 12 } else { 0 };
+        if matches_direction && (self.api_lookup || (query("read") && name.starts_with("as_"))) {
+            score += 74;
+        }
+        if predicate && self.api_lookup { score += 15; }
+        if self.technical && query("integer number") && first.split_once("-> ").is_some_and(|(_, ty)| {
+            ty.starts_with(['i', 'u']) && ty.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
+        }) {
+            score += 66;
+        }
+        score
+    }
+
     pub fn rank(
         &self,
         candidates: Vec<super::Candidate>,
@@ -2258,6 +2353,11 @@ impl SearchTerms {
             word.bytes().any(|b| b.is_ascii_digit()) && word.bytes().any(|b| b.is_ascii_alphabetic())
         }).take(3).collect();
         let encoding = self.behavior && self.exact.iter().any(|w| w.starts_with("codifica") || w.starts_with("encod"));
+        // Concrete type conversions and mutations are best answered by an
+        // implementation. For descriptive questions about a public protocol,
+        // documentation and its examples can themselves be the evidence.
+        let reference_query = self.behavior && !self.creation && !self.mutation
+            && self.coverage("serialize write encode export integer number index bool").0 == 0;
         let default = if self.behavior {
             self.coverage("default").0
         } else { 0 };
@@ -2297,6 +2397,16 @@ impl SearchTerms {
                     seen | context.get(&key).copied().unwrap_or(0)
                 });
                 let identifiers = self.coverage(&candidate.metadata).0;
+                if !self.prefers_tests() && !super::graphify::is_test_path(&hit.relative_path)
+                    && mask.count_ones() >= 2 && !self.duration && !self.shortcut_lookup {
+                    // A declaration can already receive a boost from its own
+                    // indexed prose below. Separately consider literal examples
+                    // where no expansion to preceding docs is possible.
+                    if reference_query && (!candidate.metadata.contains("\n@doc ") || hit.text.contains("/// ```")) {
+                        *weight += self.reference_score(&hit.text, &frequencies, total);
+                    }
+                    *weight += self.accessor_score(hit);
+                }
                 // Public API discovery differs from following callers. Match
                 // the requested operation on the declaration itself. Do not
                 // reward a file for merely repeating the package name.

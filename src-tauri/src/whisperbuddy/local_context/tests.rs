@@ -630,6 +630,56 @@ fn bilingual_clipboard_queries_include_inflected_verbs_only_in_prose() {
 }
 
 #[test]
+fn bilingual_behavior_questions_find_the_default_even_after_a_quoted_field() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/reset.ts", concat!(
+        "export function reset(profile) {\n",
+        "  return { ...profile, label: \"draft\", previewEnabled: false, sharingEnabled: false };\n",
+        "}\n",
+    ));
+    fixture.write("repo/src/labels.ts",
+        "export const preview = 'Profile sharing enabled by default?';\n");
+    git(&root, &["add", "src/reset.ts", "src/labels.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("draft");
+    add(&index, Kind::Git, root, Scope::Meeting("draft".into()), false);
+    for query in ["Al crear un nuevo perfil, ¿se activa compartir por defecto?",
+                  "When creating a new profile, is sharing enabled by default?"] {
+        let hits = index.search(scope, query, false, 3).unwrap();
+        assert_eq!(hits[0].relative_path, Path::new("src/reset.ts"));
+        assert!(hits[0].text.contains("sharingEnabled: false"));
+        assert!(index.search(scope, query, true, 3).unwrap().is_empty());
+        assert!(index.search(meeting("other"), query, false, 3).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn public_input_and_output_conversions_keep_distinct_evidence() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/codec.rs", concat!(
+        "/// Decodes the packet from a buffer.\n",
+        "pub fn from_buffer(buffer: Buffer) -> Packet { decode(buffer) }\n",
+        "/// Encodes the packet in a buffer.\n",
+        "pub fn to_buffer(packet: Packet) -> Buffer { encode(packet) }\n",
+    ));
+    git(&root, &["add", "src/codec.rs"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("codec");
+    add(&index, Kind::Git, root, Scope::Meeting("codec".into()), false);
+    for (query, expected) in [
+        ("¿Qué función permite leer un paquete de un búfer?", "from_buffer"),
+        ("Which function can write a packet into a buffer?", "to_buffer"),
+    ] {
+        let hits = index.search(scope, query, false, 2).unwrap();
+        assert_eq!(hits[0].heading.as_deref(), Some(expected));
+        assert_eq!(index.resolve(scope, &hits[0].id).unwrap().hit.text, hits[0].text);
+    }
+    assert_eq!(files::SearchTerms::new("from_buffer").unwrap().expression, "\"from_buffer\"*");
+}
+
+#[test]
 fn api_prose_identifies_the_declaration_without_extending_its_citation() {
     let (fixture, root, _) = graph_repo();
     let code = concat!(
