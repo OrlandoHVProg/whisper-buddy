@@ -17,7 +17,7 @@ pub(super) const MAX_FRAGMENT_CHARS: usize = 1_450;
 const WRAPPED_LINES: &str = "lines2:";
 const SPLIT_IDENTIFIERS: &str = "words3:";
 
-fn is_code(path: &Path) -> bool {
+pub(super) fn is_code(path: &Path) -> bool {
     !matches!(
         path.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase().as_str(),
         "md" | "txt" | "rst" | "json" | "toml" | "yaml" | "yml" | "css" | "scss" | "html" | "xml" | ""
@@ -1520,6 +1520,50 @@ impl SearchTerms {
         // or an operation. Expand in that direction only. A plain identifier
         // or an English word such as "map" keeps its literal lookup.
         const CODE_TERMS: &[(&str, &[&str])] = &[
+            // Spoken operations, input formats and error handling. Use
+            // whole word families, never app-specific symbols or paths.
+            ("aclar", &["clarif"]), ("recomiend", &["recommend"]), ("recomend", &["recommend"]),
+            ("español", &["spanish"]), ("inglés", &["english"]), ("ingles", &["english"]),
+            ("actualizaci", &["update", "upgrade"]), ("arran", &["startup", "launch", "boot"]),
+            ("vincul", &["link", "scope", "bind"]), ("sincron", &["sync"]),
+            ("detector", &["detect"]),
+            ("dispar", &["trigger", "fire"]), ("escucha", &["listen", "channel"]),
+            ("interlocutor", &["speaker", "remote"]), ("flujo", &["stream", "flow"]),
+            ("secuenc", &["sequence", "seq"]), ("bytes", &["byte"]),
+            ("conviert", &["convert"]), ("hexadec", &["hex", "radix"]), ("representa", &["represent", "format"]),
+            ("codific", &["encod"]), ("escritura", &["write", "writer"]), ("decodific", &["decode", "deserialize"]),
+            ("imprim", &["print", "display"]),
+            ("generad", &["generate", "output"]), ("omitid", &["skip", "missing"]), ("enumeraci", &["enum"]),
+            ("barra", &["slash", "escape"]), ("comilla", &["quote"]), ("coma", &["comma", "trailingcomma"]),
+            ("separador", &["separator", "delimiter"]),
+            ("dígito", &["digit"]), ("signo", &["sign"]), ("símbolo", &["symbol"]),
+            ("cabecera", &["header", "magic", "signature"]), ("prefij", &["prefix", "starts"]), ("sufij", &["suffix"]),
+            ("reservad", &["reserved"]), ("puntero", &["pointer"]), ("rang", &["range", "bounds"]),
+            ("desbord", &["overflow"]), ("redonde", &["round"]), ("fracción", &["fraction"]),
+            ("vacía", &["empty"]), ("vacio", &["empty"]), ("vacia", &["empty"]),
+            ("contenedor", &["container"]), ("colecci", &["collection"]),
+            ("estructur", &["struct"]), ("matriz", &["array"]), ("diccionari", &["dict", "map"]),
+            ("iterad", &["iterator", "iter"]), ("recorr", &["iter", "traverse"]),
+            ("ordenad", &["sorted", "order"]), ("tamano", &["size", "len", "length"]),
+            ("tamaño", &["size", "len", "length"]), ("longitud", &["len", "length"]),
+            ("contador", &["counter", "count"]), ("acumul", &["accum", "sum"]),
+            ("instante", &["instant", "timestamp"]),
+            ("espera", &["wait", "timeout"]),
+            ("faltant", &["missing", "absent"]), ("desconocid", &["unknown"]),
+            ("malform", &["malformed", "invalid"]), ("inválid", &["invalid"]),
+            ("acept", &["accept", "allow"]), ("requier", &["require"]),
+            ("devuelv", &["return"]), ("devolver", &["return"]),
+            ("distingu", &["distinguish", "detect"]),
+            ("priorid", &["priority", "prefer"]),
+            ("retroced", &["back", "rewind"]),
+            ("reanud", &["resume"]), ("reinic", &["restart", "reset"]),
+            ("deten", &["stop", "halt"]), ("interrump", &["interrupt", "abort"]),
+            ("cierre", &["close", "shutdown"]),
+            ("recurso", &["resource"]), ("bloqueo", &["lock", "block"]),
+            ("almacen", &["storage", "store"]), ("memoria", &["memory"]),
+            ("bruto", &["raw"]), ("crudo", &["raw"]), ("binari", &["binary"]), ("búfer", &["buffer"]),
+            ("comprim", &["compress"]), ("paquete", &["package", "packet"]),
+            ("direcci", &["address"]), ("conexi", &["connect"]),
             ("extraig", &["extract", "take"]), ("extraer", &["extract", "take"]), ("desapare", &["remove", "replace"]),
             ("reutiliz", &["reuse"]), ("lugar", &["place"]),
             ("exist", &["present"]), ("legib", &["pretty", "readable"]),
@@ -1595,6 +1639,8 @@ impl SearchTerms {
         let calendar = words.iter().any(|w| w.starts_with("calendar"));
         let consent = literal_words.iter().any(|w| matches!(w.as_str(),
             "consent" | "permission" | "allow" | "without" | "autorizar" | "permiso" | "consentimiento"));
+        let startup = ["al abrir", "al arrancar", "al iniciar", "on launch", "on startup", "at startup"]
+            .iter().any(|term| lower.contains(term));
         let groups: Vec<Vec<String>> = words
             .iter()
             .filter_map(|word| {
@@ -1627,6 +1673,9 @@ impl SearchTerms {
                     if lower.contains("fall back") && matches!(word.as_str(), "fall" | "back") {
                         return seen_roots.insert("fallback").then(|| vec!["fallback".into(), "default".into()]);
                     }
+                    if startup && matches!(word.as_str(), "abrir" | "arrancar" | "iniciar" | "launch" | "startup") {
+                        return Some(vec![word.clone(), "startup".into(), "launch".into()]);
+                    }
                     // A setup assistant is often called a wizard. A visible
                     // assistant is normally a tool, a panel or a view.
                     if word.starts_with("asistent") && !lower.contains("asistente de ") {
@@ -1644,7 +1693,7 @@ impl SearchTerms {
                     if word.starts_with("pendient") && mutation {
                         return Some(vec!["pending".into(), "queue".into(), "unattended".into(), "active".into(), "outstanding".into()]);
                     }
-                    if let Some(&(stem, aliases)) = CODE_TERMS.iter().find(|(stem, _)| word.starts_with(stem)) {
+                    if let Some(&(stem, aliases)) = CODE_TERMS.iter().find(|(stem, _)| word.starts_with(stem) && (*stem != "coma" || matches!(word.as_str(), "coma" | "comas"))) {
                         technical = true;
                         if !seen_roots.insert(stem) { return None; }
                         let mut terms: Vec<_> = std::iter::once(stem)
@@ -2106,6 +2155,14 @@ impl SearchTerms {
                 };
                 keys.then(|| (self.coverage(line).0 & !shortcut).count_ones())
             }).max().unwrap_or(0);
+            // An action bound directly to a key is stronger than both words
+            // appearing somewhere in a long paragraph.
+            if hit.text.split("**").skip(1).step_by(2).any(|label| {
+                label.len() <= 60 && label.contains(['⌘', '⌥', '⇧', '⌃'])
+                    && self.coverage(label).0 & !shortcut != 0
+            }) {
+                score += 22;
+            }
             if specificity > 0 {
                 score += 12 + 6 * specificity.min(3) as i32;
             }
@@ -2157,6 +2214,14 @@ impl SearchTerms {
                 }
             }
         }
+        // A token such as a numeric prefix, type width or format version
+        // is much more specific than a shared operation like read or write.
+        let literals: Vec<_> = self.exact.iter().filter(|word| {
+            word.bytes().any(|b| b.is_ascii_digit()) && word.bytes().any(|b| b.is_ascii_alphabetic())
+        }).take(3).collect();
+        let default = if self.behavior {
+            self.coverage("default").0
+        } else { 0 };
         for (candidate, mask, weight) in &mut ranked {
             if self.descriptive && mask.count_ones() >= 2 {
                 for (i, count) in frequencies.iter().enumerate() {
@@ -2172,18 +2237,44 @@ impl SearchTerms {
                 }
             }
             let hit = &candidate.hit;
+            // Preserve a specific documented default even when surrounding
+            // call sites repeat the feature's name more often.
+            if default & *mask != 0 && mask.count_ones() >= 3 && hit.kind == Kind::Git
+                && !super::graphify::is_test_path(&hit.relative_path) {
+                let sentence = hit.text.lines().filter(|s| {
+                    let s = s.trim_start();
+                    s.starts_with("///") || s.starts_with("//!") || !is_code(&hit.relative_path)
+                }).map(|line| self.coverage(line).0)
+                    .any(|words| words & default != 0 && words.count_ones() >= 3);
+                if sentence { *weight += 26; }
+            }
             if self.behavior && *mask != 0 && hit.kind == Kind::Git && is_code(&hit.relative_path) {
                 let near = [0, 24].into_iter().fold(0, |seen, offset| {
                     let key = (hit.path.clone(), offset, (hit.start_line + offset) / 48);
                     seen | context.get(&key).copied().unwrap_or(0)
                 });
                 let identifiers = self.coverage(&candidate.metadata).0;
+                if !literals.is_empty() && !super::graphify::is_test_path(&hit.relative_path)
+                    && hit.text.split(|c: char| !c.is_ascii_alphanumeric())
+                        .any(|token| literals.iter().any(|word| token.eq_ignore_ascii_case(word))) {
+                    *weight += 30;
+                }
+                // A definition whose own name and body cover the request can
+                // be buried by call sites or UI strings elsewhere.
+                let symbol = hit.heading.as_deref().map_or(0, |name| self.coverage(name).0);
+                if symbol != 0 && !super::graphify::is_test_path(&hit.relative_path) {
+                    let density = symbol.count_ones();
+                    if density > 1 && hit.text.len() <= 700 {
+                        *weight += (density.min(4) as i32 - 1) * 7;
+                    }
+                }
                 if let Some((_, docs)) = candidate.metadata.split_once("\n@doc ") {
                     let documented = self.coverage(docs).0;
-                    if self.technical && documented.count_ones() >= 3 {
+                    if self.technical && documented.count_ones() >= 3 && !super::graphify::is_test_path(&hit.relative_path) {
                         *weight += 10 * documented.count_ones().min(5) as i32;
                         let heading = hit.heading.as_deref().map_or(0, |name| self.coverage(name).0);
-                        if heading & documented != 0 { *weight += 14; }
+                        if heading & documented != 0 { *weight += 18; }
+                        if documented & default != 0 { *weight += 12; }
                         if self.quantity && hit.text.split('"').skip(1).step_by(2)
                             .any(|value| !value.is_empty() && value.trim().is_empty()) {
                             *weight += 16;
@@ -2457,4 +2548,14 @@ pub(super) fn open_target(hit: &super::ContextHit) -> Result<()> {
 
 pub(super) fn source_byte_limit() -> usize {
     MAX_SOURCE_BYTES
+}
+
+impl SearchTerms {
+    pub(super) fn wants_implementation(&self) -> bool {
+        self.behavior && !self.prefers_tests()
+    }
+
+    pub(super) fn concepts(&self, text: &str) -> u32 {
+        self.coverage(text).0
+    }
 }

@@ -1,10 +1,12 @@
 //! Authorized, rebuildable local evidence. This database is independent of meeting capture.
 
 use crate::whisperbuddy::localization::tr;
+mod api_passage;
 mod content_policy;
 mod files;
 mod graphify;
 mod graphify_evidence;
+mod implementation;
 #[cfg(test)]
 mod tests;
 mod vocabulary;
@@ -238,6 +240,23 @@ struct Candidate {
     hit: ContextHit,
 }
 
+// Preserve the original range for existing citations. A new API citation
+// records that the verified declaration was shown with its own docs.
+const API_CITATION: &str = ":api1";
+
+impl Candidate {
+    fn align_api(&mut self, text: &str) -> bool {
+        if self.hit.kind == Kind::Git
+            && self.metadata.contains("\n@doc ")
+            && api_passage::align(&mut self.hit, text)
+        {
+            self.hit.id.push_str(API_CITATION);
+            return true;
+        }
+        false
+    }
+}
+
 fn order_candidates(mut ranked: Vec<(Candidate, f64)>) -> Vec<Candidate> {
     ranked.sort_by(|(left, left_rank), (right, right_rank)| {
         left_rank
@@ -271,6 +290,20 @@ fn scoped_in_memory_candidates(
 ) -> Result<Option<Vec<Candidate>>> {
     // Prefix expansions over the global FTS index can dominate even a two-file
     // search. Start from permitted roots and load a bounded number of passages.
+    // Probe with covering indexes before materialising source text. For a
+    // large repository almost all of the first 129 passages would be wasted.
+    let only_kind = (kinds.len() == 1).then(|| kinds[0].as_str());
+    let large: bool = connection.query_row(&format!(
+        "SELECT EXISTS(SELECT 1 FROM
+            (SELECT DISTINCT root_id FROM local_sources s WHERE {SCOPE_FILTER}
+             AND (?4=0 OR allow_cloud=1) AND (?6 IS NULL OR kind=?6)) AS roots
+         CROSS JOIN local_files f ON f.source_id=roots.root_id
+         CROSS JOIN local_fragments g ON g.file_id=f.id LIMIT 1 OFFSET ?5)"
+    ), params![scope.meeting_id, scope.profile, scope.project, cloud,
+        MAX_SCOPED_SEARCH_FRAGMENTS as i64, only_kind], |row| row.get(0)).map_err(index_error)?;
+    if large {
+        return Ok(None);
+    }
     let mut fragments = connection.prepare(&format!(
         "WITH grants AS MATERIALIZED (
             SELECT root_id,COALESCE(MIN(id) FILTER (WHERE allow_cloud=1),MIN(id)) AS source_id
@@ -290,7 +323,7 @@ fn scoped_in_memory_candidates(
                 scope.project,
                 cloud,
                 MAX_SCOPED_SEARCH_FRAGMENTS as i64 + 1,
-                (kinds.len() == 1).then(|| kinds[0].as_str()),
+                only_kind,
             ],
             read_candidate,
         )
@@ -935,6 +968,9 @@ impl Index {
                 .progress_handler(500, Some(move || Instant::now() >= deadline))
                 .map_err(index_error)?;
         }
+        // SQLite maps only existing pages and may decline the hint. Avoid
+        // copying the same hot index pages into each short-lived reader.
+        connection.pragma_update(None, "mmap_size", 256 * 1024 * 1024).map_err(index_error)?;
         let mut grants = connection
             .prepare(&format!(
                 "SELECT DISTINCT s.kind FROM local_sources s WHERE {SCOPE_FILTER}
@@ -1016,6 +1052,11 @@ impl Index {
                         }
                     }
                 }
+                if limit >= 4 && terms.wants_implementation() && keep_searching(&hits) {
+                    implementation::follow_calls(
+                        &connection, scope, cloud, &terms, &mut candidates, deadline,
+                    )?;
+                }
             }
             // Preserve a named declaration and matching lexical calls when
             // graph neighbours include imports or test-only references.
@@ -1096,6 +1137,7 @@ impl Index {
                 candidate.hit.allow_cloud = allow_cloud;
                 candidate.hit.commit = file.commit;
                 candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
+                candidate.align_api(&file.text);
                 seen.insert(key);
                 *count += 1;
                 if need_alternate {
@@ -1411,8 +1453,12 @@ impl Index {
         candidate.hit.commit = file.commit;
         candidate.hit.dirty = candidate.hit.kind == Kind::Git && candidate.hit.commit.is_none();
         candidate.hit.id = citation(&candidate.fragment_id, &candidate.hit.revision);
+        let changed = revision != candidate.hit.revision;
+        if citation_id.ends_with(API_CITATION) && !candidate.align_api(&file.text) && !changed {
+            return Err(tr("El pasaje de la API ya no está disponible", "The API passage is no longer available").into());
+        }
         Ok(ResolvedCitation {
-            changed: revision != candidate.hit.revision,
+            changed,
             hit: candidate.hit,
         })
     }
@@ -1818,6 +1864,7 @@ fn citation(id: &str, revision: &str) -> String {
 }
 
 fn parse_citation(id: &str) -> Result<(&str, &str)> {
+    let id = id.strip_suffix(API_CITATION).unwrap_or(id);
     let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]
         .into_iter()

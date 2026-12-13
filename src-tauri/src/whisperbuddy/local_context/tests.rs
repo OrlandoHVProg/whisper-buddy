@@ -2151,3 +2151,102 @@ fn refresh_metadata_on_an_index_copy() {
         db.execute("INSERT INTO local_fts(local_fts,rank) VALUES('integrity-check',1)", []).unwrap();
     }
 }
+
+#[test]
+fn follows_an_actual_call_only_within_the_same_authorized_checkout() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let mut allowed = None;
+    for (root, decision) in [("one", "3"), ("two", "7")] {
+        fixture.write(
+            &format!("{root}/limit.ts"),
+            &format!(
+                "export function retryInvoice(limit: number) {{ return limit || {decision}; }}"
+            ),
+        );
+        if root == "one" {
+            fixture.write(
+                "one/start.ts",
+                "export function submit() { return retryInvoice(paymentLimit); }",
+            );
+            fixture.write(
+                "one/comment.ts",
+                "export function example() { return 'retryInvoice(paymentLimit)'; }",
+            );
+        }
+        let dir = fixture.0.join(root);
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["add", "."]);
+        let source = add(
+            &index,
+            Kind::Git,
+            dir,
+            Scope::Meeting("test".into()),
+            root == "two",
+        );
+        if root == "one" {
+            allowed = Some(source);
+        }
+    }
+    let terms =
+        files::SearchTerms::new("What limit is used to retry invoice payment?").unwrap();
+    let conn = index.open().unwrap();
+    let run = |path: &str, cloud: bool| {
+        let source = allowed.as_ref().unwrap();
+        let sql = format!(
+            "SELECT {CANDIDATE_COLUMNS} FROM local_fragments g
+            JOIN local_files f ON g.file_id=f.id JOIN local_sources s ON s.root_id=f.source_id
+            WHERE s.id=?1 AND f.path=?2"
+        );
+        let mut candidates = vec![conn
+            .query_row(&sql, params![source.id, path], read_candidate)
+            .unwrap()];
+        implementation::follow_calls(&conn, meeting("test"), cloud, &terms, &mut candidates, None).unwrap();
+        candidates
+    };
+    let expanded = run("start.ts", false);
+    assert_eq!(expanded.len(), 2);
+    assert!(expanded[1].hit.text.contains("|| 3"));
+    assert_eq!(run("comment.ts", false).len(), 1);
+    assert_eq!(run("start.ts", true).len(), 1);
+}
+
+#[test]
+fn api_citations_reopen_the_exact_comment_and_preserve_legacy_ranges() {
+    let (fixture, root, _) = graph_repo();
+    let src = concat!(
+        "/// Returns the previous amount when the price changes.\n",
+        "#[inline]\n",
+        "pub fn change_price() -> i32 {\n",
+        "    12\n",
+        "}\n",
+        "\n",
+        "/// Deletes all pending orders.\n",
+        "pub fn empty_cart() {}\n",
+    );
+    let path = fixture.write("repo/src/prices.rs", src);
+    git(&root, &["add", "src/prices.rs"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("shop");
+    add(&index, Kind::Git, root, Scope::Meeting("shop".into()), false);
+    let hit = index.search(scope, "change_price", false, 3).unwrap()
+        .into_iter().find(|h| h.heading.as_deref() == Some("change_price")).unwrap();
+    let raw_id = hit.id.strip_suffix(API_CITATION).unwrap();
+    assert_eq!((hit.start_line, hit.end_line), (1, 5));
+    assert_eq!(hit.text, src.lines().take(5).collect::<Vec<_>>().join("\n"));
+    let opened = index.resolve(scope, &hit.id).unwrap();
+    assert_eq!(opened.hit.text, hit.text);
+    assert_eq!(opened.hit.id, hit.id);
+    assert!(!opened.changed);
+    let original = index.resolve(scope, raw_id).unwrap().hit;
+    assert_eq!((original.start_line, original.end_line), (3, 7));
+    assert!(index.resolve(meeting("other"), &hit.id).is_err());
+    assert!(index.revisions_current(scope, std::slice::from_ref(&hit.id)).unwrap());
+    assert!(index.search(scope, "change_price", true, 3).unwrap().is_empty());
+    fs::write(path, src.replace("12", "23")).unwrap();
+    assert!(!index.revisions_current(scope, std::slice::from_ref(&hit.id)).unwrap());
+    let updated = index.resolve(scope, &hit.id).unwrap();
+    assert!(updated.changed);
+    assert!(updated.hit.text.contains("23"));
+}
