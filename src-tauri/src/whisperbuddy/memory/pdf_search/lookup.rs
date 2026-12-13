@@ -1,97 +1,264 @@
-//! Locate the object of a direct question separately from the employer,
-//! the document and the rest of the narrative. Only gate a short, concrete
-//! noun phrase. Advice, comparisons and requests to explain stay open.
+//! Separate the requested attribute from the entity and narrative.
+//! POS tags are hints, not answer data. Missing tags leave lexical search intact.
 use super::{any, fold, term_matches, Question, CV, GENERIC, JOB, PREP};
+use crate::whisperbuddy::integrations::word_classes;
 
-const FUNCTION: &str = "actual an completa complete completo concreta concreto de del el exact exacta exacto full her his its la las literal los mi mis my named our particular precisa preciso siguiente specific su sus the their un una your";
-const BOUNDARY: &str = "about according al and aparece appears applies are as at available by can como con consta could cuando da de debo del describe did do does during en era eran es especifica establece exige figura for from fue given ha habia had han has have hay he i in included indica indicated is it listed menciona mentioned mi might must necesita o of offered ofrece on or para per pide piden por provided puedo que recoge recomienda requiere required se segun she should shown solicita son specified stated sugiere tengo tenia that they tiene tienen to trabajo tuve under usa usaba use used utilice utilizaba utilizo was we were will with would y you";
-const OPEN: &str = "acciones action actions advice approach cambio cambios changes clase dato datos deberia debo decir destacar detail details detalle detalles diferencia difference differences diria ejemplo ejemplos evidence evidencia example examples experience experiences experiencia fit forma hacer historia how ideas informacion information kind manera mejor motivo options part parte partes parts paso pasos peor podria point points preguntas profile proof propongo puedo punto puntos question questions razon relacion relation requirement requirements requisito requisitos result resultado resultados results seria skill skills sort story strengths tengo tipo type types valor valores value values way ways weaknesses why";
-fn has(list: &str, w: &str) -> bool {
-    list.split_ascii_whitespace().any(|t| t == w)
+pub(super) struct Intent {
+    pub topic: String,
+    pub literal: bool,
+    pub attribute: Option<String>,
 }
 
-pub(super) fn focus(text: &str) -> Option<String> {
-    let words: Vec<_> = text
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let at = words
-        .iter()
-        .position(|w| matches!(*w, "what" | "which" | "que" | "cual" | "cuales"))?;
-    let mut rest = &words[at + 1..];
-    if matches!(
-        rest.first(),
-        Some(&("is" | "was" | "are" | "were" | "es" | "era" | "fue" | "son" | "eran"))
-    ) {
-        rest = &rest[1..];
-    }
-    while rest.first().is_some_and(|t| has(FUNCTION, t)) {
-        rest = &rest[1..];
-    }
-    let head = *rest.first()?;
-    if head.len() < 3
-        || has(BOUNDARY, head)
-        || has(OPEN, head)
+fn broad(w: &str) -> bool {
+    [CV, JOB, PREP, GENERIC].iter().any(|g| any(w, g))
         || any(
-            head,
+            w,
             &[
-                "experien",
-                "accion",
+                "question",
                 "pregunt",
-                "histor",
-                "logro",
-                "ejempl",
+                "proof",
+                "eviden",
+                "acredita",
+                "dato",
+                "informacion",
+                "information",
+                "task",
+                "point",
+                "punto",
+                "accion",
+                "action",
                 "reto",
-                "consej",
-                "solucion",
-                "sugges",
-                "fortal",
-                "problem",
-                "summar",
-                "princip",
-                "major",
-                "main",
-                "primer",
-                "best",
-                "highlight",
-                "resume",
-                "cambio",
-                "aspect",
-                "segund",
+                "challenge",
+                "type",
+                "tipo",
+                "kind",
+                "story",
+                "idea",
+                "situation",
+                "situac",
+                "ejemplo",
+                "requisit",
+                "requirement",
                 "reason",
-                "why",
-                "learn",
-                "aprend",
-                "feedback",
+                "advice",
+                "step",
+                "paso",
+                "approach",
+                "fortalez",
+                "strength",
+                "skill",
+                "habilid",
+                "perfil",
+                "profile",
+                "part",
+                "section",
+                "apartad",
+                "logro",
+                "achievement",
+                "option",
+                "opcion",
+                "detail",
+                "detalle",
+                "resultado",
+                "result",
+                "aspect",
+                "caso",
+                "case",
+                "work",
+                "forma",
+                "manera",
+                "cambio",
+                "change",
+                "company",
+                "empresa",
+                "actual",
+                "main",
+                "best",
+                "my",
+                "the",
+                "personal",
+                "ejercici",
+                "scenario",
+                "escenario",
+                "actividad",
+                "example",
             ],
         )
-        || [CV, JOB, PREP, GENERIC].iter().any(|g| any(head, g))
-    {
-        return None;
-    }
-    let n = rest
+}
+fn label(w: &str) -> bool {
+    any(
+        w,
+        &[
+            "nombre",
+            "name",
+            "number",
+            "numero",
+            "amount",
+            "total",
+            "codigo",
+            "code",
+            "value",
+            "valor",
+            "exact",
+            "specific",
+            "particular",
+            "concret",
+            "precis",
+            "literal",
+            "completo",
+            "full",
+            "oficial",
+            "official",
+        ],
+    )
+}
+
+pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
+    let bounded: String = raw
+        .chars()
+        .rev()
+        .take(1000)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    let words = word_classes(&bounded);
+    let useful = |w: &str| {
+        w.len() >= 3
+            && !broad(w)
+            && !label(w)
+            && !names.iter().any(|n| n.split_whitespace().any(|t| t == w))
+    };
+    let topic = words
         .iter()
-        .position(|t| has(BOUNDARY, t))
-        .unwrap_or(rest.len());
-    if n == 0 || n > 4 {
-        return None;
+        .filter(|(_, tag)| matches!(tag.as_str(), "Noun" | "Adjective"))
+        .map(|(w, _)| fold(w))
+        .filter(|w| useful(w))
+        .take(12)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut keys = Vec::new();
+    if let Some(i) = words.iter().position(|(w, _)| {
+        matches!(
+            fold(w).as_str(),
+            "which" | "what" | "que" | "cual" | "cuales"
+        )
+    }) {
+        for (original, tag) in words.iter().skip(i + 1).take(9) {
+            let w = fold(original);
+            if label(&w)
+                || (keys.is_empty()
+                    && matches!(
+                        w.as_str(),
+                        "is" | "was"
+                            | "are"
+                            | "were"
+                            | "es"
+                            | "son"
+                            | "fue"
+                            | "era"
+                            | "en"
+                            | "of"
+                            | "de"
+                            | "del"
+                            | "el"
+                            | "la"
+                            | "the"
+                            | "my"
+                            | "mi"
+                            | "your"
+                            | "sus"
+                            | "su"
+                            | "para"
+                    ))
+            {
+                continue;
+            }
+            if tag == "Noun" && broad(&w) {
+                break;
+            }
+            if tag == "Verb" || tag == "Preposition" || tag == "Pronoun" || tag == "Conjunction" {
+                break;
+            }
+            if tag == "Noun" && useful(&w) {
+                keys.push(w);
+            }
+        }
     }
-    Some(rest[..n].join(" "))
+    Intent {
+        topic,
+        literal: words.iter().any(|(w, _)| label(&fold(w))),
+        attribute: (!keys.is_empty()).then(|| keys.join(" ")),
+    }
 }
 
 impl Question {
     pub(super) fn supports_focus(&self, passage: &str) -> bool {
-        let Some(focus) = &self.focus else {
+        let Some(focus) = &self.intent.attribute else {
             return true;
         };
         let wanted = self.matches(focus).iter().fold(0, |m, (_, v)| m | v);
-        let text = fold(passage);
-        // Keep the bilingual vocabulary shared with FTS. An acronym or
-        // a proper noun may have been stripped as a stop word.
-        self.matches(&text).iter().any(|(_, v)| v & wanted != 0)
+        self.matches(passage).iter().any(|(_, v)| v & wanted != 0)
             || focus.split_whitespace().any(|key| {
-                text.split(|c: char| !c.is_alphanumeric())
+                fold(passage)
+                    .split(|c: char| !c.is_alphanumeric())
                     .any(|w| term_matches(w, key))
             })
     }
+}
+
+// A place, product or project can distinguish two offers from the same
+// employer. Only impose co-occurrence for entities seen in the allowed set.
+pub(super) fn entities(raw: &str) -> Vec<String> {
+    let mut labels = Vec::new();
+    for token in raw.split_whitespace().skip(1) {
+        let w = token.trim_matches(|c: char| !c.is_alphanumeric());
+        if w.len() < 3 || !w.starts_with(char::is_uppercase) || w == "PDF" {
+            continue;
+        }
+        let key = fold(w);
+        if !broad(&key) && !labels.contains(&key) {
+            labels.push(key);
+        }
+        if labels.len() == 32 {
+            break;
+        }
+    }
+    labels
+}
+pub(super) fn entity_mask(text: &str, labels: &[String]) -> u32 {
+    if labels.is_empty() {
+        return 0;
+    }
+    let mut mask = 0;
+    for w in fold(text).split(|c: char| !c.is_alphanumeric()) {
+        if let Some(i) = labels.iter().position(|k| k == w) {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+// Restrict links to plausible internal proper nouns. Do not treat
+// sentence starts, all-capital page headings or common roles as links.
+pub(super) fn cross_reference(a: &str, b: &str) -> bool {
+    fn names(s: &str) -> Vec<&str> {
+        let mut start = true;
+        let mut keys = Vec::new();
+        for token in s.split_whitespace() {
+            let w = token.trim_matches(|c: char| !c.is_alphanumeric());
+            if !start
+                && w.len() >= 4
+                && w.starts_with(char::is_uppercase)
+                && w.chars().any(char::is_lowercase)
+                && !broad(&fold(w))
+            {
+                keys.push(w);
+            }
+            start = token.ends_with(['.', '!', '?', ':']);
+        }
+        keys
+    }
+    let left = names(a);
+    !left.is_empty() && names(b).iter().any(|w| left.contains(w))
 }

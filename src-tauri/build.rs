@@ -69,6 +69,7 @@ fn build_whisperbuddy_macos_integrations() {
         "CoreText",
         "EventKit",
         "ImageIO",
+        "NaturalLanguage",
         "PDFKit",
         "Security",
         "Vision",

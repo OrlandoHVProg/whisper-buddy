@@ -173,6 +173,7 @@ pub(super) struct Facts {
     percentage: bool,
     amount: Option<&'static [&'static str]>,
     contract_length: bool,
+    qualifiers: Vec<&'static [&'static str]>,
 }
 
 fn contains_field(text: &str, field: &[&str]) -> bool {
@@ -291,7 +292,47 @@ impl Facts {
                 })
             })
         };
+        let qualifiers = if compare {
+            Vec::new()
+        } else {
+            // Require a qualifier only where it changes the requested
+            // value. A minimum cannot support a maximum or vice versa.
+            const QUALIFIERS: &[&[&str]] = &[
+                &[
+                    "minimo",
+                    "minima",
+                    "minimum",
+                    "at least",
+                    "como poco",
+                    "al menos",
+                    "no fewer",
+                ],
+                &[
+                    "maximo",
+                    "maxima",
+                    "maximum",
+                    "at most",
+                    "como mucho",
+                    "up to",
+                    "tope",
+                    "no more",
+                ],
+                &["remote", "teletrabaj", "remot", "from home", "desde casa"],
+                &["ahorr", "saving", "saved", "economiz"],
+                &[
+                    "factur", "invoiced", "charged", "billed", "cobro", "cobraron", "charge",
+                ],
+                &["neto", "net", "neta"],
+                &["gross", "bruto", "bruta"],
+            ];
+            QUALIFIERS
+                .iter()
+                .copied()
+                .filter(|u| contains_field(q, u))
+                .collect()
+        };
         Self {
+            qualifiers,
             fields,
             amount,
             start: any(
@@ -346,10 +387,13 @@ impl Facts {
     }
 
     pub(super) fn supports(&self, passage: &str) -> bool {
+        let text = fold(passage);
+        if !self.qualifiers.iter().all(|u| contains_field(&text, u)) {
+            return false;
+        }
         if !self.constrained() {
             return true;
         }
-        let text = fold(passage);
         if let Some(field) = self.amount {
             return text.split(". ").flat_map(|s| s.split(".\n")).any(|s| {
                 contains_field(s, field)
@@ -614,6 +658,9 @@ impl Measure {
             &["trabajador", "emplead", "employee", "workers", "staff"],
             &["cliente", "client", "customer"],
             &["usuario", "user"],
+            &["euro", "euros", "eur"],
+            &["dolares", "dollars", "usd"],
+            &["libra", "pounds", "gbp"],
         ]
         .into_iter()
         .find(|u| any(&self.unit, u));
@@ -630,7 +677,7 @@ impl Measure {
             let tokens: Vec<_> = words(s).collect();
             tokens.iter().enumerate().any(|(i, w)| {
                 matches_unit(w)
-                    && (tokens[i.saturating_sub(2)..i].iter().any(|t| {
+                    && (tokens[i.saturating_sub(3)..i].iter().any(|t| {
                         number(t)
                             && (!matches!(*t, "un" | "una") || (!self.exact && tokens[i - 1] == *t))
                     }) || tokens.get(i + 1).is_some_and(|t| number(t))

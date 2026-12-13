@@ -36,8 +36,9 @@ struct Question {
     compare: bool,
     multiple: bool,
     timed: bool,
-    focus: Option<String>,
-    literal: bool,
+    intent: lookup::Intent,
+    historical: bool,
+    strict: bool,
     facts: Facts,
 }
 
@@ -49,6 +50,26 @@ impl Question {
             if any(&q, kind) {
                 roles.push(kind);
             }
+        }
+        let historical = any(&q, ARCHIVE);
+        if any(
+            &q,
+            &[
+                "notes",
+                "nota",
+                "apuntes",
+                "borrador",
+                "draft",
+                "ensayar",
+                "rehearsal",
+                "script",
+                "guion",
+                "cuaderno",
+                "practicar",
+            ],
+        ) && !roles.contains(&PREP)
+        {
+            roles.push(PREP);
         }
         let each_job = [
             "each employer",
@@ -254,11 +275,18 @@ impl Question {
         if external && personal && !roles.contains(&CV) {
             roles.push(CV);
         }
-        let compare =
-            multiple || comparative || roles.len() > 1 || named_subjects(raw).len() > 1 || compound;
+        let compare = multiple
+            || comparative
+            || historical
+                && !roles.is_empty()
+                && any(&q, &["entre", "between", "and", "y", "actual", "current"])
+            || roles.len() > 1
+            || named_subjects(raw).len() > 1
+            || compound;
         // A posting can use "my" without requiring the candidate's history.
         // Separate genuine arithmetic from the choice to diversify sources.
         let derived = comparative
+            || compare && (compound || external && personal || historical)
             || compare
                 && any(
                     &q,
@@ -278,7 +306,7 @@ impl Question {
                         "exceso",
                     ],
                 );
-        if compare && external && !roles.contains(&JOB) {
+        if compare && (external || historical) && !roles.contains(&JOB) {
             roles.push(JOB);
         }
         if compare
@@ -337,7 +365,27 @@ impl Question {
         // Match a family once regardless of how often the question repeats it.
         let mut strong = Vec::new();
         for (mut alternatives, _) in terms.terms.clone() {
-            if alternatives
+            if !alternatives.iter().any(|term| {
+                !any(
+                    term,
+                    &[
+                        "experien",
+                        "laboral",
+                        "recomend",
+                        "entrevist",
+                        "interview",
+                        "question",
+                        "pregunt",
+                        "trabaj",
+                        "practice",
+                        "example",
+                        "ejemplo",
+                        "responsab",
+                        "responsib",
+                        "process",
+                    ],
+                ) && CONCEPTS.iter().any(|g| g.contains(&term.as_str()))
+            }) && alternatives
                 .iter()
                 .all(|w| [CV, PREP, JOB, GENERIC].iter().any(|set| any(w, set)) && w != "listen")
             {
@@ -367,34 +415,28 @@ impl Question {
         }
         let facts = Facts::new(&q, derived);
         facts.expand(&mut terms);
-        let focus = if !compare && !facts.constrained() {
-            lookup::focus(&q)
-        } else {
-            None
-        };
-        let literal = any(
-            &q,
-            &[
-                "exact",
-                "specific",
-                "concret",
-                "precis",
-                "literal",
-                "apellido",
-                "identific",
-                "marca",
-                "brand",
-                "modelo",
-                "model",
-                "version",
-                "official",
-                "oficial",
-            ],
-        );
+        let mut intent = lookup::analyze(raw, &named_subjects(raw));
+        if facts.constrained()
+            || comparative
+            || multiple
+            || (compare && roles.len() >= 2 && (personal && external || compound))
+        {
+            intent.attribute = None;
+        }
         Self {
+            strict: !derived
+                && (facts.constrained()
+                    || intent.attribute.is_some()
+                    || any(
+                        &q,
+                        &[
+                            "cuant", "which", "where", "when", "what", "quien", "cuando", "fecha",
+                            "cual", "exact", "cuanto", "much", "many",
+                        ],
+                    )),
             facts,
-            focus,
-            literal,
+            historical,
+            intent,
             multiple,
             timed: any(
                 &q,
@@ -597,8 +639,25 @@ fn named_subjects(query: &str) -> Vec<String> {
 
 // A file name is a hint for ranking only. Reading the role from the
 // clipped passage can misclassify a vacancy that mentions a resume.
+const ARCHIVE: &[&str] = &[
+    "archive",
+    "archivad",
+    "antigua",
+    "anterior",
+    "outdated",
+    "former",
+    "superseded",
+    "old",
+    "obsolet",
+    "expirada",
+    "expired",
+];
 fn document_role(name: &str, text: &str) -> Option<&'static [&'static str]> {
-    let kind = |s: &str| [PREP, JOB, CV].into_iter().find(|role| any(s, role));
+    let kind = |s: &str| {
+        [ARCHIVE, PREP, JOB, CV]
+            .into_iter()
+            .find(|role| any(s, role))
+    };
     kind(&fold(name)).or_else(|| kind(&fold(&text.chars().take(96).collect::<String>())))
 }
 
@@ -820,11 +879,21 @@ pub(super) fn interview(
         }
     }
     let mut weights = counts.map(|n| 2 + shortlist.len() / (1 + n));
-    let mut name_terms = 0u32;
+    // Domain nouns carry more information than boilerplate about a
+    // job interview. Keep document frequency for ranking within a topic.
+    for (_, mask) in q.matches(&q.intent.topic).into_iter().filter(|_| q.compare) {
+        for (i, w) in weights.iter_mut().enumerate() {
+            if mask & (1 << i) != 0 {
+                *w += 3;
+            }
+        }
+    }
     // A repeated header can contain several words of a proper name.
     // Keep those terms for page selection without letting them drown
     // out the actual question in a distant paragraph.
     let names = named_subjects(query);
+    let scope = lookup::entities(query);
+    let mut name_terms = 0u32;
     for name in &names {
         for (_, mask) in q.matches(name) {
             name_terms |= mask;
@@ -835,6 +904,19 @@ pub(super) fn interview(
             }
         }
     }
+    for key in &scope {
+        for (_, mask) in q.matches(key) {
+            name_terms |= mask;
+        }
+    }
+    let mut doc_entities = std::collections::HashMap::<String, u32>::new();
+    if !scope.is_empty() {
+        for ((id, _, _, text), _) in &shortlist {
+            let mask = lookup::entity_mask(text, &scope);
+            *doc_entities.entry(id.clone()).or_default() |= mask;
+        }
+    }
+    let known = doc_entities.values().fold(0u32, |a, n| a | *n);
     let mut linked = std::collections::HashSet::new();
     if !names.is_empty() {
         for ((id, _, _, text), _) in &shortlist {
@@ -858,6 +940,7 @@ pub(super) fn interview(
                     .map(|(entry, _)| entry.3.as_str())
                     .collect::<Vec<_>>(),
                 &names,
+                if q.compare { &q.intent.topic } else { "" },
             )
         } else {
             vec![semantic::Match::default(); shortlist.len()]
@@ -873,27 +956,46 @@ pub(super) fn interview(
             score
         };
         let named = linked.contains(&id);
-        // Avoid blocking paraphrases of a broad request. For a named
-        // entity or a literal attribute the subject itself is not evidence.
-        if q.focus.is_some() && !q.supports_focus(&passage) {
-            // A paraphrase can still be located by independent content
-            // terms. A repeated title or company name never counts twice.
-            let evidence = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
-            if q.literal || evidence == 0 && !names.is_empty() {
+        let scoped = doc_entities.get(&id).copied().unwrap_or_default();
+        let role = first_roles
+            .get(&id)
+            .copied()
+            .or_else(|| document_role(&name, &text));
+        if q.strict
+            && known != scoped
+            && !(q.roles.len() == 1
+                && q.preferred(role)
+                && !doc_entities
+                    .iter()
+                    .any(|(doc, m)| first_roles.get(doc).copied() == role && *m == known))
+        {
+            continue;
+        }
+        if q.strict && !q.supports_focus(&passage) {
+            let other = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
+            if other == 0 || q.intent.literal || q.roles.is_empty() && !scope.is_empty() {
                 continue;
             }
         }
         if !q.facts.supports(&passage) {
             continue;
         }
-        let role = first_roles
-            .get(&id)
-            .copied()
-            .or_else(|| document_role(&name, &text));
+        // Superseded material is not a source for the current terms.
+        // An explicitly named past project is still searchable.
+        if role == Some(ARCHIVE)
+            && !q.historical
+            && (known == 0
+                || scoped == 0
+                || doc_entities
+                    .iter()
+                    .any(|(doc, m)| doc != &id && m & scoped == scoped))
+        {
+            continue;
+        }
         // A comparison with the candidate can also use their own CV, but
         // a competing employer cannot supply the requested field.
         let personal_side = q.compare && role == Some(CV) && q.roles.contains(&CV);
-        if (q.facts.constrained() || q.literal && q.focus.is_some())
+        if (q.facts.constrained() || q.strict && q.intent.literal)
             && !names.is_empty()
             && !named
             && !personal_side
@@ -910,7 +1012,10 @@ pub(super) fn interview(
         }
         // Prefer the named organization at the document level. Repeating
         // its heading on every line does not earn extra passage points.
-        let bonus = 16 * usize::from(q.preferred(role)) + 36 * usize::from(q.compare && named);
+        let bonus = 16 * usize::from(q.preferred(role))
+            + 36 * usize::from(q.compare && named)
+            + 18 * lookup::entity_mask(&text, &scope).count_ones() as usize
+            + 48 * usize::from(q.historical && role == Some(ARCHIVE));
         let body = fold(&text).split_whitespace().collect::<Vec<_>>().join(" ");
         let entities = names
             .iter()
@@ -946,13 +1051,26 @@ pub(super) fn interview(
                 let new_doc = !selected
                     .iter()
                     .any(|(_, s, ..)| s.document_id == source.document_id);
-                let new_role = q.preferred(*role)
+                let new_role = (q.preferred(*role) || q.historical && *role == Some(ARCHIVE))
                     && new_doc
                     && ((q.multiple && *role == Some(JOB))
                         || !selected.iter().any(|(_, _, r, ..)| r == role));
                 let preferred = q.preferred(*role);
+                // When a preparation note names the project but not the
+                // result, use that reference to locate it in the CV.
+                let related = if preferred && (*role == Some(CV) || *role == Some(PREP)) {
+                    selected.iter().any(|(_, other, r, ..)| {
+                        ((*r == Some(CV) && *role == Some(PREP))
+                            || (*r == Some(PREP) && *role == Some(CV)))
+                            && lookup::cross_reference(&source.text, &other.text)
+                    })
+                } else {
+                    false
+                };
                 let gain = score
                     + 24 * usize::from(preferred)
+                    + 56 * usize::from(related)
+                    + 48 * usize::from(new_role && q.historical && *role == Some(JOB))
                     + 40 * (mask & !entities).count_ones() as usize
                     + 12 * (covered & !clauses).count_ones() as usize
                     + 180 * usize::from(new_role)

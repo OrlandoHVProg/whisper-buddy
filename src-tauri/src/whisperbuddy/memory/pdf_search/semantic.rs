@@ -1,6 +1,6 @@
 //! Rank short spans instead of embedding a whole page. Separate clauses
 //! can be supported by different documents, in different languages.
-use super::{any, encoder, fold, CV, GENERIC, JOB, PREP};
+use super::{encoder, fold};
 
 const WIDTH: usize = 64;
 const STRIDE: usize = 48;
@@ -77,7 +77,7 @@ fn spans(text: &str, page: usize) -> Vec<Span<'_>> {
     parts
 }
 
-pub(super) fn rank(query: &str, pages: &[&str], names: &[String]) -> Vec<Match> {
+pub(super) fn rank(query: &str, pages: &[&str], names: &[String], topic: &str) -> Vec<Match> {
     let mut result = vec![Match::default(); pages.len()];
     let mut all: Vec<_> = pages.iter().enumerate().map(|(i, p)| spans(p, i)).collect();
     // Round-robin allocation keeps one long file from consuming the budget.
@@ -109,25 +109,8 @@ pub(super) fn rank(query: &str, pages: &[&str], names: &[String]) -> Vec<Match> 
     }
     // A translated CV may have no exact matches and no explicit reference
     // to the job. Score the topic separately from the wording of the request.
-    let subject = clean
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|t| {
-            t.len() >= 3
-                && ![CV, JOB, PREP, GENERIC].iter().any(|set| any(t, set))
-                && !any(
-                    t,
-                    &[
-                        "como", "que", "para", "por", "una", "del", "con", "las", "los", "mis",
-                        "cual", "the", "and", "for", "from", "does", "can", "how", "what", "with",
-                        "that", "which", "this", "our", "would", "compare", "compar", "contrast",
-                        "encaj", "match", "fit", "align", "requisit", "requir", "between",
-                    ],
-                )
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    if qs.len() < 3 && subject.split_whitespace().count() >= 2 && subject != clean {
-        qs.push(&subject);
+    if qs.len() < 3 && !topic.is_empty() && topic != clean {
+        qs.push(topic);
     }
     let snippets: Vec<_> = batch.iter().map(|s| s.text).collect();
     let Some(matrix) = encoder::scores(&qs, &snippets) else {
@@ -146,6 +129,11 @@ pub(super) fn rank(query: &str, pages: &[&str], names: &[String]) -> Vec<Match> 
         for (span, row) in batch.iter().zip(&matrix) {
             let hit = &mut result[span.page];
             let boost = ((row[col] - background).max(0.0) * 1800.).min(125.) as usize;
+            let boost = if qs[col] == topic {
+                boost * 5 / 4
+            } else {
+                boost
+            };
             if boost > hit.boost {
                 hit.center = span.center;
                 hit.boost = boost;

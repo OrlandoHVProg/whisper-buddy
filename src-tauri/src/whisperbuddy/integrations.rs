@@ -92,6 +92,7 @@ mod platform {
 
     extern "C" {
         fn wb_native_set_ui_english(english: bool);
+        fn wb_native_word_classes(query: *const c_char) -> *mut c_char;
         fn wb_native_pdf_pages(path: *const c_char) -> *mut c_char;
         fn wb_native_screenshot_text(bytes: *const u8, len: usize) -> *mut c_char;
         fn wb_native_calendar_events(
@@ -139,6 +140,12 @@ mod platform {
             .map_err(|error| error.to_string());
         unsafe { wb_native_free(json) };
         result
+    }
+
+    pub(super) fn word_classes(query: &str) -> Option<Vec<(String, String)>> {
+        let q = CString::new(query).ok()?;
+        // The native call borrows the query for the duration of this call only.
+        decode(take_reply(unsafe { wb_native_word_classes(q.as_ptr()) }).ok()?).ok()
     }
 
     pub(super) fn screenshot_text(bytes: &[u8]) -> Result<String, String> {
@@ -284,4 +291,13 @@ mod platform {
 
 pub(super) fn screenshot_text(bytes: &[u8]) -> Result<String, String> {
     platform::screenshot_text(bytes)
+}
+
+pub(super) fn word_classes(query: &str) -> Vec<(String, String)> {
+    #[cfg(target_os = "macos")]
+    if let Some(words) = platform::word_classes(query) {
+        return words;
+    }
+    let _ = query;
+    Vec::new()
 }

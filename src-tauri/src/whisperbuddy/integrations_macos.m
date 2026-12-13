@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
 #import <PDFKit/PDFKit.h>
+#import <NaturalLanguage/NaturalLanguage.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <Vision/Vision.h>
 #include <math.h>
@@ -35,6 +36,25 @@ static char *wb_json(id value, NSString *error) {
     NSString *fallback = wb_ui(@"{\"error\":\"No se pudo codificar el resultado de macOS.\"}",
                                @"{\"error\":\"Could not encode the macOS result.\"}");
     return strdup(string.UTF8String ?: fallback.UTF8String);
+}
+
+// Linguistic tags are computed on this device. No downloads, persistent
+// linguistic model, or text outside the selected question are requested.
+char *wb_native_word_classes(const char *query) {
+    @autoreleasepool {
+        NSString *text = [NSString stringWithUTF8String:query];
+        NSMutableArray *words = [NSMutableArray array];
+        NLTagger *tagger = [[NLTagger alloc] initWithTagSchemes:@[NLTagSchemeLexicalClass]];
+        tagger.string = text;
+        [tagger enumerateTagsInRange:NSMakeRange(0, text.length)
+                                unit:NLTokenUnitWord
+                              scheme:NLTagSchemeLexicalClass
+                             options:NLTaggerOmitPunctuation | NLTaggerOmitWhitespace
+                          usingBlock:^(NLTag tag, NSRange range, BOOL *stop) {
+            [words addObject:@[[text substringWithRange:range], tag ?: @""]];
+        }];
+        return wb_json(words, nil);
+    }
 }
 
 void wb_native_free(char *value) {
