@@ -297,6 +297,28 @@ impl Question {
                 "shortfall",
             ],
         );
+        // An example from my history to illustrate an employer's
+        // requirement has two sides even without "compare" or "versus".
+        let illustrate = personal
+            && external
+            && any(
+                &q,
+                &[
+                    "experience",
+                    "experien",
+                    "histori",
+                    "example",
+                    "ejemplo",
+                    "trayector",
+                    "logro",
+                    "project",
+                    "proyecto",
+                    "achievement",
+                    "demonstr",
+                    "evidenc",
+                ],
+            );
+        let relational = relational || illustrate;
         let narrative = any(
             &q,
             &[

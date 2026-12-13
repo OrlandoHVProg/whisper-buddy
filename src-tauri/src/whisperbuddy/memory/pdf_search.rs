@@ -622,7 +622,6 @@ pub(super) fn interview(
             // page do not establish the requested attribute.
             if q.intent.literal
                 || !scope.is_empty()
-                || q.roles.len() == 1
                 || (q.coverage(&passage) & !name_terms).count_ones() < 2
             {
                 continue;
@@ -826,8 +825,10 @@ pub(super) fn interview(
             let competitive = best_by_role
                 .get(&role)
                 .is_some_and(|best| score * 3 >= *best);
-            let alternative =
-                q.preferred(role) && (competitive || !best_by_role.contains_key(&role));
+            let complementary_source = role.is_some_and(|r| r == JOB || r == CV || r == PREP)
+                && !best_by_role.contains_key(&role)
+                && score > 0;
+            let alternative = complementary_source || q.preferred(role) && competitive;
             if !fills_gap && !alternative {
                 continue;
             }

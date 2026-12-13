@@ -187,6 +187,54 @@ fn contains_field(text: &str, field: &[&str]) -> bool {
             .any(|t| t.contains([' ', '-']) && text.contains(t))
 }
 
+const TRANSACTIONS: &[&str] = &[
+    "pay",
+    "pago",
+    "paga",
+    "cobr",
+    "spend",
+    "spent",
+    "cost",
+    "invest",
+    "inviert",
+    "invert",
+    "gasto",
+    "cuesta",
+    "charge",
+    "paid",
+    "presupuest",
+    "budget",
+    "ahorr",
+    "save",
+    "earn",
+    "gana",
+    "vale",
+    "worth",
+    "complemento",
+    "sueldo",
+    "tarifa",
+    "rate",
+    "euros",
+    "dolares",
+    "dollars",
+    "eur",
+    "usd",
+    "gbp",
+];
+
+// "How much" can imply a monetary amount without a currency.
+// Preserve requests about experience, time and differences.
+fn asks_for_money(q: &str) -> bool {
+    (q.contains("how much") || words(q).any(|w| matches!(w, "cuanto" | "cuanta")))
+        && !any(
+            q,
+            &[
+                "time", "tiempo", "experien", "more", "less", "mas", "menos", "dura", "long",
+            ],
+        )
+        && any(q, TRANSACTIONS)
+}
+
 impl Facts {
     pub(super) fn new(q: &str, compare: bool) -> Self {
         let mut fields: Vec<_> = FIELDS
@@ -211,19 +259,8 @@ impl Facts {
                     .filter(|group| contains_field(q, group)),
             );
         }
-        if q.contains("cuanto paga") || q.contains("how much does") && any(q, &["pay"]) {
-            fields.push(&[
-                "pay",
-                "pago",
-                "paga",
-                "complemento",
-                "sueldo",
-                "tarifa",
-                "rate",
-                "euros",
-                "dolares",
-                "dollars",
-            ]);
+        if !compare && asks_for_money(q) {
+            fields.push(TRANSACTIONS);
         }
         if q.contains("periodo de prueba") || q.contains("trial period") {
             fields.push(&[

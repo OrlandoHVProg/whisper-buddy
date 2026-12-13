@@ -700,3 +700,26 @@ fn interview_encoder_single_page_translation_requires_consent() {
     set_consent(&db, &m.id, &doc.id, false).unwrap();
     assert!(ask(&mut db, &m, query).is_empty());
 }
+
+#[test]
+fn spending_responsibility_does_not_state_the_spend() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let query = "How much did I spend on research?";
+    attach(
+        &mut db,
+        &m,
+        "CV.pdf",
+        &["Responsible for research spending. Delivered 16 training sessions."],
+        true,
+    );
+    assert!(ask(&mut db, &m, query).is_empty());
+    attach(
+        &mut db,
+        &m,
+        "resume.pdf",
+        &["I spent 230 euros on research."],
+        true,
+    );
+    assert_eq!(ask(&mut db, &m, query).len(), 1);
+}

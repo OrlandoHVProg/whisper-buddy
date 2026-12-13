@@ -76,28 +76,30 @@ impl Value {
         ]) {
             return Some(Self::Identifier);
         }
-        if has(&[
-            "salari",
-            "salary",
-            "sueldo",
-            "wage",
-            "remunera",
-            "stipend",
-            "retribu",
-            "paga",
-            "pay range",
-            "compensation",
-            "compensacion",
-            "incentiv",
-            "bonus",
-            "bono",
-            "importe",
-            "cuantia",
-            "precio",
-            "tarifa",
-            "fee",
-            "sueldo",
-        ]) {
+        if super::asks_for_money(q)
+            || has(&[
+                "salari",
+                "salary",
+                "sueldo",
+                "wage",
+                "remunera",
+                "stipend",
+                "retribu",
+                "paga",
+                "pay range",
+                "compensation",
+                "compensacion",
+                "incentiv",
+                "bonus",
+                "bono",
+                "importe",
+                "cuantia",
+                "precio",
+                "tarifa",
+                "fee",
+                "sueldo",
+            ])
+        {
             return Some(Self::Compensation);
         }
         if has(&["porcent", "percent", "por ciento", "rate of", "ratio of"]) {

@@ -173,11 +173,18 @@ pub(super) fn rank(
             let global = ((row[col] - background).max(0.0) * 1800.).min(125.) as usize;
             let contrast = groups[span.page]
                 .and_then(|id| local.get(id))
-                .filter(|scores| scores.len() >= 2 && row[col] >= best - 0.09)
                 .map_or(0, |scores| {
                     let delta = row[col] - scores[(scores.len() - 1) / 2];
-                    if delta > 0.008 {
+                    if delta > 0.008 && row[col] >= best - 0.09 {
                         (delta * 1450.).min(66.) as usize
+                    } else if row[col] == scores[scores.len() - 1]
+                        && row[col] >= background - 0.035
+                        && (scores.len() == 1 || delta > 0.0)
+                    {
+                        // Give the best passage of a specifically requested
+                        // source a chance, including one-span attachments.
+                        // A weak translation must never override a hard fact.
+                        1
                     } else {
                         0
                     }
