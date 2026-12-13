@@ -631,10 +631,8 @@ pub(super) fn interview(
                     .get(id)
                     .copied()
                     .or_else(|| document_role(name, text));
-                (q.multi
-                    && (q.preferred(role)
-                        || !q.lookup && role.is_some_and(|r| r == JOB || r == CV || r == PREP)))
-                .then_some(id.as_str())
+                (q.multi && (q.preferred(role) || !q.lookup && role != Some(ARCHIVE)))
+                    .then_some(id.as_str())
             })
             .collect::<Vec<_>>();
         semantic::rank(
@@ -714,9 +712,36 @@ pub(super) fn interview(
             let topical = q.coverage(&passage) & !name_terms;
             let focus = q.coverage(&q.intent.topic) & !name_terms;
             let matches = topical & focus;
-            let topical_translation =
-                !q.intent.literal && (q.preferred(role) || named) && meaning.boost >= 36;
-            let evidence = topical.count_ones() >= 2 && (matches != 0 || focus == 0);
+            let same = q.same_language(&passage);
+            // A shared noun in the company description does not
+            // substitute for a concrete missing attribute. A question
+            // about an action can instead be backed by its predicate.
+            let contextual = topical.count_ones() >= 2 && (matches != 0 || focus == 0);
+            let topical_translation = !q.intent.literal
+                && (q.preferred(role) || named)
+                && meaning.boost >= 36
+                && (!same || q.intent.attribute.is_none());
+            let evidence = contextual
+                && (q.intent.head.is_none()
+                    || q.intent.action && same && matches != 0
+                    || matches.count_ones() >= 2);
+            // Without a recognized attribute or an action, a lone
+            // topical term on a page about the right employer is weak
+            // evidence for a specific multi-word field.
+            if q.intent.attribute.is_none()
+                && focus.count_ones() >= 2
+                && matches.count_ones() < 2
+                && (!q.intent.action || q.intent.literal)
+                && !q.multi
+                && !topical_translation
+            {
+                continue;
+            }
+            // An unsupported field cannot be established by two
+            // unrelated mentions spread across the whole page.
+            if q.intent.head.is_some() && !q.intent.action && same && !q.supports_focus(&passage) {
+                continue;
+            }
             if !q.supports_focus(&passage)
                 && (q.intent.literal || !evidence && !topical_translation)
             {
@@ -929,15 +954,15 @@ pub(super) fn interview(
             if !q.multi || result.len() >= PAGE_LIMIT + MAX_SUPPLEMENTARY {
                 break;
             }
-            // Only admit a sixth passage to complete a second span
-            // from each of three distinct sources. Never spend the
-            // extra slot on repeated pages of the same employer.
+            // Preserve a second relevant span in a compound comparison,
+            // even if an extra source has already supplied a first span.
+            // Never use the last slot for a third span of the same file.
             if result.len() == 5 {
                 let mut counts = std::collections::HashMap::new();
                 for s in result.iter().chain(std::iter::once(&source)) {
                     *counts.entry(&s.document_id).or_insert(0) += 1;
                 }
-                if q.lookup || counts.len() != 3 || counts.values().any(|&n| n != 2) {
+                if q.lookup || counts.len() < 3 || counts.values().any(|&n| n > 2) {
                     continue;
                 }
             }
@@ -954,7 +979,12 @@ pub(super) fn interview(
             let complementary_source = role.is_some_and(|r| r == JOB || r == CV || r == PREP)
                 && !best_by_role.contains_key(&role)
                 && score > 0;
+            let peer = !q.lookup
+                && result.iter().any(|other| {
+                    source.document_id == other.document_id && source.page != other.page
+                });
             let alternative = complementary_source
+                || competitive && peer
                 || competitive
                     && (q.preferred(role)
                         || role.is_some_and(|r| r == JOB || r == CV || r == PREP));

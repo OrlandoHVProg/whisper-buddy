@@ -398,7 +398,37 @@ impl Question {
         let coordinated = super::semantic::coordinated(&q).is_some()
             && (intent.separate_predicates
                 || (!direct.constrained() && !intent.literal && intent.attribute.is_none()));
+        // An interrogative repeated on either side of a conjunction
+        // asks for two predicates, even if the second omits its verb.
+        let two_questions = q
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|w| {
+                matches!(
+                    *w,
+                    "what"
+                        | "which"
+                        | "how"
+                        | "where"
+                        | "when"
+                        | "who"
+                        | "como"
+                        | "cual"
+                        | "cuales"
+                        | "cuanto"
+                        | "cuanta"
+                        | "cuantos"
+                        | "cuantas"
+                        | "donde"
+                        | "quien"
+                        | "cuando"
+                )
+            })
+            .take(2)
+            .count()
+            == 2
+            && intent.separate_predicates;
         let clauses = separate_clauses
+            || two_questions
             || coordinated
             || (!intent.literal
                 && !direct.constrained()
@@ -411,6 +441,47 @@ impl Question {
                 .any(|w| set.contains(&w))
         };
         let between = has_word(&["entre", "between", "versus", "vs"]);
+        // Relative clauses often compare two predicates without a
+        // repeated question word ("what I did" vs "what they need").
+        let juxtaposed = [
+            "compared to",
+            "compared with",
+            "in relation to",
+            "relative to",
+            "in contrast",
+            "instead of",
+            "as opposed to",
+            "rather than",
+            "required by",
+            "respecto a",
+            "respecto de",
+            "en relacion con",
+            "en comparacion",
+            "en vez de",
+            "frente a",
+            "a diferencia de",
+            "en contraste",
+            "lo que pide",
+            "lo que exige",
+            "lo que solicita",
+            "lo que requiere",
+            "lo que busca",
+            "de distancia",
+            "me separa",
+            "por encima",
+            "por debajo",
+            "above the",
+            "below the",
+            "how far",
+            "how close",
+            "what they require",
+            "what they ask",
+            "what they need",
+            "how well",
+        ]
+        .iter()
+        .any(|s| q.contains(s));
+        let comparative = comparative || juxtaposed;
         let linked = has_word(&["and", "y", "against"]) && (names.len() > 1 || joint);
         let historical_pair = historical
             && !roles.is_empty()
@@ -543,7 +614,8 @@ impl Question {
         // "Both" can mark the scope of a lookup, not a difference.
         // Preserve the actual numeric constraint unless the question
         // is asking us to compute a value from the two sides.
-        let arithmetic = surpass
+        let arithmetic = juxtaposed
+            || surpass
             || any(
                 &q,
                 &[
@@ -634,7 +706,8 @@ impl Question {
                     && !multiple
                     && (joint || !direct.needs_value() || external || personal)
                 || relational && !direct.needs_value() && (personal || joint));
-        let lookup = !clauses
+        let lookup = !juxtaposed
+            && !clauses
             && !synthesis_task
             && (shared_field
                 || !evaluate && (asks_for_value || direct.constrained())
@@ -723,6 +796,17 @@ mod tests {
         ] {
             let question = Question::new(raw);
             assert!(question.facts.constrained() && question.lookup, "{raw}");
+        }
+    }
+
+    #[test]
+    fn interview_relative_clauses_can_link_a_result_and_a_requirement() {
+        for raw in [
+            "Where does my output stand relative to the requirement?",
+            "¿Cuántos puntos quedan por debajo de lo que pide el cliente?",
+        ] {
+            let question = Question::new(raw);
+            assert!(question.multi && !question.lookup, "{raw}");
         }
     }
 

@@ -584,6 +584,15 @@ impl Facts {
         self.measure.is_some() || !self.qualifiers.is_empty()
     }
 
+    // A unit on its own cannot identify the thing being measured.
+    pub(super) fn unbound_value(&self) -> bool {
+        self.value.is_some()
+            && self.fields.is_empty()
+            && self.amount.is_none()
+            && !self.has_unit()
+            && !self.contract_length
+    }
+
     pub(super) fn metric(&self) -> bool {
         self.percentage || self.date
     }

@@ -35,6 +35,7 @@ pub(super) struct Intent {
     pub person: Option<String>,
     pub subjects: Vec<String>,
     pub separate_predicates: bool,
+    pub action: bool,
 }
 
 fn broad(w: &str) -> bool {
@@ -151,6 +152,46 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         .rev()
         .collect();
     let words = word_classes(&bounded);
+    // Auxiliary verbs are not independent actions.
+    let action = words.iter().any(|(w, tag)| {
+        tag == "Verb"
+            && !matches!(
+                fold(w).as_str(),
+                "did"
+                    | "do"
+                    | "does"
+                    | "can"
+                    | "could"
+                    | "would"
+                    | "should"
+                    | "will"
+                    | "am"
+                    | "is"
+                    | "are"
+                    | "was"
+                    | "were"
+                    | "be"
+                    | "has"
+                    | "had"
+                    | "have"
+                    | "es"
+                    | "son"
+                    | "fue"
+                    | "era"
+                    | "ser"
+                    | "hay"
+                    | "tiene"
+                    | "tienen"
+                    | "figura"
+                    | "indica"
+                    | "aparece"
+                    | "consta"
+                    | "menciona"
+                    | "says"
+                    | "mentions"
+                    | "lists"
+            )
+    });
     let separate_predicates = words.iter().enumerate().any(|(i, (w, _))| {
         if !matches!(fold(w).as_str(), "and" | "y") {
             return false;
@@ -283,6 +324,7 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         topic,
         subjects: entities(raw),
         separate_predicates,
+        action,
         person: person.then_some(q),
         literal: words.iter().any(|(w, _)| label(&fold(w))),
         head,
@@ -322,7 +364,8 @@ impl Question {
         }
         let subjects = &self.intent.subjects;
         let wanted = entity_mask(passage, subjects);
-        let metric = self.facts.metric();
+        let metric = self.facts.metric()
+            || self.facts.unbound_value() && self.intent.literal && !self.same_language(passage);
         if self.facts.constrained() && !metric && !self.facts.has_unit() && !self.multi {
             let focus = self.coverage(&self.intent.topic) & !names;
             let matched = self.coverage(passage) & focus;
@@ -479,7 +522,7 @@ impl Question {
     }
 
     pub(super) fn matches_statement(&self, passage: &str, names: u32) -> bool {
-        if self.intent.language == 0 || language(passage) != self.intent.language {
+        if !self.same_language(passage) {
             return true;
         }
         let topics = self.coverage(&self.intent.topic) & !names;
@@ -488,6 +531,7 @@ impl Question {
             return true;
         }
         let minimum = wanted.div_ceil(2).min(3);
+        let supported_topics = (self.coverage(passage) & topics).count_ones();
         // A named project or a concrete quantity may be introduced
         // by a short heading before its supporting sentence.
         let mut previous = 0u32;
@@ -500,8 +544,25 @@ impl Question {
                 } else {
                     0
                 };
-            hits != 0 && evidence.count_ones() >= minimum && self.facts.supports(s)
+            // The sentence may use fewer words than the question. A
+            // verified field with its value, or the actual head noun,
+            // carries more information than incidental modifiers.
+            let core = self.intent.head.is_some() && self.supports_focus(s)
+                || self.facts.has_unit()
+                || self.facts.needs_value() && !self.facts.unbound_value();
+            let verified = self.facts.supports(s);
+            verified
+                && hits != 0
+                && (evidence.count_ones() >= minimum
+                    || core
+                        && supported_topics >= minimum
+                        && self.intent.action
+                        && !self.intent.literal)
         })
+    }
+
+    pub(super) fn same_language(&self, text: &str) -> bool {
+        self.intent.language != 0 && language(text) == self.intent.language
     }
 
     pub(super) fn supports_focus(&self, passage: &str) -> bool {
