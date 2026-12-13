@@ -21,6 +21,7 @@ use crate::credentials::local_gemini::{LocalGemini, LocalGeminiStatus};
 
 mod technical;
 mod flash_code;
+mod code_answer;
 
 #[derive(Default)]
 pub struct Requests {
@@ -1668,12 +1669,15 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask) -> Value
                 && prompt.evidence["sources"].as_array().is_some_and(|sources|
                     !sources.is_empty() && sources.iter().all(|s| s["kind"] == "git"))
                 && ask.question.split_whitespace().count() <= 22 => ("LOW", 1024),
-            (ResponseLength::Standard, _) if standalone_code_context(prompt) => ("LOW", 1536),
             (ResponseLength::Standard, _) => ("MEDIUM", 1536),
             (ResponseLength::Detailed, _) => ("HIGH", 3072),
         };
         config["thinkingConfig"] = json!({"thinkingLevel": level});
         config["maxOutputTokens"] = json!(tokens + extra);
+        if code_answer::enabled(model, prompt, ask) {
+            config["responseMimeType"] = json!("application/json");
+            config["responseJsonSchema"] = code_answer::schema(prompt);
+        }
         return config;
     }
     if matches!(model, DEFAULT_GEMINI_FLASH_MODEL | "gemini-3.8-flash")
@@ -1769,7 +1773,7 @@ async fn stream_text(
         request,
         ask.provider,
         |text| {
-            if !ask.automatic && prompt.lookup.is_none() {
+            if !ask.automatic && prompt.lookup.is_none() && !code_answer::enabled(model, prompt, ask) {
                 emit_progress(app, &ask.request_id, text);
             }
         },
@@ -2474,11 +2478,15 @@ pub async fn wb_ask(
                 }
             }
         }
+        let structured_code = code_answer::enabled(&model, &prompt, &ask);
+        if structured_code {
+            prompt.instructions = code_answer::instructions(&prompt);
+        }
         // Metadata only. Never audit the actual request body, names or paths.
         let request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":9,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":10,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -2575,6 +2583,12 @@ pub async fn wb_ask(
         let factual_lookup = prompt.lookup.is_some() && generated.local_method.is_none();
         if factual_lookup {
             generated.text = render_factual_lookup(&prompt, &generated.text, &sources, ask.automatic);
+        } else if structured_code {
+            // Validate only after checking revisions and cloud consent. Never
+            // expose JSON chunks, malformed output, or partial source arrays.
+            generated.text = code_answer::render(&prompt, &generated.text).unwrap_or_else(||
+                tr("No se pudo verificar la respuesta. Revisa las fuentes o pide una respuesta detallada.",
+                   "The response could not be verified. Review the sources or request a detailed answer.").to_owned());
         }
         let context_by_kind = if generated.local_method.is_some() {
             SourceCounts::default()

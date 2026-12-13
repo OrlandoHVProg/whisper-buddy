@@ -2627,7 +2627,7 @@ fn execution_checks_stay_with_their_numbered_excerpt() {
 }
 
 #[test]
-fn standalone_depth_requires_file_backed_code_and_respects_user_choices() {
+fn structured_code_requires_file_backed_code_and_respects_user_choices() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.response_length = ResponseLength::Standard;
     let mut p = ProviderPrompt {
@@ -2640,18 +2640,23 @@ fn standalone_depth_requires_file_backed_code_and_respects_user_choices() {
     let level = |p: &ProviderPrompt, a: &Ask| {
         flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, p, a)["thinkingConfig"]["thinkingLevel"].clone()
     };
-    assert_eq!(level(&p, &ask), "LOW");
+    let contract = |p: &ProviderPrompt, a: &Ask| code_answer::enabled(DEFAULT_GEMINI_FLASH_MODEL, p, a);
+    assert!(contract(&p, &ask));
+    assert_eq!(level(&p, &ask), "MEDIUM");
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask)["responseMimeType"], "application/json");
+    assert!(!code_answer::enabled("gemini-3.8-flash", &p, &ask));
     ask.response_length = ResponseLength::Detailed;
+    assert!(!contract(&p, &ask));
     assert_eq!(level(&p, &ask), "HIGH");
     ask.response_length = ResponseLength::Standard;
     for key in ["prior_exchange", "brief"] {
         p.evidence[key] = json!("other evidence");
-        assert_eq!(level(&p, &ask), "MEDIUM");
+        assert!(!contract(&p, &ask));
         p.evidence.as_object_mut().unwrap().remove(key);
     }
     p.evidence["sources"][0]["kind"] = json!("obsidian");
-    assert_eq!(level(&p, &ask), "MEDIUM");
+    assert!(!contract(&p, &ask));
     p.evidence["sources"][0]["kind"] = json!("git");
     p.evidence["sources"][1] = json!({"kind":"transcript", "text":"a meeting"});
-    assert_eq!(level(&p, &ask), "MEDIUM");
+    assert!(!contract(&p, &ask));
 }

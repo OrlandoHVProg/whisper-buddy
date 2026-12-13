@@ -441,7 +441,7 @@ pub(super) fn follow_up(question: &str, prior: &str, solution: &str) -> bool {
 
 // Only the utterance decides the response language. Most project notes,
 // code comments and even the meeting title may use a different language.
-fn answer_language(question: &str) -> Option<whatlang::Lang> {
+pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
     use whatlang::Lang::{Eng, Spa};
     let text = words(question);
     if text.contains("answer in english") || text.contains("responde en ingles") {
