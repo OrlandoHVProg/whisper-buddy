@@ -8,6 +8,8 @@ WhisperBuddy is a meeting assistant for Apple Silicon Macs with an English and S
 
 [What's new in 0.1.48](docs/validacion-mac-0.1.48.en.md#before-upgrading) · [Tests and known limitations](docs/validacion-mac-0.1.48.en.md#release-results)
 
+From 0.1.49, **Settings → Updates** lets you check GitHub for a new release or turn off startup checks. If you have 0.1.48 or earlier, install the new DMG once. [How to update](docs/whisperbuddy.en.md#update-whisperbuddy).
+
 ## First meeting
 
 1. On an **Apple Silicon Mac with macOS 14.2 or later**, download the DMG and drag **WhisperBuddy** into **Applications**. The build is ad hoc signed and unnotarized. You can install it or build from source without a paid Apple developer membership. See [installation and verification](docs/whisperbuddy.en.md#install-on-apple-silicon) or [build it from source](docs/DEVELOPMENT.en.md).

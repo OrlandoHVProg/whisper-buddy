@@ -9,6 +9,8 @@
 - **Gemini Flash.** En consultas automáticas de datos concretos, el modelo predeterminado puede elegir turnos por número. La aplicación comprueba las citas y muestra el texto original. El idioma puede diferir del de la pregunta.
 - **Gemini Live.** Para preguntas directas sobre datos, se acorta el audio de la pregunta y se conservan los antecedentes en el texto autorizado. El modelo predeterminado entrega la transcripción al terminar de generarla. Se recorta el silencio digital de los extremos del audio autorizado. El registro local distingue preparación, conexión, escritura y entrega sin guardar muestras.
 - **Auto-Answer.** Reconoce preguntas que empiezan con una petición de pausa. Gemini Flash y Live aprovechan el silencio ya medido tras una pregunta directa y confirmada. Parakeet adelanta la transcripción y descarta el resultado provisional si se reanuda la voz durante la pausa.
+- **Actualizaciones.** La biblioteca avisa al abrir si GitHub ofrece una versión estable más reciente. Desde Ajustes puedes comprobarla, desactivar el aviso o instalar y reiniciar. La app verifica el paquete y la versión firmada. Para pasar de la 0.1.48 a esta versión hay que usar el DMG una vez.
+- **WhisperDev.** La biblioteca y Ajustes enlazan al [sitio del proyecto](https://whisperdev.es/). El enlace se oculta durante la captura.
 - **Distribución.** La instalación desde el DMG ad hoc y la compilación local siguen disponibles sin suscripción de desarrollador de Apple. El proceso de publicación verifica la imagen y genera su suma SHA-256.
 
 ## 0.1.48

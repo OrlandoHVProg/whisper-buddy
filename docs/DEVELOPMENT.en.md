@@ -43,6 +43,22 @@ The check verifies the image with `hdiutil verify`, mounts it read-only and vali
 
 The project distributes source and an ad hoc signed DMG with a SHA-256 checksum. Neither installing the DMG nor compiling the code requires a paid Apple developer membership. The release workflow ends after local verification. Keep the private package made with `--local-delivery` and its machine-specific credential helper off the release page.
 
+### Prepare community updates
+
+Only maintainers need a [Tauri signing key](https://v2.tauri.app/plugin/updater/). It is independent of the macOS ad hoc signature. The public verifier lives in `tauri.conf.json`. Keep the private key and an encrypted backup outside the repository. Losing the key requires a manual installation to trust a replacement. For a separate distribution, change the repository in both `updates.rs` and the packaging script.
+
+After building the public DMG, provide `TAURI_SIGNING_PRIVATE_KEY` and, for an encrypted key, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` through a secret store. On the maintainer Mac, use `--keychain` to read the local signing item. Never pass the key as an argument. Run the tests from the project root.
+
+```sh
+source scripts/macos-env.sh
+python3 scripts/prepare-whisperbuddy-update.py
+(cd src-tauri && cargo test --locked --lib signed_release_roundtrip -- --ignored)
+```
+
+The script validates the read-only mounted image and creates `src-tauri/target/release/bundle/updater/<version>/`. The rehearsal uses the native updater with a local server and a disposable app. It must reject modified bytes and a mismatched version before installing the valid package and checking its signature. Move the previous staging directory before running the script again.
+
+Publish the DMG, its `SHA256SUMS.txt`, `latest.json` and `WhisperBuddy.app.tar.gz` together under the stable tag `v<version>`. The manifest contains the archive signature and a version-specific URL. Verify all four attachments before publishing the draft. Always exclude the private build. Notifications use [GitHub’s latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+
 ### Optional signing for independent distributors
 
 This section is for maintainers of a separate distribution who already have a Developer ID. WhisperBuddy does not require these steps.

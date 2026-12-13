@@ -43,6 +43,22 @@ La prueba verifica la imagen con `hdiutil verify`, la monta en modo de solo lect
 
 El proyecto distribuye el código y un DMG con firma ad hoc y suma SHA-256. Para instalarlo o compilarlo no hace falta una suscripción de pago de Apple. La preparación de la entrega termina al comprobar la imagen localmente. El paquete privado creado con `--local-delivery` y su auxiliar de credenciales vinculado a ese Mac quedan fuera de la publicación.
 
+### Preparar las actualizaciones comunitarias
+
+Solo el equipo que publica necesita una clave de firma de [Tauri](https://v2.tauri.app/plugin/updater/). Es independiente de la firma ad hoc de macOS. El verificador público está en `tauri.conf.json`. Conserva la clave privada y una copia de seguridad cifrada fuera del repositorio. Perderla obliga a instalar manualmente una versión con otro verificador. Para una distribución propia, cambia también el repositorio en `updates.rs` y en el script de empaquetado.
+
+Después de generar el DMG público, configura `TAURI_SIGNING_PRIVATE_KEY` y, si la clave está cifrada, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` mediante el almacén de secretos del entorno. En el Mac de publicación puedes usar `--keychain` para leer el ítem de firma local. Nunca pases la clave como argumento. Ejecuta las pruebas desde la raíz.
+
+```sh
+source scripts/macos-env.sh
+python3 scripts/prepare-whisperbuddy-update.py
+(cd src-tauri && cargo test --locked --lib signed_release_roundtrip -- --ignored)
+```
+
+El script comprueba la imagen montada en solo lectura y crea `src-tauri/target/release/bundle/updater/<versión>/`. El ensayo usa el actualizador nativo contra un servidor local y un paquete temporal. Debe rechazar el archivo alterado y la versión incorrecta antes de instalar el paquete válido y verificar la firma. Si repites el proceso, mueve primero la carpeta generada anteriormente.
+
+Publica juntos el DMG, `SHA256SUMS.txt` del DMG, `latest.json` y `WhisperBuddy.app.tar.gz` en la versión estable `v<versión>`. El manifiesto incluye la firma del archivo y una URL fija para esa versión. Comprueba los cuatro adjuntos antes de publicar el borrador. Excluye siempre la entrega privada. El aviso usa la [última versión estable de GitHub](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+
 ### Firma opcional para otros distribuidores
 
 Esta sección solo se aplica a quienes mantienen su propia distribución y ya disponen de Developer ID. Para instalar, compilar o publicar la edición comunitaria de WhisperBuddy puedes omitirla.

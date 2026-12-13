@@ -14,7 +14,15 @@ Check that the DMG reports `OK`. Open the DMG and drag **WhisperBuddy** into **A
 
 The public DMG is ad hoc signed and unnotarized. If macOS blocks it, verify the SHA-256 checksum first. After trying to open the app, go to **System Settings → Privacy & Security → Open Anyway**, if macOS offers that option. If your Mac restricts it, [build your own copy](#build-and-verify) or use a distribution approved by your organization. [Apple's instructions for opening an app](https://support.apple.com/en-us/102445).
 
-To update, finish any active capture and quit WhisperBuddy before replacing it.
+## Update WhisperBuddy
+
+If you use 0.1.48 or earlier, finish any active capture, back up your data, quit the app and install the new DMG once. These versions cannot check for updates.
+
+Starting in 0.1.49, WhisperBuddy checks GitHub for the latest stable public release at launch. When a new release is available, choose **Review update** in the library. **Not now** hides the notice until your next launch. In **Settings → Updates**, you can see your version, turn off **Check when WhisperBuddy opens**, or check manually. Find [WhisperDev](https://whisperdev.es/) in the library and at the bottom of Settings.
+
+- In an installed community build, choose **Install and restart** from the library. The app checks the version again, downloads the package and verifies its signature before replacing itself. History and models live outside the app bundle. macOS may ask for permissions again.
+- If the download is interrupted, the signature fails or the release changes, check again. If you only see **View on GitHub**, keep your original installation method. Custom signatures, private builds and releases without an update package require manual installation.
+- The startup check uses HTTPS without an account or token. GitHub receives the IP address and standard network headers. The request excludes audio, meetings, local sources, credentials and the installed version. You can continue working offline and try again later.
 
 ## Set up your first meeting
 

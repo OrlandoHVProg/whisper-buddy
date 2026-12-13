@@ -10,7 +10,15 @@ La descarga tiene firma ad hoc y está sin notarizar. Si macOS la bloquea, verif
 
 Para verificar la descarga, guarda `SHA256SUMS.txt` de la misma versión junto al DMG. En Terminal, desde esa carpeta, ejecuta `shasum -a 256 -c SHA256SUMS.txt`. El resultado debe indicar `OK`.
 
-Para actualizar, termina la captura y cierra la app antes de reemplazarla.
+## Actualizar WhisperBuddy
+
+Si tienes la 0.1.48 o una versión anterior, termina la captura, guarda una copia de los datos, cierra la app e instala el nuevo DMG una vez. Estas versiones aún no pueden avisarte de entregas nuevas.
+
+Desde la 0.1.49, al abrir la app se consulta la última versión estable del repositorio público de GitHub. Si hay una nueva, la biblioteca muestra **Ver actualización**. **Ahora no** oculta el aviso hasta el próximo inicio. Puedes consultar la versión instalada, desactivar **Buscar al abrir WhisperBuddy** o buscar manualmente en **Ajustes → Actualizaciones**. El enlace a [WhisperDev](https://whisperdev.es/) está en la biblioteca y al pie de Ajustes.
+
+- En la edición comunitaria instalada en el Mac, elige **Instalar y reiniciar** desde la biblioteca. La app vuelve a comprobar la versión, descarga el paquete y verifica su firma antes de reemplazarse. El historial y los modelos se guardan fuera del paquete. macOS puede pedir permisos de nuevo.
+- Si la descarga está incompleta, la firma no coincide o la versión cambia, vuelve a buscar. Si solo ves **Ver en GitHub**, conserva el método de instalación original. Las copias con firma propia, las entregas privadas y las versiones sin paquete de actualización requieren instalación manual.
+- La consulta de inicio usa una petición HTTPS sin cuenta ni token. GitHub recibe la dirección IP y las cabeceras de red habituales. La petición no contiene audio, reuniones, fuentes locales, credenciales ni la versión instalada. Si falla la red, puedes seguir trabajando y reintentar después.
 
 ## Primera reunión
 
