@@ -465,8 +465,31 @@ impl Question {
             terms.terms = strong;
         }
         let stated = [CV, PREP, JOB].iter().filter(|r| any(&q, r)).count();
-        let multi = compare && (derived || joint && relational || stated >= 2 || multiple);
-        let facts = Facts::new(&q, multi);
+        let direct = Facts::new(&q, false);
+        // "My" can mean my prospective job or my application. An
+        // inferred CV must not turn a single field into a comparison.
+        let personal_lookup = stated < 2
+            && !joint
+            && !compound
+            && !comparative
+            && !multiple
+            && !relational
+            && (direct.constrained()
+                || any(
+                    &q,
+                    &[
+                        "when", "where", "who", "quien", "cuando", "cual", "cuant", "what",
+                        "which", "exact",
+                    ],
+                ));
+        let multi = compare
+            && !personal_lookup
+            && (derived || joint && relational || stated >= 2 || multiple);
+        let facts = if multi { Facts::new(&q, true) } else { direct };
+        if personal_lookup && stated == 1 {
+            roles.retain(|kind| any(&q, kind));
+        }
+        let compare = compare && !personal_lookup;
         facts.expand(&mut terms);
         let mut intent = lookup::analyze(raw, &named_subjects(raw));
         if facts.constrained()

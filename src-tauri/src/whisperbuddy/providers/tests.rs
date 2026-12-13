@@ -283,7 +283,7 @@ fn interview_with_incidental_pdf_keeps_the_engineering_route() {
 }
 
 #[test]
-fn interview_question_keeps_the_anchor_and_only_three_distinct_pdf_pages() {
+fn interview_question_keeps_the_anchor_and_fills_only_three_pages_from_the_same_topic() {
     let mut focused = vec![
         transcript("selected", "Tell me about that.", 3_000),
         transcript("prior", "What did you work on?", 1_000),
@@ -299,6 +299,29 @@ fn interview_question_keeps_the_anchor_and_only_three_distinct_pdf_pages() {
     assert_eq!(focused.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
         ["selected", "a", "d", "prior", "b"]);
     assert_eq!(focused[1].text, "Direct snippet");
+}
+
+#[test]
+fn interview_direct_search_keeps_complementary_pages_without_inheriting_more() {
+    let direct = [
+        interview_page("a", "one.pdf", 1, "First"),
+        interview_page("b", "two.pdf", 1, "Second"),
+        interview_page("c", "one.pdf", 2, "Third"),
+        interview_page("d", "two.pdf", 2, "Fourth"),
+        interview_page("d", "two.pdf", 2, "Duplicate"),
+        interview_page("e", "one.pdf", 3, "Fifth"),
+        interview_page("f", "two.pdf", 3, "Excess"),
+    ];
+    for same_topic in [true, false] {
+        let mut focused = vec![
+            transcript("selected", "Selected turn", 3_000),
+            interview_page("prior", "previous.pdf", 1, "Previous match"),
+        ];
+        prioritize_interview_pages(&mut focused, &direct, same_topic);
+        assert_eq!(focused.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["selected", "a", "b", "c", "d", "e"]);
+        assert_eq!(focused[4].text, "Fourth");
+    }
 }
 
 #[test]

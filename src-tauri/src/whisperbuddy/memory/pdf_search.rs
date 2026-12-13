@@ -606,13 +606,22 @@ pub(super) fn interview(
             continue;
         }
         if q.strict && !q.supports_focus(&passage) {
-            let other = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
-            // Recover a paraphrase only when there are two independent
-            // concept families besides the named entity.
-            if other.count_ones() < 2
-                || q.intent.literal
-                || q.roles.len() == 1 && !q.preferred(role)
+            let topical = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
+            if q.intent.literal
+                || topical.count_ones() < 2
+                || !scope.is_empty() && !q.preferred(role)
             {
+                continue;
+            }
+        }
+        // If a direct, specific question has only a company or project
+        // in common with the excerpt, a semantic neighbour is not proof.
+        if q.strict && !q.facts.constrained() && !scope.is_empty() {
+            let topical = q.matches(&passage).iter().fold(0, |m, (_, v)| m | v) & !name_terms;
+            if topical == 0 {
+                continue;
+            }
+            if q.intent.literal && !scope.is_empty() && scoped == 0 {
                 continue;
             }
         }

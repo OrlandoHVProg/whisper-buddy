@@ -965,6 +965,10 @@ fn prioritize_factual_passages(
 // already authorized pages from that question. In particular, never import
 // later transcript matches from the unanchored search into the selected turn.
 fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source], same_topic: bool) {
+    // Compound searches can return three primary pages and two complementary
+    // excerpts. Only the direct search can supply those extra excerpts.
+    const DIRECT_PAGE_LIMIT: usize = 5;
+    const TOPIC_FILL_LIMIT: usize = 3;
     if !focused.first().is_some_and(|s| s.kind == SourceKind::Transcript) {
         return;
     }
@@ -974,12 +978,12 @@ fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source], same
             continue;
         }
         pages.push(page.clone());
-        if pages.len() == 3 {
+        if pages.len() == DIRECT_PAGE_LIMIT {
             break;
         }
     }
     // Never use the old topic to fill a new question's empty slots.
-    let mut remaining = if same_topic { 3 - pages.len() } else { 0 };
+    let mut remaining = if same_topic { TOPIC_FILL_LIMIT.saturating_sub(pages.len()) } else { 0 };
     focused.retain(|source| {
         if source.kind != SourceKind::Pdf {
             return true;

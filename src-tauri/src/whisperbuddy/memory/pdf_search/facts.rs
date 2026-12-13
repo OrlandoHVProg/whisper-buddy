@@ -384,6 +384,7 @@ impl Facts {
 
     pub(super) fn constrained(&self) -> bool {
         self.date
+            || self.value.is_some()
             || self.amount.is_some()
             || self.percentage
             || self.contract_length
@@ -408,6 +409,16 @@ impl Facts {
             if !present {
                 return false;
             }
+        }
+        if self.value.is_some()
+            && self.fields.is_empty()
+            && !self.date
+            && self.amount.is_none()
+            && !self.percentage
+            && !self.contract_length
+            && self.measure.is_none()
+        {
+            return true;
         }
         if !self.constrained() {
             return true;
