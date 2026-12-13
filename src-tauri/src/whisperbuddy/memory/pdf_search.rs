@@ -846,7 +846,19 @@ pub(super) fn interview(
             .iter()
             .any(|page| q.facts.supports(&page.text) && q.supports_focus(&page.text))
     {
-        result.clear();
+        let translated = !q.facts.constrained()
+            && !q.intent.literal
+            && q.roles.len() >= 2
+            && q.intent.attribute.as_deref().is_some_and(|topic| {
+                let excerpts: Vec<_> = result
+                    .iter()
+                    .filter_map(|page| Some((page.document_id.as_deref()?, page.text.as_str())))
+                    .collect();
+                semantic::translated_topic(topic, &excerpts)
+            });
+        if !translated {
+            result.clear();
+        }
     }
     Ok(result)
 }

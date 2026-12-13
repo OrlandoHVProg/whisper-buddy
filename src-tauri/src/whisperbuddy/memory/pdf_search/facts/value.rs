@@ -172,8 +172,7 @@ impl Value {
                     .any(|w| !year(w) && number(w) && !matches!(w, "one" | "un" | "una" | "media"))
             }
             Self::Rate => {
-                s.contains('%') && digits > 0
-                    || any(s, &["percent", "porcent"]) && digits > 0
+                (s.contains('%') || any(s, &["percent", "porcent"])) && digits > 0
                     || words(s).filter(|w| number(w) && !year(w)).count() >= 2
             }
             Self::Date => {

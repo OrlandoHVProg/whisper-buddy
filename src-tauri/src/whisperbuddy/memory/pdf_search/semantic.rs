@@ -5,6 +5,10 @@ use super::{encoder, fold};
 const WIDTH: usize = 64;
 const STRIDE: usize = 48;
 const MAX_SPANS: usize = 48;
+const GENERIC_PAGES: [&str; 2] = [
+    "General information about the document.",
+    "Información general sobre el documento.",
+];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Match {
@@ -134,10 +138,7 @@ pub(super) fn rank(
     // baseline vectors only, never returned as candidate passages.
     let isolated = snippets.len() == 1;
     if isolated {
-        snippets.extend([
-            "General information about the document.",
-            "Información general sobre el documento.",
-        ]);
+        snippets.extend(GENERIC_PAGES);
     }
     let Some(matrix) = encoder::scores(&qs, &snippets) else {
         return result;
@@ -205,4 +206,53 @@ pub(super) fn rank(
         }
     }
     result
+}
+
+// A question that explicitly connects two documents may name its topic
+// in neither document's wording. Check the actual excerpts, never the
+// untrimmed pages. Do not use this fallback to validate a requested value.
+pub(super) fn translated_topic(topic: &str, excerpts: &[(&str, &str)]) -> bool {
+    if topic.is_empty() || excerpts.len() < 2 {
+        return false;
+    }
+    let mut snippets = GENERIC_PAGES.to_vec();
+    snippets.extend(excerpts.iter().map(|(_, text)| *text));
+    let Some(scores) = encoder::scores(&[topic], &snippets) else {
+        return false;
+    };
+    let background = scores[0][0].max(scores[1][0]);
+    let mut matched = scores[2..]
+        .iter()
+        .zip(excerpts)
+        .filter_map(|(row, (doc, _))| (row[0] > background + 0.035).then_some(doc));
+    let Some(first) = matched.next() else {
+        return false;
+    };
+    matched.any(|doc| doc != first)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "requires staged E5 assets and ONNX Runtime"]
+    fn interview_encoder_checks_the_actual_translated_subject() {
+        use super::translated_topic;
+        let sources = [
+            (
+                "posting",
+                "La oferta exige hacer un pronóstico del tiempo para la lluvia de mañana.",
+            ),
+            (
+                "cv",
+                "Predicción meteorológica de lluvias intensas en el norte.",
+            ),
+        ];
+        assert!(translated_topic("rainfall forecasting", &sources));
+        assert!(!translated_topic("vacation allowance", &sources));
+        assert!(!translated_topic("rainfall forecasting", &sources[..1]));
+        assert!(!translated_topic(
+            "rainfall forecasting",
+            &[sources[0], sources[0]]
+        ));
+    }
 }
