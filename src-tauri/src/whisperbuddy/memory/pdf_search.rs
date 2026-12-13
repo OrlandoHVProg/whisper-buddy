@@ -39,410 +39,12 @@ struct Question {
     intent: lookup::Intent,
     historical: bool,
     strict: bool,
+    multi: bool,
     facts: Facts,
 }
 
+mod question;
 impl Question {
-    fn new(raw: &str) -> Self {
-        let q = fold(raw);
-        let mut roles = Vec::new();
-        for kind in [CV, PREP, JOB] {
-            if any(&q, kind) {
-                roles.push(kind);
-            }
-        }
-        let historical = any(&q, ARCHIVE);
-        if any(
-            &q,
-            &[
-                "notes",
-                "nota",
-                "apuntes",
-                "borrador",
-                "draft",
-                "ensayar",
-                "rehearsal",
-                "script",
-                "guion",
-                "cuaderno",
-                "practicar",
-            ],
-        ) && !roles.contains(&PREP)
-        {
-            roles.push(PREP);
-        }
-        let each_job = [
-            "each employer",
-            "each job",
-            "both roles",
-            "both companies",
-            "both offers",
-            "cada empresa",
-            "cada oferta",
-            "ambas ofertas",
-            "cada puesto",
-        ]
-        .iter()
-        .any(|t| q.contains(t));
-        let multiple = each_job
-            || ["the other ", "la otra ", "el otro "]
-                .iter()
-                .any(|phrase| q.contains(phrase));
-        if !roles.contains(&JOB)
-            && (each_job
-                || any(
-                    &q,
-                    &[
-                        "requisit",
-                        "requir",
-                        "obligatori",
-                        "exige",
-                        "exigen",
-                        "employer",
-                    ],
-                )
-                || (any(&q, &["minim"])
-                    && any(&q, &["our", "nuestro", "cumpl", "meet", "alcanz", "supero"])))
-        {
-            roles.push(JOB);
-        }
-        // A comparison can ask about "my work" versus a requirement
-        // without using the word "resume".
-        if roles.contains(&JOB)
-            && !each_job
-            && !roles.contains(&CV)
-            && any(
-                &q,
-                &[
-                    "your",
-                    "tus",
-                    "tu",
-                    "acredito",
-                    "declar",
-                    "my",
-                    "i",
-                    "mis",
-                    "mi",
-                    "use",
-                    "utilice",
-                    "hice",
-                    "tengo",
-                    "trabaje",
-                    "experien",
-                    "trayector",
-                    "cumpl",
-                    "built",
-                    "worked",
-                ],
-            )
-        {
-            roles.push(CV);
-        }
-        let comparative = any(
-            &q,
-            &[
-                "compar",
-                "against",
-                "respecto",
-                "equivale",
-                "respalda",
-                "relaciona",
-                "encaja",
-                "relevant",
-                "concord",
-                "justify",
-                "justific",
-                "ilustra",
-                "correspon",
-                "contrast",
-                "frente",
-                "versus",
-                "both",
-                "ambos",
-                "cumpl",
-                "exceed",
-                "fewer",
-                "alcanz",
-                "brecha",
-                "gap",
-                "sobran",
-                "than",
-                "sufficient",
-                "suficient",
-                "qualif",
-                "encaj",
-                "servir",
-                "cambiari",
-                "same",
-                "differ",
-                "diferenc",
-                "coincid",
-                "ajustar",
-                "basta",
-                "match",
-                "adapta",
-                "correspond",
-                "align",
-                "relate",
-                "enough",
-                "equival",
-                "similar",
-                "fit",
-                "margen",
-                "shortfall",
-                "supero",
-                "instead",
-                "sirve",
-                "suitab",
-            ],
-        ) || q.split_whitespace().any(|w| matches!(w, "meet" | "meets"))
-            || [
-                "pasar de",
-                "switch from",
-                "change from",
-                "still need",
-                "me faltan",
-                "me quedan",
-                "y cual en",
-                "and which in",
-            ]
-            .iter()
-            .any(|t| q.contains(t));
-        let compound = any(&q, &["and", "y"])
-            && any(
-                &q,
-                &[
-                    "also", "ademas", "guia", "practic", "rehears", "sheet", "manual", "mock",
-                    "ensay", "workbook", "notes", "notas", "cuaderno", "posting", "vacante",
-                    "resume", "cv", "oferta",
-                ],
-            );
-        let personal = any(
-            &q,
-            &[
-                "mi",
-                "my",
-                "i",
-                "mis",
-                "me",
-                "hice",
-                "acredito",
-                "llevo",
-                "nuestro",
-                "trabaje",
-                "tengo",
-                "dirigi",
-                "utilice",
-                "use",
-                "realice",
-                "gestione",
-                "logre",
-                "reduje",
-                "consegui",
-                "implemente",
-                "maneje",
-                "delivered",
-                "achieved",
-            ],
-        );
-        let external = any(
-            &q,
-            &[
-                "pide",
-                "piden",
-                "solicit",
-                "exig",
-                "requier",
-                "require",
-                "busca",
-                "required",
-                "seeks",
-                "desired",
-                "wants",
-                "asking",
-                "expects",
-                "esperan",
-                "necesitan",
-                "demands",
-                "anuncio",
-                "solicitan",
-                "necesita",
-            ],
-        );
-        if external && personal && !roles.contains(&JOB) {
-            roles.push(JOB);
-        }
-        if external && personal && !roles.contains(&CV) {
-            roles.push(CV);
-        }
-        let compare = multiple
-            || comparative
-            || historical
-                && !roles.is_empty()
-                && any(&q, &["entre", "between", "and", "y", "actual", "current"])
-            || roles.len() > 1
-            || named_subjects(raw).len() > 1
-            || compound;
-        // A posting can use "my" without requiring the candidate's history.
-        // Separate genuine arithmetic from the choice to diversify sources.
-        let derived = comparative
-            || roles.len() >= 2
-                && !any(
-                    &q,
-                    &[
-                        "exact", "specific", "cuant", "how many", "how much", "fecha", "date",
-                        "when",
-                    ],
-                )
-            || compare && (compound || external && personal || historical)
-            || compare
-                && any(
-                    &q,
-                    &[
-                        "mas",
-                        "menos",
-                        "over",
-                        "under",
-                        "still",
-                        "sobran",
-                        "falta",
-                        "margen",
-                        "left",
-                        "short",
-                        "recortar",
-                        "remaining",
-                        "exceso",
-                    ],
-                );
-        if compare && (external || historical) && !roles.contains(&JOB) {
-            roles.push(JOB);
-        }
-        if compare
-            && !roles.contains(&CV)
-            && any(
-                &q,
-                &[
-                    "my",
-                    "mis",
-                    "tu",
-                    "your",
-                    "mi",
-                    "i",
-                    "me",
-                    "nuestro",
-                    "mine",
-                    "previous",
-                    "logro",
-                    "trabaje",
-                    "dirigi",
-                    "usaba",
-                    "hice",
-                    "realice",
-                    "used",
-                    "worked",
-                    "managed",
-                    "led",
-                    "delivered",
-                    "achieved",
-                ],
-            )
-        {
-            roles.push(CV);
-        }
-        // Preserve the tail of long spoken questions. These often end
-        // with the project or skill the interviewer actually asks about.
-        let words: Vec<_> = raw.split_whitespace().collect();
-        let mut terms = if words.len() > 32 {
-            // Combine the beginning, middle and end *after* tokenization.
-            let mut query = context_query(raw);
-            let tail = context_query(&words[words.len() - 16..].join(" "));
-            query.terms.truncate(20);
-            for (term, weight) in tail.terms {
-                if query.terms.len() == 32 {
-                    break;
-                }
-                if !query.terms.iter().any(|(t, _)| t == &term) {
-                    query.terms.push((term, weight));
-                }
-            }
-            query
-        } else {
-            context_query(raw)
-        };
-        // Keep exact search terms as well as the existing bilingual family.
-        // Match a family once regardless of how often the question repeats it.
-        let mut strong = Vec::new();
-        for (mut alternatives, _) in terms.terms.clone() {
-            // Stop words are prefixes, but a longer compound may
-            // itself name a concrete, translatable concept.
-            if alternatives.iter().all(|w| {
-                [CV, PREP, JOB, GENERIC].iter().any(|set| any(w, set))
-                    && !CONCEPTS
-                        .iter()
-                        .any(|g| g.contains(&w.as_str()) && g.iter().all(|v| !GENERIC.contains(v)))
-            }) {
-                continue;
-            }
-            if let Some(group) = CONCEPTS.iter().find(|g| {
-                alternatives.iter().any(|w| {
-                    g.iter()
-                        .any(|v| term_matches(w, v) || (w.len() >= 4 && v.starts_with(w)))
-                })
-            }) {
-                for &word in *group {
-                    if !alternatives.iter().any(|w| w == word) {
-                        alternatives.push(word.into());
-                    }
-                }
-            }
-            if !strong
-                .iter()
-                .any(|(prev, _): &(Vec<String>, i64)| prev.iter().any(|v| alternatives.contains(v)))
-            {
-                strong.push((alternatives, TOPIC_WEIGHT));
-            }
-        }
-        if !strong.is_empty() {
-            terms.terms = strong;
-        }
-        let facts = Facts::new(&q, derived);
-        facts.expand(&mut terms);
-        let mut intent = lookup::analyze(raw, &named_subjects(raw));
-        if facts.constrained()
-            || comparative
-            || multiple
-            || (compare && roles.len() >= 2 && (personal && external || compound))
-        {
-            intent.attribute = None;
-        }
-        Self {
-            strict: !derived
-                && (facts.constrained()
-                    || intent.attribute.is_some()
-                    || any(
-                        &q,
-                        &[
-                            "cuant", "which", "where", "when", "what", "quien", "cuando", "fecha",
-                            "cual", "exact", "cuanto", "much", "many",
-                        ],
-                    )),
-            facts,
-            historical,
-            intent,
-            multiple,
-            timed: any(
-                &q,
-                &[
-                    "tiempo", "time", "length", "long", "minut", "segundo", "second", "hora",
-                    "hour", "durac", "durat",
-                ],
-            ),
-            terms,
-            roles,
-            compare,
-        }
-    }
-
     fn preferred(&self, role: Option<&[&str]>) -> bool {
         role.is_some_and(|r| self.roles.contains(&r))
     }
@@ -548,7 +150,7 @@ fn passage(
     // across a large gap. Ordinary lookups keep the shorter excerpt.
     let mut window = WINDOW;
     let mut max_chars = MAX_CHARS;
-    if q.compare && score > 0 && meaning.boost >= 28 {
+    if q.multi && score > 0 && meaning.boost >= 14 {
         let center = meaning.center;
         let outside = center
             .saturating_sub(start + WINDOW - 22)
@@ -562,7 +164,7 @@ fn passage(
             start = start.min(tokens.len().saturating_sub(window));
         }
     }
-    if best.is_none() && meaning.boost < 14 {
+    if best.is_none() && meaning.boost < if q.multi { 6 } else { 14 } {
         return None;
     }
     if best.is_none() || (window == WINDOW && meaning.boost >= 36 && score < 20) {
@@ -852,7 +454,10 @@ pub(super) fn interview(
     // FTS can have zero overlap between a question and its translation.
     // Fetch missing pages through the exact same consent view. This is
     // bounded even for scans with hundreds of pages.
-    if shortlist.len() < 20 && (q.compare || !q.roles.is_empty()) && !q.facts.constrained() {
+    if shortlist.len() < 20
+        && (q.compare || !q.roles.is_empty())
+        && (!q.facts.constrained() || q.multi)
+    {
         let mut extra = tx
             .prepare_cached(
                 "SELECT d.id,d.name,p.page,substr(p.text,1,16000)
@@ -952,20 +557,22 @@ pub(super) fn interview(
         .filter(|((_, _, page, _), _)| *page == 1)
         .filter_map(|((id, name, _, text), _)| document_role(name, text).map(|r| (id.clone(), r)))
         .collect();
-    let semantic =
-        if !q.facts.constrained() && (q.compare || !q.roles.is_empty()) && shortlist.len() > 1 {
-            semantic::rank(
-                query,
-                &shortlist
-                    .iter()
-                    .map(|(entry, _)| entry.3.as_str())
-                    .collect::<Vec<_>>(),
-                &names,
-                if q.compare { &q.intent.topic } else { "" },
-            )
-        } else {
-            vec![semantic::Match::default(); shortlist.len()]
-        };
+    let semantic = if (!q.facts.constrained() || q.multi)
+        && (q.compare || !q.roles.is_empty())
+        && shortlist.len() > 1
+    {
+        semantic::rank(
+            query,
+            &shortlist
+                .iter()
+                .map(|(entry, _)| entry.3.as_str())
+                .collect::<Vec<_>>(),
+            &names,
+            if q.compare { &q.intent.topic } else { "" },
+        )
+    } else {
+        vec![semantic::Match::default(); shortlist.len()]
+    };
     let mut candidates = Vec::new();
     for (((id, name, page, text), hits), meaning) in shortlist.into_iter().zip(semantic) {
         let Some((score, passage)) = passage(&text, &q, &hits, &weights, meaning) else {
@@ -997,7 +604,10 @@ pub(super) fn interview(
                 continue;
             }
         }
-        if !q.facts.supports(&passage) {
+        // The two sources may express either side in different units
+        // or supply distinct parts. Never require both to contain the
+        // requested result of a calculation.
+        if !q.facts.supports(&passage) && (!q.multi || q.facts.constrained()) {
             continue;
         }
         // Superseded material is not a source for the current terms.
@@ -1016,14 +626,16 @@ pub(super) fn interview(
         // A comparison with the candidate can also use their own CV, but
         // a competing employer cannot supply the requested field.
         let personal_side = q.compare && role == Some(CV) && q.roles.contains(&CV);
-        if (q.facts.constrained() || q.strict && q.intent.literal)
+        if !q.multi
+            && (q.facts.constrained() || q.strict && q.intent.literal)
             && !names.is_empty()
             && !named
             && !personal_side
         {
             continue;
         }
-        if (q.facts.constrained() || q.strict && q.intent.literal)
+        if !q.multi
+            && (q.facts.constrained() || q.strict && q.intent.literal)
             && !q.compare
             && q.roles.len() == 1
             && role.is_some()
@@ -1099,6 +711,11 @@ pub(super) fn interview(
                     && ((q.multiple && *role == Some(JOB))
                         || !selected.iter().any(|(_, _, r, ..)| r == role));
                 let preferred = q.preferred(*role);
+                // Prioritize distinct original sources over a second page
+                // of the same file when more than one document is needed.
+                let current = *role == Some(CV) || *role == Some(JOB) || *role == Some(PREP);
+                let missing = current && !selected.iter().any(|(_, _, r, ..)| r == role);
+
                 // When a preparation note names the project but not the
                 // result, use that reference to locate it in the CV.
                 let related = if preferred && (*role == Some(CV) || *role == Some(PREP)) {
@@ -1117,6 +734,14 @@ pub(super) fn interview(
                     + 40 * (mask & !entities).count_ones() as usize
                     + 8 * (covered & !clauses).count_ones() as usize
                     + 140 * usize::from(new_role)
+                    + 85 * usize::from(
+                        q.multi
+                            && missing
+                            && !q.multiple
+                            && !q.historical
+                            && (preferred || *role != Some(PREP)),
+                    )
+                    + 32 * usize::from(q.multi && new_doc && !current && *role != Some(ARCHIVE))
                     + 38 * usize::from(new_doc && (next == 1 || q.multiple));
                 if gain > high {
                     best = i;
