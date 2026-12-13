@@ -551,6 +551,18 @@ impl Question {
                 || self.facts.has_unit()
                 || self.facts.needs_value() && !self.facts.unbound_value();
             let verified = self.facts.supports(s);
+            // A measured action can be introduced with a short
+            // description, followed by its numeric result.
+            if verified
+                && self.facts.has_unit()
+                && !self.facts.metric()
+                && self.intent.action
+                && !self.intent.literal
+                && supported_topics >= minimum
+                && evidence != 0
+            {
+                return true;
+            }
             verified
                 && hits != 0
                 && (evidence.count_ones() >= minimum
@@ -621,7 +633,7 @@ impl Question {
             if !category
                 && key != 0
                 && key & matches == 0
-                && (same || intent.literal || !intent.action)
+                && (same || intent.literal || !intent.action || self.roles.is_empty())
                 && !self.facts.has_unit()
                 && (!self.facts.constrained() || self.facts.unbound_value())
             {

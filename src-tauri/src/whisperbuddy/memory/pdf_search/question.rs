@@ -427,7 +427,18 @@ impl Question {
             .count()
             == 2
             && intent.separate_predicates;
-        let clauses = separate_clauses
+        // A hypothetical introduces one constraint and asks about
+        // applying it to the other side. The two sides need not use
+        // the same unit or occur in a fixed order.
+        let conditional = (q.starts_with("if ")
+            || q.starts_with("si ")
+            || q.starts_with("¿si ")
+            || q.starts_with("given "))
+            && q.contains(',')
+            && (personal && external || joint || names.len() >= 2)
+            && !intent.literal;
+        let clauses = conditional
+            || separate_clauses
             || two_questions
             || coordinated
             || (!intent.literal

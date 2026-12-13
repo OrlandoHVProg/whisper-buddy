@@ -722,6 +722,7 @@ pub(super) fn interview(
         let translated = direct
             && !q.same_language(&passage)
             && meaning.boost >= 36
+            && (!q.roles.is_empty() || named || q.coverage(&passage) & !name_terms != 0)
             && semantic::sentence_support(
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
@@ -734,9 +735,6 @@ pub(super) fn interview(
             let focus = q.coverage(&q.intent.topic) & !name_terms;
             let matches = topical & focus;
             let same = q.same_language(&passage);
-            // A shared noun in the company description does not
-            // substitute for a concrete missing attribute. A question
-            // about an action can instead be backed by its predicate.
             let contextual = topical.count_ones() >= 2 && (matches != 0 || focus == 0);
             let topical_translation = translated
                 || !q.intent.literal
@@ -747,17 +745,14 @@ pub(super) fn interview(
                 && (q.intent.head.is_none()
                     || q.intent.action && same && matches != 0
                     || matches.count_ones() >= 2);
-            // In a translated lookup the sentence must carry more
-            // than a name or the unit requested. Use the independent
-            // semantic signal only for an authorized, relevant file.
-            if !same
-                && !q.multi
+            // With no explicit role or named source, a single word
+            // on a related page cannot prove a multi-part attribute.
+            if !q.multi
                 && !topical_translation
+                && !named
+                && (q.roles.is_empty() || !same && !q.preferred(role) && topical.count_ones() < 2)
                 && focus.count_ones() >= 2
                 && matches.count_ones() < 2
-                && topical.count_ones() < 2
-                && !named
-                && !q.preferred(role)
             {
                 continue;
             }
@@ -1002,7 +997,9 @@ pub(super) fn interview(
                 && result.iter().any(|other| {
                     source.document_id == other.document_id && source.page != other.page
                 });
-            let alternative = complementary_source
+            let supported = !q.lookup && terms & !name_terms != 0 && score > 0;
+            let alternative = supported
+                || complementary_source
                 || competitive && peer
                 || competitive
                     && (q.preferred(role)
