@@ -468,6 +468,38 @@ fn action_queries_distinguish_a_draft_from_deletion_and_literal_names() {
 }
 
 #[test]
+fn integer_width_requires_an_explicit_bit_unit() {
+    let typed = files::SearchTerms::new("¿Cómo se guarda un entero de 16 bits?").unwrap();
+    let counted = files::SearchTerms::new("¿Cómo se guardan 16 enteros?").unwrap();
+    for prefix in ["i16", "u16"] {
+        assert!(typed.expression.contains(prefix));
+        assert!(!counted.expression.contains(prefix));
+    }
+    assert!(!typed.expression.contains("u64"));
+}
+
+#[test]
+fn spanish_data_types_find_english_code_without_broadening_literal_lookups_or_grants() {
+    let (fixture, root, _) = graph_repo();
+    fixture.write("repo/src/records.ts",
+        "export function readField(record, key) { return record.fields[key] ?? null; }\n");
+    fixture.write("repo/src/misc.ts", "export const title = 'Records';\n");
+    git(&root, &["add", "src/records.ts", "src/misc.ts"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("records");
+    add(&index, Kind::Git, root, Scope::Meeting("records".into()), false);
+    let query = "¿El campo devuelve un valor nulo cuando falta una clave?";
+    let hits = index.search(scope, query, false, 1).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].text.contains("record.fields[key]"));
+    assert!(index.search(scope, query, true, 5).unwrap().is_empty());
+    assert!(index.search(meeting("other"), query, false, 5).unwrap().is_empty());
+    let named = files::SearchTerms::new("campo_nulo").unwrap();
+    assert_eq!(named.expression, "\"campo_nulo\"*");
+}
+
+#[test]
 fn action_order_keeps_two_adjacent_calls_as_separate_authorized_citations() {
     let (fixture, root, _) = graph_repo();
     fixture.write("repo/src/queue.ts", concat!(

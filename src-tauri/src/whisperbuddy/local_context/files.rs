@@ -1166,6 +1166,8 @@ pub(super) struct SearchTerms {
     conditional: bool,
     sequence: bool,
     normalization: bool,
+    technical: bool,
+    quantity: bool,
     duration: bool,
     shortcut_lookup: bool,
     pub(super) descriptive: bool,
@@ -1302,6 +1304,8 @@ impl SearchTerms {
         let duration = ["how long", "how often", "cuánto tiempo", "cuanto tiempo", "cada cuánto",
             "cada cuanto", "cuántos segundos", "how many seconds", "timeout", "duration", "intervalo"]
             .iter().any(|phrase| lower.contains(phrase));
+        let quantity = behavior && literal_words.iter().any(|word| matches!(word.as_str(),
+            "cuántos" | "cuantos" | "cuántas" | "cuantas" | "límite" | "limite" | "maximum" | "limit"));
         let sequence = behavior && literal_words.iter().any(|w| matches!(w.as_str(),
             "antes" | "después" | "despues" | "luego" | "mientras" | "primero" |
             "before" | "after" | "then" | "while" | "first"));
@@ -1472,6 +1476,39 @@ impl SearchTerms {
             &["document"],
             &["micrófono", "microfono", "microphone", "mic"],
         ];
+        // A spoken Spanish term may map to a type, a standard abbreviation
+        // or an operation. Expand in that direction only. A plain identifier
+        // or an English word such as "map" keeps its literal lookup.
+        const CODE_TERMS: &[(&str, &[&str])] = &[
+            ("valor", &["value"]), ("tipado", &["type", "kind"]),
+            ("cadena", &["string", "str"]), ("carácter", &["char"]), ("salto", &["newline", "break"]),
+            ("entero", &["integer", "int"]), ("decimal", &["float", "f32", "f64"]),
+            ("negativ", &["negative", "neg"]), ("positiv", &["positive", "pos"]),
+            ("infinit", &["infinite", "infinity"]), ("finit", &["finite"]),
+            ("boolean", &["bool"]), ("nulo", &["null", "none"]), ("vacío", &["empty"]),
+            ("opción", &["option"]), ("opcion", &["option"]),
+            ("objeto", &["object", "struct"]), ("propiedad", &["property", "field", "key"]),
+            ("campo", &["field"]), ("clave", &["key"]), ("mapa", &["map"]),
+            ("lista", &["list", "array", "vec"]), ("elemento", &["element", "item"]),
+            ("cero", &["zero"]), ("índice", &["index", "idx"]), ("indice", &["index", "idx"]),
+            ("corchet", &["bracket", "index"]), ("ruta", &["path", "pointer"]),
+            ("orden", &["order", "sort"]), ("posici", &["position", "offset"]),
+            ("columna", &["column", "col"]), ("línea", &["line"]), ("linea", &["line"]),
+            ("anidad", &["nested", "nesting"]), ("profund", &["depth"]),
+            ("lector", &["read", "reader"]), ("serializ", &["serialize"]),
+            ("deserializ", &["deserialize"]), ("sintaxi", &["syntax"]),
+            ("clasific", &["classif", "category"]), ("convert", &["convert", "cast"]),
+            ("recort", &["trim", "truncate", "remove"]), ("punto", &["point"]),
+            ("estado", &["state", "status"]), ("conserv", &["keep", "preserve", "retain"]),
+            ("precisi", &["precision", "float", "fp32", "fp64"]), ("variante", &["variant"]),
+            ("estéreo", &["stereo", "channel"]), ("estereo", &["stereo", "channel"]),
+            ("canal", &["channel"]), ("mezcl", &["mix"]), ("frecuenc", &["frequency", "rate"]),
+            ("reprodu", &["playback"]), ("cercan", &["near", "nearby"]),
+            ("entrevist", &["interview"]), ("conversa", &["conversation"]),
+            ("técnic", &["technical"]), ("términ", &["term"]), ("format", &["format"]),
+            ("interval", &["interval", "delay", "duration"]), ("reintent", &["retry", "reopen"]), ("demor", &["delay"]),
+            ("temporizador", &["timer", "timeout"]), ("almacen", &["storage", "store"]),
+        ];
         const EQUIVALENTS: &[&[&str]] = &[
             &["atajo", "shortcut", "hotkey", "keybind"],
             &["retenc", "reten", "retain", "conserv"],
@@ -1494,6 +1531,17 @@ impl SearchTerms {
             &["producción", "produccion", "production"],
         ];
         let mut seen_roots = HashSet::new();
+        // Match a width only when the user explicitly names it in bits.
+        // Unrelated numbers (a count, year or timeout) are not type names.
+        let bit_width = literal_words.windows(2).find_map(|pair| {
+            if !matches!(pair[1].as_str(), "bit" | "bits") { return None; }
+            match pair[0].as_str() {
+                "ocho" | "eight" => Some("8"),
+                n @ ("8" | "16" | "32" | "64" | "128") => Some(n),
+                _ => None,
+            }
+        });
+        let mut technical = false;
         let calendar = words.iter().any(|w| w.starts_with("calendar"));
         let consent = literal_words.iter().any(|w| matches!(w.as_str(),
             "consent" | "permission" | "allow" | "without" | "autorizar" | "permiso" | "consentimiento"));
@@ -1528,6 +1576,16 @@ impl SearchTerms {
                     }
                     if lower.contains("fall back") && matches!(word.as_str(), "fall" | "back") {
                         return seen_roots.insert("fallback").then(|| vec!["fallback".into(), "default".into()]);
+                    }
+                    if let Some(&(stem, aliases)) = CODE_TERMS.iter().find(|(stem, _)| word.starts_with(stem)) {
+                        technical = true;
+                        if !seen_roots.insert(stem) { return None; }
+                        let mut terms: Vec<_> = std::iter::once(stem)
+                            .chain(aliases.iter().copied()).map(str::to_owned).collect();
+                        if let ("entero", Some(bits)) = (stem, bit_width) {
+                            terms.extend([format!("i{bits}"), format!("u{bits}")]);
+                        }
+                        return Some(terms);
                     }
                 }
                 // Only expand the complete word, never an unrelated "economy".
@@ -1615,6 +1673,8 @@ impl SearchTerms {
             conditional,
             sequence,
             normalization,
+            technical,
+            quantity,
             duration,
             shortcut_lookup,
             descriptive,
@@ -1762,6 +1822,7 @@ impl SearchTerms {
         let mut interval = false;
         let mut predicate = false;
         let mut operation = 0;
+        let mut concrete_limit = false;
         for line in hit.text.lines().map(str::trim_start) {
             if line.starts_with(['/', '#', '<', '"', '\'', '`'])
                 || line.starts_with("* ") || line.starts_with("*/")
@@ -1778,6 +1839,10 @@ impl SearchTerms {
             // evidence than the same names spread over unrelated UI fields.
             // Count the strongest such operation once, regardless of length.
             let concepts = covered.count_ones();
+            if self.quantity && concepts > 0 && prefix.bytes().any(|b| b.is_ascii_digit())
+                && (prefix.contains("const ") || prefix.contains("static ") || prefix.contains(": ")) {
+                concrete_limit = true;
+            }
             if self.normalization && concepts > 0 && [
                 ".normalize(", ".replace(", "lowercase(", "uppercase(", "LowerCase(",
                 "UpperCase(", "casefold(", "ignore_ascii_case(",
@@ -1820,7 +1885,7 @@ impl SearchTerms {
             return relationship + if interval { 20 } else { 0 };
         }
         let decision = 5 * guards.min(3) + 5 * tested.count_ones().min(2) as i32;
-        relationship + decision + operation + if predicate { 8 } else { 0 }
+        relationship + decision + operation + 18 * i32::from(concrete_limit) + 8 * i32::from(predicate)
     }
 
     fn evidence(&self, hit: &super::ContextHit) -> (u32, i32) {
@@ -1976,7 +2041,13 @@ impl SearchTerms {
             if self.descriptive && mask.count_ones() >= 2 {
                 for (i, count) in frequencies.iter().enumerate() {
                     if *mask & (1 << i) != 0 {
-                        *weight += 3 * (total / count).ilog2().min(4) as i32;
+                        let rarity = (total / count).ilog2().min(4) as i32;
+                        *weight += 3 * rarity;
+                        // Only the permitted shortlist contributes frequencies.
+                        // A rare technical term disambiguates a common type.
+                        if self.technical && self.behavior && rarity >= 3 && candidate.hit.kind == Kind::Git {
+                            *weight += 2 * rarity;
+                        }
                     }
                 }
             }
