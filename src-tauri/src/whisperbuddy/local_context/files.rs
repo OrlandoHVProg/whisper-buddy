@@ -15,7 +15,7 @@ const MAX_FILE: u64 = 512 * 1024;
 const MAX_SOURCE_BYTES: usize = 96 * 1024 * 1024;
 pub(super) const MAX_FRAGMENT_CHARS: usize = 1_450;
 const WRAPPED_LINES: &str = "lines2:";
-const SPLIT_IDENTIFIERS: &str = "words2:";
+const SPLIT_IDENTIFIERS: &str = "words3:";
 
 fn is_code(path: &Path) -> bool {
     !matches!(
@@ -24,7 +24,7 @@ fn is_code(path: &Path) -> bool {
     )
 }
 
-/// A refresh must revisit old code lacking split identifiers, and long lines
+/// Revisit old code missing split identifiers or declaration docs, and long lines
 /// missing their tails, even when the file's content hash still matches.
 pub(super) fn needs_reindex(path: &Path, stamp: Option<&str>, text: &str) -> bool {
     if is_code(path) {
@@ -919,6 +919,30 @@ fn passages(mut text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+// Documentation immediately before a declaration belongs to its API. Index
+// only its leading prose, leaving citation text, line ranges and IDs intact.
+// Skip example code and never follow a link outside the authorized file.
+fn declaration_docs(lines: &[&str]) -> String {
+    let count = lines.iter().rev().take(64).take_while(|line| {
+        let line = line.trim();
+        line.starts_with("///") || line.starts_with("#[")
+            || line.starts_with("/**") || line.starts_with("* ") || line == "*/"
+    }).count();
+    let mut result = String::new();
+    for line in &lines[lines.len() - count..] {
+        let line = line.trim();
+        if line.starts_with("#[") { continue; }
+        let prose = line.trim_matches(['/', '*', ' ']);
+        if prose.starts_with(['#', '`']) || prose.starts_with("@example") { break; }
+        if !prose.is_empty() {
+            if !result.is_empty() { result.push(' '); }
+            result.extend(prose.chars().take(320usize.saturating_sub(result.len())));
+        }
+        if result.len() >= 320 { break; }
+    }
+    result
+}
+
 pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fragment> {
     let lines: Vec<_> = text.lines().collect();
     if lines.is_empty() {
@@ -995,6 +1019,7 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
         // its own. Preserve the enclosing routine as a retrieval hint only.
         // Never join passages or change the source location of the citation.
         let mut parent = None;
+        let mut docs = String::new();
         if !markdown && is_code(path) && *start < lines.len() {
             let line = lines[*start];
             let indent = line.len() - line.trim_start().len();
@@ -1004,6 +1029,7 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
                 let routine = line.split_whitespace().take(6).any(|word| {
                     matches!(word, "fn" | "function" | "func" | "fun" | "def" | "class")
                 }) || line.contains("=> {");
+                if routine { docs = declaration_docs(&lines[..*start]); }
                 if routine && !line.trim_end().ends_with('}') {
                     enclosing.push((indent, lexical_words(name).join(" ")));
                 }
@@ -1075,6 +1101,10 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
                             break;
                         }
                     }
+                }
+                if ordinal == 0 && part == 0 && !docs.is_empty() {
+                    symbols.push_str("\n@doc ");
+                    symbols.push_str(&docs);
                 }
                 let mut key = if let Some(block) = &block {
                     format!("block:{block}:{occurrence}:{ordinal}")
@@ -1168,6 +1198,8 @@ pub(super) struct SearchTerms {
     normalization: bool,
     technical: bool,
     quantity: bool,
+    creation: bool,
+    mutation: bool,
     duration: bool,
     shortcut_lookup: bool,
     pub(super) descriptive: bool,
@@ -1296,14 +1328,21 @@ impl SearchTerms {
         ].iter().any(|cue| lower.contains(cue));
         let documentation = literal_words.iter().any(|word| matches!(word.as_str(),
             "history" | "changelog" | "docs" | "documentation" | "documentación" | "documentacion"
-                | "historial" | "manual" | "release" | "translation" | "traducción" | "i18n"
+                | "historial" | "release" | "translation" | "traducción" | "i18n"
                 | "requirement" | "requirements" | "requisito" | "requisitos" | "policy" | "política"));
+        let documentation = documentation || lower.contains("user manual") || lower.contains("el manual");
         let behavior = descriptive && !documentation && (implementation || query.contains('?')
             || literal_words.iter().any(|word| matches!(word.as_str(),
                 "when" | "if" | "why" | "does" | "can" | "si" | "cuando" | "cuándo" | "puede" | "puedo")));
         let duration = ["how long", "how often", "cuánto tiempo", "cuanto tiempo", "cada cuánto",
             "cada cuanto", "cuántos segundos", "how many seconds", "timeout", "duration", "intervalo"]
             .iter().any(|phrase| lower.contains(phrase));
+        let creation = behavior && literal_words.iter().any(|w| matches!(w.as_str(),
+            "crear" | "crea" | "inicial" | "create" | "creates" | "initialize" | "initial" | "new"));
+        let mutation = behavior && literal_words.iter().any(|w| {
+            ["extraig", "extraer", "extract", "recort", "trim", "truncate",
+                "cancel", "duplic", "dedup", "desapare"].iter().any(|stem| w.starts_with(stem))
+        });
         let quantity = behavior && literal_words.iter().any(|word| matches!(word.as_str(),
             "cuántos" | "cuantos" | "cuántas" | "cuantas" | "límite" | "limite" | "maximum" | "limit"));
         let sequence = behavior && literal_words.iter().any(|w| matches!(w.as_str(),
@@ -1330,6 +1369,7 @@ impl SearchTerms {
                 "if" | "when" | "why" | "si" | "cuando" | "cuándo" | "happens" | "pasa" | "ocurre"));
         const DESCRIPTIVE_TERMS: &[&[&str]] = &[
             &["guard", "save", "saving", "writ", "persist"],
+            &["copy", "copi", "clipboard", "portapapel"],
             &["lectur", "leer", "read", "carg", "load"],
             // A draft is a document, not a request to delete one.
             &["borrador", "draft"],
@@ -1384,7 +1424,7 @@ impl SearchTerms {
             &["pista", "track"],
             &["perfil", "profile"],
             &["defecto", "predetermin", "default"],
-            &["anterior", "previo", "previous", "prior"],
+            &["anterior", "previo", "previous", "prior", "snapshot"],
             &["límite", "limite", "limit", "maximum", "máxim"],
             &["día", "dias", "day"],
             &["horas", "hours"],
@@ -1462,7 +1502,7 @@ impl SearchTerms {
             &["caduc", "expir", "vencim"],
             &["cuenta", "account"],
             &["fall", "fail", "error", "caída", "disconnect", "desconect"],
-            &["revis", "review"],
+            &["revis", "review", "unreviewed"],
             &["asunt", "tema", "topic"],
             &["plazo", "period", "duraci", "duration"],
             &["ajust", "setting", "configur"],
@@ -1480,6 +1520,16 @@ impl SearchTerms {
         // or an operation. Expand in that direction only. A plain identifier
         // or an English word such as "map" keeps its literal lookup.
         const CODE_TERMS: &[(&str, &[&str])] = &[
+            ("extraig", &["extract", "take"]), ("extraer", &["extract", "take"]), ("desapare", &["remove", "replace"]),
+            ("reutiliz", &["reuse"]), ("lugar", &["place"]),
+            ("exist", &["present"]), ("legib", &["pretty", "readable"]),
+            ("sangr", &["indent"]), ("espacio", &["space", "whitespace"]),
+            ("sobrant", &["trailing", "extra"]), ("final", &["end", "trailing"]),
+            ("rechaz", &["reject", "invalid"]), ("caracter", &["char"]),
+            ("pendient", &["pending", "queue", "unattended", "unanswered"]), ("contexto", &["context"]),
+            ("utiliz", &["use"]), ("izquierd", &["left", "leading", "starts"]), ("crea", &["create", "new", "init"]),
+            ("ocult", &["hide", "hidden"]),
+            ("flotant", &["floating", "overlay"]),
             ("valor", &["value"]), ("tipado", &["type", "kind"]),
             ("cadena", &["string", "str"]), ("carácter", &["char"]), ("salto", &["newline", "break"]),
             ("entero", &["integer", "int"]), ("decimal", &["float", "f32", "f64"]),
@@ -1501,7 +1551,7 @@ impl SearchTerms {
             ("recort", &["trim", "truncate", "remove"]), ("punto", &["point"]),
             ("estado", &["state", "status"]), ("conserv", &["keep", "preserve", "retain"]),
             ("precisi", &["precision", "float", "fp32", "fp64"]), ("variante", &["variant"]),
-            ("estéreo", &["stereo", "channel"]), ("estereo", &["stereo", "channel"]),
+            ("estéreo", &["stereo", "channel", "mono"]), ("estereo", &["stereo", "channel", "mono"]),
             ("canal", &["channel"]), ("mezcl", &["mix"]), ("frecuenc", &["frequency", "rate"]),
             ("reprodu", &["playback"]), ("cercan", &["near", "nearby"]),
             ("entrevist", &["interview"]), ("conversa", &["conversation"]),
@@ -1576,6 +1626,23 @@ impl SearchTerms {
                     }
                     if lower.contains("fall back") && matches!(word.as_str(), "fall" | "back") {
                         return seen_roots.insert("fallback").then(|| vec!["fallback".into(), "default".into()]);
+                    }
+                    // A setup assistant is often called a wizard. A visible
+                    // assistant is normally a tool, a panel or a view.
+                    if word.starts_with("asistent") && !lower.contains("asistente de ") {
+                        return Some(vec!["asistent".into(), "assistant".into()]);
+                    }
+                    if word.starts_with("motor") && words.iter().any(|w| w.starts_with("transcri") || w.starts_with("model")) {
+                        return Some(vec!["motor".into(), "engine".into(), "model".into()]);
+                    }
+                    if word.starts_with("paus") && mutation {
+                        return Some(vec!["paus".into(), "suspend".into(), "stop".into()]);
+                    }
+                    if word.starts_with("consulta") && words.iter().any(|w| w.starts_with("cancel") || w.starts_with("pendient")) {
+                        return Some(vec!["consulta".into(), "request".into(), "query".into()]);
+                    }
+                    if word.starts_with("pendient") && mutation {
+                        return Some(vec!["pending".into(), "queue".into(), "unattended".into(), "active".into(), "outstanding".into()]);
                     }
                     if let Some(&(stem, aliases)) = CODE_TERMS.iter().find(|(stem, _)| word.starts_with(stem)) {
                         technical = true;
@@ -1675,6 +1742,8 @@ impl SearchTerms {
             normalization,
             technical,
             quantity,
+            creation,
+            mutation,
             duration,
             shortcut_lookup,
             descriptive,
@@ -1830,6 +1899,15 @@ impl SearchTerms {
             {
                 continue;
             }
+            // String-valued enum arms in a conditional describe behavior too.
+            // Count them only in a decision, not a stand-alone UI label.
+            if self.conditional && line.contains(['"', '\'']) && line.contains(" ? ") && line.contains(" : ") && line.contains("return ") {
+                let on_line = self.coverage(line).0;
+                if on_line.count_ones() >= 2 {
+                    names |= on_line;
+                    operation = operation.max(12 * on_line.count_ones().min(4) as i32);
+                }
+            }
             let prefix = line.split(['"', '\'', '`']).next().unwrap_or_default();
             let prefix = prefix.split_once("//").map_or(prefix, |(code, _)| code);
             let (covered, nearby, _) = self.coverage_in(prefix, &mut window, &mut cursor);
@@ -1839,9 +1917,42 @@ impl SearchTerms {
             // evidence than the same names spread over unrelated UI fields.
             // Count the strongest such operation once, regardless of length.
             let concepts = covered.count_ones();
+            // Prefer a state change, a collection operation or an assignment
+            // of a default only when that action matches the question.
+            if self.conditional && concepts >= 2 && prefix.contains(" ? ")
+                && (prefix.contains(" : undefined") || prefix.contains(" : null")) {
+                operation = operation.max(16);
+            }
+            if self.sequence && concepts > 0 && (prefix.contains("(undefined)") || prefix.contains("(null)")) {
+                operation = operation.max(16);
+            }
+            if self.sequence && concepts > 0 && (prefix.contains(" += ") || prefix.contains(" -= ") || prefix.contains(" = 0")) {
+                operation = operation.max(38);
+            }
+            if self.mutation && concepts > 0 && (prefix.contains(".remove(") || prefix.contains(".replace(")
+                || prefix.contains("::replace(") || prefix.contains(".filter(")) {
+                operation = operation.max(18 * concepts.min(3) as i32);
+            }
             if self.quantity && concepts > 0 && prefix.bytes().any(|b| b.is_ascii_digit())
                 && (prefix.contains("const ") || prefix.contains("static ") || prefix.contains(": ")) {
                 concrete_limit = true;
+            }
+            if self.mutation && prefix.contains(".filter(") && (prefix.contains("!=") || prefix.contains("==")) {
+                operation = operation.max(38);
+            }
+            if self.technical && concepts > 0 && (prefix.contains(".sum(") || prefix.contains(".sum::<"))
+                && prefix.contains(" / ") {
+                operation = operation.max(42);
+            }
+            if self.conditional && concepts > 0 && (prefix.contains(".starts_with(") || prefix.contains(".ends_with(")) {
+                operation = operation.max(24);
+            }
+            if concepts >= 2 && !self.duration {
+                let initial = [": false", ": true", ": None", ": null", " = false", " = true"]
+                    .iter().any(|value| prefix.contains(value));
+                if initial && self.creation {
+                    operation = operation.max(16 * concepts.min(4) as i32);
+                }
             }
             if self.normalization && concepts > 0 && [
                 ".normalize(", ".replace(", "lowercase(", "uppercase(", "LowerCase(",
@@ -1938,7 +2049,12 @@ impl SearchTerms {
                 line.is_empty() || line.starts_with("import ") || line.starts_with("use ")
                     || line.ends_with(',') && line.contains("::") && !line.contains('(')
             });
-            if imports {
+            // Dense tables of quoted alternatives often repeat the query
+            // without implementing the operation described by its terms.
+            let table = self.behavior && hit.text.lines().filter(|line| {
+                line.matches("\", \"").count() >= 2 || line.matches("\".into()").count() >= 3
+            }).take(3).count() == 3;
+            if imports || table {
                 score /= 5;
             } else if hit.text.len() < 520 && hit.text.contains('(') {
                 // Compact calls and guards often carry a relation that the
@@ -1965,6 +2081,10 @@ impl SearchTerms {
             if self.behavior && self.conditional && hit.text.contains("=>")
                 && hit.text.contains("Err(") && hit.text.contains("Ok(") {
                 score += 18;
+            }
+            if self.quantity && hit.text.len() <= 180 && heading.count_ones() >= 2
+                && hit.text.contains("const ") && hit.text.contains('=') && hit.text.bytes().any(|b| b.is_ascii_digit()) {
+                score += 24;
             }
             if self.behavior && self.duration && hit.text.len() < 200
                 && hit.text.chars().any(|c| c.is_ascii_digit()) && heading & body != 0
@@ -2058,6 +2178,18 @@ impl SearchTerms {
                     seen | context.get(&key).copied().unwrap_or(0)
                 });
                 let identifiers = self.coverage(&candidate.metadata).0;
+                if let Some((_, docs)) = candidate.metadata.split_once("\n@doc ") {
+                    let documented = self.coverage(docs).0;
+                    if self.technical && documented.count_ones() >= 3 {
+                        *weight += 10 * documented.count_ones().min(5) as i32;
+                        let heading = hit.heading.as_deref().map_or(0, |name| self.coverage(name).0);
+                        if heading & documented != 0 { *weight += 14; }
+                        if self.quantity && hit.text.split('"').skip(1).step_by(2)
+                            .any(|value| !value.is_empty() && value.trim().is_empty()) {
+                            *weight += 16;
+                        }
+                    }
+                }
                 *weight += (near & !*mask).count_ones().min(2) as i32;
                 *weight += 2 * (identifiers & !*mask).count_ones().min(2) as i32;
             }

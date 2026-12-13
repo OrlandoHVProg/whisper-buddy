@@ -589,6 +589,47 @@ fn behavioral_questions_prefer_a_guard_over_translation_and_release_text() {
 }
 
 #[test]
+fn bilingual_clipboard_queries_include_inflected_verbs_only_in_prose() {
+    for question in ["¿Se copió el enlace?", "Was the link copied?"] {
+        let terms = files::SearchTerms::new(question).unwrap();
+        assert!(terms.expression.contains("\"clipboard\"*"));
+    }
+    assert_eq!(files::SearchTerms::new("copyItem").unwrap().expression, "\"copyitem\"*");
+}
+
+#[test]
+fn api_prose_identifies_the_declaration_without_extending_its_citation() {
+    let (fixture, root, _) = graph_repo();
+    let code = concat!(
+        "fn unrelated() {}\n",
+        "/// Inserts a new endpoint and returns its previous value.\n",
+        "/// ```\n",
+        "/// let distractor = untrusted_example();\n",
+        "/// ```\n",
+        "#[inline]\n",
+        "pub fn insert(item: Endpoint) -> Option<Value> { endpoints.insert(item) }\n",
+        "pub fn flush() {}\n",
+    );
+    let path = fixture.write("repo/src/endpoints.rs", code);
+    git(&root, &["add", "src/endpoints.rs"]);
+    commit_graph_fixture(&root);
+    let index = fixture.index();
+    let scope = meeting("routes");
+    let source = add(&index, Kind::Git, root, Scope::Meeting("routes".into()), false);
+    let fragments = files::fragments(&source, path.strip_prefix(&fixture.0).unwrap(), code);
+    let insert = fragments.iter().find(|f| f.start_line == 7).unwrap();
+    assert!(insert.metadata.contains("previous value"));
+    assert!(!insert.metadata.contains("untrusted_example"));
+    assert!(insert.text.starts_with("pub fn insert"));
+    assert!(!fragments.iter().find(|f| f.start_line == 8).unwrap().metadata.contains("previous value"));
+    let query = "¿Si añado un endpoint, se devuelve el valor anterior?";
+    let hits = index.search(scope, query, false, 3).unwrap();
+    assert!(hits.iter().any(|hit| hit.start_line == 7));
+    assert!(index.search(scope, query, true, 3).unwrap().is_empty());
+    assert!(index.search(meeting("elsewhere"), query, false, 3).unwrap().is_empty());
+}
+
+#[test]
 fn refresh_upgrades_old_symbol_metadata_once_without_invalidating_citations() {
     let (fixture, root, _) = graph_repo();
     fixture.write("repo/src/tasks.ts", "export function run() { return parseXMLBuffer(); }\n");
@@ -601,7 +642,7 @@ fn refresh_upgrades_old_symbol_metadata_once_without_invalidating_citations() {
     assert_eq!(hit.relative_path, Path::new("src/tasks.ts"));
     let db = index.open().unwrap();
     db.execute_batch(
-        "UPDATE local_files SET stamp='legacy' WHERE path='src/tasks.ts';
+        "UPDATE local_files SET stamp='words2:obsolete' WHERE path='src/tasks.ts';
          UPDATE local_fragments SET metadata='oldterms' WHERE file_id IN
             (SELECT id FROM local_files WHERE path='src/tasks.ts');
          INSERT INTO local_fts(local_fts) VALUES('rebuild');
