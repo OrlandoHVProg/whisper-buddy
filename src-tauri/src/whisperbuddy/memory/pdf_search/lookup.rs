@@ -731,6 +731,19 @@ impl Question {
         let matched = present & nouns;
         let missing = nouns & !indexed;
         let named = entity_mask(passage, &self.intent.subjects) != 0;
+        // When an explicit object is absent everywhere, matching the
+        // project and a verb is insufficient evidence of this fact.
+        if self.intent.head.is_some()
+            && self.intent.attribute.is_some()
+            && !self.facts.constrained()
+            && !self.supports_focus(passage)
+            && !translated
+            && missing != 0
+            && self.same_language(passage)
+            && (!self.intent.action || self.intent.literal || matched.count_ones() < 2)
+        {
+            return false;
+        }
         if named && self.intent.action && !self.intent.literal && matched != 0 {
             return true;
         }

@@ -67,6 +67,32 @@ fn request(raw: &str) -> &str {
     }
 }
 
+fn asks_only_for_a_field(text: &str) -> bool {
+    let words: Vec<_> = text
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let question = words.iter().position(|w| {
+        matches!(
+            *w,
+            "what"
+                | "which"
+                | "who"
+                | "where"
+                | "when"
+                | "cuantos"
+                | "cuantas"
+                | "quien"
+                | "que"
+                | "cual"
+                | "cuando"
+                | "donde"
+        )
+    });
+    let and = words.iter().position(|w| matches!(*w, "and" | "y"));
+    matches!((question,and), (Some(a), Some(b)) if a > b)
+}
+
 impl Question {
     pub(super) fn new(raw: &str) -> Self {
         let q = fold(raw);
@@ -506,6 +532,11 @@ impl Question {
             && q.contains(',')
             && (personal && external || joint || names.len() >= 2)
             && !intent.literal;
+        // An "and" joining document titles is never sufficient
+        // evidence of two independent tasks. A named field still
+        // needs a value even if the request lists multiple sources.
+        let coordinated =
+            coordinated && (intent.separate_predicates || !asks_only_for_a_field(&request_text));
         let clauses = conditional
             || separate_clauses
             || two_questions

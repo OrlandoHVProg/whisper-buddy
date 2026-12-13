@@ -729,7 +729,15 @@ pub(super) fn interview(
         if (!q.multi || q.lookup) && !q.identifies_person(&passage) {
             continue;
         }
-        let action = q.action_statement(&passage, name_terms);
+        let action = q.action_statement(&passage, name_terms)
+            || direct
+                && q.intent.action
+                && (q.preferred(role) || named)
+                && q.intent.person.is_none()
+                && q.supports_focus(&passage)
+                && meaning.boost >= 36
+                && q.coverage(&passage) & !name_terms != 0
+                && semantic::joint_support(query, &q.intent.topic, &passage);
         if q.strict && !action && !q.matches_statement(&passage, name_terms) {
             continue;
         }
@@ -748,9 +756,9 @@ pub(super) fn interview(
             );
         let attributed = direct
             && !translated
-            && !q.same_language(&passage)
+            && (!q.same_language(&passage) || q.supports_focus(&passage) && q.intent.action)
             && q.intent.person.is_none()
-            && meaning.boost >= 36
+            && meaning.boost >= 14
             && (known == 0 || scoped != 0)
             && (q.roles.is_empty() || role.is_none() || q.preferred(role))
             && semantic_checks < 3
@@ -1003,12 +1011,12 @@ pub(super) fn interview(
     // A longer cross-language comparison can involve three different
     // topic windows. Never increase a direct lookup's context budget.
     let max_evidence = if q.multi && !q.lookup { 7200 } else { 4200 };
-    const MAX_SUPPLEMENTARY: usize = 3;
+    const MAX_SUPPLEMENTARY: usize = 5;
     let mut result = Vec::<Source>::new();
     let mut covered = 0u32;
     let mut size = 0;
     let mut best_by_role = std::collections::HashMap::new();
-    for (i, (score, source, role, ..)) in candidates.into_iter().enumerate() {
+    for (i, (score, source, role, _, clauses)) in candidates.into_iter().enumerate() {
         let terms = q
             .matches(&source.text)
             .iter()
@@ -1020,13 +1028,24 @@ pub(super) fn interview(
             }
             // Preserve a second relevant span in a compound comparison,
             // even if an extra source has already supplied a first span.
-            // Never use the last slot for a third span of the same file.
-            if result.len() == 5 {
+            // Do not let a long file monopolize the remaining budget.
+            if result.len() >= 5 {
                 let mut counts = std::collections::HashMap::new();
                 for s in result.iter().chain(std::iter::once(&source)) {
                     *counts.entry(&s.document_id).or_insert(0) += 1;
                 }
                 if q.lookup || counts.len() < 3 || counts.values().any(|&n| n > 2) {
+                    continue;
+                }
+                // A fourth source may contribute independent evidence.
+                // Beyond six excerpts require a clause match or a topical
+                // link to an already selected file. Keep the same budget.
+                if result.len() >= 6
+                    && (counts.len() < 4
+                        || clauses == 0
+                            && !(terms & !name_terms != 0
+                                && (q.preferred(role) || counts[&source.document_id] == 2)))
+                {
                     continue;
                 }
             }
@@ -1048,9 +1067,10 @@ pub(super) fn interview(
                     source.document_id == other.document_id && source.page != other.page
                 });
             let supported = !q.lookup && terms & !name_terms != 0 && score > 0;
-            let alternative = supported
+            let alternative = !q.lookup && clauses != 0
+                || supported
                 || complementary_source
-                || peer && score > 0 && (competitive || q.preferred(role))
+                || peer && score > 0 && (competitive || q.preferred(role) || terms != 0)
                 || !q.lookup
                     && score > 0
                     && q.preferred(role)
@@ -1077,6 +1097,7 @@ pub(super) fn interview(
     if q.multi
         && !q.lookup
         && q.facts.requires_field()
+        && !q.intent.separate_predicates
         && !result.iter().any(|s| q.facts.mentions_field(&s.text))
     {
         result.clear();
