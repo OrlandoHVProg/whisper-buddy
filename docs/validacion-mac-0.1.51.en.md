@@ -38,4 +38,4 @@ Manual questions count once. Selected turns, layouts and reruns are controls. Se
 
 Vitest passed 189 tests and skipped one. Rust passed 419 with 28 ignored in the default run. Six E5 tests and the PDF benchmark ran separately. Another 96 browser checks with mocked app services covered the interface, meeting lifecycle, usability and updates. Native checks included PDFKit, Vision and Calendar. VoiceOver during a real call still needs review.
 
-This build uses a local signature for one Mac. [WhisperDev's public release](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50) remains 0.1.50.
+This build uses a local signature for one Mac. [WhisperDev's public release](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50) was 0.1.50 at the time of this test.

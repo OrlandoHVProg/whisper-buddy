@@ -6,7 +6,7 @@
 
 **WhisperBuddy es el asistente de reuniones y entrevistas de código abierto de [WhisperDev](https://whisperdev.es/#whisperbuddy).** Transcribe en tu Mac el micrófono y el audio de la llamada por separado, en español e inglés. Durante la conversación puedes preguntar qué se acordó y abrir la cita para comprobar el minuto, la página de un PDF o la línea de código.
 
-[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.50](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
+[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.52) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
 
 ![Reunión ficticia con la transcripción bilingüe y una respuesta que cita el acuerdo de 30 días y la propuesta pendiente de 90 días](docs/media/whisperbuddy-live.webp)
 
@@ -18,13 +18,23 @@
 | «¿Qué experiencia de mi CV cubre este requisito?» | Compara el currículum en inglés con una oferta en español. Abre las páginas citadas de los PDF, incluidos los escaneos con OCR. |
 | «¿El código refleja lo que decidimos?» | Contrasta la transcripción con las notas de Obsidian o Markdown y la implementación del repositorio Git. La cita abre las líneas pertinentes. |
 
-La transcripción se ejecuta en el Mac. Para las respuestas de IA puedes usar un modelo local con Ollama o configurar Gemini con tu propia clave. Tú eliges qué fuentes pueden enviar fragmentos a Gemini. Gemini Live requiere un permiso adicional para el audio. [Datos y permisos](docs/whisperbuddy.md#proveedores) · [Pruebas y límites](docs/validacion-mac-0.1.50.md) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
+La transcripción se ejecuta en el Mac. Para las respuestas de IA puedes usar un modelo local con Ollama o configurar Gemini con tu propia clave. Tú eliges qué fuentes pueden enviar fragmentos a Gemini. Gemini Live requiere un permiso adicional para el audio. [Datos y permisos](docs/whisperbuddy.md#proveedores) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
+
+## Qué cambia en la 0.1.52
+
+Si vienes de la 0.1.50, ahora puedes añadir PDF en cualquiera de los dos pasos de preparación y distinguir los permisos de dos archivos con el mismo nombre. En el flotante puedes reintentar cada pista de audio por separado. La respuesta y la transcripción siguen ocupando el mismo espacio.
+
+La búsqueda bilingüe local comprueba las cifras, las unidades y los periodos de cada proyecto. En 60 comparaciones inéditas entre PDF con texto, encontró ambas citas en 59 casos, frente a 49 en la versión de prueba 0.1.51. **Comprueba el dato en la página citada.** Cuando faltaba la información, el buscador devolvió pasajes con más frecuencia, tanto en texto como en escaneos. [Resultados y límites de la búsqueda en PDF](docs/validacion-mac-0.1.52.md) · [Historial de cambios](CHANGELOG.md)
 
 ## Instalar
 
 Necesitas un **Mac con Apple Silicon y macOS 14.2 o posterior**. Abre el [DMG de la última versión](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) y arrastra **WhisperBuddy** a **Aplicaciones**. El DMG tiene firma ad hoc y está sin notarizar. Puedes instalarlo o compilar el código sin pagar una suscripción de desarrollador de Apple. Consulta cómo verificar su suma y abrirlo en macOS, o construye tu propia copia. [Instalación](docs/whisperbuddy.md#abrir-en-apple-silicon) · [Compilar desde una clonación limpia](docs/DEVELOPMENT.md#compilar-desde-una-clonación-limpia).
 
-**¿Vienes de la 0.1.48 o anterior?** Haz una copia de los datos, cierra la app e instala el nuevo DMG una vez. Actualiza los repositorios vinculados para incorporar las nuevas pistas de búsqueda. En la edición comunitaria, usa **Ajustes → Actualizaciones** para comprobar si hay una versión nueva o desactivar el aviso de inicio. Desde la biblioteca podrás instalarla y reiniciar. [Cómo actualizar](docs/whisperbuddy.md#actualizar-whisperbuddy)
+**¿Ya tienes WhisperBuddy?** Termina la captura antes de actualizar. [Guía de actualización](docs/whisperbuddy.md#actualizar-whisperbuddy)
+
+- **Edición comunitaria 0.1.50.** Al abrir la app, elige **Ver actualización** en la biblioteca y luego **Instalar y reiniciar**. La app verifica la firma del paquete. En **Ajustes → Actualizaciones** puedes buscar manualmente o desactivar la comprobación al inicio.
+- **0.1.48 o anterior.** Haz una copia de los datos, cierra la app e instala el nuevo DMG una vez. Actualiza los repositorios vinculados para incorporar las nuevas pistas de búsqueda.
+- **Escaneos antiguos.** Si de un PDF solo se recuperó el número de página, vuelve a adjuntar el original para que el OCR lea también el texto junto a los márgenes.
 
 ## Primera reunión
 

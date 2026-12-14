@@ -1,4 +1,4 @@
-# WhisperBuddy 0.1.52 · Validación local en Mac
+# WhisperBuddy 0.1.52 · Validación en Mac
 
 [English](validacion-mac-0.1.52.en.md) · 2026-12-14 · Apple Silicon · Código `bb8d0f3`
 
@@ -65,4 +65,14 @@ Revisión de la app con [unslop de Damir Sokolovsky](https://github.com/heydamir
 
 ## Comprobaciones
 
-Pasaron 434 pruebas de Rust, seis pruebas específicas con E5 y 189 de Vitest. Las ejecuciones ordinarias omitieron 28 pruebas de Rust y una de Vitest. Clippy terminó con advertencias previas. En Chromium se registraron 96 comprobaciones con el puente de Tauri simulado. Se inspeccionaron los ajustes y PDF en WebKit y Chromium, en español e inglés, y el flotante de 510 a 690 px. Se verificaron el DMG local, la firma, las integraciones nativas, el modelo incluido y la apertura de la biblioteca tras la copia de seguridad. Las preferencias y el historial coincidieron. Esta versión local no cambia la entrega comunitaria.
+Pasaron 434 pruebas de Rust, seis pruebas específicas con E5 y 189 de Vitest. Las ejecuciones ordinarias omitieron 28 pruebas de Rust y una de Vitest. Clippy terminó con advertencias previas. En Chromium se registraron 96 comprobaciones con el puente de Tauri simulado. Se inspeccionaron los ajustes y PDF en WebKit y Chromium, en español e inglés, y el flotante de 510 a 690 px. Se verificaron el DMG local, la firma, las integraciones nativas, el modelo incluido y la apertura de la biblioteca tras la copia de seguridad. Las preferencias y el historial coincidieron.
+
+## Distribución comunitaria
+
+El [DMG de la 0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.52) para Apple Silicon se compiló por separado con firma ad hoc, sin notarización de Apple. Se verificaron los archivos incluidos, el modelo E5, la firma de la aplicación y las integraciones nativas. El paquete público excluye el asistente de credenciales de la instalación privada. [Instalación y actualización en macOS](whisperbuddy.md#abrir-en-apple-silicon).
+
+El actualizador conserva la clave pública de la 0.1.50. En una instalación temporal rechazó un paquete alterado y una versión que no coincidía con la firmada. Después instaló la copia válida y se comprobó su firma. El archivo `latest.json` contiene la firma del paquete de actualización `WhisperBuddy.app.tar.gz`. El archivo `SHA256SUMS.txt` permite verificar el DMG.
+
+```text
+419504d9befa691d1ae204cfe4f034b1d6cb80abaf17ca3acec89938126e4807  WhisperBuddy_0.1.52_aarch64.dmg
+```

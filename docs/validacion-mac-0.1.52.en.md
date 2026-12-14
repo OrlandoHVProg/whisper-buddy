@@ -1,4 +1,4 @@
-# WhisperBuddy 0.1.52 · Local Mac validation
+# WhisperBuddy 0.1.52 · Mac validation
 
 [Español](validacion-mac-0.1.52.md) · 2026-12-14 · Apple Silicon · Code `bb8d0f3`
 
@@ -65,4 +65,14 @@ We reviewed the app with [Damir Sokolovsky’s unslop skill](https://github.com/
 
 ## Checks
 
-434 Rust tests, six explicit E5 checks and 189 Vitest tests passed. The ordinary suites skipped 28 Rust tests and one Vitest test. Clippy completed with existing warnings. Chromium recorded 96 checks with simulated Tauri IPC. Settings and PDF setup were checked in WebKit and Chromium in English and Spanish, with floating widths from 510 to 690 px. Local DMG verification, code signing, native integrations, bundled model and library launch passed. History and preferences matched the backup. The community release is unchanged.
+434 Rust tests, six explicit E5 checks and 189 Vitest tests passed. The ordinary suites skipped 28 Rust tests and one Vitest test. Clippy completed with existing warnings. Chromium recorded 96 checks with simulated Tauri IPC. Settings and PDF setup were checked in WebKit and Chromium in English and Spanish, with floating widths from 510 to 690 px. Local DMG verification, code signing, native integrations, bundled model and library launch passed. History and preferences matched the backup.
+
+## Community distribution
+
+The [0.1.52 DMG](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.52) for Apple Silicon was built separately with an ad hoc signature and without Apple notarization. Checks covered the bundled files, the E5 model, the app signature and native integrations. The public package excludes the private installation’s credential helper. [Installation and updates on macOS](whisperbuddy.en.md#install-on-apple-silicon).
+
+The updater uses the same public key as 0.1.50. In a temporary installation it rejected a modified package and a version that differed from the signed version. It then installed the valid copy, which passed code signature verification. The `latest.json` file contains the signature for `WhisperBuddy.app.tar.gz`. Use `SHA256SUMS.txt` to verify the DMG.
+
+```text
+419504d9befa691d1ae204cfe4f034b1d6cb80abaf17ca3acec89938126e4807  WhisperBuddy_0.1.52_aarch64.dmg
+```

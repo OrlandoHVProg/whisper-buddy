@@ -1,12 +1,30 @@
 # Cambios de WhisperBuddy
 
-## 0.1.52 · Validación local
+## [0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.52) · 2026-12-14
 
 [Pruebas, resultados y límites](docs/validacion-mac-0.1.52.md) · [English notes and results](docs/validacion-mac-0.1.52.en.md)
 
-- **PDF de entrevista.** Se contrastan la pregunta, el objeto solicitado y las frases de cada página. Se distinguen unidades, importes, periodos y días de la semana. El buscador mantiene la referencia al archivo y a la página autorizados.
-- **Resultados.** Las comparaciones y ausencias llegaron a 105/120 en texto y 100/120 en escaneos. En las pruebas inéditas hubo cuatro falsos positivos más por formato que con la 0.1.51. Consulta las cifras por categoría antes de valorar una actualización.
-- **Interfaz.** El minuto seleccionado identifica la cita en la biblioteca. Los atajos se distinguen en el flotante y en Ajustes. Los controles de cada PDF indican qué archivo autorizas. Se han revisado la preparación, la lectura en directo, la revisión y las actualizaciones en español e inglés.
+Esta versión pública de [WhisperDev](https://whisperdev.es/#whisperbuddy) incluye también los cambios de la 0.1.51, que solo se probó en local. [Comparar con la 0.1.50](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.50...v0.1.52).
+
+- **PDF de entrevista.** La búsqueda local contrasta cada frase con el proyecto y el dato que pides. Comprueba unidades, decimales, periodos de pago y días de la semana. La cita conserva el archivo y la página física.
+- **Interfaz.** El ejemplo de la biblioteca destaca el minuto de la intervención citada. Ajustes distingue el proveedor por defecto del que estás configurando. Los controles identifican el PDF que autorizas y los atajos tienen más contraste. Se redujo el destello al recibir una respuesta.
+- **Actualización.** Desde la edición comunitaria 0.1.50, termina la captura y elige **Ver actualización → Instalar y reiniciar** en la biblioteca. Si un escaneo anterior solo mostraba el número de página, vuelve a adjuntar el original. [Otras versiones y copias con firma propia](docs/whisperbuddy.md#actualizar-whisperbuddy).
+
+### Qué recuperó el buscador local
+
+En las [180 preguntas de regresión](docs/validacion-mac-0.1.51.md), los aciertos pasaron de 119 a 149 en texto y de 84 a 148 en escaneos con pie digital entre la 0.1.50 y la 0.1.52. Estas preguntas se usaron durante el desarrollo.
+
+En una [prueba aparte con 204 preguntas inéditas](docs/validacion-mac-0.1.52.md) se compararon la 0.1.51 y la 0.1.52 sobre los mismos documentos ficticios. Las cifras miden la recuperación de pasajes en el Mac, antes de generar la respuesta. No se usó Gemini.
+
+| De la 0.1.51 a la 0.1.52 | Texto | Escaneo con pie digital | Escaneo sin pie |
+| --- | ---: | ---: | ---: |
+| Comparaciones con ambas citas, de 60 | 49 → 59 | 45 → 55 | 46 → 55 |
+| Preguntas directas en español con cita, de 60 | 25 → 43 | 23 → 40 | 23 → 40 |
+| Falsos positivos cuando faltaba el dato, de 60 | 10 → 14 | 11 → 15 | 11 → 15 |
+| Aciertos en comparaciones y ausencias, de 120 | 99 → 105 | 94 → 100 | 95 → 100 |
+| Aciertos totales, incluidos 24 controles en inglés, de 204 | 134 → 166 | 126 → 157 | 127 → 157 |
+
+**Límite conocido.** En cada formato hubo cuatro preguntas más en las que el buscador devolvió pasajes aunque el dato faltaba. Conviene comprobar la página citada, sobre todo si un proyecto y una de sus tareas mencionan cantidades distintas.
 
 ## 0.1.51 · Validación local
 

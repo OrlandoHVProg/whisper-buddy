@@ -38,4 +38,4 @@ Se cuentan una sola vez las consultas escritas. El turno seleccionado, las maque
 
 Pasaron 189 pruebas de interfaz con Vitest y 419 de Rust. Quedaron una omitida en Vitest y 28 excluidas de la ejecución ordinaria de Rust. Se ejecutaron aparte seis pruebas con E5 y el banco de PDF. Las 96 comprobaciones de navegador con integración simulada cubrieron interfaz, ciclo de reunión, experiencia de uso y actualizaciones. Las pruebas nativas incluyeron PDFKit, Vision y calendario. Falta una revisión con VoiceOver durante una llamada real.
 
-La instalación local usa firma local para este Mac. La versión pública sigue siendo la [0.1.50 de WhisperDev](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50).
+La instalación local usa firma local para este Mac. En el momento de la prueba, la versión pública era la [0.1.50 de WhisperDev](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.50).

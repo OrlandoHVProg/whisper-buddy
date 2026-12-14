@@ -2,7 +2,7 @@
 
 [English](pdf-retrieval.en.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
-[Pruebas de búsqueda y revisión de interfaz de la 0.1.52 local](validacion-mac-0.1.52.md)
+[Pruebas de búsqueda y revisión de interfaz de la 0.1.52](validacion-mac-0.1.52.md)
 
 [Cambios y mediciones de la 0.1.51 local](validacion-mac-0.1.51.md)
 
