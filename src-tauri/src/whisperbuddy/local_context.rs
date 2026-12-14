@@ -1895,6 +1895,16 @@ fn graph_direction(query: &str) -> Option<(graphify::Direction, usize)> {
     use graphify::Direction;
 
     let query = query.to_lowercase();
+    // "Trace" can ask for evaluating a function on concrete input. Do
+    // not trade the source definition and helpers for graph neighbours
+    // unless the question also asks about structure or dependencies.
+    let concrete_trace = (query.starts_with("trace ") || query.contains(" trace "))
+        && (query.contains(['[', '(', '\'']) || query.bytes().any(|b| b.is_ascii_digit()))
+        && [" for ", " with ", " on ", " input", " value", " output", " return"]
+            .iter().any(|cue| query.contains(cue))
+        && !["stack trace", "trace id", "request id", " span", "service", " request", " path"]
+            .iter().any(|cue| query.contains(cue));
+
     if ["quién llama", "quien llama", "quiénes llaman", "quien invoca", "quién invoca", "quién usa", "quien usa", "who calls", "callers", "called by"]
         .iter().any(|phrase| query.contains(phrase))
     {
@@ -1907,7 +1917,8 @@ fn graph_direction(query: &str) -> Option<(graphify::Direction, usize)> {
         .iter().any(|phrase| query.contains(phrase))
     {
         Some((Direction::Outgoing, 2))
-    } else if ["arquitectura", "architecture", "flujo", "flow", "recorrido", "trace", "interact", "import", "llama", " calls", "call graph", "dependen"]
+    } else if (query.contains("trace") && !concrete_trace)
+        || ["arquitectura", "architecture", "flujo", "flow", "recorrido", "interact", "import", "llama", " calls", "call graph", "dependen"]
         .iter().any(|phrase| query.contains(phrase))
     {
         Some((Direction::Both, 2))

@@ -2751,6 +2751,16 @@ fn writing_a_new_test_does_not_redirect_a_code_question_to_test_files() {
 }
 
 #[test]
+fn tracing_values_preserves_code_search_and_explicit_graph_requests() {
+    assert!(!requests_graph("Trace shippingFee with 4 parcels and show the result."));
+    assert!(!requests_graph("Please trace parseName on 'A B'."));
+    assert!(requests_graph("Trace the request path for order 17."));
+    assert!(requests_graph("Show a stack trace for exception 404."));
+    assert!(requests_graph("Trace the call graph for shippingFee(4)."));
+    assert!(requests_graph("Trace dependencies of shippingFee for 4 parcels."));
+}
+
+#[test]
 fn manual_search_preserves_symbol_and_graph_queries() {
     assert!(!manual_enabled("retryInvoice"));
     assert!(!manual_enabled("src/invoices.ts"));

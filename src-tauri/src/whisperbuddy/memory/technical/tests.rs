@@ -536,6 +536,20 @@ fn prefer_a_single_implementation_over_an_isolated_header_comment() {
 }
 
 #[test]
+fn measurement_can_need_a_note_even_when_the_question_asks_for_actual_results() {
+    let select = |question: &str| {
+        let mut rows = vec![
+            source(Kind::Git, "code", "src/rating.ts", "rating", "export function rating(n) { return n; }"),
+            source(Kind::Obsidian, "note", "rules/rating.md", "Accepted", "Rating is the monthly mean for active readers."),
+        ];
+        super::select_technical_sources(question, &mut rows);
+        rows.len()
+    };
+    assert_eq!(select("What is the actual rating? Describe a procedure for measuring it from logs."), 2);
+    assert_eq!(select("¿Qué valor produce rating con el argumento cero?"), 1);
+}
+
+#[test]
 fn spanish_requests_for_a_correction_are_not_pure_execution_traces() {
     for verb in ["Corrige", "Corrijan"] {
         let mut list=vec![

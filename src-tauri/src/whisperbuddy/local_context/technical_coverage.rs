@@ -131,7 +131,32 @@ async fn retrieve(index: &Index, case: &Case) -> Vec<Source> {
     };
     let hits = memory::pilot_meeting_hits(index, scope, &case.question, true, 8).await;
     let mut sources: Vec<_> = hits.into_iter().map(Source::from).collect();
+    let audit = std::env::var_os("WB_AUDIT_SYNTHETIC").is_some();
+    let matches = |rows: &[Source]| -> String {
+        case.sources
+            .iter()
+            .map(|anchor| {
+                if rows.iter().any(|s| contains(s, anchor)) {
+                    '1'
+                } else {
+                    '-'
+                }
+            })
+            .collect()
+    };
+    let retrieved = audit.then(|| matches(&sources));
     memory::select_technical_sources(&case.question, &mut sources);
+    if let Some(retrieved) = retrieved {
+        let terms = super::files::SearchTerms::new(&case.question);
+        eprintln!(
+            "synthetic_hits {} manual={} tests={} retrieved={} selected={}",
+            case.id,
+            super::manual_enabled(&case.question),
+            terms.is_some_and(|t| t.prefers_tests()),
+            retrieved,
+            matches(&sources),
+        );
+    }
     assert!(sources.len() <= 8);
     sources
 }
@@ -488,7 +513,7 @@ async fn offline_technical_regressions() {
 }
 
 #[tokio::test]
-#[ignore = "extended offline checks for 150 synthetic questions"]
+#[ignore = "extended offline checks for 240 synthetic questions"]
 async fn offline_technical_extended() {
     let work = Fixture::new();
     let (root, pairs) = prepare(&work);
@@ -504,6 +529,9 @@ async fn offline_technical_extended() {
         ("lumen", &[("U09", "111---")][..]),
         ("marea", &[][..]),
         ("norte", &[][..]),
+        ("olmo", &[][..]),
+        ("prisma", &[][..]),
+        ("pino", &[][..]),
     ] {
         for failure in replay(&root, &pairs, suite, true).await {
             let known = failure.split_once(" anchors=").is_some_and(|(id, hits)| {

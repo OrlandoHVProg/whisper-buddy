@@ -301,6 +301,14 @@ impl Objectives {
     }
 
     fn command(&mut self, verb: &str, tail: &[&str]) -> bool {
+        // A request to formulate a new proposal is distinct from a
+        // request to explain the team's existing proposal.
+        if matches!(verb, "haz" | "formula" | "prepara" | "redacta" | "elabora")
+            && matches!(tail, ["una", "propuesta", ..])
+        {
+            self.change = true;
+            return true;
+        }
         if matches!(
             verb,
             "design" | "propose" | "plan" | "disena" | "propon" | "planifica"
@@ -917,6 +925,15 @@ mod tests {
         }
         let mixed=Objectives::parse("What was the observed throughput? Fix the counter and design a reproducible calculation.");
         assert!(mixed.change && mixed.measure);
+    }
+
+    #[test]
+    fn creating_a_proposal_is_distinct_from_reading_one() {
+        for q in ["Elabora una propuesta para eliminar las repeticiones.",
+                  "Haz una propuesta que conserve el orden de llegada."] {
+            assert!(Objectives::parse(q).change, "{q}");
+        }
+        assert!(!Objectives::parse("¿Qué dice la propuesta de migración que se aprobó ayer?").change);
     }
 
     #[test]

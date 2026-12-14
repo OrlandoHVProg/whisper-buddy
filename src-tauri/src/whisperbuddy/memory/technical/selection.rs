@@ -239,6 +239,11 @@ impl Subject {
                     "test",
                     "solv",
                     "guarantee",
+                    "measur",
+                    "metric",
+                    "medicion",
+                    "procedur",
+                    "procedimiento",
                     "cambi",
                     "arregl",
                     "correg",
@@ -280,7 +285,7 @@ impl Subject {
                 "result", "retur", "print", "output", "happen", "count", "actual", "today", "now",
                 "current", "code", "execute", "devuel", "muestra", "salida", "cuant", "recib",
                 "codigo", "ahora", "pasar", "ocurre", "ejecut", "obtien", "queda", "entreg",
-            ]) || matches!(word, "many" | "much" | "hoy" | "da" | "dan");
+            ]) || matches!(word, "many" | "much" | "hoy" | "da" | "dan" | "produce" | "producen");
         }
         trace
     }
