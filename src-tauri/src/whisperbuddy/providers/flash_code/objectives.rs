@@ -164,6 +164,14 @@ impl Objectives {
                 | "estimate"
                 | "quantify"
                 | "medir"
+                | "medirlo"
+                | "medirla"
+                | "medirlos"
+                | "medirlas"
+                | "cuantificarlo"
+                | "cuantificarla"
+                | "estimarlo"
+                | "estimarla"
                 | "medirias"
                 | "mediriamos"
                 | "registrarias"
@@ -513,6 +521,8 @@ mod tests {
             "How can we measure the current error rate?",
             "How to measure the delay?",
             "Measure the effect of this change.",
+            "¿Se conoce ya el alcance? Describe cómo medirlo si faltan observaciones.",
+            "Explica cómo medirla incluso cuando no hay tráfico.",
             "¿Cómo medir la tasa?",
             "¿Cómo se puede medir el impacto?",
             "¿Cómo la medirías si faltan datos?",

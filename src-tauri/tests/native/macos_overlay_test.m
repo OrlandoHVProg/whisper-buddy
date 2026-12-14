@@ -34,6 +34,12 @@ static bool check_state(const char *stage, NSWindow *window, bool nonactivating)
 static bool check_main_titlebar(NSWindow *window) {
     const NSWindowStyleMask required = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
         | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView;
+    printf("Main titlebar style=%lu behavior=%lu hidden=%d transparent=%d close=%d minimize=%d zoom=%d\n",
+           (unsigned long)window.styleMask, (unsigned long)window.collectionBehavior,
+           window.titleVisibility == NSWindowTitleHidden, window.titlebarAppearsTransparent,
+           [window standardWindowButton:NSWindowCloseButton].hidden,
+           [window standardWindowButton:NSWindowMiniaturizeButton].hidden,
+           [window standardWindowButton:NSWindowZoomButton].hidden);
     return (window.styleMask & required) == required && window.titleVisibility == NSWindowTitleHidden
         && window.titlebarAppearsTransparent
         && [window standardWindowButton:NSWindowCloseButton].hidden
@@ -93,9 +99,12 @@ int main(void) {
         SEL selector = NSSelectorFromString(@"_setPreventsActivation:");
         Method method = class_getInstanceMethod(object_getClass(window), selector);
         printf("AppKit selector encoding=%s; BOOL=%s\n", method ? method_getTypeEncoding(method) : "missing", @encode(BOOL));
+        // AppKit installs a KVO subclass on the first display pass of a titled
+        // window. Snapshot its actual runtime class after that pass, before
+        // either overlay transition, and keep checking it in both modes.
+        bool normal = check_state("Normal", window, false) && check_main_titlebar(window);
         Class original = object_getClass(window);
         NSWindowCollectionBehavior originalBehavior = window.collectionBehavior;
-        bool normal = check_state("Normal", window, false) && check_main_titlebar(window);
         NSWindowStyleMask originalStyle = window.styleMask;
         bool changed = wb_native_set_overlay_mode((__bridge void *)window, true);
         window.focusable = NO;
@@ -107,7 +116,12 @@ int main(void) {
             && window.collectionBehavior == originalBehavior && window.styleMask == originalStyle
             && check_main_titlebar(window);
         bool sameForeground = foreground == NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
-        printf("Foreground retained=%d\n", sameForeground);
-        return !(referencePassed && normal && changed && compact && restored && back && sameForeground && check_resize_geometry());
+        printf("Original class=%s behavior=%lu style=%lu, restored behavior=%lu style=%lu\n",
+               class_getName(original), (unsigned long)originalBehavior, (unsigned long)originalStyle,
+               (unsigned long)window.collectionBehavior, (unsigned long)window.styleMask);
+        printf("Foreground retained=%d reference=%d normal=%d changed=%d compact=%d restored=%d back=%d\n",
+               sameForeground, referencePassed, normal, changed, compact, restored, back);
+        bool geometry = check_resize_geometry();
+        return !(referencePassed && normal && changed && compact && restored && back && sameForeground && geometry);
     }
 }

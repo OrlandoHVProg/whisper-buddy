@@ -218,3 +218,86 @@ fn a_supported_measurement_plan_survives_an_empirical_gap() {
     p.evidence["question"] = json!("How would you fix the logger?");
     assert!(!parse(&p, &answer).unwrap().contains("divide by"));
 }
+
+#[test]
+fn raw_numeric_groups_are_still_rejected_even_when_their_numbers_look_like_data() {
+    let p = prompt(Mode::Design);
+    let mut v = response();
+    for text in [
+        "Input [2, 3].",
+        "Lista [8, 8, 0].",
+        "[0, 40] y [40, 0].",
+        "Resultado [500,600].",
+    ] {
+        v["actual"][0]["text"] = json!(text);
+        let reason = parse(&p, &v).unwrap_err();
+        assert_eq!(reason, Rejection::InlineNumericGroup, "{text}");
+        assert_eq!(reason.code(), "inline_numeric_group");
+    }
+    for field in ["missing", "proposal", "verification"] {
+        let mut v = response();
+        v[field] = json!("Valores [4, 5].");
+        assert_eq!(parse(&p, &v), Err(Rejection::InlineNumericGroup), "{field}");
+    }
+    let mut v = response();
+    v["decisions"][0]["text"] = json!("Valores [4, 5].");
+    assert_eq!(parse(&p, &v), Err(Rejection::InlineNumericGroup));
+}
+
+#[test]
+fn mixed_or_tagged_references_keep_the_generic_diagnostic() {
+    let p = prompt(Mode::Design);
+    let mut v = response();
+    for text in [
+        "Valor [2].",
+        "Valores [2] y [3].",
+        "Values [4, 5] [2].",
+        "Values [4, 5] [cite 99].",
+        "Values [4, 5] [CiTe X].",
+        "Values [4, 5] [cite 2, 1]",
+        "Values [4, 5] and `xs[1]`.",
+        "Values `[4, 5]` [3].",
+        "PROPUESTA: [4, 5].",
+    ] {
+        v["actual"][0]["text"] = json!(text);
+        let reason = parse(&p, &v).unwrap_err();
+        assert_eq!(reason, Rejection::Embedded, "{text}");
+        assert_eq!(reason.code(), "inline_reference");
+    }
+    v["actual"][0]["text"] = json!("Values `[4, 5]`. [cite 2]");
+    let shown = parse(&p, &v).unwrap();
+    assert!(shown.contains("Values `[4, 5]`. [cite 2]"));
+    assert_eq!(shown.matches("[cite 2]").count(), 1);
+    v["actual"][0]["refs"] = json!(["S99.1"]);
+    assert_eq!(parse(&p, &v), Err(Rejection::InvalidId));
+}
+
+#[test]
+fn comparison_cites_the_rule_and_its_application_together() {
+    let mut p = prompt(Mode::Trace);
+    p.evidence["question"] =
+        json!("¿Son iguales las tarifas del código y del acuerdo para 11 y 12?");
+    prepare(&mut p);
+    let sc = schema(&p);
+    assert_eq!(
+        sc["properties"]["decisions"]["items"]["required"],
+        json!(["refs", "text", "outcomes"])
+    );
+    let mut reply = json!({
+        "actual":[{"refs":["S2.1"],"text":"11 y 12 dan cero."}],
+        "decisions":[{"refs":["S1.1"],"text":"Se cobra desde 12.","outcomes":"11 sin cargo, 12 con cargo."}],
+        "missing":""
+    });
+    let text = parse(&p, &reply).unwrap();
+    assert!(text.contains("Se cobra desde 12. 11 sin cargo, 12 con cargo. [cite 1]"));
+    reply["decisions"][0]["outcomes"] = json!("Ajeno [cite 2]");
+    assert_eq!(parse(&p, &reply), Err(Rejection::Embedded));
+    reply["decisions"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("outcomes");
+    assert_eq!(parse(&p, &reply), Err(Rejection::Shape));
+    reply["decisions"] = json!([]);
+    reply["actual"][0]["outcomes"] = json!("No cabe.");
+    assert_eq!(parse(&p, &reply), Err(Rejection::Shape));
+}

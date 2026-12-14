@@ -3113,6 +3113,9 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(question: &str, sources: 
                 answer["verification"] = json!("");
             }
             answer[field] = json!([{"refs":[key],"text":"Example"}]);
+            if fields[field]["items"]["properties"].get("outcomes").is_some() {
+                answer[field][0]["outcomes"] = json!("Example result");
+            }
             let render = |v: &Value| code_answer::render(&p, &v.to_string(), Some("STOP"));
             assert!(span["text"].as_str().unwrap().chars().any(char::is_alphanumeric));
             let shown = render(&answer).unwrap();
