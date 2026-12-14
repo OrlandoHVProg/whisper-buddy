@@ -508,3 +508,39 @@ fn test_plans_and_traces_reject_design_fields() {
         }
     }
 }
+
+#[test]
+fn quote_only_numeric_subscripts_attested_in_the_claims_own_code() {
+    let mut p = prompt(Mode::Trace);
+    p.evidence["sources"] = json!([
+        {"kind":"git","cite":1,"text":"function head(xs) { return xs[i % count]; }"},
+        {"kind":"git","cite":2,"text":"function helper(ys) { return ys[0]; }"}
+    ]);
+    let check = |text| parse(&p, &json!({"actual":[{"fact":text,"refs":["S1.1"]}]}));
+    assert_eq!(
+        check("Leer xs[1] y xs[0].").unwrap(),
+        "Leer `xs[1]` y `xs[0]`. [cite 1]"
+    );
+    assert_eq!(check("Leer `xs[1]`.").unwrap(), "Leer `xs[1]`. [cite 1]");
+    for raw in [
+        "xs [1]",
+        "ys[1]",
+        "s[1]",
+        "other.xs[1]",
+        "xs[1,2]",
+        "xs[1] [9]",
+        "xs[1] [cite 9]",
+        "xs[1] `other`",
+        "xs[1]\n[2]",
+    ] {
+        assert!(check(raw).is_err(), "{raw}");
+    }
+    for raw in ["xs[1](url)", "xs[1][2]"] {
+        assert!(quote_subscripts(raw, &["xs[i]"]).is_none());
+    }
+    let mut long = vec!["const seq = 0;"; 16];
+    long[15] = "return seq[i];";
+    p.evidence["sources"][0]["text"] = json!(long.join("\n"));
+    let v = json!({"actual":[{"fact":"seq[4]","refs":["S1.1"]}]});
+    assert_eq!(parse(&p, &v), Err(Rejection::Embedded));
+}

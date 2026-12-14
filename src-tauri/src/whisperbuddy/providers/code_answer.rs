@@ -479,6 +479,59 @@ fn wrong_symbol(text: &str, sources: &[Value], refs: &[usize]) -> bool {
     })
 }
 
+// A bare array access can look like a numeric citation. Only repair plain
+// prose on the rejection path and require an indexed expression in one
+// of this claim's own Git passages. Recheck all remaining text normally.
+fn quote_subscripts(text: &str, spans: &[&str]) -> Option<String> {
+    if text.contains(['`', '\\', '\n', '~']) {
+        return None;
+    }
+    let ident = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$');
+    let mut out = String::new();
+    let mut cursor = 0;
+    for (open, _) in text.match_indices('[') {
+        let name = text[..open].rsplit(|c| !ident(c)).next()?;
+        let start = open - name.len();
+        if start < cursor
+            || !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            || text[..start].ends_with(['[', '.', '#'])
+        {
+            continue;
+        }
+        let (index, after) = text[open + 1..].split_once(']')?;
+        if index.is_empty()
+            || !index.bytes().all(|c| c.is_ascii_digit())
+            || after.starts_with(['(', '[', ']', ':'])
+            || after.starts_with(ident)
+        {
+            continue;
+        }
+        let access = &text[start..=open];
+        if !spans.iter().any(|span| {
+            span.match_indices(access).any(|(i, _)| {
+                !span[..i].ends_with(ident)
+                    && span[i + access.len()..]
+                        .split_once(']')
+                        .is_some_and(|(expr, _)| {
+                            !expr.trim().is_empty() && !expr.contains(['[', '\n', ','])
+                        })
+            })
+        }) {
+            continue;
+        }
+        out.push_str(&text[cursor..start]);
+        cursor = text.len() - after.len();
+        out.push('`');
+        out.push_str(&text[start..cursor]);
+        out.push('`');
+    }
+    if cursor == 0 {
+        return None;
+    }
+    out.push_str(&text[cursor..]);
+    Some(out)
+}
+
 fn claim(
     fact: &Claim,
     kind: &str,
@@ -492,6 +545,7 @@ fn claim(
         return Err(Rejection::Shape);
     }
     let mut refs = Vec::new();
+    let mut spans = Vec::new();
     for support in &fact.refs {
         let id = support
             .strip_prefix('S')
@@ -512,12 +566,11 @@ fn claim(
         if !expected.contains(&id) {
             expected.push(id)
         }
-        if !passages(id, s)
-            .iter()
-            .any(|(key, span)| key == support && span.chars().any(char::is_alphanumeric))
-        {
-            return Err(Rejection::Anchor);
-        }
+        let (_, span) = passages(id, s)
+            .into_iter()
+            .find(|(key, span)| key == support && span.chars().any(char::is_alphanumeric))
+            .ok_or(Rejection::Anchor)?;
+        spans.push(span);
     }
     // A duplicated tagged suffix can only repeat the exact typed references.
     // Do not infer sources from the prose, even if a number is in range.
@@ -529,7 +582,15 @@ fn claim(
             let ids = super::citation_group(numbers)?;
             (ids == refs && !body.trim().is_empty()).then_some(body)
         });
-    let text = clean(without_echo.unwrap_or(raw))?;
+    let raw = without_echo.unwrap_or(raw);
+    let repaired;
+    let text = match clean(raw) {
+        Err(Rejection::Embedded) if kind == "git" => {
+            repaired = quote_subscripts(raw, &spans).ok_or(Rejection::Embedded)?;
+            clean(&repaired)?
+        }
+        result => result?,
+    };
     let combined;
     let text = match &fact.outcomes {
         None => text,
