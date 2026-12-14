@@ -63,6 +63,7 @@ pub(super) struct Intent {
     pub identity: bool,
     pub instrument: bool,
     pub selection: bool,
+    pub identification: bool,
     pub predicates: String,
 }
 
@@ -502,6 +503,23 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
             || lead.starts_with("en que "));
     Intent {
         selection,
+        // A request to pick a specific entity has a stronger
+        // evidentiary burden than an invitation to describe a process.
+        identification: selection
+            && (lead.starts_with("which ")
+                || lead.starts_with("cual ")
+                || lead.starts_with("cuales ")
+                || any(
+                    lead,
+                    &[
+                        "exact",
+                        "specific",
+                        "concret",
+                        "identific",
+                        "nombre",
+                        "name",
+                    ],
+                )),
         instrument: head.is_some()
             && (any(
                 lead,
@@ -659,9 +677,19 @@ impl Question {
         !facts::clauses(passage).any(|s| self.coverage(s) & wanted != 0 && self.facts.supports(s))
     }
 
-    pub(super) fn nouns_supported(&self, passage: &str, names: u32) -> bool {
+    // When the head and the subject are both missing, an employer
+    // or a generic activity shared by several pages is not sufficient.
+    pub(super) fn object_count(&self, passage: &str, names: u32) -> (u32, u32) {
         let objects = self.coverage(&self.intent.nouns) & !names;
-        objects == 0 || self.coverage(passage) & objects != 0
+        (
+            objects.count_ones(),
+            (self.coverage(passage) & objects).count_ones(),
+        )
+    }
+
+    pub(super) fn nouns_supported(&self, passage: &str, names: u32) -> bool {
+        let (asked, matched) = self.object_count(passage, names);
+        asked == 0 || matched != 0
     }
 
     pub(super) fn coverage(&self, text: &str) -> u32 {

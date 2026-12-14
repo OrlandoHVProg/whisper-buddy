@@ -1563,16 +1563,13 @@ impl Measure {
                 return any(w, units);
             }
             w == self.unit
-                || (w.len() >= 4
-                    && self.unit.ends_with("es")
-                    && self.unit.strip_suffix("es") == Some(w))
                 || w.len() >= 4
                     && (self.unit.strip_suffix('s') == Some(w)
                         || self.unit.strip_suffix("es") == Some(w)
                         || w.strip_suffix('s') == Some(&self.unit))
                 || family.is_some_and(|group| group.iter().any(|t| term_matches(w, t)))
         };
-        text.split(['.', ';', '!', '?']).any(|s| {
+        clauses(text).any(|s| {
             if self.context.is_some_and(|ctx| !any(s, ctx)) {
                 return false;
             }
@@ -1675,6 +1672,12 @@ mod tests {
         assert!(accepts(q, "The monthly salary is 3000 euros."));
     }
 
+    #[test]
+    fn interview_a_decimal_measure_stays_with_its_activity() {
+        let measure = super::Measure::requested("how many hours was the workshop").unwrap();
+        assert!(measure.supports("the workshop lasted 1.5 hours"));
+        assert!(!measure.supports("the workshop closed. the next meeting lasted 1.5 hours"));
+    }
     #[test]
     fn interview_measure_uses_activity_not_document_label() {
         let measure = super::Measure::requested(

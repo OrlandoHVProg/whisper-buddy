@@ -852,12 +852,9 @@ pub(super) fn interview(
             && (signal.independent || relevant_topic != 0)
             && (cross || relevant_topic != 0 || local_name)
             && !signal.mismatch;
-        let matching_value = precise
-            && (q.facts.typed_measure() || q.facts.calendar())
-            && q.facts.supports(strongest);
         let explicit = precise
             && signal.statement.is_some()
-            && matching_value
+            && q.facts.supports(strongest)
             && exact_subject
             && !signal.mismatch
             && (q.facts.typed_measure() || q.facts.calendar())
@@ -1028,6 +1025,33 @@ pub(super) fn interview(
                 && q.coverage(strongest) & q.coverage(&q.intent.predicates) != 0)
         {
             continue;
+        }
+        // Do not infer the requested object from a related event.
+        // Confirm an explicit selection on the same sentence as the
+        // action. A translation needs an independent focus signal.
+        if precise
+            && signal.statement.is_some()
+            && !q.facts.constrained()
+            && q.intent.selection
+            && !q.supports_focus(strongest)
+        {
+            let translated_object = cross && signal.independent && signal.specific && signal.focus;
+            if (q.intent.identification || q.intent.instrument)
+                && !translated_object
+                && !(same && q.supports_focus(&passage) && q.intent.action)
+            {
+                continue;
+            }
+            if same && !q.supports_focus(&passage) {
+                let (asked, matched) = q.object_count(strongest, name_terms);
+                if asked >= 2
+                    && matched <= 1
+                    && !signal.specific
+                    && q.coverage(strongest) & q.coverage(&q.intent.predicates) == 0
+                {
+                    continue;
+                }
+            }
         }
         let paraphrase = q.intent.narrative
             && !q.intent.identity
