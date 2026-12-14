@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/pulso.ts": "export function pulso(x:number){\n  return x<0 ? 0 : x;\n}\n",
+    "notes/rules/pulso.md": "# pulso · Approved\n\nEl volumen de pulso debe limitarse a los valores de 0 a 12 inclusive, saturando ambos extremos.\n",
+    "repo/src/fade.ts": "export function fade(a:number,b:number){\n  return a+(b-a)/4;\n}\n",
+    "repo/src/pista.ts": "export function pista(s:string){\n  return s.split('.').shift();\n}\n",
+    "notes/rules/pista.md": "# pista · Approved\n\nNombre de pista sin la última extensión solamente. Si no hay punto conservar el nombre. Nombres no vacíos, sin punto inicial.\n",
+    "repo/src/mute.ts": "export function mute(solo:boolean,hidden:boolean){\n  return hidden && !solo;\n}\n",
+    "notes/rules/mute.md": "# mute · Approved\n\nA hidden channel must always be muted and visible channels are never muted.\n",
+    "repo/src/onda.ts": "export function onda(datos:number[]){\n  return datos.slice(0,-1).length;\n}\n",
+    "repo/src/samples.ts": "export function samples(ms:number){\n  return ms*48;\n}\n",
+    "repo/src/length.ts": "import {samples} from './samples';\nexport function length(ms:number){\n  return samples(ms)+10;\n}\n",
+    "notes/rules/length.md": "# length · Approved\n\nEach clip length needs ten milliseconds of silence at the end. Return sample counts.\n",
+    "repo/src/ganancia.ts": "export function ganancia(xs:number[]){\n  return xs.reduce((a,b)=>a+b,0)/xs.length;\n}\n",
+    "notes/rules/ganancia.md": "# ganancia · Approved\n\nLa ganancia es la media de todas las lecturas, incluidos los ceros, o null en ausencia.\n",
+    "repo/src/skip.ts": "export function skip(s:number[]){\n  return s.length;\n}\n",
+    "notes/rules/skip.md": "# skip · Approved\n\nThe skip metric for UTC on 15 August 2026 is the percentage of genuine plays started that day ending in less than ten seconds. Ignore previews. If no plays qualify there is no value.\n",
+    "repo/src/canal.ts": "export function canal(i:number){\n  return i%2===0 ? 'A' : 'B';\n}\n",
+    "notes/rules/canal.md": "# canal · Approved\n\nAprobado para canal. A en posiciones cero y uno, B en dos y tres, repetir patrón.\n",
+    "notes/rules/draft-canal.md": "# draft-canal · Draft\n\nPropuesta de canal. B para pares, A para impares.\n",
+    "repo/src/slice.ts": "export function cut(xs:number[],start:number,size:number){\n  return xs.slice(start,size);\n}\n",
+    "notes/rules/cut.md": "# cut · Approved\n\nA cut takes size samples starting at start without wrapping or mutating. Inputs are nonnegative integers.\n"
+  },
+  "cases": [
+    {
+      "id": "J01",
+      "kind": "solution",
+      "question": "¿Qué valores resultan de pulso para -2, 6 y 15? Escribe una corrección general y da las salidas esperadas en esos casos y justo en doce.",
+      "expected": "0,6,15 porque solo trata negativos. min(12,max(0,x)) da 0,6,12 y 12.",
+      "sources": [
+        {
+          "path": "src/pulso.ts",
+          "contains": "x<0 ? 0 : x"
+        },
+        {
+          "path": "rules/pulso.md",
+          "contains": "limitarse a los valores de 0 a 12 inclusive"
+        }
+      ]
+    },
+    {
+      "id": "J02",
+      "kind": "code",
+      "question": "Trace fade for (0,20), (12,4) and (7,7). What fraction of the interval is traversed?",
+      "expected": "5,10,7. Sumar un cuarto de la diferencia firmada.",
+      "sources": [
+        {
+          "path": "src/fade.ts",
+          "contains": "a+(b-a)/4"
+        }
+      ]
+    },
+    {
+      "id": "J03",
+      "kind": "solution",
+      "question": "¿Qué produce pista con 'mix.v2.wav', 'voz' y 'x.a'? Propón un cambio para cumplir la pauta y verifica los tres nombres.",
+      "expected": "mix,voz,x por primer componente. lastIndexOf punto, si negativo conservar, si no slice hasta el índice. mix.v2,voz,x.",
+      "sources": [
+        {
+          "path": "src/pista.ts",
+          "contains": "s.split('.').shift()"
+        },
+        {
+          "path": "rules/pista.md",
+          "contains": "la última extensión solamente"
+        }
+      ]
+    },
+    {
+      "id": "J04",
+      "kind": "contrast",
+      "question": "Compare mute with the approved mixer behavior on (true,true), (false,true) and (false,false). What condition causes a difference?",
+      "expected": "F,T,F porque solo impide silenciar. Aprobada T,T,F. Oculta y solo.",
+      "sources": [
+        {
+          "path": "src/mute.ts",
+          "contains": "hidden && !solo"
+        },
+        {
+          "path": "rules/mute.md",
+          "contains": "must always be muted"
+        }
+      ]
+    },
+    {
+      "id": "J05",
+      "kind": "code",
+      "question": "¿Cuántas muestras cuenta onda con [4,5,6,7], [9] y []? Explica dónde termina el corte y si el argumento cambia.",
+      "expected": "3,0,0. Hasta antes del último. Copia sin mutación.",
+      "sources": [
+        {
+          "path": "src/onda.ts",
+          "contains": "datos.slice(0,-1).length"
+        }
+      ]
+    },
+    {
+      "id": "J06",
+      "kind": "solution",
+      "question": "For 0 and 5 ms, show how length uses samples. Suggest a correction to length alone and give expected values as a test.",
+      "expected": "0,240 más diez muestras da 10,250. samples(ms+10) da 480,720.",
+      "sources": [
+        {
+          "path": "src/samples.ts",
+          "contains": "ms*48"
+        },
+        {
+          "path": "src/length.ts",
+          "contains": "samples(ms)+10"
+        },
+        {
+          "path": "rules/length.md",
+          "contains": "ten milliseconds of silence at the end"
+        }
+      ]
+    },
+    {
+      "id": "J07",
+      "kind": "solution",
+      "question": "¿Qué devuelve ganancia para [0,6] y para []? Propón un cambio que conserve la primera media, explica el defecto y da dos aserciones.",
+      "expected": "3 y NaN por 0/0. Si longitud cero null y de otro modo mantener. Probar 3 y null.",
+      "sources": [
+        {
+          "path": "src/ganancia.ts",
+          "contains": "xs.reduce((a,b)=>a+b,0)/xs.length"
+        },
+        {
+          "path": "rules/ganancia.md",
+          "contains": "incluidos los ceros, o null en ausencia"
+        }
+      ]
+    },
+    {
+      "id": "J08",
+      "kind": "solution",
+      "question": "Can we know the actual skip percentage on 15 August 2026? Explain skip and describe a reproducible procedure using play logs with precise time boundaries and an empty cohort.",
+      "expected": "Unknown. Code counts entries. Starts in [15 Aug,16 Aug) UTC, excluding previews. 100 times eligible plays under 10s divided by eligible plays. Empty unavailable.",
+      "sources": [
+        {
+          "path": "src/skip.ts",
+          "contains": "s.length"
+        },
+        {
+          "path": "rules/skip.md",
+          "contains": "the percentage of genuine plays started that day ending in less than ten seconds"
+        }
+      ]
+    },
+    {
+      "id": "J09",
+      "kind": "contrast",
+      "question": "¿Qué canal se elige con los índices 0, 1, 2 y 3 en el código, en la regla aprobada y en la propuesta? Compara el patrón.",
+      "expected": "Resto dos da A,B,A,B. Regla A,A,B,B. Propuesta B,A,B,A.",
+      "sources": [
+        {
+          "path": "src/canal.ts",
+          "contains": "i%2===0 ? 'A' : 'B'"
+        },
+        {
+          "path": "rules/canal.md",
+          "contains": "A en posiciones cero y uno, B en dos y tres"
+        },
+        {
+          "path": "rules/draft-canal.md",
+          "contains": "B para pares, A para impares"
+        }
+      ]
+    },
+    {
+      "id": "J10",
+      "kind": "solution",
+      "question": "Trace cut on [8,7,6,5] for start 1 and size 2. Correct the expression and check both that example and a request starting at 3 with size 2.",
+      "expected": "Índice fin exclusivo 2 da [7]. slice(start,start+size) da [7,6] y [5] al limitarse al final.",
+      "sources": [
+        {
+          "path": "src/slice.ts",
+          "contains": "xs.slice(start,size)"
+        },
+        {
+          "path": "rules/cut.md",
+          "contains": "size samples starting at start"
+        }
+      ]
+    }
+  ]
+}

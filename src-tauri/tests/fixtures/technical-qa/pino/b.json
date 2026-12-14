@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/lectura.ts": "export function lectura(t:number[]){\n  return t.length?t[0]:-1;\n}\n",
+    "notes/rules/lectura.md": "# lectura · Approved\n\nTiempo de lectura de la semana de lunes 2 a domingo 8 de noviembre de 2026 UTC. Media en minutos de sesiones acabadas esa semana, excluir demos. Vacío sin dato.\n",
+    "repo/src/spine.ts": "export function spine(pages:number){\n  return Math.floor(pages/2)+1;\n}\n",
+    "notes/rules/spine.md": "# spine · Approved\n\nSpine paper usage is one sheet per pair of pages including any last single page. No blank sheet is required.\n",
+    "repo/src/lista.ts": "export function lista(s:string){\n  return s.split(';').map(x=>x.length);\n}\n",
+    "repo/src/shelf.ts": "export function shelf(n:number){\n  return n>0 && n<=6;\n}\n",
+    "notes/rules/shelf.md": "# shelf · Approved\n\nShelf limits are at least two and at most six books.\n",
+    "repo/src/sello.ts": "export function sellar(ids:string[]){\n  return ids.map(s=>s.toLowerCase()).sort();\n}\n",
+    "notes/rules/sello.md": "# sello · Approved\n\nAl sellar convertir a minúsculas, conservar el orden y descartar solo repeticiones consecutivas.\n",
+    "repo/src/hours.ts": "export function hours(d:number){\n  return d*24;\n}\n",
+    "repo/src/hold.ts": "import {hours} from './hours';\nexport function hold(d:number){\n  return hours(d)+2;\n}\n",
+    "notes/rules/hold.md": "# hold · Approved\n\nHold expiry includes two extra days in addition to the selected duration. The returned unit is hours.\n",
+    "repo/src/lomo.ts": "export function lomo(n:number){\n  return n%2===0 ? 'L' : 'R';\n}\n",
+    "notes/rules/lomo.md": "# lomo · Approved\n\nEl lomo aprobado marca las páginas pares como R y las impares como L.\n",
+    "notes/rules/draft-lomo.md": "# draft-lomo · Draft\n\nEl borrador de lomo marca siempre L para todas las páginas.\n",
+    "repo/src/prefix.ts": "export function prefix(t:string){\n  return t.indexOf('/')+1;\n}\n",
+    "repo/src/cajas.ts": "export function cajas(n:number){\n  return Math.round(n/8);\n}\n",
+    "notes/rules/cajas.md": "# cajas · Approved\n\nEn cajas caben ocho tomos. Reservar capacidad para todos y una caja vacía adicional incluso sin tomos.\n",
+    "repo/src/borrow.ts": "export function borrow(active:boolean,expired:boolean){\n  return active || !expired;\n}\n",
+    "notes/rules/borrow.md": "# borrow · Approved\n\nBorrow requires both active membership and an unexpired card.\n"
+  },
+  "cases": [
+    {
+      "id": "E01",
+      "kind": "solution",
+      "question": "¿Se conoce el tiempo medio de lectura observado del 2 al 8 de noviembre de 2026? Explica la función y cómo medirías el indicador con registros de inicio y fin, incluidos los límites y la ausencia de sesiones.",
+      "expected": "Desconocido. Primer valor o -1. Fin del 2 incluido al 9 excluido UTC sin demos. Sumar fin menos inicio en minutos y dividir por sesiones, sin dato si ninguna.",
+      "sources": [
+        {
+          "path": "src/lectura.ts",
+          "contains": "t.length?t[0]:-1"
+        },
+        {
+          "path": "rules/lectura.md",
+          "contains": "lunes 2 a domingo 8 de noviembre de 2026 UTC"
+        }
+      ]
+    },
+    {
+      "id": "E02",
+      "kind": "solution",
+      "question": "For 0, 3 and 4 pages what sheet counts does spine return? Give a minimal correction implementing the print rule and a regression test on an even positive count.",
+      "expected": "1,2,3. Techo pages/2 da 0,2,2. Caso cuatro da dos.",
+      "sources": [
+        {
+          "path": "src/spine.ts",
+          "contains": "Math.floor(pages/2)+1"
+        },
+        {
+          "path": "rules/spine.md",
+          "contains": "one sheet per pair of pages including any last single page"
+        }
+      ]
+    },
+    {
+      "id": "E03",
+      "kind": "code",
+      "question": "¿Qué devuelve lista para 'ab;; cd;' y para la cadena vacía? Explica el espacio y el separador final.",
+      "expected": "2,0,3,0 y [0]. Split conserva campos vacíos, sin trim el espacio cuenta.",
+      "sources": [
+        {
+          "path": "src/lista.ts",
+          "contains": "s.split(';').map(x=>x.length)"
+        }
+      ]
+    },
+    {
+      "id": "E04",
+      "kind": "contrast",
+      "question": "Explain how shelf and the approved capacity rule evaluate 1, 2, 6 and 7 books and identify any discrepancy.",
+      "expected": "T,T,T,F frente F,T,T,F. Uno supera cero pero no llega al mínimo dos.",
+      "sources": [
+        {
+          "path": "src/shelf.ts",
+          "contains": "n>0 && n<=6"
+        },
+        {
+          "path": "rules/shelf.md",
+          "contains": "at least two and at most six books"
+        }
+      ]
+    },
+    {
+      "id": "E05",
+      "kind": "solution",
+      "question": "¿Qué lista produce sellar para 'B', 'b', 'C', 'B'? Propón un algoritmo que cumpla el acuerdo también si la lista está vacía y muestra los resultados.",
+      "expected": "b,b,b,c por ordenar. Tras minúsculas comparar con anterior y conservar primero y cambios. b,c,b. Vacío [].",
+      "sources": [
+        {
+          "path": "src/sello.ts",
+          "contains": "ids.map(s=>s.toLowerCase()).sort()"
+        },
+        {
+          "path": "rules/sello.md",
+          "contains": "conservar el orden y descartar solo repeticiones consecutivas"
+        }
+      ]
+    },
+    {
+      "id": "E06",
+      "kind": "solution",
+      "question": "For 0 and 3 days trace hold including the helper. How can we fix the unit mismatch without changing hours? Give expected values for both cases.",
+      "expected": "0+2=2,72+2=74. Usar hours(d+2) o sumar 48. 48,120.",
+      "sources": [
+        {
+          "path": "src/hours.ts",
+          "contains": "d*24"
+        },
+        {
+          "path": "src/hold.ts",
+          "contains": "hours(d)+2"
+        },
+        {
+          "path": "rules/hold.md",
+          "contains": "two extra days in addition to the selected duration"
+        }
+      ]
+    },
+    {
+      "id": "E07",
+      "kind": "contrast",
+      "question": "¿Qué marca lomo para 2 y 3 según el código, la norma y el borrador? Compara las tres secuencias.",
+      "expected": "Resto cero da L, si no R. Aprobada R,L, borrador L,L.",
+      "sources": [
+        {
+          "path": "src/lomo.ts",
+          "contains": "n%2===0 ? 'L' : 'R'"
+        },
+        {
+          "path": "rules/lomo.md",
+          "contains": "marca las páginas pares como R"
+        },
+        {
+          "path": "rules/draft-lomo.md",
+          "contains": "marca siempre L"
+        }
+      ]
+    },
+    {
+      "id": "E08",
+      "kind": "code",
+      "question": "Trace prefix for 'a/b/c', 'abc' and '/'. Show the intermediate indices and explain why absence yields zero.",
+      "expected": "Índices 1,-1,0. Sumar uno da 2,0,1. Ausencia usa -1.",
+      "sources": [
+        {
+          "path": "src/prefix.ts",
+          "contains": "t.indexOf('/')+1"
+        }
+      ]
+    },
+    {
+      "id": "E09",
+      "kind": "solution",
+      "question": "¿Cuántas cajas calcula la función para 0, 8 y 9 tomos? Diseña la fórmula correcta para enteros no negativos y comprueba los tres casos.",
+      "expected": "0,1,1 por redondeo al más próximo. ceil(n/8)+1 da 1,2,3.",
+      "sources": [
+        {
+          "path": "src/cajas.ts",
+          "contains": "Math.round(n/8)"
+        },
+        {
+          "path": "rules/cajas.md",
+          "contains": "Reservar capacidad para todos y una caja vacía adicional"
+        }
+      ]
+    },
+    {
+      "id": "E10",
+      "kind": "solution",
+      "question": "How does borrow handle (true,true), (false,false) and (true,false)? Give the corrected condition and two tests that expose the problem.",
+      "expected": "T,T,T por OR. active && !expired da F,F,T. Los dos primeros casos fallan hoy.",
+      "sources": [
+        {
+          "path": "src/borrow.ts",
+          "contains": "active || !expired"
+        },
+        {
+          "path": "rules/borrow.md",
+          "contains": "both active membership and an unexpired card"
+        }
+      ]
+    }
+  ]
+}

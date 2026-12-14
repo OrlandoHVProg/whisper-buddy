@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/puntos.ts": "export function puntos(fallos:number){\n  return 30-fallos*4;\n}\n",
+    "notes/rules/puntos.md": "# puntos · Approved\n\nLa puntuación de puntos empieza en treinta, resta cuatro por fallo y no puede ser negativa.\n",
+    "repo/src/relay.ts": "export function relay(runners:string[]){\n  return runners.slice(1).concat(runners[0]);\n}\n",
+    "notes/rules/relay.md": "# relay · Approved\n\nRotate one runner to the end. On an empty relay list return an empty list with no extra elements.\n",
+    "repo/src/marca.ts": "export function marca(t:number){\n  return t<=60 ? 'oro' : 'plata';\n}\n",
+    "notes/rules/marca.md": "# marca · Approved\n\nEn marca solo los tiempos estrictamente por debajo de un minuto en segundos son oro, el resto plata.\n",
+    "repo/src/ticks.ts": "export function ticks(n:number){\n  return n*5;\n}\n",
+    "repo/src/penalty.ts": "import {ticks} from './ticks';\nexport function penalty(n:number){\n  return ticks(n+1);\n}\n",
+    "repo/src/podio.ts": "export function podio(p:number[]){\n  return p.sort((a,b)=>a-b).slice(0,2);\n}\n",
+    "notes/rules/podio.md": "# podio · Approved\n\nPara el podio publicar las dos puntuaciones más altas en orden descendente, sin modificar la entrada. Los empates cuentan.\n",
+    "repo/src/finish.ts": "export function finish(started:number,done:number){\n  return started-done;\n}\n",
+    "notes/rules/finish.md": "# finish · Approved\n\nJanuary 2026 UTC finish metric. Percentage of distinct entrants who finished among entrants who started during January. Exclude disqualified entrants from both groups. Empty denominator means unavailable.\n",
+    "repo/src/vuelta.ts": "export function vuelta(xs:number[]){\n  return xs.map((v,i)=>v-(xs[i-1]??v));\n}\n",
+    "repo/src/bib.ts": "export function bib(s:string){\n  return s.trim().padStart(3,'0');\n}\n",
+    "notes/rules/bib.md": "# bib · Approved\n\nThe approved bib format uses a minimum of four digits after trimming.\n",
+    "notes/rules/draft-bib.md": "# draft-bib · Draft\n\nFuture bib proposal uses a minimum of five digits after trimming.\n",
+    "repo/src/dorsal.ts": "export function dorsal(xs:number[],n:number){\n  return xs.indexOf(n) || -1;\n}\n",
+    "notes/rules/dorsal.md": "# dorsal · Approved\n\nDevolver la primera posición desde cero del dorsal, o -1 en ausencia.\n",
+    "repo/src/laps.ts": "export function laps(n:number){\n  return Math.ceil(n/2);\n}\n",
+    "notes/rules/laps.md": "# laps · Approved\n\nA laps token is earned for every two complete laps. Odd leftovers are ignored. Counts are nonnegative integers.\n"
+  },
+  "cases": [
+    {
+      "id": "D01",
+      "kind": "solution",
+      "question": "¿Qué da puntos para 0, 7 y 8 fallos? Aplica la norma al cálculo proponiendo un cambio y verifica los tres casos.",
+      "expected": "30,2,-2. Máximo de cero y 30-4n da 30,2,0.",
+      "sources": [
+        {
+          "path": "src/puntos.ts",
+          "contains": "30-fallos*4"
+        },
+        {
+          "path": "rules/puntos.md",
+          "contains": "no puede ser negativa"
+        }
+      ]
+    },
+    {
+      "id": "D02",
+      "kind": "solution",
+      "question": "What does relay return with ['Red','Blue'] and []? Provide a correction and a regression assertion that would catch the defect on empty input.",
+      "expected": "Blue,Red y [undefined] porque concat añade el índice cero ausente. Si vacío devolver [] o concatenar slice(0,1). Para vacío probar longitud cero.",
+      "sources": [
+        {
+          "path": "src/relay.ts",
+          "contains": "runners.slice(1).concat(runners[0])"
+        },
+        {
+          "path": "rules/relay.md",
+          "contains": "return an empty list with no extra elements"
+        }
+      ]
+    },
+    {
+      "id": "D03",
+      "kind": "contrast",
+      "question": "¿Qué marca reciben 59, 60 y 61 segundos en la implementación y en el acuerdo? Explica la discrepancia.",
+      "expected": "Oro,oro,plata por <=60 frente oro,plata,plata por <60.",
+      "sources": [
+        {
+          "path": "src/marca.ts",
+          "contains": "t<=60 ? 'oro' : 'plata'"
+        },
+        {
+          "path": "rules/marca.md",
+          "contains": "estrictamente por debajo de un minuto"
+        }
+      ]
+    },
+    {
+      "id": "D04",
+      "kind": "code",
+      "question": "How does penalty transform inputs 0, 2 and 3? Show which arguments reach ticks and the final values.",
+      "expected": "Suma uno antes de llamar, argumentos 1,3,4 por cinco dan 5,15,20.",
+      "sources": [
+        {
+          "path": "src/ticks.ts",
+          "contains": "n*5"
+        },
+        {
+          "path": "src/penalty.ts",
+          "contains": "ticks(n+1)"
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "kind": "solution",
+      "question": "¿Qué devuelve podio con [6,3,9,9] y cómo queda el argumento? Haz una propuesta que respete la norma y especifica las dos comprobaciones.",
+      "expected": "Devuelve 3,6 y deja 3,6,9,9. Ordenar copia descendente y cortar dos da 9,9 manteniendo 6,3,9,9.",
+      "sources": [
+        {
+          "path": "src/podio.ts",
+          "contains": "p.sort((a,b)=>a-b).slice(0,2)"
+        },
+        {
+          "path": "rules/podio.md",
+          "contains": "las dos puntuaciones más altas en orden descendente, sin modificar la entrada"
+        }
+      ]
+    },
+    {
+      "id": "D06",
+      "kind": "solution",
+      "question": "What was the observed finish percentage for January 2026? Explain finish today and how to measure the approved metric from event history, with boundaries and empty handling.",
+      "expected": "No hay registros. Resta iniciados menos terminados. Por inicio enero UTC [1 ene,1 feb), excluir descalificados, 100 por finalistas distintos de esa cohorte entre participantes distintos elegibles. Sin dato con base cero.",
+      "sources": [
+        {
+          "path": "src/finish.ts",
+          "contains": "started-done"
+        },
+        {
+          "path": "rules/finish.md",
+          "contains": "Percentage of distinct entrants who finished among entrants who started during January"
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "kind": "code",
+      "question": "¿Qué lista produce vuelta para [9,9,4,10]? Explica el primer cálculo y el signo de las diferencias.",
+      "expected": "0,0,-5,6. Sin anterior usa v y resta anterior a actual.",
+      "sources": [
+        {
+          "path": "src/vuelta.ts",
+          "contains": "xs.map((v,i)=>v-(xs[i-1]??v))"
+        }
+      ]
+    },
+    {
+      "id": "D08",
+      "kind": "contrast",
+      "question": "Compare bib on ' 8 ' and '1234' across implementation, policy and draft. Are long values shortened?",
+      "expected": "008 y 1234. Aprobado 0008 y 1234. Propuesta 00008 y 01234. No trunca.",
+      "sources": [
+        {
+          "path": "src/bib.ts",
+          "contains": "s.trim().padStart(3,'0')"
+        },
+        {
+          "path": "rules/bib.md",
+          "contains": "uses a minimum of four digits"
+        },
+        {
+          "path": "rules/draft-bib.md",
+          "contains": "a minimum of five digits"
+        }
+      ]
+    },
+    {
+      "id": "D09",
+      "kind": "solution",
+      "question": "¿Qué indica dorsal con la lista [2,8,2] buscando 2, 8 y 3? Corrige el caso defectuoso y da la prueba de regresión.",
+      "expected": "-1,1,-1. Cero falsy sustituido por -1. Retornar indexOf sin OR da 0,1,-1. Buscar 2 debe dar cero.",
+      "sources": [
+        {
+          "path": "src/dorsal.ts",
+          "contains": "xs.indexOf(n) || -1"
+        },
+        {
+          "path": "rules/dorsal.md",
+          "contains": "primera posición desde cero"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "kind": "solution",
+      "question": "Trace laps for 1, 4 and 5. Propose a general formula satisfying the rule and show the corrected awards.",
+      "expected": "1,2,3 con ceil. Floor n/2 da 0,2,2.",
+      "sources": [
+        {
+          "path": "src/laps.ts",
+          "contains": "Math.ceil(n/2)"
+        },
+        {
+          "path": "rules/laps.md",
+          "contains": "for every two complete laps"
+        }
+      ]
+    }
+  ]
+}
