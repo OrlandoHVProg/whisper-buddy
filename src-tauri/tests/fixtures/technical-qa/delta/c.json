@@ -1,0 +1,202 @@
+{
+  "files": {
+    "repo/imagen/efecto.ts": "export function solarizar(gris: number[]) {\n  return gris.map(x => x >= 127 ? 255 - x : x);\n}\n",
+    "repo/catalog/tile.ts": "export function tileAt(index: number, columns: number) {\n  return { row: index % columns, col: Math.floor(index / columns) };\n}\n",
+    "notes/rules/sheet.md": "# Contact sheet · approved\n\nFill each row left to right before moving down one row. The top left tile uses row zero and column zero.\n",
+    "repo/imagen/vista.ts": "import { intercambiaEjes } from './exif';\nexport function tamanoVisible(ancho: number, alto: number, orientacion: number) {\n  return intercambiaEjes(orientacion) ? [alto, ancho] : [ancho, alto];\n}\n",
+    "repo/imagen/exif.ts": "export function intercambiaEjes(orientacion: number) {\n  return orientacion === 8;\n}\n",
+    "notes/normas/exif.md": "# Tamaño visible según EXIF · acuerdo\n\nLas orientaciones de 1 a 4 conservan los ejes. Las de 5 a 8 los intercambian, incluidas las reflejadas.\n",
+    "repo/catalog/shortlist.ts": "export function shortlist(stars: number, rejected: boolean) {\n  return stars === 5;\n}\n",
+    "notes/rules/shortlist.md": "# Photo selection · approved\n\nReject flagged-out pictures. Otherwise select any photo with four or more stars.\n",
+    "notes/ideas/shortlist.md": "# Photo selection · draft\n\nOnly five-star photos that have not been rejected qualify for selection.\n",
+    "repo/imagen/rafagas.ts": "export function agruparRafagas(tomas: number[], maximo: number) {\n  const salida: number[][] = [];\n  for (const t of tomas) {\n    const grupo = salida.at(-1);\n    if (grupo && t - grupo[0] <= maximo) grupo.push(t);\n    else salida.push([t]);\n  }\n  return salida;\n}\n",
+    "notes/normas/rafagas.md": "# Ráfagas de captura · vigente\n\nDos tomas seguidas pertenecen a la misma ráfaga si la separación entre ellas no supera el máximo. La duración total no tiene límite.\n",
+    "repo/catalog/tags.ts": "export function tagTree(paths: string[]) {\n  const tree = new Set<string>();\n  for (const path of paths) {\n    const words = path.split('/');\n    for (let i = 1; i <= words.length; i++) tree.add(words.slice(0,i).join('/'));\n  }\n  return [...tree];\n}\n",
+    "repo/imagen/pie.ts": "export function pieDeFoto(licencia: string | null, nota: string | null, autor: string) {\n  return licencia ?? nota ?? autor;\n}\n",
+    "notes/normas/pie.md": "# Pie de foto · acuerdo\n\nUsar la primera cadena no vacía, por este orden, entre la licencia, la nota de autor y el nombre del autor.\n",
+    "notes/ideas/pie.md": "# Pie de foto · borrador\n\nEstampar siempre el nombre del autor, incluso cuando haya texto de licencia o nota.\n",
+    "repo/image/blend.ts": "export function blendPixel(left: number, right: number, slider: number) {\n  const t = slider / 100;\n  return Math.round(left * t + right * (1 - t));\n}\n",
+    "notes/rules/blend.md": "# Pixel blend · approved\n\nInterpolate linearly from the left pixel at zero percent to the right pixel at one hundred percent. Round once to the nearest integer.\n",
+    "repo/archivo/portadas.ts": "type Album = { fin: string | null, portada: string | null, manual: boolean };\nexport function portadas(albumes: Album[]) {\n  return albumes.filter(a => a.portada !== null).length;\n}\n",
+    "notes/normas/portadas.md": "# Portadas manuales · indicador aprobado\n\nPorcentaje de álbumes con portada elegida manualmente entre todos los terminados en el trimestre UTC, también los que no tienen portada. Sin álbumes terminados se deja el indicador sin valor.\n",
+    "repo/image/panorama.ts": "export function panoramaWidth(count: number, width: number, overlap: number) {\n  return count * (width - overlap);\n}\n"
+  },
+  "cases": [
+    {
+      "id": "L01",
+      "question": "Un negativo digital tiene valores de gris 0, 32, 127 y 255. ¿Qué lista genera solarizar y en qué punto decide aplicar la inversión?",
+      "expected": "Quedan 0,32,128,0. A partir de 127 inclusive devuelve 255 menos el valor, por debajo lo conserva.",
+      "sources": [
+        {
+          "path": "imagen/efecto.ts",
+          "contains": "x >= 127 ? 255 - x : x"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "L02",
+      "question": "Thumbnails are numbered from zero in a contact sheet with four columns. Where does tileAt put photo 6? Fix the mapping for any positive number of columns to match the row-major layout and give a test on a row boundary.",
+      "expected": "Currently row 6 % 4 = 2 and column floor(6/4) = 1. Use row floor(index/columns), column index modulo columns. Photo 6 belongs on row 1, column 2. At index 4 expect row 1, column 0 with four columns.",
+      "sources": [
+        {
+          "path": "catalog/tile.ts",
+          "contains": "row: index % columns, col: Math.floor(index / columns)"
+        },
+        {
+          "path": "rules/sheet.md",
+          "contains": "Fill each row left to right before moving down one row. The top left tile uses row zero and column zero."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L03",
+      "question": "Una foto de 4000 por 3000 píxeles tiene orientación EXIF 6. ¿Qué dimensiones entrega tamanoVisible y qué cambio aplicarías a todas las orientaciones para seguir la nota, sin girar píxeles?",
+      "expected": "El auxiliar actual solo reconoce 8, para 6 devuelve 4000 por 3000. Intercambiar ancho y alto para 5,6,7,8, conservar para 1,2,3,4. En este ejemplo salen 3000 por 4000.",
+      "sources": [
+        {
+          "path": "imagen/vista.ts",
+          "contains": "intercambiaEjes(orientacion) ? [alto, ancho] : [ancho, alto]"
+        },
+        {
+          "path": "imagen/exif.ts",
+          "contains": "orientacion === 8"
+        },
+        {
+          "path": "normas/exif.md",
+          "contains": "Las orientaciones de 1 a 4 conservan los ejes. Las de 5 a 8 los intercambian, incluidas las reflejadas."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L04",
+      "question": "For a five-star photo that was rejected and a four-star photo that was not rejected, which ones does shortlist accept? Compare that result with the approved selection rule and the draft.",
+      "expected": "The function selects the rejected five-star image only, as rejection is ignored. The approved rule picks the four-star non-rejected image alone. The draft picks neither because it requires five stars and no rejection.",
+      "sources": [
+        {
+          "path": "catalog/shortlist.ts",
+          "contains": "stars === 5"
+        },
+        {
+          "path": "rules/shortlist.md",
+          "contains": "Reject flagged-out pictures. Otherwise select any photo with four or more stars."
+        },
+        {
+          "path": "ideas/shortlist.md",
+          "contains": "Only five-star photos that have not been rejected qualify for selection."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "L05",
+      "question": "Tres tomas tienen marcas de tiempo 0, 4 y 8 segundos. Con un intervalo máximo de 5 segundos, ¿cómo las agrupa agruparRafagas? ¿Qué cambiarías para cumplir la regla de ráfagas con cualquier serie ordenada, incluidos empates en el límite?",
+      "expected": "Hoy forma dos grupos (0,4) y (8) al comparar contra el primer instante del grupo. Comparar cada toma con la anterior, añadir al último grupo si la diferencia es menor o igual al máximo y abrir otro en caso contrario. Conservar la primera toma al iniciar. Resultado (0,4,8).",
+      "sources": [
+        {
+          "path": "imagen/rafagas.ts",
+          "contains": "t - grupo[0] <= maximo"
+        },
+        {
+          "path": "imagen/rafagas.ts",
+          "contains": "else salida.push([t])"
+        },
+        {
+          "path": "normas/rafagas.md",
+          "contains": "Dos tomas seguidas pertenecen a la misma ráfaga si la separación entre ellas no supera el máximo. La duración total no tiene límite."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L06",
+      "question": "What output does tagTree return when the keywords are \"Nature/Birds/Owl\", \"Nature/Birds\" and \"City\" in this order? Explain how shared ancestors appear.",
+      "expected": "The prefixes are inserted in encounter order in a Set. Output Nature, Nature/Birds, Nature/Birds/Owl, City. Shared prefixes remain once at their first positions.",
+      "sources": [
+        {
+          "path": "catalog/tags.ts",
+          "contains": "new Set<string>()"
+        },
+        {
+          "path": "catalog/tags.ts",
+          "contains": "tree.add(words.slice(0,i).join('/'))"
+        },
+        {
+          "path": "catalog/tags.ts",
+          "contains": "return [...tree]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "L07",
+      "question": "Hay dos copias del mismo retrato. La primera incluye una nota de autor y la segunda no. Ambas tienen como licencia una cadena vacía, no un valor nulo. ¿Qué texto estampa pieDeFoto en cada copia y cuál corresponde al acuerdo y al borrador si el nombre del autor es Luz y la nota dice Archivo?",
+      "expected": "La función usa el campo licencia no nulo, incluso si es cadena vacía, y por ello da texto vacío en ambas. Según el acuerdo, si la licencia está vacía se usa la nota o, si falta, el nombre, por lo que da Archivo y Luz. El borrador exige el nombre en ambas, Luz y Luz.",
+      "sources": [
+        {
+          "path": "imagen/pie.ts",
+          "contains": "licencia ?? nota ?? autor"
+        },
+        {
+          "path": "normas/pie.md",
+          "contains": "Usar la primera cadena no vacía, por este orden, entre la licencia, la nota de autor y el nombre del autor."
+        },
+        {
+          "path": "ideas/pie.md",
+          "contains": "Estampar siempre el nombre del autor, incluso cuando haya texto de licencia o nota."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "L08",
+      "question": "The blend slider is set to 25 percent between pixels 40 and 200. What does blendPixel produce? Implement the interpolation rule from the note, including both slider endpoints.",
+      "expected": "Current computes round(40*0.25 + 200*0.75) = 160. For t = slider/100 use round(left*(1-t) + right*t) or equivalent. Result 80. The slider at 0 returns 40 and at 100 returns 200.",
+      "sources": [
+        {
+          "path": "image/blend.ts",
+          "contains": "const t = slider / 100"
+        },
+        {
+          "path": "image/blend.ts",
+          "contains": "Math.round(left * t + right * (1 - t))"
+        },
+        {
+          "path": "rules/blend.md",
+          "contains": "Interpolate linearly from the left pixel at zero percent to the right pixel at one hundred percent. Round once to the nearest integer."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L09",
+      "question": "¿Qué porcentaje real de álbumes terminados en el último trimestre de 2025 tenía una portada elegida manualmente? Explica qué computa portadas y cómo obtendrías la cifra conforme al indicador aprobado.",
+      "expected": "No se incluyen datos observados. El código cuenta álbumes con portada no nula sin distinguir su origen. Seleccionar álbumes terminados en octubre a diciembre de 2025 UTC por fecha de finalización. Dividir los de ese grupo con portada manual entre todos los de ese grupo, incluidos los sin portada, y multiplicar por 100. Sin terminados, no hay dato.",
+      "sources": [
+        {
+          "path": "archivo/portadas.ts",
+          "contains": "filter(a => a.portada !== null).length"
+        },
+        {
+          "path": "normas/portadas.md",
+          "contains": "Porcentaje de álbumes con portada elegida manualmente entre todos los terminados en el trimestre UTC, también los que no tienen portada. Sin álbumes terminados se deja el indicador sin valor."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L10",
+      "question": "A panorama stitches three 600-pixel-wide frames with an 80-pixel overlap at each join. What width does panoramaWidth predict? Give a corrected formula for any positive frame count and a test for a single frame.",
+      "expected": "It subtracts 80 once per frame, giving 1560. There are only count minus one joins, so use count * width - (count - 1) * overlap, giving 1640. One 600 px frame with an 80 px overlap setting must stay 600 px.",
+      "sources": [
+        {
+          "path": "image/panorama.ts",
+          "contains": "count * (width - overlap)"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

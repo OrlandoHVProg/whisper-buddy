@@ -1,0 +1,194 @@
+{
+  "files": {
+    "repo/editor/buscar.ts": "export function buscarLetra(texto: string, letra: string) {\n  return texto.indexOf(letra, 0);\n}\n",
+    "repo/layout/tab.ts": "export function visualColumn(text: string, size: number) {\n  let col = 0;\n  for (const ch of text) col += ch === '\\t' ? size : 1;\n  return col;\n}\n",
+    "notes/rules/tab.md": "# Tab stops · approved\n\nColumns start at zero. Each tab advances to the next strictly greater multiple of the tab size. Other ASCII characters advance one column.\n",
+    "repo/editor/filas.ts": "export function filasFisicas(texto: string) {\n  return texto.split('\\n').length;\n}\n",
+    "notes/normas/filas.md": "# Recuento de filas físicas · acuerdo\n\nCada LF termina una fila, incluso una vacía. El texto posterior al último LF cuenta como otra fila si tiene contenido. Un documento sin caracteres tiene cero filas.\n",
+    "repo/format/save.ts": "export function saveLine(line: string) {\n  return line.trimEnd();\n}\n",
+    "notes/rules/save.md": "# Save formatting · approved hard-break rule\n\nStrip a lone final space. Preserve two spaces at the end of a line to mark a hard break.\n",
+    "notes/ideas/save.md": "# Save formatting · draft\n\nLeave all trailing spaces as typed, even a lone space.\n",
+    "repo/editor/comentario.ts": "export function esComentario(linea: string) {\n  return linea.startsWith('%');\n}\n",
+    "notes/normas/comentario.md": "# Comentarios · acuerdo vigente\n\nOcultar toda línea cuyo primer carácter no blanco sea un porcentaje.\n",
+    "notes/ideas/comentario.md": "# Comentarios · borrador\n\nTras ignorar los espacios de la izquierda, exigir dos signos de porcentaje consecutivos como prefijo para ocultar la línea.\n",
+    "repo/editor/timing.ts": "export function openTime(durationsMs: number[]) {\n  return Math.max(...durationsMs);\n}\n",
+    "notes/rules/timing.md": "# File opening time · approved\n\nInclude successful openings by UTC month of completion. Sort elapsed milliseconds from fastest to slowest and select the 90th percentile by nearest rank, rounding 0.90 times the sample count upward to a one-based position. Leave empty months unreported.\n",
+    "repo/editor/sangria.ts": "export function quitarNivel(linea: string, ancho: number) {\n  return linea.trimStart();\n}\n",
+    "repo/editor/selection.ts": "import { bounds } from './bounds';\nexport function replaceSelection(text: string, anchor: number, caret: number, replacement: string) {\n  const [lo, hi] = bounds(anchor, caret);\n  return text.slice(0, lo) + replacement + text.slice(hi);\n}\n",
+    "repo/editor/bounds.ts": "export function bounds(a: number, b: number) {\n  return [Math.min(a,b), Math.max(a,b)];\n}\n",
+    "repo/editor/coincidencias.ts": "export function buscarTodas(texto: string, patron: string) {\n  const salida: number[] = [];\n  if (!patron) return salida;\n  for (let i = texto.indexOf(patron); i >= 0; i = texto.indexOf(patron, i + patron.length)) {\n    salida.push(i);\n  }\n  return salida;\n}\n",
+    "notes/normas/coincidencias.md": "# Coincidencias en el editor · vigente\n\nMostrar todos los índices de inicio desde cero, aunque las coincidencias se solapen. No devolver sugerencias para un patrón vacío.\n",
+    "repo/layout/fold.ts": "export function foldCount(levels: number[], start: number) {\n  return levels.slice(start + 1).filter(n => n === levels[start] + 1).length;\n}\n",
+    "notes/rules/fold.md": "# Folding an outline · approved\n\nEach heading is one line. Folding hides all descendants, but leaves the heading itself and the next peer or ancestor visible.\n"
+  },
+  "cases": [
+    {
+      "id": "J01",
+      "question": "El texto de la cabecera es A😀B. ¿Qué posición devuelve buscarLetra al buscar B a partir del inicio y por qué el número no coincide con la cantidad de símbolos anteriores?",
+      "expected": "Devuelve 3 porque indexOf cuenta unidades de código UTF-16 desde cero. A ocupa una y el emoji dos, aunque solo hay dos símbolos antes de B.",
+      "sources": [
+        {
+          "path": "editor/buscar.ts",
+          "contains": "texto.indexOf(letra, 0)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "J02",
+      "question": "With a tab size of four, what column does visualColumn report for two letters, a tab and one more letter? Implement the tab stop rule for arbitrary ASCII text and a positive tab size. Include a test where the tab starts exactly at a stop.",
+      "expected": "Current column 2 + 4 + 1 = 7. Start at zero, add one per ordinary character, and on a tab add size minus current column modulo size. Tab from 2 lands at 4, final column 5. For example four letters then a tab with size 4 give 8.",
+      "sources": [
+        {
+          "path": "layout/tab.ts",
+          "contains": "col += ch === '\\t' ? size : 1"
+        },
+        {
+          "path": "rules/tab.md",
+          "contains": "Columns start at zero. Each tab advances to the next strictly greater multiple of the tab size. Other ASCII characters advance one column."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J03",
+      "question": "El archivo tiene la palabra Sol seguida de dos saltos LF. ¿Cuánto da filasFisicas y cómo harías que cuente según el acuerdo, tanto para archivos vacíos como para una última fila sin salto?",
+      "expected": "El split forma tres elementos y devuelve 3. La norma cuenta dos filas. Contar LF y sumar uno solo si hay caracteres y el último no es LF, o equivalente. Archivo vacío da cero y un contenido final sin salto suma una fila.",
+      "sources": [
+        {
+          "path": "editor/filas.ts",
+          "contains": "texto.split('\\n').length"
+        },
+        {
+          "path": "normas/filas.md",
+          "contains": "Cada LF termina una fila, incluso una vacía. El texto posterior al último LF cuenta como otra fila si tiene contenido. Un documento sin caracteres tiene cero filas."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J04",
+      "question": "One line ends with a single space after the word sun. A second ends with exactly two spaces after moon. How many trailing spaces survive saveLine, the approved hard-break rule and the draft respectively?",
+      "expected": "Current trimEnd yields 0 and 0. Approved keeps exactly two when present, giving 0 and 2. Draft preserves all, giving 1 and 2.",
+      "sources": [
+        {
+          "path": "format/save.ts",
+          "contains": "line.trimEnd()"
+        },
+        {
+          "path": "rules/save.md",
+          "contains": "Strip a lone final space. Preserve two spaces at the end of a line to mark a hard break."
+        },
+        {
+          "path": "ideas/save.md",
+          "contains": "Leave all trailing spaces as typed, even a lone space."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "J05",
+      "question": "Una nota empieza por dos espacios y luego el signo % seguido de texto. Otra empieza por %% seguido de texto sin sangría. ¿Qué líneas oculta esComentario y cuáles ocultarían el acuerdo y el borrador?",
+      "expected": "El código comprueba el prefijo % en la columna cero, solo oculta la segunda. El acuerdo ignora la sangría y oculta ambas. El borrador exige %% al inicio tras quitar espacios y solo oculta la segunda.",
+      "sources": [
+        {
+          "path": "editor/comentario.ts",
+          "contains": "linea.startsWith('%')"
+        },
+        {
+          "path": "normas/comentario.md",
+          "contains": "Ocultar toda línea cuyo primer carácter no blanco sea un porcentaje."
+        },
+        {
+          "path": "ideas/comentario.md",
+          "contains": "Tras ignorar los espacios de la izquierda, exigir dos signos de porcentaje consecutivos como prefijo para ocultar la línea."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "J06",
+      "question": "Do we know the actual 90th percentile of file opening time for April 2026? What does openTime report now, and how should we calculate the approved metric from the event log?",
+      "expected": "No observed data. The function returns the maximum duration supplied. Choose successful file openings completed in April 2026 UTC, sort durations in milliseconds numerically ascending and take one-based rank ceil(0.9*n), or no value for an empty set.",
+      "sources": [
+        {
+          "path": "editor/timing.ts",
+          "contains": "Math.max(...durationsMs)"
+        },
+        {
+          "path": "rules/timing.md",
+          "contains": "Include successful openings by UTC month of completion. Sort elapsed milliseconds from fastest to slowest and select the 90th percentile by nearest rank, rounding 0.90 times the sample count upward to a one-based position. Leave empty months unreported."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J07",
+      "question": "Al deshacer sangría en una fila con seis espacios iniciales y la palabra mar, ¿cuántos quedan con quitarNivel si el ancho de nivel es cuatro? ¿Cómo modificarías la función para quitar un solo nivel sin borrar letras cuando hay menos espacios de los previstos?",
+      "expected": "Hoy trimStart elimina los seis, quedan cero. Contar hasta ancho espacios consecutivos iniciales, detenerse al encontrar otro carácter y devolver desde esa posición. Deben quedar dos. Con menos de cuatro se eliminan solo los espacios presentes.",
+      "sources": [
+        {
+          "path": "editor/sangria.ts",
+          "contains": "linea.trimStart()"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J08",
+      "question": "When replaceSelection receives the text planet, anchor 5, caret 2 and replacement X, what string comes back? Explain how the direction of selection affects the result.",
+      "expected": "It returns plXt. The helper sorts endpoints as 2,5 regardless of selection direction. Slice keeps pl before index 2 and t from index 5. Reversing the endpoints yields the same result.",
+      "sources": [
+        {
+          "path": "editor/selection.ts",
+          "contains": "bounds(anchor, caret)"
+        },
+        {
+          "path": "editor/selection.ts",
+          "contains": "text.slice(0, lo) + replacement + text.slice(hi)"
+        },
+        {
+          "path": "editor/bounds.ts",
+          "contains": "Math.min(a,b), Math.max(a,b)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "J09",
+      "question": "Para señalar las coincidencias de ana en banana, ¿qué índices devuelve buscarTodas? Propón un cambio que también encuentre coincidencias solapadas y cumpla el criterio de búsqueda vacía.",
+      "expected": "Ahora solo 1 al reanudar en 4. Con patrón vacío devolver inmediatamente lista vacía. Tras cada hallazgo reiniciar búsqueda en su índice más uno, parar al no encontrar. Obtiene 1 y 3.",
+      "sources": [
+        {
+          "path": "editor/coincidencias.ts",
+          "contains": "if (!patron) return salida"
+        },
+        {
+          "path": "editor/coincidencias.ts",
+          "contains": "texto.indexOf(patron, i + patron.length)"
+        },
+        {
+          "path": "normas/coincidencias.md",
+          "contains": "Mostrar todos los índices de inicio desde cero, aunque las coincidencias se solapen. No devolver sugerencias para un patrón vacío."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "J10",
+      "question": "When an outline contains headings at levels 1, 2, 3, 2, 1, how many lines does foldCount hide under the first heading? How should the algorithm change to honor nested headings at any level?",
+      "expected": "Current counts both level 2 headings for 2. Starting immediately after the selected heading, count all consecutive deeper headings, stopping at the first equal or shallower level or end of outline. Hide three lines.",
+      "sources": [
+        {
+          "path": "layout/fold.ts",
+          "contains": "filter(n => n === levels[start] + 1).length"
+        },
+        {
+          "path": "rules/fold.md",
+          "contains": "Each heading is one line. Folding hides all descendants, but leaves the heading itself and the next peer or ancestor visible."
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "files": {
+    "repo/planta/vidrio.ts": "export function vidrioNeto(brutos: number[], tara: number) {\n  return brutos.reduce((suma, kg) => suma + kg, 0) - tara;\n}\n",
+    "repo/route/truck.ts": "export function requestTruck(fill: number, odor: boolean) {\n  return fill > 80 || odor;\n}\n",
+    "notes/rules/truck.md": "# Truck pickup threshold · current municipal rule\n\nCollect at 80 percent fill or higher. An odor report also qualifies a bin regardless of fill.\n",
+    "notes/ideas/truck.md": "# Truck pickup threshold · draft\n\nUse a minimum fill of 85 percent, with no exception for odor reports.\n",
+    "repo/planta/tandas.ts": "export function agruparTandas(codigos: string[]) {\n  const salida: { codigo: string, cantidad: number }[] = [];\n  for (const codigo of codigos) {\n    const ultima = salida.at(-1);\n    if (ultima?.codigo === codigo) ultima.cantidad++;\n    else salida.push({codigo, cantidad: 1});\n  }\n  return salida;\n}\n",
+    "repo/line/rate.ts": "import { percent } from './units';\nexport function recoveryRate(runs: { accepted: number, input: number }[]) {\n  const values = runs.map(r => percent(r.accepted, r.input));\n  return values.reduce((a,b) => a + b, 0) / values.length;\n}\n",
+    "repo/line/units.ts": "export function percent(part: number, total: number) {\n  return part / total * 100;\n}\n",
+    "notes/rules/recovery.md": "# Recovery rate · approved\n\nCalculate percent recovered by weight across all batches combined. If the total input mass is zero, return null.\n",
+    "repo/planta/caja.ts": "export function aceptaCaja(materiales: string[]) {\n  return materiales.includes('cartón');\n}\n",
+    "notes/normas/caja.md": "# Prensa de cartón · acuerdo\n\nPrensar únicamente cajas con contenido íntegramente de cartón.\n",
+    "notes/ideas/caja.md": "# Prensa de cartón · borrador\n\nAceptar también cajas que mezclen cartón con metal.\n",
+    "repo/line/bundle.ts": "export function bundlePlan(count: number, size: number) {\n  return { full: Math.ceil(count / size), loose: 0 };\n}\n",
+    "repo/planta/papel.ts": "export function picoPapel(albaranes: { kg: number, fecha: string }[]) {\n  return Math.max(...albaranes.map(a => a.kg));\n}\n",
+    "notes/normas/papel.md": "# Pico mensual de papel · vigente\n\nMáximo de los totales diarios en kg dentro del mes UTC. Solo cuentan entregas validadas de papel. Un día sin entradas aporta cero.\n",
+    "repo/line/cages.ts": "export function moveCages(ids: string[], shift: number) {\n  const n = ids.length;\n  const pivot = ((shift % n) + n) % n;\n  return ids.slice(pivot).concat(ids.slice(0, pivot));\n}\n",
+    "repo/ruta/paradas.ts": "export function quitarParadas(lista: string[], indices: number[]) {\n  for (const i of indices) lista.splice(i, 1);\n  return lista;\n}\n",
+    "repo/line/scale.ts": "export function smoothScale(kg: number[]) {\n  return kg.slice(2).map((v, i) => (kg[i] + kg[i+1] + v) / 3);\n}\n",
+    "notes/rules/scale.md": "# Scale calibration · approved\n\nEmit the median of the current reading and its two immediate predecessors. Do not emit a value until all three readings are present.\n"
+  },
+  "cases": [
+    {
+      "id": "K01",
+      "question": "En una recogida de vidrio llegaron tres sacos de 9, 8 y 7 kg. El pesaje bruto incluye 1 kg de tara por saco. ¿Qué valor da vidrioNeto y cómo lo corregirías para cualquier cantidad de sacos iguales, incluido un lote vacío?",
+      "expected": "Hoy suma 24 y resta una vez 1, por lo que da 23 kg. Restar una tara por saco, sea en cada suma o multiplicando la tara por la cantidad de sacos. Debe dar 21 kg y cero para lote vacío.",
+      "sources": [
+        {
+          "path": "planta/vidrio.ts",
+          "contains": "suma + kg, 0) - tara"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K02",
+      "question": "For two bins with exactly 80% fill, only the second has an odor report. Which get a pickup from requestTruck, the current municipal rule and the draft?",
+      "expected": "Code requests only the second because equality fails the strict test. Municipal rule requests both at 80% inclusive. Draft requests neither at 80%, ignoring odor.",
+      "sources": [
+        {
+          "path": "route/truck.ts",
+          "contains": "fill > 80 || odor"
+        },
+        {
+          "path": "rules/truck.md",
+          "contains": "Collect at 80 percent fill or higher. An odor report also qualifies a bin regardless of fill."
+        },
+        {
+          "path": "ideas/truck.md",
+          "contains": "Use a minimum fill of 85 percent, with no exception for odor reports."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "K03",
+      "question": "Los lotes llegan con códigos P, R, P, P, R y P. ¿Cuántas entradas produce agruparTandas y qué código y cantidad tiene cada entrada? Explica por qué el último P se registra así.",
+      "expected": "Cinco entradas P1 R1 P2 R1 P1, porque solo incrementa la última tanda si coincide el código y en caso contrario abre otra. El último P sigue a R.",
+      "sources": [
+        {
+          "path": "planta/tandas.ts",
+          "contains": "ultima = salida.at(-1)"
+        },
+        {
+          "path": "planta/tandas.ts",
+          "contains": "ultima?.codigo === codigo"
+        },
+        {
+          "path": "planta/tandas.ts",
+          "contains": "salida.push({codigo, cantidad: 1})"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "K04",
+      "question": "A sorting run accepts 18 kg out of 20 and then 1 kg out of 5. What recovery percentage does recoveryRate report? Design the approved calculation for unequal batches and state what to show with zero input mass.",
+      "expected": "Helper gives 90 and 20 percent, averaged equally for 55%. Sum accepted mass and total input mass separately. 100 × 19 / 25 = 76%. A zero total yields null.",
+      "sources": [
+        {
+          "path": "line/rate.ts",
+          "contains": "percent(r.accepted, r.input)"
+        },
+        {
+          "path": "line/rate.ts",
+          "contains": "/ values.length"
+        },
+        {
+          "path": "line/units.ts",
+          "contains": "part / total * 100"
+        },
+        {
+          "path": "rules/recovery.md",
+          "contains": "Calculate percent recovered by weight across all batches combined. If the total input mass is zero, return null."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K05",
+      "question": "En el punto limpio, una caja contiene solo cartón y otra contiene cartón y metal. ¿Qué cajas admite para la prensa aceptaCaja, qué cajas permite prensar el acuerdo y qué propone el borrador?",
+      "expected": "El código usa includes y acepta ambas. El acuerdo admite solo la primera porque debe ser todo cartón. El borrador permite ambas al aceptar metal junto al cartón.",
+      "sources": [
+        {
+          "path": "planta/caja.ts",
+          "contains": "materiales.includes('cartón')"
+        },
+        {
+          "path": "normas/caja.md",
+          "contains": "Prensar únicamente cajas con contenido íntegramente de cartón."
+        },
+        {
+          "path": "ideas/caja.md",
+          "contains": "Aceptar también cajas que mezclen cartón con metal."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "K06",
+      "question": "Our depot bundles six cans at a time. With 17 cans, what does bundlePlan return? How should it represent both full bundles and leftovers for any positive bundle size, and what test would cover an exact multiple?",
+      "expected": "Current ceil(17/6) gives 3 and loose is 0. For nonnegative count return floor(count/size) full bundles and count modulo size loose, hence 2 and 5. For example 18 and size 6 gives 3 full and 0 loose.",
+      "sources": [
+        {
+          "path": "line/bundle.ts",
+          "contains": "full: Math.ceil(count / size), loose: 0"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K07",
+      "question": "¿Conocemos el máximo real de kilos de papel recibidos en un solo día de marzo de 2026? Explica qué devuelve picoPapel y cómo calcularías el indicador vigente con los albaranes, incluidos los días sin entradas.",
+      "expected": "Faltan albaranes reales. El programa obtiene el mayor peso individual. Agrupar por día UTC los albaranes validados de papel de marzo de 2026, sumar kg por día y tomar el máximo diario. Un día vacío cuenta cero, por lo que un mes registrado sin entregas da cero kg.",
+      "sources": [
+        {
+          "path": "planta/papel.ts",
+          "contains": "Math.max(...albaranes.map(a => a.kg))"
+        },
+        {
+          "path": "normas/papel.md",
+          "contains": "Máximo de los totales diarios en kg dentro del mes UTC. Solo cuentan entregas validadas de papel. Un día sin entradas aporta cero."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K08",
+      "question": "With empty cages arranged as A, B, C, D on the conveyor, what does moveCages return for a shift of minus one and does the input list change?",
+      "expected": "(-1 % 4 + 4) % 4 gives pivot 3. Concatenate the slice from 3 with the prefix to get D, A, B, C. Slices and concat leave the original unchanged.",
+      "sources": [
+        {
+          "path": "line/cages.ts",
+          "contains": "((shift % n) + n) % n"
+        },
+        {
+          "path": "line/cages.ts",
+          "contains": "ids.slice(pivot).concat(ids.slice(0, pivot))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "K09",
+      "question": "Las paradas de una ruta son A, B, C y D. Se cancelan las de índices originales 1 y 2, contando desde cero. ¿Qué paradas quedan con quitarParadas y cómo eliminarías en una pasada solo las canceladas sin cambiar la lista original?",
+      "expected": "Hoy elimina B y después D al desplazarse los índices, quedan A,C y muta la lista original. Crear conjunto de índices cancelados y filtrar la lista de entrada por índice no incluido, produciendo A,D sin modificar la primera lista.",
+      "sources": [
+        {
+          "path": "ruta/paradas.ts",
+          "contains": "lista.splice(i, 1)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K10",
+      "question": "A scale reports 40, 42, 41, 79 and 80 kg. What values does smoothScale emit for a three-reading window? Replace the smoothing rule with the trailing median in the calibration note and give the outputs for the same readings.",
+      "expected": "Current moving means of each full triple are 41, 54, and 200/3 or 66.67 kg. For each successive triple ending at current reading, numerically order a copy and emit the middle value. Results 41, 42, 79 kg. No incomplete windows.",
+      "sources": [
+        {
+          "path": "line/scale.ts",
+          "contains": "kg.slice(2).map"
+        },
+        {
+          "path": "line/scale.ts",
+          "contains": "(kg[i] + kg[i+1] + v) / 3"
+        },
+        {
+          "path": "rules/scale.md",
+          "contains": "Emit the median of the current reading and its two immediate predecessors. Do not emit a value until all three readings are present."
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}
