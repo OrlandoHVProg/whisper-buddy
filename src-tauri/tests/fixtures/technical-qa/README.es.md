@@ -69,3 +69,9 @@ La columna `clock_source` identifica el inicio de la medición externa. Usa `obs
 - `--require-sustained primera.csv segunda.csv` devuelve 1 salvo que las dos últimas tandas superen el control de series inéditas. Incluye los informes anteriores en orden para detectar repeticiones. Marca los casos reutilizados con `repeat=1`. La comprobación de regresiones y la de preguntas nuevas se ejecutan por separado.
 
 Para comparar dos instrucciones en tres proyectos conocidos, usa `python3 -B paired_pilot.py ../../../../docs/gemini-piloto-pareado-0.1.66.csv` desde esta carpeta. Cada pareja consta de dos envíos consecutivos de un mismo caso con las variantes `old` y `new`. Alterna el orden dentro de cada proyecto. Se comprueban las rutas, los relojes, los tamaños y los recuentos registrados. La igualdad de tamaños no garantiza que dos textos sean idénticos. El informe de ganancias y pérdidas sirve para diagnosticar regresiones. Esos casos se marcan siempre como repeticiones.
+
+## Conservación de referencias
+
+Desde la raíz, tras cargar el entorno de macOS, ejecuta `python3 -B src-tauri/tests/fixtures/technical-qa/audit_requests.py --check-coverage`. El control compara el contenido de cada extracto en el JSON final, incluida la ruta. En `coverage-minimum.json` se registran las baterías y solo las excepciones. Cada `1` es un ancla obligatoria en el orden de `sources` y cada `-` señala una ausencia histórica. El resto de preguntas exige todas sus referencias. Una ganancia en otro pasaje no compensa una pérdida. También se comprueba la clasificación de las preguntas. Esta prueba local no puntúa respuestas de Gemini.
+
+Brisa y Cauce son series exploratorias cerradas. Las muestras cortas de Duna y Senda viven en `../technical-pilots/` para evitar contarlas como series de validación. [Método, resultados y límites](../../../../docs/validacion-gemini-c03c751.md).
