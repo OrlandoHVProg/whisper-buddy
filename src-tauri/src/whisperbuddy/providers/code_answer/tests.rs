@@ -15,7 +15,7 @@ fn prompt(mode: Mode) -> ProviderPrompt {
 fn response() -> Value {
     json!({"actual":[{"text":"Ahora `fee(12) = 0`.","refs":["S2.1"]}],
         "decisions":[{"text":"El acuerdo incluye 12.","refs":["S1.1"]}],
-        "missing":"","proposal":"Usar `>=`.","verification":"Con 12, esperar 4."})
+        "missing":"","goal":"Conservar el importe por encima del umbral.","proposal":"Usar `>=`.","verification":"Con 12, esperar 4."})
 }
 fn parse(p: &ProviderPrompt, v: &Value) -> Result<String, Rejection> {
     render(p, &v.to_string(), Some("STOP"))
@@ -36,7 +36,7 @@ fn refs_are_typed_and_attached_only_to_supported_facts() {
     );
     let mut v = response();
     let answer = parse(&p, &v).unwrap();
-    assert_eq!(answer,"PROPUESTA: Ahora `fee(12) = 0`. [cite 2]\nEl acuerdo incluye 12. [cite 1]\nUsar `>=`.\nCon 12, esperar 4.");
+    assert_eq!(answer,"PROPUESTA: Ahora `fee(12) = 0`. [cite 2]\nEl acuerdo incluye 12. [cite 1]\nConservar el importe por encima del umbral.\nUsar `>=`.\nCon 12, esperar 4.");
     v["actual"]
         .as_array_mut()
         .unwrap()
@@ -96,7 +96,7 @@ fn explicit_gap_never_needs_a_fake_citation_or_proposal() {
         );
     }
     assert!(Rejection::Json.message(&p).contains("incompleta"));
-    for key in ["actual", "decisions", "proposal", "verification"] {
+    for key in ["actual", "decisions", "goal", "proposal", "verification"] {
         let mut v = response();
         v.as_object_mut().unwrap().remove(key);
         assert_eq!(parse(&p, &v), Err(Rejection::Shape));
@@ -119,6 +119,7 @@ fn a_direct_read_does_not_demand_notes_or_a_fix() {
 fn keep_a_partial_finding_but_never_manufacture_a_solution_for_missing_rules() {
     let p = prompt(Mode::Design);
     let mut v = response();
+    v["goal"] = json!("");
     v["proposal"] = json!("");
     v["verification"] = json!("");
     assert_eq!(parse(&p, &v), Err(Rejection::Empty));
@@ -209,6 +210,7 @@ fn a_supported_measurement_plan_survives_an_empirical_gap() {
     let answer = json!({
         "actual":[],"missing":"No observations or implementation.",
         "decisions":[{"text":"Use completed jobs.","refs":["S1.1"]}],
+        "goal":"Exclude unfinished jobs.",
         "proposal":"Sum elapsed seconds and divide by completed jobs.",
         "verification":"One job in three seconds gives three. No jobs means no average."
     });
@@ -234,7 +236,7 @@ fn raw_numeric_groups_are_still_rejected_even_when_their_numbers_look_like_data(
         assert_eq!(reason, Rejection::InlineNumericGroup, "{text}");
         assert_eq!(reason.code(), "inline_numeric_group");
     }
-    for field in ["missing", "proposal", "verification"] {
+    for field in ["missing", "goal", "proposal", "verification", "witness"] {
         let mut v = response();
         v[field] = json!("Valores [4, 5].");
         assert_eq!(parse(&p, &v), Err(Rejection::InlineNumericGroup), "{field}");
@@ -375,5 +377,59 @@ fn empirical_methods_need_filtering_criteria_without_fabricated_observations() {
             .as_str()
             .unwrap()
             .contains("filters"));
+    }
+}
+
+#[test]
+fn acceptance_precedes_the_change_and_an_extra_test_never_replaces_replay() {
+    let p = prompt(Mode::Design);
+    let sc = schema(&p);
+    let keys = sc["required"].as_array().unwrap();
+    assert!(keys.contains(&json!("goal")) && !keys.contains(&json!("witness")));
+    let mut v = response();
+    let main = parse(&p, &v).unwrap();
+    v["witness"] = json!("Con 11, esperar 0.");
+    assert_eq!(
+        parse(&p, &v).unwrap(),
+        format!("{main}\nCon 11, esperar 0.")
+    );
+    for field in ["goal", "witness"] {
+        for (text, reason) in [
+            ("Condición. [cite 1]", Rejection::Embedded),
+            ("4 + 8 = 14", Rejection::Calculation),
+            ("~~~ts", Rejection::Layout),
+        ] {
+            let mut bad = v.clone();
+            bad[field] = json!(text);
+            assert_eq!(parse(&p, &bad), Err(reason), "{field}");
+        }
+    }
+    for field in ["goal", "verification"] {
+        let mut bad = v.clone();
+        bad[field] = json!("");
+        assert_eq!(parse(&p, &bad), Err(Rejection::Empty));
+    }
+}
+
+#[test]
+fn test_plans_and_traces_reject_design_fields() {
+    for mode in [Mode::Trace, Mode::Design] {
+        let mut p = prompt(mode);
+        p.evidence["question"] = json!("Escribe una prueba de regresión para el comparador.");
+        let fields = &schema(&p)["properties"];
+        assert!(fields.get("goal").is_none() && fields.get("witness").is_none());
+        let mut v = response();
+        v.as_object_mut().unwrap().remove("goal");
+        if mode == Mode::Trace {
+            v.as_object_mut().unwrap().remove("proposal");
+            v.as_object_mut().unwrap().remove("verification");
+            v["decisions"] = json!([]);
+        }
+        assert!(parse(&p, &v).is_ok());
+        for field in ["goal", "witness"] {
+            let mut bad = v.clone();
+            bad[field] = json!("Extra");
+            assert_eq!(parse(&p, &bad), Err(Rejection::Shape));
+        }
     }
 }

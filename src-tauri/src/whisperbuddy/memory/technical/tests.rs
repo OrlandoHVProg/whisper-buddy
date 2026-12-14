@@ -518,3 +518,70 @@ fn prefer_a_single_implementation_over_an_isolated_header_comment() {
     assert_eq!(list[0].id, "helper");
     assert_eq!(list[1].id, "header");
 }
+
+#[test]
+fn named_routine_keeps_its_helper_and_both_rules_without_unrelated_files() {
+    let entry = source(
+        Kind::Git,
+        "entry",
+        "src/notice.ts",
+        "scheduleNotice",
+        "export function scheduleNotice() { return sendNotice(); }",
+    );
+    let other = source(
+        Kind::Git,
+        "other",
+        "src/archive.ts",
+        "archiveNotice",
+        "export function archiveNotice() { return true; }",
+    );
+    let rule = source(
+        Kind::Obsidian,
+        "rule",
+        "rules/notice.md",
+        "Approved",
+        "Only deliver once per day.",
+    );
+    let draft = source(
+        Kind::Obsidian,
+        "draft",
+        "ideas/notice.md",
+        "Proposed",
+        "Allow a second delivery on weekends.",
+    );
+    let unrelated = source(
+        Kind::Obsidian,
+        "unrelated",
+        "rules/archive.md",
+        "Approved",
+        "Retain delivery logs for a month.",
+    );
+    let mut list = vec![other, entry, helper(), rule, draft, policy(), unrelated];
+    super::select_technical_sources(
+        "Which rule and draft apply to scheduleNotice and how should we fix it?",
+        &mut list,
+    );
+    let ids = list.iter().map(|s| s.id.as_str()).collect::<Vec<_>>();
+    assert_eq!(&ids[..2], ["entry", "helper"]);
+    assert_eq!(ids.len(), 5);
+    for id in ["rule", "draft", "policy"] {
+        assert!(ids.contains(&id));
+    }
+}
+
+#[test]
+fn named_routine_retains_unresolved_policies_across_languages() {
+    let rule = source(
+        Kind::Obsidian,
+        "rule",
+        "reglas/avisos.md",
+        "Aprobado",
+        "Solo se admite un envío al día.",
+    );
+    let mut list = vec![helper(), rule];
+    super::select_technical_sources(
+        "Does sendNotice meet the approved policy on delivery?",
+        &mut list,
+    );
+    assert_eq!(list.len(), 2);
+}

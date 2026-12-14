@@ -2999,7 +2999,7 @@ fn structured_code_requires_file_backed_code_and_respects_user_choices() {
     };
     let contract = |p: &ProviderPrompt, a: &Ask| code_answer::enabled(DEFAULT_GEMINI_FLASH_MODEL, p, a);
     assert!(contract(&p, &ask));
-    assert_eq!(level(&p, &ask), "MEDIUM");
+    assert_eq!(level(&p, &ask), "LOW");
     assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false)["responseMimeType"], "application/json");
     assert!(!code_answer::enabled("gemini-3.8-flash", &p, &ask));
     ask.response_length = ResponseLength::Detailed;
@@ -3073,7 +3073,7 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     let config = flash_answer_config(model, &p, &ask, false);
     let alternative = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "LOW");
-    assert_eq!(config["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(alternative["responseJsonSchema"], config["responseJsonSchema"]);
     assert_eq!(alternative["maxOutputTokens"], 2048);
     let body = gemini_text_body(&p, config);
@@ -3158,6 +3158,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
             assert!(choices(field) && !choices(other));
             let mut answer = json!({"actual":[],"missing":"Test gap"});
             if fields.get("decisions").is_some() { answer["decisions"] = json!([]); }
+            if fields.get("goal").is_some() { answer["goal"] = json!(""); }
             if fields.get("proposal").is_some() {
                 answer["proposal"] = json!("");
                 answer["verification"] = json!("");
@@ -3197,12 +3198,9 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     ask.model = Some(ALTERNATE_FLASH_LITE.into());
     assert!(code_answer::enabled(ALTERNATE_FLASH_LITE, &p, &ask));
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(initial["thinkingConfig"]["thinkingLevel"], "MEDIUM");
-    assert_eq!(initial["maxOutputTokens"], 2560);
-    let mut expected = initial.clone();
-    expected["thinkingConfig"]["thinkingLevel"] = json!("LOW");
-    expected["maxOutputTokens"] = json!(2048);
-    assert_eq!(alternate, expected);
+    assert_eq!(initial["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(initial["maxOutputTokens"], 2048);
+    assert_eq!(alternate, initial);
     assert_eq!(response_model(Provider::GeminiFlash,None).unwrap(), DEFAULT_GEMINI_FLASH_MODEL);
     assert!(!code_answer::enabled("gemini-unknown", &p, &ask));
     ask.automatic = true;

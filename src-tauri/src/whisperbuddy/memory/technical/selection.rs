@@ -311,12 +311,39 @@ impl Subject {
         self.ranked(code)[0].item
     }
 
+    /// Distinguish an entry point named in the question from an incidental
+    /// match on a variable, type or directory. An explicit file lookup can
+    /// still be a request to compare several functions inside that file.
+    fn named_entry(&self, (_, source, file): Excerpt<'_>) -> bool {
+        let Some(name) = file.heading.as_deref() else {
+            return false;
+        };
+        if !token(&self.question, &fold(name)) || mentions_file(&self.question, file) {
+            return false;
+        }
+        source.text.lines().any(|line| {
+            let Some((before, after)) = line.split_once(name) else {
+                return false;
+            };
+            matches!(
+                before.split_whitespace().last(),
+                Some("function" | "fn" | "def" | "func" | "fun")
+            ) && after.trim_start().starts_with(['(', '<'])
+        })
+    }
+
     /// Filter entire unrelated files only on a strong topic match. Keep
     /// definitions, constants, call chains and ambiguous or named files.
-    fn unrelated(&self, file: &LocalCitation, ranked: &[Ranked<'_>], links: &[[usize; 2]]) -> bool {
+    fn unrelated(
+        &self,
+        file: &LocalCitation,
+        ranked: &[Ranked<'_>],
+        links: &[[usize; 2]],
+        named: bool,
+    ) -> bool {
         let lead = &ranked[0];
         // Four points require at least two corroborated concepts or operations.
-        if lead.strength < 4 || lead.item.2.source_id != file.source_id {
+        if (!named && lead.strength < 4) || lead.item.2.source_id != file.source_id {
             return false;
         }
         let mut has_body = false;
@@ -328,7 +355,7 @@ impl Subject {
             has_body |= r.executable;
             let name = meta.heading.as_deref().unwrap_or_default();
             if r.explicit
-                || r.strength >= 2
+                || (!named && r.strength >= 2)
                 || token(&self.question, &fold(name))
                 || links.iter().any(|pair| pair.contains(&n))
                 || ranked.iter().any(|candidate| {
@@ -440,6 +467,24 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
     let body = implementation(&ranked);
     let links = call_hints(&code);
     let execution_only = subject.execution_only();
+    let named = subject.named_entry(lead);
+    // Keep the broad shortlist when no note can be tied to the entry point
+    // (e.g. a policy in another language). Once linked, prefer that topic,
+    // preserving decisions and drafts about the same operation or a helper.
+    let linked_note = |item: Excerpt<'_>| {
+        let (_, note, meta) = item;
+        code.iter().any(|&entry @ (n, _, file)| {
+            (same_file(file, lead.2) || links.contains(&[body, n]))
+                && ((stem(file).len() >= 4 && stem(file).eq_ignore_ascii_case(stem(meta)))
+                    || token(&note.text, file.heading.as_deref().unwrap_or_default())
+                    || subject.related(entry, item))
+        })
+    };
+    let focused = named
+        && !execution_only
+        && local
+            .iter()
+            .any(|&item| item.1.kind == SourceKind::Obsidian && linked_note(item));
     let mut priorities = Vec::with_capacity(local.len());
     for item @ (n, source, file) in local {
         let priority = if source.kind == SourceKind::Obsidian {
@@ -447,6 +492,14 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
                 continue;
             }
             if subject.related(lead, item) {
+                2
+            } else if focused {
+                if !linked_note(item)
+                    && !mentions_file(&subject.question, file)
+                    && !token(&subject.question, &fold(stem(file)))
+                {
+                    continue;
+                }
                 2
             } else if subject.keep_note(lead, item) {
                 4
@@ -460,7 +513,7 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
             || links.contains(&[n, body])
         {
             1
-        } else if subject.unrelated(file, &ranked, &links) {
+        } else if subject.unrelated(file, &ranked, &links, named) {
             continue;
         } else {
             3

@@ -252,8 +252,13 @@ fn function_key_counts_exclude_imports_and_partial_definitions() {
 
 impl Requests {
     fn record(&mut self, case: &Case, sources: &[Source]) {
-        let Some((keys, body)) =
-            verify_passage_contract(&case.question, sources, Some("gemini-3.1-flash-lite"))
+        let model =
+            std::env::var("WB_TECHNICAL_MODEL").unwrap_or_else(|_| "gemini-3.1-flash-lite".into());
+        assert!(matches!(
+            model.as_str(),
+            "gemini-3.1-flash-lite" | "gemini-3.5-flash-lite"
+        ));
+        let Some((keys, body)) = verify_passage_contract(&case.question, sources, Some(&model))
         else {
             // Count a different route as a miss, never as structured evidence.
             eprintln!("request {} outside_structured_route", case.id);

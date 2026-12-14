@@ -311,6 +311,11 @@ fn metric_plan(tokens: &[&str]) -> bool {
         matches!(
             *word,
             "observations"
+                | "logs"
+                | "records"
+                | "registros"
+                | "eventos"
+                | "events"
                 | "measurements"
                 | "samples"
                 | "readings"
@@ -384,6 +389,7 @@ fn metric_plan(tokens: &[&str]) -> bool {
         match &tokens[..i] {
             [.., "how" | "what", "to"]
             | [.., "how", "can" | "could" | "should" | "would", "we" | "you" | "i"]
+            | [.., "how", "we" | "you" | "i", "can" | "could" | "should" | "would"]
             | [.., "what", "should" | "would", "we" | "you" | "i"]
             | [.., "como"]
             | [.., "como", "la" | "lo" | "las" | "los"]
@@ -494,6 +500,8 @@ mod tests {
     fn requesting_a_metric_procedure_or_its_observations_is_a_measurement_task() {
         for request in [
             "Describe how to compute an agreed metric.",
+            "Explain how we could aggregate the values using sales records.",
+            "¿Cómo obtendrías el dato con los registros de contabilidad?",
             "Explain how to calculate the monthly error rate.",
             "Which records should we collect to derive the median?",
             "Describe what events to log for the latency percentiles.",

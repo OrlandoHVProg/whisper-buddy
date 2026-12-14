@@ -1969,10 +1969,9 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
-            // Only the explicit 3.1 alternative gets the shorter reasoning
-            // budget for interactive schema answers. Keep room for citations.
-            (ResponseLength::Standard, _) if model == ALTERNATE_FLASH_LITE
-                && code_answer::enabled(model, prompt, ask) => ("LOW", 1024),
+            // The schema carries the acceptance criteria and replay. Keep the
+            // interactive thinking budget short on both Flash-Lite models.
+            (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask) => ("LOW", 1024),
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
             // high enough to include reasoning even when the answer is short.
@@ -2963,7 +2962,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":18,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
+                "revision":19,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
