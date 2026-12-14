@@ -1,9 +1,11 @@
 //! Offline replay of published synthetic data. Run with
 //! cargo test --lib offline_technical_coverage -- --ignored --nocapture
 //! Inputs, expected anchors and the frozen CSV stay outside the indexed roots.
+//! If the Summit CSV is present, also report a separate replay of sent cases
+//! under the current retriever. The recorded build labels each original cohort.
 use super::{add, Fixture};
 use crate::whisperbuddy::{
-    local_context::{Kind, Scope, SearchScope},
+    local_context::{Index, Kind, Scope, SearchScope},
     memory::{self, Source, SourceKind},
 };
 use serde::Deserialize;
@@ -100,8 +102,100 @@ impl Coverage {
     }
 }
 
+fn index_pair(fixture: &Fixture, pair: &Path) -> Index {
+    let index = fixture.index();
+    for (kind, path) in [(Kind::Git, "repo"), (Kind::Obsidian, "notes")] {
+        add(
+            &index,
+            kind,
+            pair.join(path),
+            Scope::Meeting("fixture".into()),
+            true,
+        );
+    }
+    index
+}
+
+async fn retrieve(index: &Index, case: &Case) -> Vec<Source> {
+    let scope = SearchScope {
+        meeting_id: "fixture",
+        profile: "interview",
+        project: None,
+    };
+    let hits = memory::pilot_meeting_hits(index, scope, &case.question, true, 8).await;
+    let mut sources: Vec<_> = hits.into_iter().map(Source::from).collect();
+    memory::select_technical_sources(&case.question, &mut sources);
+    assert!(sources.len() <= 8);
+    sources
+}
+
+async fn summit_replay(root: &Path, pairs: &Path) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/gemini-summit-0.1.54.csv");
+    if !path.try_exists().unwrap() {
+        return;
+    }
+    let csv = fs::read_to_string(path).unwrap();
+    let mut lines = csv.lines();
+    let header = lines.next().unwrap();
+    assert!(header.starts_with("revision,suite,domain,repeat,case,"));
+    // The exported first five fields and the metadata after grading_es are
+    // comma-free. Count from the right to skip quoted commas in the grade.
+    let revision = header
+        .rsplit(',')
+        .position(|key| key == "source_revision")
+        .or_else(|| header.rsplit(',').position(|key| key == "build"));
+    let mut sent = BTreeMap::<_, BTreeMap<_, _>>::new();
+    for row in lines {
+        let mut fields = row.splitn(6, ',');
+        if fields.nth(1) != Some("summit") {
+            continue;
+        }
+        let domain = fields.next().unwrap();
+        let id = fields.nth(1).unwrap();
+        if id == "T08" {
+            continue; // Sent with altered whitespace.
+        }
+        assert!(matches!(domain, "a" | "b" | "c"));
+        let cohort = revision
+            .and_then(|i| row.rsplit(',').nth(i))
+            .filter(|value| !value.is_empty())
+            .unwrap_or(domain);
+        assert!(sent.entry(domain).or_default().insert(id, cohort).is_none());
+    }
+    let mut groups = BTreeMap::<_, (Coverage, usize, Vec<String>)>::new();
+    for (domain, mut ids) in sent {
+        let fixture = Fixture::new();
+        let index = index_pair(&fixture, &pairs.join("summit").join(domain));
+        let bank: Bank = serde_json::from_slice(
+            &fs::read(root.join("summit").join(format!("{domain}.json"))).unwrap(),
+        )
+        .unwrap();
+        for case in bank.cases {
+            let Some(cohort) = ids.remove(case.id.as_str()) else {
+                continue;
+            };
+            let sources = retrieve(&index, &case).await;
+            let (coverage, total, missing) = groups.entry(cohort).or_default();
+            coverage.record(&case, &sources);
+            *total += case.sources.len();
+            for (i, anchor) in case.sources.iter().enumerate() {
+                if !sources.iter().any(|s| contains(s, anchor)) {
+                    missing.push(format!("{}#{}", case.id, i + 1));
+                }
+            }
+        }
+        assert!(ids.is_empty(), "unrecognized Summit IDs: {ids:?}");
+    }
+    for (cohort, (coverage, total, missing)) in groups {
+        eprintln!(
+            "summit cohort={cohort} anchors={}/{total} off_reference_passages={}/{} missing={missing:?} {coverage:?}",
+            coverage.anchors, coverage.off_topic_files, coverage.passages
+        );
+    }
+}
+
 #[tokio::test]
-#[ignore = "requires Git, Python 3 and local FTS indexes for 24 synthetic pairs"]
+#[ignore = "requires Git, Python 3 and local FTS indexes for synthetic pairs"]
 async fn offline_technical_coverage() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/technical-qa");
     let work = Fixture::new();
@@ -140,17 +234,7 @@ async fn offline_technical_coverage() {
     let mut losses = Vec::new();
     for ((suite, domain), mut expected) in domains {
         let fixture = Fixture::new();
-        let index = fixture.index();
-        let pair = pairs.join(suite).join(domain);
-        for (kind, path) in [(Kind::Git, "repo"), (Kind::Obsidian, "notes")] {
-            add(
-                &index,
-                kind,
-                pair.join(path),
-                Scope::Meeting("fixture".into()),
-                true,
-            );
-        }
+        let index = index_pair(&fixture, &pairs.join(suite).join(domain));
         let bank: Bank = serde_json::from_slice(
             &fs::read(root.join(suite).join(format!("{domain}.json"))).unwrap(),
         )
@@ -164,15 +248,7 @@ async fn offline_technical_coverage() {
             let Some(before) = expected.remove(case.id.as_str()) else {
                 continue;
             };
-            let scope = SearchScope {
-                meeting_id: "fixture",
-                profile: "interview",
-                project: None,
-            };
-            let hits = memory::pilot_meeting_hits(&index, scope, &case.question, true, 8).await;
-            let mut sources: Vec<_> = hits.into_iter().map(Source::from).collect();
-            memory::select_technical_sources(&case.question, &mut sources);
-            assert!(sources.len() <= 8);
+            let sources = retrieve(&index, &case).await;
             let found = coverage.record(&case, &sources);
             if found < before {
                 losses.push(format!("{suite}/{domain}/{} {before} -> {found}", case.id));
@@ -181,6 +257,7 @@ async fn offline_technical_coverage() {
         assert!(expected.is_empty());
     }
     eprintln!("field {field:?}\ncontrols {controls:?}");
+    summit_replay(&root, &pairs).await;
     assert_eq!((field.cases, controls.cases), (29, 210));
     assert!(losses.is_empty(), "regressions: {losses:?}");
     assert!(field.complete == 29 && controls.complete >= 192);
