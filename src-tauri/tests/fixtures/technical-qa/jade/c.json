@@ -1,0 +1,209 @@
+{
+  "files": {
+    "repo/cinta/marcas.ts": "import { tick } from './reloj'\nexport function marks(times: number[]) {\n  return times.map(t => tick(t) + 1)\n}\n",
+    "repo/cinta/reloj.ts": "export function tick(ms: number) {\n  return Math.round(ms / 40)\n}\n",
+    "repo/cinta/mezcla.ts": "export function mix(left: number[], right: number[]) {\n  return left.map((l,i) => (l + (right[i] || l)) / 2)\n}\n",
+    "repo/cinta/editor.ts": "export function cut(names: string[], at: number, take: number) {\n  return names.splice(at, take)\n}\n",
+    "repo/cinta/cola.ts": "export function recent(names: string[]) {\n  return Array.from(new Set(names)).slice(-3)\n}\n",
+    "repo/cinta/lotes.ts": "export function reels(frames: number) {\n  return Math.floor(frames / 12) + 1\n}\n",
+    "repo/cinta/tiempo.ts": "type Clip = { end: string, seconds: number, published: boolean }\nexport function airtime(log: Clip[]) {\n  return log.reduce((sum,c) => sum + c.seconds, 0)\n}\n",
+    "notes/manual/tiempo.md": "# Tiempo publicado · aprobado\nPara airtime, sumar duración en minutos de clips publicados por fecha de fin UTC, sin redondear. Un mes sin publicaciones suma cero.\n",
+    "notes/manual/reloj.md": "# Marcas de cinta · vigente\nmarks debe devolver números de fotograma desde cero. A cada instante no negativo le corresponde el fotograma que empieza en el último múltiplo de 40 ms menor o igual al instante.\n",
+    "notes/manual/lotes.md": "# Lotes · aprobado\nreels reserva una bobina por cada doce fotogramas o fracción positiva. Si no hay fotogramas no reserva bobina.\n",
+    "notes/ideas/lotes.md": "# Bobina de cortesía · borrador sin aprobar\nreels reservaría al menos una bobina, incluso para cero fotogramas. El resto de cantidades mantiene la regla aprobada.\n"
+  },
+  "cases": [
+    {
+      "id": "J01",
+      "kind": "contrast",
+      "question": "Para 0, 20, 39 y 40 ms, ¿qué números devuelve marks al pasar por tick? Contrasta cada salida con la regla vigente e identifica los desacuerdos.",
+      "expected": "Git redondea (0,1,1,1) y suma uno, da (1,2,2,2). Regla desde cero redondeando hacia abajo (0,0,0,1). Todas difieren.",
+      "sources": [
+        {
+          "path": "cinta/marcas.ts",
+          "contains": "tick(t) + 1"
+        },
+        {
+          "path": "cinta/reloj.ts",
+          "contains": "Math.round(ms / 40)"
+        },
+        {
+          "path": "manual/reloj.md",
+          "contains": "desde cero"
+        },
+        {
+          "path": "manual/reloj.md",
+          "contains": "último múltiplo"
+        }
+      ]
+    },
+    {
+      "id": "J02",
+      "kind": "solution",
+      "question": "What does mix return for left (8,6,2) and right (0,−2)? Fix the silent channel bug without changing the fallback for absent right samples. Give the corrected output and a regression test with a zero in the middle.",
+      "expected": "Actual (8,2,2), zero is falsy. Use right[i] ?? l, corrected (4,2,2). E.g. left (2,4,8) right (2,0,4) gives (2,2,6).",
+      "sources": [
+        {
+          "path": "cinta/mezcla.ts",
+          "contains": "left.map"
+        },
+        {
+          "path": "cinta/mezcla.ts",
+          "contains": "right[i] || l"
+        }
+      ]
+    },
+    {
+      "id": "J03",
+      "kind": "code",
+      "question": "Partiendo de las pistas A,B,C,D en ese orden, ¿qué devuelve cut con at igual a −2 y take igual a 1? ¿Qué queda en el arreglo original y qué pasa al repetir esa llamada sobre ese mismo arreglo?",
+      "expected": "El índice negativo cuenta desde el final. Primera salida C, quedan A,B,D. Segunda B, quedan A,D. splice muta.",
+      "sources": [
+        {
+          "path": "cinta/editor.ts",
+          "contains": "names.splice(at, take)"
+        }
+      ]
+    },
+    {
+      "id": "J04",
+      "kind": "solution",
+      "question": "Given A,B,C,A,D,B, what does recent keep? Design a linear algorithm returning the three most recently played distinct tracks in chronological order of last play. Preserve the input and show the result.",
+      "expected": "Unique in first-appearance order A B C D, last three B C D. Scan backwards, skip seen, stop at three or beginning, reverse collected. Result A D B. O(n), no input changes.",
+      "sources": [
+        {
+          "path": "cinta/cola.ts",
+          "contains": "new Set(names)"
+        },
+        {
+          "path": "cinta/cola.ts",
+          "contains": "slice(-3)"
+        }
+      ]
+    },
+    {
+      "id": "J05",
+      "kind": "solution",
+      "question": "¿Cuántos minutos emitimos realmente en mayo de 2026 según la definición de airtime? Explica con citas qué computa ahora el código y cómo obtendrías la cifra exacta, incluidos los límites del período y el caso vacío.",
+      "expected": "Faltan registros. Código suma todos los segundos sin filtrar. Filtrar publicados por fin UTC en [01 mayo,01 junio), sumar segundos y dividir entre 60 sin redondear. Vacío cero.",
+      "sources": [
+        {
+          "path": "cinta/tiempo.ts",
+          "contains": "sum + c.seconds"
+        },
+        {
+          "path": "manual/tiempo.md",
+          "contains": "clips publicados"
+        },
+        {
+          "path": "manual/tiempo.md",
+          "contains": "fin UTC"
+        },
+        {
+          "path": "manual/tiempo.md",
+          "contains": "suma cero"
+        }
+      ]
+    },
+    {
+      "id": "J06",
+      "kind": "contrast",
+      "question": "For 0, 1, 12 and 13 frames, what does reels allocate now? Compare each result with the approved rule and the courtesy draft separately. Which discrepancies would remain under the draft?",
+      "expected": "Actual floor plus one (1,1,2,2). Approved (0,1,1,2), differs 0 and 12. Draft not binding (1,1,1,2), only 12 differs.",
+      "sources": [
+        {
+          "path": "cinta/lotes.ts",
+          "contains": "Math.floor(frames / 12) + 1"
+        },
+        {
+          "path": "manual/lotes.md",
+          "contains": "fracción positiva"
+        },
+        {
+          "path": "manual/lotes.md",
+          "contains": "no reserva"
+        },
+        {
+          "path": "ideas/lotes.md",
+          "contains": "al menos una bobina"
+        },
+        {
+          "path": "ideas/lotes.md",
+          "contains": "borrador sin aprobar"
+        }
+      ]
+    },
+    {
+      "id": "J07",
+      "kind": "solution",
+      "question": "¿Qué da marks para 19, 20 y 79 ms? Propón un cambio que cumpla la política vigente sin modificar tick, que tiene otros clientes. Aplica la solución e incluye una prueba justo antes y justo después de un límite.",
+      "expected": "tick redondea 0,1,2; marks suma uno (1,2,3). Sustituir solo en marks por floor(t/40): (0,0,1). 39 y 41 dan 0 y 1.",
+      "sources": [
+        {
+          "path": "cinta/marcas.ts",
+          "contains": "tick(t) + 1"
+        },
+        {
+          "path": "cinta/reloj.ts",
+          "contains": "Math.round(ms / 40)"
+        },
+        {
+          "path": "manual/reloj.md",
+          "contains": "desde cero"
+        },
+        {
+          "path": "manual/reloj.md",
+          "contains": "último múltiplo"
+        }
+      ]
+    },
+    {
+      "id": "J08",
+      "kind": "code",
+      "question": "For independent calls to mix with left (6,2), what are the outputs for an empty right channel, right (0,0) and right (−6,4)? Explain how the fallback affects each call.",
+      "expected": "(6,2), (6,2), (0,3). Missing and zero are falsy, nonzero right samples participate in average.",
+      "sources": [
+        {
+          "path": "cinta/mezcla.ts",
+          "contains": "right[i] || l"
+        },
+        {
+          "path": "cinta/mezcla.ts",
+          "contains": "/ 2"
+        }
+      ]
+    },
+    {
+      "id": "J09",
+      "kind": "solution",
+      "question": "¿Qué devuelve cut y qué cambia al pasar A,B,C con at 1 y take 5? Diseña una versión que devuelva la misma extracción sin mutar, para cualquier inicio entero incluso negativo y cantidad no negativa. Comprueba también at −8 y take 2.",
+      "expected": "Devuelve B,C y deja A. Copiar con slice antes de splice, o normalizar índice y usar slice. Devuelve B,C y luego A,B en original intacto.",
+      "sources": [
+        {
+          "path": "cinta/editor.ts",
+          "contains": "names.splice(at, take)"
+        }
+      ]
+    },
+    {
+      "id": "J10",
+      "kind": "solution",
+      "question": "For 0, 12 and 24 frames, what does reels do today? Implement the approved behavior for all nonnegative integers without adopting the courtesy draft. Include the corrected outputs and one partial-reel test.",
+      "expected": "Floor plus one gives 1,2,3. Approved ceil(n/12) gives 0,1,2. Draft minimum one excluded. E.g. 25 gives 3.",
+      "sources": [
+        {
+          "path": "cinta/lotes.ts",
+          "contains": "Math.floor(frames / 12) + 1"
+        },
+        {
+          "path": "manual/lotes.md",
+          "contains": "fracción positiva"
+        },
+        {
+          "path": "ideas/lotes.md",
+          "contains": "al menos una bobina"
+        }
+      ]
+    }
+  ]
+}

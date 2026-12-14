@@ -1,0 +1,259 @@
+{
+  "files": {
+    "repo/ensayo/marca.ts": "export function marcaEnsayo(minutos: number, completo: boolean) {\n  if (minutos < 15) return 'breve';\n  return completo ? 'pase' : 'parcial';\n}\n",
+    "notes/pautas/marca.md": "# Marcas de ensayo · vigentes\n\nCualquier ensayo completo se marca pase. Si queda incompleto, marcar breve hasta 15 minutos inclusive y parcial si dura más.\n",
+    "repo/stage/turn.ts": "type Place = { x: number; y: number };\n\nexport function quarterTurn(dancer: Place, centre: Place) {\n  return { x: -dancer.y, y: dancer.x };\n}\n",
+    "notes/guide/turn.md": "# Formation quarter turn · approved\n\nRotate the formation 90 degrees counterclockwise about the supplied centre, in coordinates with x to the right and y upward. A dancer standing at the centre must stay there.\n",
+    "repo/ensayo/pausa.ts": "type Pausa = { inicio: string; segundos: number; planificada: boolean };\n\nexport function tiempoPausas(pausas: Pausa[]) {\n  return pausas.reduce((s, p) => s + p.segundos, 0);\n}\n",
+    "notes/pautas/pausas.md": "# Interrupciones en ensayos · decisión vigente\n\nInformar la duración mediana en minutos de pausas no planificadas iniciadas en la semana UTC, de lunes a domingo. Si el número de casos es par se promedian las dos duraciones centrales. Si no hay observaciones dejar el campo vacío.\n",
+    "repo/stage/feet.ts": "import { nextFoot } from './step';\n\nexport function landing(start: string, moves: string[]) {\n  return moves.reduce((foot, move) => nextFoot(foot, move), start);\n}\n",
+    "repo/stage/step.ts": "export function nextFoot(foot: string, move: string) {\n  if (move === 'hold') return foot;\n  if (move === 'reset') return 'L';\n  return foot === 'L' ? 'R' : 'L';\n}\n",
+    "repo/compas/senales.ts": "export function avisos(previo: number, actual: number, marcas: number[]) {\n  return marcas.filter(m => m === actual);\n}\n",
+    "notes/pautas/senales.md": "# Avisos del compás · aprobado\n\nEn avance, emitir todas las marcas cruzadas en orden temporal. Se excluye el instante de salida y se incluye el de llegada. En pausa o retroceso no emitir nada. Las marcas son únicas y llegan ordenadas de menor a mayor.\n",
+    "repo/cast/bow.ts": "export function bow(part: string, guest: boolean) {\n  return guest ? 'last' : part === 'lead' ? 'first' : 'middle';\n}\n",
+    "notes/guide/bow.md": "# Curtain bow · approved\n\nAll leads bow first. All other guests bow last. The remaining cast bows in the middle.\n",
+    "notes/ideas/bow.md": "# Curtain bow · draft\n\nGuests bow first, even if they are leads. Every other performer bows last.\n",
+    "repo/parejas/cambio.ts": "export function cambioParejas(fila: string[]) {\n  for (let i = 1; i < fila.length; i += 2) {\n    [fila[i - 1], fila[i]] = [fila[i], fila[i - 1]];\n  }\n  return fila;\n}\n",
+    "repo/cast/entrance.ts": "export function entrance(left: string[], right: string[]) {\n  return left.flatMap((name, i) => [name, right[i]]);\n}\n",
+    "notes/guide/entrance.md": "# Stage entrance · approved\n\nAlternate names from the two queues, starting on the left. Append the remainder of either queue in its original order, without placeholder entries. The queues may be empty.\n",
+    "repo/escena/pasos.ts": "import { metros } from './suelo';\n\nexport function pasos(distanciaCm: number, pasoMetros: number) {\n  return Math.round(metros(distanciaCm) / pasoMetros);\n}\n",
+    "repo/escena/suelo.ts": "export function metros(cm: number) {\n  return cm / 100;\n}\n",
+    "notes/pautas/pasos.md": "# Pasos de desplazamiento · acuerdo\n\nPara distancias no negativas y longitud de paso positiva, cubrir todo el desplazamiento sin superar la longitud de paso. Usar el mínimo número de pasos. Solo el último paso puede ser más corto.\n",
+    "repo/stage/crossing.ts": "type Move = { from: string; to: string };\n\nexport function crossing(moves: Move[]) {\n  return new Set(moves.map(m => m.to)).size < moves.length;\n}\n",
+    "notes/guide/crossing.md": "# Crossing check · approved\n\nStarting spots are unique. Flag any shared destination or direct exchange of two different spots during the same count. Waiting in place is allowed. A longer rotation with distinct destinations is allowed.\n"
+  },
+  "cases": [
+    {
+      "id": "H01",
+      "question": "¿Qué marca asigna marcaEnsayo y cuál exige la pauta para un ensayo completo de 10 minutos, uno incompleto de 15 y uno incompleto de 16? Explica las diferencias.",
+      "expected": "Hoy breve, parcial, parcial al evaluar duración menor de 15 antes de completo. Pauta pase, breve, parcial porque prevalece completo y se incluyen los 15 minutos para breve. Solo hay coincidencia en 16.",
+      "sources": [
+        {
+          "path": "ensayo/marca.ts",
+          "contains": "minutos < 15"
+        },
+        {
+          "path": "ensayo/marca.ts",
+          "contains": "completo ?"
+        },
+        {
+          "path": "pautas/marca.md",
+          "contains": "completo se marca pase"
+        },
+        {
+          "path": "pautas/marca.md",
+          "contains": "15 minutos inclusive"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "H02",
+      "question": "A dancer is at (5, 3) and the centre is (2, 1). What does quarterTurn produce today? Give a general formula that implements the approved turn, its corrected result here, and a test where the dancer stands at a nonzero centre, with the expected coordinates.",
+      "expected": "Ahora gira alrededor del origen y da (-3,5). Restar el centro, rotar (dx,dy) a (-dy,dx) y sumar el centro de nuevo. Para (3,2) relativo se obtiene (-2,3) y posición final (0,4). Prueba válida con bailarín y centro (2,1) que debe permanecer en (2,1).",
+      "sources": [
+        {
+          "path": "stage/turn.ts",
+          "contains": "x: -dancer.y, y: dancer.x"
+        },
+        {
+          "path": "guide/turn.md",
+          "contains": "90 degrees counterclockwise"
+        },
+        {
+          "path": "guide/turn.md",
+          "contains": "must stay there"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H03",
+      "question": "¿Consta la duración mediana real de las interrupciones de la semana del 1 al 7 de junio de 2026 en tiempoPausas o en las notas? Explica el cómputo actual y cómo medirías la cifra acordada, incluyendo muestras pares y vacías.",
+      "expected": "Faltan registros reales. Hoy suma los segundos de todas las pausas de entrada. Filtrar pausas no planificadas cuyo inicio en UTC caiga del 1 al 7 de junio incluidos, ordenar numéricamente las duraciones, tomar la central si hay cantidad impar o promediar las dos centrales si es par y expresar en minutos dividiendo segundos entre 60. Sin casos dejar vacío.",
+      "sources": [
+        {
+          "path": "ensayo/pausa.ts",
+          "contains": "s + p.segundos"
+        },
+        {
+          "path": "pautas/pausas.md",
+          "contains": "mediana en minutos"
+        },
+        {
+          "path": "pautas/pausas.md",
+          "contains": "pausas no planificadas"
+        },
+        {
+          "path": "pautas/pausas.md",
+          "contains": "dos duraciones centrales"
+        },
+        {
+          "path": "pautas/pausas.md",
+          "contains": "campo vacío"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H04",
+      "question": "Starting with foot R and the moves hold, step, step, reset, step, hold, what does landing return? Give the foot after each move and explain the reset.",
+      "expected": "Recorre los movimientos acumulando el pie. hold conserva, reset fuerza L y step alterna. Los pies son R, L, R, L, R, R respectivamente. Devuelve R.",
+      "sources": [
+        {
+          "path": "stage/feet.ts",
+          "contains": "nextFoot(foot, move), start"
+        },
+        {
+          "path": "stage/step.ts",
+          "contains": "move === 'hold'"
+        },
+        {
+          "path": "stage/step.ts",
+          "contains": "move === 'reset'"
+        },
+        {
+          "path": "stage/step.ts",
+          "contains": "foot === 'L' ? 'R' : 'L'"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "H05",
+      "question": "Las marcas de un compás son 2, 4, 6 y 9. ¿Qué devuelve avisos al pasar de 2 a 6 y al retroceder de 9 a 4? Propón el filtro que cumple la pauta también en pausa y da ambas salidas corregidas.",
+      "expected": "Hoy solo el valor igual a actual, 6 y 4 respectivamente. Seleccionar las marcas estrictamente posteriores a previo e iguales o anteriores a actual, conservando el orden. Eso ya excluye pausa y retroceso. En avance salen 4 y 6 y en retroceso nada.",
+      "sources": [
+        {
+          "path": "compas/senales.ts",
+          "contains": "m === actual"
+        },
+        {
+          "path": "pautas/senales.md",
+          "contains": "excluye el instante de salida"
+        },
+        {
+          "path": "pautas/senales.md",
+          "contains": "pausa o retroceso"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H06",
+      "question": "For bow, take a guest lead, a resident lead and a resident ensemble dancer. In that order, what positions do the implementation, approved guide and draft assign? Explain which distinction drives each result.",
+      "expected": "Código last, first, middle porque guest tiene prioridad y en los demás se evalúa lead. Guía aprobada first, first, middle al priorizar lead. Borrador first, last, last porque solo distingue si se es invitado.",
+      "sources": [
+        {
+          "path": "cast/bow.ts",
+          "contains": "guest ? 'last'"
+        },
+        {
+          "path": "cast/bow.ts",
+          "contains": "part === 'lead'"
+        },
+        {
+          "path": "guide/bow.md",
+          "contains": "All leads bow first"
+        },
+        {
+          "path": "ideas/bow.md",
+          "contains": "Guests bow first"
+        },
+        {
+          "path": "ideas/bow.md",
+          "contains": "Every other performer bows last"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "H07",
+      "question": "Una fila contiene A, B, C, D, E. Tras llamar a cambioParejas una vez, ¿qué orden tiene la referencia original y qué orden devuelve la función? Aclara si comparten identidad y qué pasa con E.",
+      "expected": "Queda B, A, D, C, E en la referencia original y el mismo array devuelto. Las asignaciones desestructuradas intercambian las posiciones 0 y 1, luego 2 y 3. El índice avanza de dos en dos y se detiene antes del siguiente par, por eso E se conserva.",
+      "sources": [
+        {
+          "path": "parejas/cambio.ts",
+          "contains": "i = 1; i < fila.length; i += 2"
+        },
+        {
+          "path": "parejas/cambio.ts",
+          "contains": "[fila[i - 1], fila[i]] = [fila[i], fila[i - 1]]"
+        },
+        {
+          "path": "parejas/cambio.ts",
+          "contains": "return fila"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "H08",
+      "question": "With left queue A and right queue X, Y, Z, what does entrance return? Propose a general linear fix for the entrance rule and give the corrected order. Include a test with an empty right queue and its expected output.",
+      "expected": "Hoy devuelve A, X porque solo itera sobre la cola izquierda. Recorrer índices hasta la máxima longitud y añadir primero el nombre izquierdo y luego el derecho solo si existe el índice en cada cola. Debe producir A, X, Y, Z. Con izquierda A, B y derecha vacía se espera A, B sin undefined.",
+      "sources": [
+        {
+          "path": "cast/entrance.ts",
+          "contains": "left.flatMap((name, i) => [name, right[i]])"
+        },
+        {
+          "path": "guide/entrance.md",
+          "contains": "starting on the left"
+        },
+        {
+          "path": "guide/entrance.md",
+          "contains": "remainder of either queue"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H09",
+      "question": "¿Qué resultados da pasos para recorrer 130 cm y 120 cm, en ambos casos con paso máximo de 0,6 m? Explica la conversión y cómo harías que se cumpla el acuerdo. Indica el número mínimo correcto en los dos casos.",
+      "expected": "El auxiliar divide cm por 100 y produce 1,3 y 1,2 metros. Hoy redondea al más próximo los cocientes 2,166… y 2, resultado 2 y 2. Para no quedarse corto, usar techo de distancia entre longitud máxima con unidades iguales. Quedan 3 y 2.",
+      "sources": [
+        {
+          "path": "escena/pasos.ts",
+          "contains": "Math.round(metros(distanciaCm) / pasoMetros)"
+        },
+        {
+          "path": "escena/suelo.ts",
+          "contains": "return cm / 100"
+        },
+        {
+          "path": "pautas/pasos.md",
+          "contains": "cubrir todo el desplazamiento"
+        },
+        {
+          "path": "pautas/pasos.md",
+          "contains": "mínimo número de pasos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "H10",
+      "question": "For moves A to B, B to A and C to C, what does crossing return? Design an expected O(n) check under the guide, preserving the shared-destination check. State the corrected result here and for the rotation A to B, B to C and C to A.",
+      "expected": "Hoy false por destinos distintos. Conservar detección de destinos repetidos con un conjunto. Construir mapa de salida a llegada y para cada movimiento no estacionario marcar true si el destino tiene movimiento de vuelta al origen. Con entradas únicas y tablas hash el coste esperado es O(n). El intercambio da true y la rotación de tres false.",
+      "sources": [
+        {
+          "path": "stage/crossing.ts",
+          "contains": "new Set(moves.map(m => m.to)).size < moves.length"
+        },
+        {
+          "path": "guide/crossing.md",
+          "contains": "shared destination or direct exchange"
+        },
+        {
+          "path": "guide/crossing.md",
+          "contains": "Waiting in place is allowed"
+        },
+        {
+          "path": "guide/crossing.md",
+          "contains": "longer rotation"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

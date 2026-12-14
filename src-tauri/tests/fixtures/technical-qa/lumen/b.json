@@ -1,0 +1,327 @@
+{
+  "files": {
+    "repo/barra/pantalla.ts": "import { lote } from './turnos';\n\nexport function pantalla(turno: number) {\n  const marca = lote(turno);\n  return marca + '-' + String(turno % 100).padStart(2, '0');\n}\n",
+    "repo/barra/turnos.ts": "export function lote(turno: number) {\n  return ['AM', 'PM', 'NT'][Math.floor(turno / 100) % 3];\n}\n",
+    "repo/bar/flavors.ts": "type Extra = { name: string; pumps: number };\n\nexport function syrup(extras: Extra[]) {\n  const amounts = new Map<string, number>();\n  for (const e of extras) amounts.set(e.name, e.pumps);\n  return [...amounts.entries()];\n}\n",
+    "notes/rules/flavors.md": "# Syrup ticket · approved\n\nPrint one pair per syrup in order of first request. Names are ASCII words. Use lowercase names and add the pumps from repeated requests regardless of case.\n",
+    "repo/barra/tazas.ts": "export function admiteTaza(tapa: boolean, ml: number, propia: boolean) {\n  return propia && (tapa || ml < 250);\n}\n",
+    "notes/manual/tazas.md": "# Taza del cliente · norma vigente\n\nAceptar únicamente tazas propias, con tapa y con capacidad entre 200 y 400 ml, ambos incluidos.\n",
+    "notes/ideas/tazas.md": "# Taza del cliente · propuesta sin aprobar\n\nAceptar cualquier taza propia de hasta 300 ml incluidos aunque venga sin tapa.\n",
+    "repo/bar/drawer.ts": "export function change(coins: number[], due: number) {\n  const used: number[] = [];\n  for (const coin of coins) {\n    if (coin > due) continue;\n    due -= coin;\n    used.push(coin);\n    if (!due) break;\n  }\n  return { used, due };\n}\n",
+    "repo/barra/leche.ts": "import { tandas } from './jarra';\n\nexport function sobrante(tazas: number, porTaza: number) {\n  const consumo = tazas * porTaza;\n  return tandas(consumo) * 450 - consumo;\n}\n",
+    "repo/barra/jarra.ts": "export function tandas(ml: number) {\n  return Math.round(ml / 450);\n}\n",
+    "notes/manual/leche.md": "# Leche por tanda · criterio aprobado\n\nCada tanda aporta exactamente 450 ml utilizables. Preparar el menor número entero de tandas que cubra el consumo total del pedido, incluido el caso de cero consumo. Se puede combinar el contenido de varias tandas.\n",
+    "repo/bar/tip.ts": "export function tips(total: number, trainees: boolean[]) {\n  const n = trainees.filter(x => !x).length;\n  return trainees.map(x => x ? 0 : Math.floor(total / n));\n}\n",
+    "notes/rules/tip.md": "# Shift tips · approved\n\nFor shifts with at least one regular employee, divide all cents equally among regular employees. Give the leftover cents one at a time to the earliest regular employees on the list. Trainees get zero.\n",
+    "repo/barra/demora.ts": "type Orden = { apertura: string; estado: string; esperaSeg: number };\n\nexport function demora(ordenes: Orden[]) {\n  return ordenes.reduce((tope, o) => Math.max(tope, o.esperaSeg), 0);\n}\n",
+    "notes/manual/demora.md": "# Demora en barra · aprobado\n\nUsar el percentil 90 de espera en segundos de pedidos en estado entregado abiertos durante la semana UTC, de lunes a domingo. Aceptar esperas de cero o más. En la lista ascendente tomar la posición contando desde uno obtenida al redondear hacia arriba el 90 % del tamaño. Sin pedidos válidos indicar sin muestra.\n",
+    "repo/bar/stations.ts": "export function workloads(minutes: number[]) {\n  const loads = [0, 0];\n  minutes.forEach((time, index) => loads[index % 2] += time);\n  return loads;\n}\n",
+    "notes/rules/stations.md": "# Two counters · approved\n\nBoth counters start empty. Assign each drink in arrival order to the counter with the lower total time already assigned. Break ties in favor of counter zero. Return the final assigned minutes per counter.\n",
+    "repo/barra/reserva.ts": "type Linea = { grano: string; gramos: number };\n\nexport function reservar(stock: Map<string, number>, pedido: Linea[]) {\n  for (const item of pedido) {\n    const quedan = stock.get(item.grano) ?? 0;\n    if (quedan < item.gramos) return false;\n    stock.set(item.grano, quedan - item.gramos);\n  }\n  return true;\n}\n",
+    "notes/manual/reserva.md": "# Reserva de café · acuerdo\n\nLas cantidades solicitadas son enteros positivos. Puede haber varias líneas del mismo grano. La reserva completa descuenta las cantidades solicitadas y devuelve verdadero. Si falta algún grano o no alcanza, devolver falso conservando intacto todo el inventario.\n",
+    "repo/bar/board.ts": "type Ticket = { id: string; revision: number; status: string };\n\nexport function refresh(board: Map<string, Ticket>, event: Ticket) {\n  board.set(event.id, event);\n  return event.status;\n}\n",
+    "notes/rules/board.md": "# Status board · approved\n\nFor each ticket apply the first revision received, including revision zero. Later apply only strictly newer revisions, even if a duplicate arrives with different content. Always return the status visible on the board after handling that event.\n"
+  },
+  "cases": [
+    {
+      "id": "U01",
+      "question": "Para los turnos 99, 100, 207 y 301, ¿qué textos exactos muestra pantalla? Explica cómo obtiene el lote en cada centena y cómo representa el resto.",
+      "expected": "El auxiliar usa la parte entera de turno entre cien módulo tres para elegir AM, PM, NT y reinicia en AM. Se concatena guion y resto módulo cien con relleno hasta dos cifras. Devuelve AM-99, PM-00, NT-07 y AM-01.",
+      "sources": [
+        {
+          "path": "barra/pantalla.ts",
+          "contains": "lote(turno)"
+        },
+        {
+          "path": "barra/pantalla.ts",
+          "contains": "String(turno % 100).padStart"
+        },
+        {
+          "path": "barra/turnos.ts",
+          "contains": "Math.floor(turno / 100) % 3"
+        },
+        {
+          "path": "barra/turnos.ts",
+          "contains": "AM"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "U02",
+      "question": "A ticket requests Mint 2, vanilla 1, mint 3, then Mint 1. Which pairs does syrup return and in what order? Design a single pass over requests to implement the approved ticket. Give a regression test with these requests and the exact expected pairs.",
+      "expected": "El mapa actual distingue la caja y al sobrescribir no cambia la posición. Hoy devuelve Mint 1, vanilla 1, mint 3. En una pasada usar la clave en minúsculas y acumular al valor previo o cero, manteniendo el orden de primera inserción. Con esos datos se esperan mint 6, vanilla 1.",
+      "sources": [
+        {
+          "path": "bar/flavors.ts",
+          "contains": "new Map"
+        },
+        {
+          "path": "bar/flavors.ts",
+          "contains": "amounts.set(e.name, e.pumps)"
+        },
+        {
+          "path": "bar/flavors.ts",
+          "contains": "[...amounts.entries()]"
+        },
+        {
+          "path": "rules/flavors.md",
+          "contains": "order of first request"
+        },
+        {
+          "path": "rules/flavors.md",
+          "contains": "lowercase names"
+        },
+        {
+          "path": "rules/flavors.md",
+          "contains": "add the pumps"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U03",
+      "question": "Todas las tazas son propias. Una de 240 ml viene sin tapa, otra de 300 ml sin tapa y otra de 400 ml con tapa. ¿Qué decisiones toma admiteTaza? Aplica también la norma vigente y la propuesta pendiente y justifica las tres series.",
+      "expected": "Código sí, no, sí porque exige tapa o menos de 250. Vigente no, no, sí porque se exige tapa y capacidad de 200 a 400 inclusive. Propuesta sí, sí, no porque acepta sin tapa y el máximo inclusivo es 300.",
+      "sources": [
+        {
+          "path": "barra/tazas.ts",
+          "contains": "propia && (tapa || ml < 250)"
+        },
+        {
+          "path": "manual/tazas.md",
+          "contains": "con tapa"
+        },
+        {
+          "path": "manual/tazas.md",
+          "contains": "200 y 400 ml"
+        },
+        {
+          "path": "ideas/tazas.md",
+          "contains": "hasta 300 ml incluidos"
+        },
+        {
+          "path": "ideas/tazas.md",
+          "contains": "sin tapa"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "U04",
+      "question": "With 60 cents due, call change independently on [50, 30, 30, 5] and [30, 30, 50, 5]. What objects come back? Explain why the two orders differ even though both drawers contain an exact combination.",
+      "expected": "Devuelve {used:[50,5],due:5} y {used:[30,30],due:0}. Consume en el orden de entrada sin deshacer elecciones. Tras 50 faltan 10 y omite ambos 30 por excederlo, luego toma 5. Con los 30 primero alcanza cero y corta.",
+      "sources": [
+        {
+          "path": "bar/drawer.ts",
+          "contains": "for (const coin of coins)"
+        },
+        {
+          "path": "bar/drawer.ts",
+          "contains": "coin > due"
+        },
+        {
+          "path": "bar/drawer.ts",
+          "contains": "due -= coin"
+        },
+        {
+          "path": "bar/drawer.ts",
+          "contains": "used.push(coin)"
+        },
+        {
+          "path": "bar/drawer.ts",
+          "contains": "if (!due) break"
+        },
+        {
+          "path": "bar/drawer.ts",
+          "contains": "return { used, due }"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "U05",
+      "question": "En pedidos de tres y de cuatro tazas de 150 ml cada una, ¿qué sobrante calcula el programa y por qué? Corrige el cálculo de tandas para cumplir el criterio de leche. Da los sobrantes corregidos para ambos casos y para cero tazas.",
+      "expected": "Consumos 450 y 600 ml. Redondear al entero más próximo da una tanda en ambos. El llamador resta el consumo a la producción y da 0 y -150 ml. Usar techo del consumo entre 450. Para tres, cuatro y cero tazas salen una, dos y cero tandas y sobran 0, 300 y 0 ml.",
+      "sources": [
+        {
+          "path": "barra/leche.ts",
+          "contains": "tazas * porTaza"
+        },
+        {
+          "path": "barra/leche.ts",
+          "contains": "tandas(consumo) * 450 - consumo"
+        },
+        {
+          "path": "barra/jarra.ts",
+          "contains": "Math.round(ml / 450)"
+        },
+        {
+          "path": "manual/leche.md",
+          "contains": "450 ml"
+        },
+        {
+          "path": "manual/leche.md",
+          "contains": "menor número entero"
+        },
+        {
+          "path": "manual/leche.md",
+          "contains": "cero consumo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U06",
+      "question": "The shift has a trainee, a regular, a trainee, a regular and a regular, in that order. With 101 cents, what does tips allocate to each person and what does the approved split allocate? Account for the full difference.",
+      "expected": "Hay tres regulares. El código trunca a 33 y da [0,33,0,33,33], total 99. El acuerdo reparte los dos céntimos restantes entre los dos primeros regulares. Da [0,34,0,34,33], total 101.",
+      "sources": [
+        {
+          "path": "bar/tip.ts",
+          "contains": "trainees.filter(x => !x).length"
+        },
+        {
+          "path": "bar/tip.ts",
+          "contains": "x ? 0 : Math.floor(total / n)"
+        },
+        {
+          "path": "rules/tip.md",
+          "contains": "leftover cents"
+        },
+        {
+          "path": "rules/tip.md",
+          "contains": "earliest regular employees"
+        },
+        {
+          "path": "rules/tip.md",
+          "contains": "Trainees get zero"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "U07",
+      "question": "¿Se puede dar el percentil 90 real de demora en barra de la semana del 7 al 13 de septiembre de 2026 con la nota y la función demora? Explica qué devuelve hoy y cómo obtendrías la cifra aprobada a partir de pedidos reales, incluso si no hubiera muestra válida.",
+      "expected": "Faltan pedidos observados. Hoy calcula el máximo entre cero y las esperas, sin filtrar. Seleccionar pedidos entregados abiertos entre el 7 y el 13 inclusive de septiembre de 2026 UTC con esperas no negativas. Ordenar esperas crecientes y tomar en segundos la posición desde uno techo de 0,90 por el número válido. Si no hay ninguno indicar sin muestra.",
+      "sources": [
+        {
+          "path": "barra/demora.ts",
+          "contains": "Math.max(tope, o.esperaSeg), 0"
+        },
+        {
+          "path": "manual/demora.md",
+          "contains": "segundos"
+        },
+        {
+          "path": "manual/demora.md",
+          "contains": "estado entregado"
+        },
+        {
+          "path": "manual/demora.md",
+          "contains": "semana UTC"
+        },
+        {
+          "path": "manual/demora.md",
+          "contains": "cero o más"
+        },
+        {
+          "path": "manual/demora.md",
+          "contains": "contando desde uno"
+        },
+        {
+          "path": "manual/demora.md",
+          "contains": "sin muestra"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U08",
+      "question": "Five drinks arrive with prep times [8, 2, 3, 3, 4] minutes. Which workloads does the current function produce? Give a constant-space implementation of the counter rule and trace each chosen counter and the final totals after the change.",
+      "expected": "Hoy alterna por índice y da [15,5]. Mantener dos acumuladores inicialmente cero y actualizar el primero si es menor o igual al segundo, el segundo en caso contrario. Elegir 0,1,1,1,0 porque antes de la quinta bebida hay empate a ocho. Resultado [12,8].",
+      "sources": [
+        {
+          "path": "bar/stations.ts",
+          "contains": "loads = [0, 0]"
+        },
+        {
+          "path": "bar/stations.ts",
+          "contains": "loads[index % 2] += time"
+        },
+        {
+          "path": "rules/stations.md",
+          "contains": "arrival order"
+        },
+        {
+          "path": "rules/stations.md",
+          "contains": "lower total time"
+        },
+        {
+          "path": "rules/stations.md",
+          "contains": "ties in favor of counter zero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U09",
+      "question": "Hay 40 g de A y 20 g de B. El pedido pide 25 g de A, 10 g de B y 20 g de A, en ese orden. ¿Qué devuelve reservar y cómo queda el inventario? Propón una solución general y una prueba de regresión con esas entradas, retorno y stock final esperados.",
+      "expected": "Hoy descuenta antes de acabar la validación y al fallar la última línea devuelve false con A=15 y B=10 g. Acumular por grano, validar todos los totales contra stock contando ausencias como cero y solo si alcanzan descontar todos y devolver true. Con ese pedido A suma 45, debe devolver false manteniendo A=40 y B=20 g.",
+      "sources": [
+        {
+          "path": "barra/reserva.ts",
+          "contains": "stock.get(item.grano) ?? 0"
+        },
+        {
+          "path": "barra/reserva.ts",
+          "contains": "quedan < item.gramos"
+        },
+        {
+          "path": "barra/reserva.ts",
+          "contains": "stock.set(item.grano, quedan - item.gramos)"
+        },
+        {
+          "path": "manual/reserva.md",
+          "contains": "varias líneas"
+        },
+        {
+          "path": "manual/reserva.md",
+          "contains": "descuenta"
+        },
+        {
+          "path": "manual/reserva.md",
+          "contains": "intacto todo el inventario"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "U10",
+      "question": "An empty board receives ticket X events (0, new), (2, ready), (1, brewing), (2, cancelled). What does refresh return after each event? Explain how to enforce the board rule for any tickets, giving the corrected returns and final revision and status for X.",
+      "expected": "Hoy reemplaza y devuelve el estado entrante siempre, así que da new, ready, brewing, cancelled. Consultar por id, escribir si no hay ticket o si la revisión entrante es estrictamente mayor y devolver el estado almacenado. Da new, ready, ready, ready. X queda en revisión 2 y ready.",
+      "sources": [
+        {
+          "path": "bar/board.ts",
+          "contains": "board.set(event.id, event)"
+        },
+        {
+          "path": "bar/board.ts",
+          "contains": "return event.status"
+        },
+        {
+          "path": "rules/board.md",
+          "contains": "including revision zero"
+        },
+        {
+          "path": "rules/board.md",
+          "contains": "only strictly newer revisions"
+        },
+        {
+          "path": "rules/board.md",
+          "contains": "status visible"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

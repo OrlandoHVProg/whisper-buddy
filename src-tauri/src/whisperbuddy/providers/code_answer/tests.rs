@@ -22,6 +22,67 @@ fn parse(p: &ProviderPrompt, v: &Value) -> Result<String, Rejection> {
 }
 
 #[test]
+fn trace_before_fixes_and_keep_notes_in_scope() {
+    let mut p = prompt(Mode::Design);
+    prepare(&mut p);
+    assert!(p
+        .instructions
+        .contains("Trace Git with bugs before rules or fixes"));
+    assert!(p.instructions.contains("Drafts never bind"));
+    assert!(p.instructions.contains("Imports alone prove nothing"));
+    let sc = schema(&p);
+    assert!(sc["properties"]["actual"]["description"]
+        .as_str()
+        .unwrap()
+        .contains("original outputs"));
+    assert!(sc["properties"]["verification"]["description"]
+        .as_str()
+        .unwrap()
+        .contains("corrected results only"));
+    p.flash_mode = Some(Mode::Trace);
+    p.evidence["question"] = json!("What does fee(12) return?");
+    prepare(&mut p);
+    assert!(p.instructions.contains("code alone omit decisions"));
+    let mut trace = json!({"actual":[{"fact":"It returns zero.","refs":["S2.1"]}]});
+    assert!(!schema(&p)["required"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("decisions")));
+    assert!(parse(&p, &trace).is_ok());
+    trace["decisions"] = json!([{"fact":"A rule","refs":["S2.1"],"outcomes":"4"}]);
+    assert_eq!(parse(&p, &trace), Err(Rejection::WrongKind));
+    trace.as_object_mut().unwrap().remove("decisions");
+    p.evidence["question"] = json!("¿Cuánto devuelve fee(12) según el acuerdo aprobado?");
+    prepare(&mut p);
+    assert!(p.instructions.contains("Apply each rule separately"));
+    assert!(schema(&p)["required"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("decisions")));
+    assert_eq!(parse(&p, &trace), Err(Rejection::Shape));
+}
+
+#[test]
+fn empty_gap_labels_do_not_hide_limits_or_replace_code_evidence() {
+    let p = prompt(Mode::Design);
+    let mut v = response();
+    for msg in [
+        "No missing evidence.",
+        "  NONE ",
+        "N/A",
+        "No falta información.",
+    ] {
+        v["missing"] = json!(msg);
+        assert_eq!(parse(&p, &v), parse(&p, &response()));
+    }
+    v["missing"] = json!("No falta información de tarifas. Falta el registro de cobros.");
+    assert!(parse(&p, &v).unwrap().contains("Falta el registro"));
+    v["actual"] = json!([]);
+    v["missing"] = json!("No missing evidence.");
+    assert_eq!(parse(&p, &v), Err(Rejection::MissingRefs));
+}
+
+#[test]
 fn refs_are_typed_and_attached_only_to_supported_facts() {
     let mut p = prompt(Mode::Design);
     prepare(&mut p);
@@ -373,9 +434,18 @@ fn empirical_methods_need_filtering_criteria_without_fabricated_observations() {
         assert!(flash_code::measurement(&p), "{q}");
         assert!(p.instructions.contains("observations"));
         let sc = schema(&p);
-        assert!(sc["required"].as_array().unwrap().contains(&json!("missing")));
-        assert!(!sc["required"].as_array().unwrap().contains(&json!("witness")));
-        assert!(sc["properties"]["missing"]["description"].as_str().unwrap().contains("observations"));
+        assert!(sc["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("missing")));
+        assert!(!sc["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("witness")));
+        assert!(sc["properties"]["missing"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("observations"));
         assert!(!p.instructions.contains("Example only"));
         assert!(schema(&p)["properties"]["proposal"]["description"]
             .as_str()

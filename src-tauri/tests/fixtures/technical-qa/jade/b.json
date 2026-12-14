@@ -1,0 +1,267 @@
+{
+  "files": {
+    "repo/lector/extracto.ts": "export function extracto(texto: string, a: number, b: number) {\n  return texto.slice(a, b).trim().replace(/ +/g, ' ');\n}\n",
+    "repo/reader/spread.ts": "import { pair } from './binding';\n\nexport function spread(page: number, total: number) {\n  return pair(page).filter(n => n <= total);\n}\n",
+    "repo/reader/binding.ts": "export function pair(page: number) {\n  const first = page % 2 === 0 ? page - 1 : page;\n  return [first, first + 1];\n}\n",
+    "notes/rules/spread.md": "# Book spreads · approved\n\nPages start at 1. Show the cover page 1 alone. From page 2 on, show each even page with the following odd page in that order. Hide any page beyond the last one.\n",
+    "repo/lector/marcas.ts": "export function verMarca(propia: boolean, compartida: boolean, archivada: boolean) {\n  return propia || compartida && !archivada;\n}\n",
+    "notes/criterios/marcas.md": "# Visibilidad de marcas · vigente\n\nEn la lectura normal se ven todas las marcas propias y compartidas que estén sin archivar. Ocultar las archivadas a todos.\n",
+    "notes/ideas/marcas.md": "# Visibilidad de marcas · borrador\n\nEn lectura normal, enseñar solo las marcas propias sin archivar. Mover las compartidas ajenas a un panel aparte.\n",
+    "repo/reader/chapters.ts": "export function chapterList(ids: string[]) {\n  return ids.sort();\n}\n",
+    "notes/rules/chapters.md": "# Chapter list · approved\n\nSort chapter identifiers by increasing numeric suffix. Preserve input order for equal numbers and leave the original list untouched. Each identifier is a lowercase c followed by one to six decimal digits.\n",
+    "repo/lector/linea.ts": "import { avance } from './tipos';\n\nexport function ancho(linea: string) {\n  let columna = 0;\n  for (const signo of linea) columna += avance(signo);\n  return columna;\n}\n",
+    "repo/lector/tipos.ts": "export function avance(signo: string) {\n  return signo === '\\t' ? 4 : 1;\n}\n",
+    "notes/criterios/linea.md": "# Tabulaciones en texto monoespaciado · aprobado\n\nEn líneas de caracteres ASCII imprimibles y tabulaciones, cada carácter imprimible ocupa una columna. Se parte de cero. Cada tabulador salta al múltiplo de cuatro estrictamente siguiente.\n",
+    "repo/reader/pace.ts": "type Reading = { end: string; words: number; activeSec: number; demo: boolean };\n\nexport function wordsRead(log: Reading[]) {\n  return log.reduce((sum, item) => sum + item.words, 0);\n}\n",
+    "notes/rules/pace.md": "# Reading pace · approved\n\nAggregate reading speed by UTC month of session end. Include non-demo sessions with positive active seconds. Divide total words by total active minutes. Report words per minute or unavailable if the denominator is zero.\n",
+    "repo/lector/ancla.ts": "export function moverMarca(indice: number, inicio: number, borrados: number) {\n  return indice >= inicio ? indice - borrados : indice;\n}\n",
+    "notes/criterios/ancla.md": "# Marcadores al borrar texto · vigente\n\nUna marca es un índice de posición entre caracteres. Si queda dentro del fragmento suprimido, debe anclarse en el comienzo del hueco. Mantener las posiciones anteriores y desplazar las posteriores por la longitud eliminada.\n",
+    "repo/reader/volume.ts": "export function canDownload(owned: boolean, preview: boolean, wifi: boolean) {\n  return wifi && (owned || preview);\n}\n",
+    "notes/rules/volume.md": "# Offline reading · approved\n\nFull books may be downloaded only by owners over Wi-Fi. Free previews may be downloaded by anyone over any connection.\n",
+    "repo/lector/indice.ts": "export function paginas(hojas: string[], termino: string) {\n  return hojas.filter(h => h.includes(termino)).length;\n}\n",
+    "notes/criterios/indice.md": "# Páginas que citan un término · aprobado\n\nContar páginas que contengan al menos una vez la palabra completa solicitada, sin distinguir mayúsculas. Cada palabra consiste en una secuencia maximal de letras de la A a la Z, en mayúsculas o minúsculas. El término es una palabra válida.\n",
+    "repo/reader/shelf.ts": "export function shelf(events: string[]) {\n  const marks = new Set<string>();\n  for (const page of events) {\n    if (!marks.delete(page)) marks.add(page);\n  }\n  return [...marks].slice(-2);\n}\n"
+  },
+  "cases": [
+    {
+      "id": "T01",
+      "question": "Imagina el texto \"A sol mar B\" con tres espacios entre sol y mar y uno en las demás separaciones. ¿Qué cadenas produce extracto con (1, -1), (-5, -1) y (7, 4)? Explica cómo afectan los índices negativos, el orden de los extremos y los espacios.",
+      "expected": "Hay 13 posiciones. Las dos primeras llamadas toman [1,12) y [8,12), excluyendo el último carácter. Se recortan los extremos y se reducen espacios internos repetidos a uno. Resultan \"sol mar\", \"mar\" y la cadena vacía porque slice no invierte los índices.",
+      "sources": [
+        {
+          "path": "lector/extracto.ts",
+          "contains": "texto.slice(a, b).trim().replace"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "T02",
+      "question": "A book has six pages. What arrays does spread show when I jump to pages 1, 3 and 6? Explain a general fix to the pairing logic that respects the cover and avoids phantom pages. Give the new arrays too.",
+      "expected": "Hoy el auxiliar empieza en impar y el llamador filtra por el total. Da [1,2], [3,4], [5,6]. Devolver [1] en la portada, en las demás empezar en el par menor o igual y añadir el siguiente impar, conservando el filtro superior. Resulta [1], [2,3], [6].",
+      "sources": [
+        {
+          "path": "reader/spread.ts",
+          "contains": "pair(page).filter(n => n <= total)"
+        },
+        {
+          "path": "reader/binding.ts",
+          "contains": "page % 2 === 0 ? page - 1 : page"
+        },
+        {
+          "path": "reader/binding.ts",
+          "contains": "[first, first + 1]"
+        },
+        {
+          "path": "rules/spread.md",
+          "contains": "cover page 1 alone"
+        },
+        {
+          "path": "rules/spread.md",
+          "contains": "even page"
+        },
+        {
+          "path": "rules/spread.md",
+          "contains": "beyond the last one"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T03",
+      "question": "En la vista normal, ¿qué haría verMarca con una marca propia archivada, una ajena compartida sin archivar y una propia sin archivar? Contrasta las tres decisiones con la regla vigente y el borrador, y explica las diferencias.",
+      "expected": "Código sí, sí, sí. El archivo solo condiciona la rama compartida por la prioridad de &&. Vigente no, sí, sí porque excluye toda marca archivada. Borrador no, no, sí porque además solo muestra las propias.",
+      "sources": [
+        {
+          "path": "lector/marcas.ts",
+          "contains": "propia || compartida && !archivada"
+        },
+        {
+          "path": "criterios/marcas.md",
+          "contains": "propias y compartidas"
+        },
+        {
+          "path": "criterios/marcas.md",
+          "contains": "Ocultar las archivadas"
+        },
+        {
+          "path": "ideas/marcas.md",
+          "contains": "solo las marcas propias sin archivar"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "T04",
+      "question": "Pass c2, c10, c02, c1 in that order to chapterList. What happens to the result and the caller’s list? Describe a compliant sort and a regression test with this input asserting both arrays after the fix.",
+      "expected": "Hoy el sort sin comparador ordena por cadenas y muta el original. Ambos quedan c02,c1,c10,c2. Ordenar una copia de forma estable comparando numéricamente los sufijos sin c. La prueba con esos datos espera c1,c2,c02,c10 y original c2,c10,c02,c1, conservando el empate.",
+      "sources": [
+        {
+          "path": "reader/chapters.ts",
+          "contains": "ids.sort()"
+        },
+        {
+          "path": "rules/chapters.md",
+          "contains": "numeric suffix"
+        },
+        {
+          "path": "rules/chapters.md",
+          "contains": "Preserve input order"
+        },
+        {
+          "path": "rules/chapters.md",
+          "contains": "original list untouched"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T05",
+      "question": "La línea consta de dos letras, un tabulador y otra letra. ¿Cuánto devuelve ancho y cuánto debería devolver? Explica cómo adaptar avance y su llamada para cumplir la pauta. Añade una prueba con un tabulador situado justo en una parada, con entrada y salida.",
+      "expected": "Hoy suma 2+4+1=7 y debe dar 5. Pasar la columna acumulada a avance, devolver 4 menos el resto de dividirla entre 4 si es tabulador, uno en los demás casos. Por ejemplo cuatro letras y un tabulador deben dar 8, sin detenerse en 4.",
+      "sources": [
+        {
+          "path": "lector/linea.ts",
+          "contains": "columna = 0"
+        },
+        {
+          "path": "lector/linea.ts",
+          "contains": "columna += avance(signo)"
+        },
+        {
+          "path": "lector/tipos.ts",
+          "contains": "? 4 : 1"
+        },
+        {
+          "path": "criterios/linea.md",
+          "contains": "ocupa una columna"
+        },
+        {
+          "path": "criterios/linea.md",
+          "contains": "múltiplo de cuatro estrictamente siguiente"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T06",
+      "question": "Can we report the actual reading pace for August 2026 from wordsRead and the pace decision? Explain what is currently computed and how to obtain the approved figure from session logs, including eligibility, units and the empty case.",
+      "expected": "Faltan registros observados. Hoy suma palabras de todas las entradas sin considerar tiempo ni filtros. Tomar las sesiones no demo terminadas en agosto de 2026 UTC con segundos activos positivos. Dividir la suma de palabras entre la suma de segundos activos dividida por 60, en palabras por minuto. Sin tiempo válido indicar no disponible.",
+      "sources": [
+        {
+          "path": "reader/pace.ts",
+          "contains": "log.reduce"
+        },
+        {
+          "path": "reader/pace.ts",
+          "contains": "sum + item.words"
+        },
+        {
+          "path": "rules/pace.md",
+          "contains": "UTC month of session end"
+        },
+        {
+          "path": "rules/pace.md",
+          "contains": "non-demo sessions"
+        },
+        {
+          "path": "rules/pace.md",
+          "contains": "total active minutes"
+        },
+        {
+          "path": "rules/pace.md",
+          "contains": "unavailable"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T07",
+      "question": "Se borran cinco caracteres desde el índice 8. Para marcas en 6, 8, 10, 13 y 17, ¿qué calcula moverMarca y qué debería calcular? Propón una regla general que evite mover una marca demasiado a la izquierda.",
+      "expected": "Hoy resta cinco a todas las marcas desde ocho, dando 6,3,5,8,12. Si está antes, dejarla. A partir del inicio usar el mayor entre el inicio y el índice menos la longitud del borrado. Se obtiene 6,8,8,8,12.",
+      "sources": [
+        {
+          "path": "lector/ancla.ts",
+          "contains": "indice >= inicio ? indice - borrados : indice"
+        },
+        {
+          "path": "criterios/ancla.md",
+          "contains": "comienzo del hueco"
+        },
+        {
+          "path": "criterios/ancla.md",
+          "contains": "posiciones anteriores"
+        },
+        {
+          "path": "criterios/ancla.md",
+          "contains": "desplazar las posteriores"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T08",
+      "question": "Compare canDownload and the approved offline rule for a free preview on mobile data by a non-owner, a full book on mobile data by its owner, and that same full book over Wi-Fi. Which decisions differ and why?",
+      "expected": "El código requiere wifi incluso para muestras y luego propiedad o muestra. Da no, no, sí. El acuerdo permite muestras sin restricción de conexión y exige propiedad y wifi para libros completos. Da sí, no, sí. Solo cambia la muestra.",
+      "sources": [
+        {
+          "path": "reader/volume.ts",
+          "contains": "wifi && (owned || preview)"
+        },
+        {
+          "path": "rules/volume.md",
+          "contains": "only by owners over Wi-Fi"
+        },
+        {
+          "path": "rules/volume.md",
+          "contains": "anyone over any connection"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "T09",
+      "question": "Busco \"rio\" en cuatro páginas con los textos \"diario\", \"rio,rio\", \"RIO\" y \"prioridad\". ¿Cuántas cuenta paginas ahora y según el criterio del índice? Identifica cuáles y explica un algoritmo válido para cualquier término permitido.",
+      "expected": "La subcadena exacta aparece en diario, rio,rio y prioridad, tres páginas. La palabra completa aparece en la segunda y la tercera, dos páginas. Extraer secuencias máximas de letras ASCII de cada hoja, comparar sin distinguir caja con el término y contar la hoja una sola vez si alguna coincide.",
+      "sources": [
+        {
+          "path": "lector/indice.ts",
+          "contains": "hojas.filter(h => h.includes(termino)).length"
+        },
+        {
+          "path": "criterios/indice.md",
+          "contains": "palabra completa"
+        },
+        {
+          "path": "criterios/indice.md",
+          "contains": "sin distinguir mayúsculas"
+        },
+        {
+          "path": "criterios/indice.md",
+          "contains": "secuencia maximal"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T10",
+      "question": "The page events are A, B, C, B, D, B, A in sequence. What is the full iteration order of marks immediately before shelf returns, and what array reaches the caller? Explain how removing and later restoring B affects the order.",
+      "expected": "Cada suceso borra la página si está o la añade al final si no estaba. El primer B se elimina y al reinsertarse queda tras D. El último A se borra. Antes de slice están C,D,B y se devuelven D,B por tomar los dos últimos.",
+      "sources": [
+        {
+          "path": "reader/shelf.ts",
+          "contains": "new Set"
+        },
+        {
+          "path": "reader/shelf.ts",
+          "contains": "if (!marks.delete(page)) marks.add(page)"
+        },
+        {
+          "path": "reader/shelf.ts",
+          "contains": "[...marks].slice(-2)"
+        }
+      ],
+      "kind": "code"
+    }
+  ]
+}

@@ -878,6 +878,17 @@ pub(super) fn change_with_test(p: &ProviderPrompt) -> bool {
     p.flash_mode == Some(Mode::Design) && goals.change && goals.verify
 }
 
+// Retrieved notes can be incidental to a code trace. A comparison, in
+// contrast, still needs a decision field even if the answer reports a gap.
+pub(super) fn code_trace_only(p: &ProviderPrompt) -> bool {
+    p.flash_mode == Some(Mode::Trace)
+        && !Objectives::parse(question(p)).compare
+        && !has(&format!(" {} ", words(question(p))), &[
+            " regla", " rule", " draft", " borrador", " vigente", " pauta", " norm",
+            " decisio", " especific", " spec ", " note", " nota", " guide", " guia",
+        ])
+}
+
 pub(super) fn test_plan(p: &ProviderPrompt) -> bool {
     let goals = Objectives::parse(question(p));
     p.flash_mode == Some(Mode::Design) && goals.verify && !goals.change && !goals.measure
@@ -896,8 +907,10 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         .filter(|s| s["kind"] == "git")
         .filter_map(|s| s["text"].as_str());
     review_operations(intent, code, &mut checks);
-    if goals.compare || compare_notes {
+    if goals.compare || (compare_notes && !code_trace_only(p)) {
         checks.push_str("Apply each rule separately to the SAME inputs. Flag missing rules. ");
+    } else if compare_notes {
+        checks.push_str("For code alone omit decisions. ");
     }
     if p.flash_mode != Some(Mode::Design) {
         numeric_cases(intent, &mut checks);
@@ -920,7 +933,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         checks.push_str("Give inputs, preconditions and expected assertions. Never claim execution. ");
         return checks;
     }
-    checks.push_str("Replay the new logic on the same inputs. Preserve type, order and side effects unless asked otherwise. ");
+    checks.push_str("Replay the fix on the same inputs. Preserve other types, order and side effects. ");
     let q = format!(" {} ", words(intent));
     if has(
         &q,
@@ -957,7 +970,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         checks.push_str("Give guard conditions for unchanged cases. ");
     }
     if goals.verify {
-        checks.push_str("Check that the regression case meets the requested condition before deriving its result. ");
+        checks.push_str("Ensure the regression case meets the requested condition. ");
     }
     design_checks(intent, false, &mut checks);
     checks
@@ -1318,7 +1331,7 @@ mod tests {
             assert!(measurement(&p));
             let checks = structured_checks(&p);
             assert!(checks.contains("measurement method"));
-            assert!(!checks.contains("new logic"));
+            assert!(!checks.contains("Replay the fix on the same inputs"));
         }
         let both = structured(
             "Fix the indexing bug. How would you measure the impact?",
@@ -1326,7 +1339,7 @@ mod tests {
         );
         assert!(!measurement(&both));
         let checks = structured_checks(&both);
-        assert!(checks.contains("compute the metric") && checks.contains("new logic"));
+        assert!(checks.contains("compute the metric") && checks.contains("Replay the fix on the same inputs"));
         let tests = structured(
             "Escribe una prueba de regresión para el comparador.",
             Mode::Design,

@@ -1,0 +1,275 @@
+{
+  "files": {
+    "repo/cata/enfriar.ts": "export function reposo(grados: number, umbral: number) {\n  let rondas = 0;\n  while (grados > umbral) {\n    grados = Math.floor((grados + 20) / 2);\n    rondas++;\n  }\n  return { grados, rondas };\n}\n",
+    "repo/panel/pair.ts": "export function panelDelta(before: (number | null)[], after: (number | null)[]) {\n  const x = before.filter((v): v is number => v !== null);\n  const y = after.filter((v): v is number => v !== null);\n  return x.map((v, i) => y[i] - v);\n}\n",
+    "notes/policies/pair.md": "# Paired tasting · approved\n\nThe lists have equal length. Each position represents one taster. Keep after minus before only for positions with both scores present. Preserve the order of tasters and keep scores of zero.\n",
+    "repo/cata/infusion.ts": "import { agua } from './tazas';\n\nexport function gramosPorMesa(tazas: number, gramosLitro: number) {\n  return Math.ceil(agua(tazas) * gramosLitro);\n}\n",
+    "repo/cata/tazas.ts": "export function agua(tazas: number) {\n  return Math.ceil(tazas / 4);\n}\n",
+    "notes/acuerdos/infusion.md": "# Preparación de infusión · acordado\n\nCada taza requiere exactamente un cuarto de litro de agua. Pesar en gramos enteros, redondeando hacia arriba el peso total de hojas una sola vez. No completar el agua hasta litros enteros.\n",
+    "repo/panel/grade.ts": "export function grade(score: number, flaw: boolean) {\n  if (score >= 90) return 'gold';\n  return flaw ? 'hold' : 'silver';\n}\n",
+    "notes/policies/grade.md": "# Tasting grade · approved\n\nHold any sample with a flaw. For flawless samples award gold at 90 points and above or silver below 90.\n",
+    "notes/ideas/grade.md": "# Tasting grade · draft\n\nReturn silver for every flawed sample. Only a flawless sample scoring more than 90 earns gold. All remaining samples receive silver.\n",
+    "repo/bodega/lata.ts": "export function aislar(humedad: number, abierta: boolean) {\n  return abierta && humedad >= 60;\n}\n",
+    "notes/acuerdos/lata.md": "# Aislamiento de latas · vigente\n\nAislar una lata abierta si se supera el 60 % de humedad. Para una cerrada aislar a partir del 75 % incluido.\n",
+    "repo/labels/box.ts": "import { symbol } from './alphabet';\n\nexport function boxLabel(origin: string, slot: number) {\n  return origin.slice(-2).toUpperCase() + symbol(slot);\n}\n",
+    "repo/labels/alphabet.ts": "const letters = 'ACDF';\n\nexport function symbol(slot: number) {\n  return letters[slot % letters.length];\n}\n",
+    "repo/cata/aromas.ts": "export function aromas(etiquetas: string[]) {\n  return [...new Set(etiquetas.map(e => e.toLowerCase()))];\n}\n",
+    "notes/acuerdos/aromas.md": "# Etiquetas de aroma · aprobado\n\nEliminar espacios de los extremos y descartar etiquetas vacías. Considerar equivalentes las variantes de mayúsculas y minúsculas. Mostrar una sola vez la primera grafía recortada de cada aroma, en el orden de su primera aparición.\n",
+    "repo/panel/drift.ts": "type Trial = { time: string; pass: boolean; reading: number; standard: number };\n\nexport function drift(trials: Trial[]) {\n  return trials.reduce((sum, t) => sum + t.reading - t.standard, 0);\n}\n",
+    "notes/policies/drift.md": "# Scale drift · approved\n\nFor each UTC day, use only passing calibration trials. Report the largest absolute difference between reading and standard in grams. Report “not measured” when there are no passing trials.\n",
+    "repo/bodega/muestras.ts": "type Muestra = { id: string; reserva: boolean };\n\nexport function sacar(cola: Muestra[]) {\n  const valida = cola.find(m => !m.reserva);\n  if (valida) cola.shift();\n  return valida?.id ?? null;\n}\n",
+    "notes/acuerdos/muestras.md": "# Salida de muestras · acuerdo\n\nRetirar de la misma cola exclusivamente la primera muestra que no sea de reserva, devolver su id y respetar el orden restante. Si todas son de reserva, conservar la cola y devolver null.\n",
+    "repo/panel/flight.ts": "export function bestFlight(scores: number[], width: number) {\n  let best = 0;\n  for (let i = 0; i + width <= scores.length; i += width) {\n    const total = scores.slice(i, i + width).reduce((a, b) => a + b, 0);\n    best = Math.max(best, total);\n  }\n  return best;\n}\n",
+    "notes/policies/flight.md": "# Tasting flight · approved\n\nUse the greatest sum over any consecutive group of the requested positive integer width. Scores can be negative. Return null if no full group exists.\n"
+  },
+  "cases": [
+    {
+      "id": "I01",
+      "question": "¿Qué objeto devuelve reposo al empezar con 95 grados y umbral 38? Detalla la temperatura tras cada ronda y la condición que pone fin al proceso.",
+      "expected": "Se calcula el suelo de la media con 20 en cada ronda. Desde 95 pasa a 57, 38 y se detiene por exigir temperatura estrictamente mayor que el umbral. Devuelve grados 38 y rondas 2.",
+      "sources": [
+        {
+          "path": "cata/enfriar.ts",
+          "contains": "while (grados > umbral)"
+        },
+        {
+          "path": "cata/enfriar.ts",
+          "contains": "Math.floor((grados + 20) / 2)"
+        },
+        {
+          "path": "cata/enfriar.ts",
+          "contains": "rondas++"
+        },
+        {
+          "path": "cata/enfriar.ts",
+          "contains": "return { grados, rondas }"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "I02",
+      "question": "Before scores are (2, null, 5, 0) and after scores are (4, 9, null, 1). What does panelDelta return? How would you implement paired tasting in one pass so each difference belongs to the right taster? Give the corrected differences.",
+      "expected": "Filtra antes y después por separado, obtiene (2,5,0) y (4,9,1) y al restar resulta (2,4,1). Recorrer índices originales y agregar después menos antes solo donde ambos sean distintos de null, conservando el cero y el orden. Salen (2,1).",
+      "sources": [
+        {
+          "path": "panel/pair.ts",
+          "contains": "before.filter"
+        },
+        {
+          "path": "panel/pair.ts",
+          "contains": "after.filter"
+        },
+        {
+          "path": "panel/pair.ts",
+          "contains": "y[i] - v"
+        },
+        {
+          "path": "policies/pair.md",
+          "contains": "both scores present"
+        },
+        {
+          "path": "policies/pair.md",
+          "contains": "scores of zero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I03",
+      "question": "Con 5 tazas y una dosis de 6 gramos por litro, ¿qué cantidad devuelve gramosPorMesa y qué cambio harías en la función auxiliar de agua para cumplir el acuerdo? Calcula también el peso correcto.",
+      "expected": "agua redondea 5/4 hacia arriba a 2 litros y la función principal redondea el producto, hoy 12 gramos. Devolver tazas/4 sin redondear. Con 1,25 litros se necesitan 7,5 gramos y se pesa el techo de 8 gramos.",
+      "sources": [
+        {
+          "path": "cata/tazas.ts",
+          "contains": "Math.ceil(tazas / 4)"
+        },
+        {
+          "path": "cata/infusion.ts",
+          "contains": "Math.ceil(agua(tazas) * gramosLitro)"
+        },
+        {
+          "path": "acuerdos/infusion.md",
+          "contains": "un cuarto de litro"
+        },
+        {
+          "path": "acuerdos/infusion.md",
+          "contains": "una sola vez"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I04",
+      "question": "Consider a flawed sample scoring 94, a flawless 90 and a flawless 88. What does grade return in order, how does that compare with the approved policy and what would the draft change? Explain the boundaries and the treatment of flaws.",
+      "expected": "Código gold, gold, silver al priorizar 90 o más incluso con defecto. Vigente hold, gold, silver por priorizar el defecto y admitir 90 para gold. Borrador silver, silver, silver porque exige más de 90 sin defecto para gold y cualquier defectuosa pasa a silver.",
+      "sources": [
+        {
+          "path": "panel/grade.ts",
+          "contains": "score >= 90"
+        },
+        {
+          "path": "panel/grade.ts",
+          "contains": "flaw ?"
+        },
+        {
+          "path": "policies/grade.md",
+          "contains": "Hold any sample with a flaw"
+        },
+        {
+          "path": "policies/grade.md",
+          "contains": "90 points and above"
+        },
+        {
+          "path": "ideas/grade.md",
+          "contains": "more than 90"
+        },
+        {
+          "path": "ideas/grade.md",
+          "contains": "silver for every flawed sample"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "I05",
+      "question": "¿Cuándo coincide aislar con el acuerdo de bodega para estas tres latas? Una abierta al 60 % de humedad, otra abierta al 61 % y una cerrada al 75 %. Indica los resultados de ambos criterios en orden.",
+      "expected": "Código sí, sí, no por requerir abierta y humedad mayor o igual a 60. Vigente no, sí, sí por exigir más de 60 para abiertas y 75 incluido para cerradas. Solo coinciden en la segunda.",
+      "sources": [
+        {
+          "path": "bodega/lata.ts",
+          "contains": "abierta && humedad >= 60"
+        },
+        {
+          "path": "acuerdos/lata.md",
+          "contains": "supera el 60 %"
+        },
+        {
+          "path": "acuerdos/lata.md",
+          "contains": "75 % incluido"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "I06",
+      "question": "What exact strings does boxLabel produce for origin \"Kiri\" with slots 5 and 8? Show how it picks the suffix in each case.",
+      "expected": "Toma las dos últimas letras de Kiri y las pasa a RI. El alfabeto ACDF tiene longitud 4. 5 módulo 4 da índice 1, C, y 8 módulo 4 da índice 0, A. Las etiquetas son RIC y RIA.",
+      "sources": [
+        {
+          "path": "labels/box.ts",
+          "contains": "origin.slice(-2).toUpperCase() + symbol(slot)"
+        },
+        {
+          "path": "labels/alphabet.ts",
+          "contains": "letters = 'ACDF'"
+        },
+        {
+          "path": "labels/alphabet.ts",
+          "contains": "slot % letters.length"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "I07",
+      "question": "Las etiquetas son \"Miel\", \"MIEL\", \" Pan \" y \"\" en ese orden. ¿Qué lista produce aromas hoy? Diseña una versión de una pasada conforme a la norma, indicando exactamente la lista corregida.",
+      "expected": "Hoy devuelve miel en minúsculas, pan en minúsculas con un espacio a cada lado y la cadena vacía, al convertir a minúsculas antes de usar Set. Recortar, saltar vacías, usar conjunto de claves en minúscula y emitir la primera forma recortada original de cada clave en orden. Quedan Miel y Pan.",
+      "sources": [
+        {
+          "path": "cata/aromas.ts",
+          "contains": "new Set(etiquetas.map(e => e.toLowerCase()))"
+        },
+        {
+          "path": "acuerdos/aromas.md",
+          "contains": "descartar etiquetas vacías"
+        },
+        {
+          "path": "acuerdos/aromas.md",
+          "contains": "primera grafía recortada"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I08",
+      "question": "Can drift and the policy tell us the actual approved scale drift for 3 May 2026? Explain what the code does and how to calculate the required value from calibration logs, including a day without any eligible records.",
+      "expected": "Faltan los registros observados. Hoy suma errores con signo para todas las pruebas recibidas sin filtrar. Para el 3 de mayo de 2026 UTC seleccionar las que hayan pasado. Calcular el valor absoluto de lectura menos patrón por prueba y tomar el máximo en gramos. Sin pruebas aptas informar not measured.",
+      "sources": [
+        {
+          "path": "panel/drift.ts",
+          "contains": "sum + t.reading - t.standard"
+        },
+        {
+          "path": "policies/drift.md",
+          "contains": "UTC day"
+        },
+        {
+          "path": "policies/drift.md",
+          "contains": "largest absolute difference"
+        },
+        {
+          "path": "policies/drift.md",
+          "contains": "not measured"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I09",
+      "question": "La cola empieza con A de reserva, B normal y C normal. ¿Qué id devuelve sacar y cómo queda la cola tras una llamada? Diseña una corrección que cumpla el acuerdo también cuando todas sean de reserva y da una prueba con entrada, salida y cola final que detecte el fallo original.",
+      "expected": "Hoy find elige B, pero shift elimina A, así que devuelve B y deja B,C. Hallar índice del primer elemento sin reserva y retirarlo de la misma cola con splice o equivalente preservando el orden y devolver el id retirado. Sin candidato devolver null sin mutar. El propio ejemplo sirve de prueba con salida B y cola A,C.",
+      "sources": [
+        {
+          "path": "bodega/muestras.ts",
+          "contains": "cola.find(m => !m.reserva)"
+        },
+        {
+          "path": "bodega/muestras.ts",
+          "contains": "cola.shift()"
+        },
+        {
+          "path": "bodega/muestras.ts",
+          "contains": "valida?.id ?? null"
+        },
+        {
+          "path": "acuerdos/muestras.md",
+          "contains": "misma cola"
+        },
+        {
+          "path": "acuerdos/muestras.md",
+          "contains": "conservar la cola y devolver null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I10",
+      "question": "For scores (1, 8, 7, 0) with width 2, what result does bestFlight give and why? Design a linear-time version with constant extra space under the policy. State the corrected result and address all-negative scores and an input shorter than the width.",
+      "expected": "Hoy solo examina bloques disjuntos de suma 9 y 7 por avanzar de ancho en ancho, y devuelve 9. Si no cabe una ventana, devolver null. Inicializar suma y máximo con la primera ventana completa, incluso si es negativa. Deslizar una posición restando el que sale y sumando el que entra. Actualizar máximo en cada paso. Para el ejemplo gana 8+7 = 15.",
+      "sources": [
+        {
+          "path": "panel/flight.ts",
+          "contains": "i += width"
+        },
+        {
+          "path": "panel/flight.ts",
+          "contains": "scores.slice(i, i + width)"
+        },
+        {
+          "path": "panel/flight.ts",
+          "contains": "Math.max(best, total)"
+        },
+        {
+          "path": "policies/flight.md",
+          "contains": "any consecutive group"
+        },
+        {
+          "path": "policies/flight.md",
+          "contains": "Return null"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

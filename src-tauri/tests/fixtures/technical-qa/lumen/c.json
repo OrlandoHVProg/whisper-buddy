@@ -1,0 +1,236 @@
+{
+  "files": {
+    "repo/paquetes/entrega.ts": "import { blocks } from './peso'\nexport function postage(grams: number, express: boolean) {\n  return 3 + 2 * blocks(grams) + (express ? 5 : 0)\n}\n",
+    "repo/paquetes/peso.ts": "export function blocks(grams: number) {\n  return Math.floor(grams / 250)\n}\n",
+    "repo/paquetes/orden.ts": "export function dispatch(labels: string[]) {\n  return labels.sort((a,b) => Number(a.slice(1)) - Number(b.slice(1)))\n}\n",
+    "repo/paquetes/zona.ts": "export function sector(zip: string) {\n  return String(Number(zip)).slice(0, 2)\n}\n",
+    "repo/paquetes/palet.ts": "export function pack(weights: number[], limit: number) {\n  let total = 0\n  return weights.filter(w => (total += w) <= limit)\n}\n",
+    "repo/paquetes/devolucion.ts": "type Parcel = { sent: string, returned: boolean, voided: boolean }\nexport function returns(rows: Parcel[]) {\n  return rows.filter(r => r.returned).length\n}\n",
+    "notes/reglas/precios.md": "# Porte vigente\npostage cuesta 3 euros fijos más 2 euros por bloque de 250 gramos empezado. Con cero gramos solo se cobra el fijo. El envío exprés añade cinco euros siempre, incluido el peso cero.\n",
+    "notes/reglas/codigo.md": "# Sector vigente\nsector usa los dos primeros caracteres del código de cinco dígitos, incluso con ceros iniciales.\n",
+    "notes/ensayos/sector.md": "# Sector rural en estudio, sin aprobar\nÚnicamente para códigos que empiecen por 00 se propone que sector sea el primer bloque de tres caracteres. El resto mantiene dos.\n",
+    "notes/reglas/retornos.md": "# Indicador de devoluciones aprobado\nreturns debe expresar el porcentaje de envíos no anulados que se devolvieron, según el mes de salida en UTC. Si no hubo envíos válidos se informa sin muestra.\n"
+  },
+  "cases": [
+    {
+      "id": "N01",
+      "kind": "code",
+      "question": "¿Cuánto devuelve postage para 249 g normal, 250 g exprés y 499 g normal? Sigue la llamada a blocks y desglosa las tres operaciones sin cambiar el código.",
+      "expected": "Piso de g/250 (0,1,1). 3+0=3, 3+2+5=10, 3+2=5.",
+      "sources": [
+        {
+          "path": "paquetes/entrega.ts",
+          "contains": "3 + 2 * blocks(grams)"
+        },
+        {
+          "path": "paquetes/entrega.ts",
+          "contains": "express ? 5 : 0"
+        },
+        {
+          "path": "paquetes/peso.ts",
+          "contains": "Math.floor(grams / 250)"
+        }
+      ]
+    },
+    {
+      "id": "N02",
+      "kind": "solution",
+      "question": "Explain the values returned by pack for weights (4,3,1,2) and limit 6. Change it to accept any next item that fits, skipping rejections without reordering or mutating input. Show the corrected load and a test at exact capacity after a rejection.",
+      "expected": "Totals 4,7,8,10, keeps 4. In order add only if total+w<=6. Keeps 4,1 total 5. E.g. 4,3,2 cap 6 gives 4,2.",
+      "sources": [
+        {
+          "path": "paquetes/palet.ts",
+          "contains": "let total = 0"
+        },
+        {
+          "path": "paquetes/palet.ts",
+          "contains": "(total += w) <= limit"
+        }
+      ]
+    },
+    {
+      "id": "N03",
+      "kind": "contrast",
+      "question": "Para 00123, 01007 y 28003, ¿qué devuelve sector? Contrasta cada valor con la regla vigente y la propuesta rural. Explica cuál es vinculante.",
+      "expected": "Actual (12,10,28) por conversión numérica, vigente (00,01,28), estudio (001,01,28) solo 00, aún sin aprobar.",
+      "sources": [
+        {
+          "path": "paquetes/zona.ts",
+          "contains": "String(Number(zip))"
+        },
+        {
+          "path": "paquetes/zona.ts",
+          "contains": ".slice(0, 2)"
+        },
+        {
+          "path": "reglas/codigo.md",
+          "contains": "dos primeros caracteres"
+        },
+        {
+          "path": "reglas/codigo.md",
+          "contains": "ceros iniciales"
+        },
+        {
+          "path": "ensayos/sector.md",
+          "contains": "sin aprobar"
+        },
+        {
+          "path": "ensayos/sector.md",
+          "contains": "tres caracteres"
+        }
+      ]
+    },
+    {
+      "id": "N04",
+      "kind": "solution",
+      "question": "What is the actual return percentage for shipments sent in October 2026? Cite what returns counts now and what the approved metric needs. Give a reproducible procedure with both UTC boundaries and the result for an empty denominator.",
+      "expected": "No observations. Counts returned including voided and any month. Filter nonvoid by sent UTC October 1 inclusive to November 1 exclusive, returned subset divided by eligible times 100. Empty means no sample.",
+      "sources": [
+        {
+          "path": "paquetes/devolucion.ts",
+          "contains": "rows.filter(r => r.returned).length"
+        },
+        {
+          "path": "reglas/retornos.md",
+          "contains": "no anulados"
+        },
+        {
+          "path": "reglas/retornos.md",
+          "contains": "salida en UTC"
+        },
+        {
+          "path": "reglas/retornos.md",
+          "contains": "sin muestra"
+        }
+      ]
+    },
+    {
+      "id": "N05",
+      "kind": "solution",
+      "question": "¿Cómo cambia dispatch el arreglo P10,Q2,P2,R11? Propón una versión sin mutación que ordene por número ascendente y, en empate, por letra ascendente. Calcula el nuevo orden y describe el coste temporal para etiquetas de longitud acotada.",
+      "expected": "sort estable in situ Q2,P2,P10,R11. Ordenar copia, comparar primero número y luego prefijo. P2,Q2,P10,R11. O(n log n) con mergesort o equivalente.",
+      "sources": [
+        {
+          "path": "paquetes/orden.ts",
+          "contains": "labels.sort"
+        },
+        {
+          "path": "paquetes/orden.ts",
+          "contains": "Number(a.slice(1)) - Number(b.slice(1))"
+        }
+      ]
+    },
+    {
+      "id": "N06",
+      "kind": "contrast",
+      "question": "Compare postage with the current fee policy for 0 g express, 1 g standard, 250 g standard and 251 g express. For each, show actual euros and policy euros. Which boundaries cause the difference?",
+      "expected": "Code floor gives 8,3,5,10, policy ceil gives 8,5,5,12. Nonmultiples 1 and 251 undercharged 2.",
+      "sources": [
+        {
+          "path": "paquetes/entrega.ts",
+          "contains": "2 * blocks(grams)"
+        },
+        {
+          "path": "paquetes/entrega.ts",
+          "contains": "express ? 5 : 0"
+        },
+        {
+          "path": "paquetes/peso.ts",
+          "contains": "Math.floor(grams / 250)"
+        },
+        {
+          "path": "reglas/precios.md",
+          "contains": "bloque de 250 gramos empezado"
+        },
+        {
+          "path": "reglas/precios.md",
+          "contains": "incluido el peso cero"
+        }
+      ]
+    },
+    {
+      "id": "N07",
+      "kind": "solution",
+      "question": "¿Qué da sector con 00008 y 90210? Corrígelo según la regla vigente, sin aceptar el borrador, y rechaza con null cualquier entrada distinta de cinco dígitos ASCII. Comprueba los dos códigos y añade una prueba con una letra intermedia.",
+      "expected": "Actual 8 y 90 como texto. Exigir longitud cinco y solo 0-9, devolver primeros dos caracteres sin conversión, 00 y 90. Ej. 00A08 -> null. Excluir propuesta rural.",
+      "sources": [
+        {
+          "path": "paquetes/zona.ts",
+          "contains": "String(Number(zip))"
+        },
+        {
+          "path": "reglas/codigo.md",
+          "contains": "dos primeros caracteres"
+        },
+        {
+          "path": "reglas/codigo.md",
+          "contains": "cinco dígitos"
+        },
+        {
+          "path": "ensayos/sector.md",
+          "contains": "sin aprobar"
+        }
+      ]
+    },
+    {
+      "id": "N08",
+      "kind": "code",
+      "question": "A single array starts as Q7,P7,P12,A1. What does dispatch return on two calls on that same array? Explain tie order, object identity and whether the caller sees a change.",
+      "expected": "A1,Q7,P7,P12 twice. Stable sort preserves Q7 before P7. Same array by reference each call, first changes caller order, second no change.",
+      "sources": [
+        {
+          "path": "paquetes/orden.ts",
+          "contains": "labels.sort"
+        },
+        {
+          "path": "paquetes/orden.ts",
+          "contains": "Number(a.slice(1))"
+        }
+      ]
+    },
+    {
+      "id": "N09",
+      "kind": "solution",
+      "question": "¿Qué cobra postage por 0, 250 y 251 gramos en exprés? Modifica el cálculo para seguir la regla vigente sin afectar al resto de usuarios de blocks. Da los nuevos totales y una prueba de un solo gramo en tarifa normal.",
+      "expected": "Piso (0,1,1) cobra 8,10,10. Reemplazar llamada dentro de postage por ceil(g/250) y mantener suplementos. Ahora 8,10,12 y 1 g normal cuesta 5.",
+      "sources": [
+        {
+          "path": "paquetes/entrega.ts",
+          "contains": "3 + 2 * blocks(grams)"
+        },
+        {
+          "path": "paquetes/entrega.ts",
+          "contains": "express ? 5 : 0"
+        },
+        {
+          "path": "paquetes/peso.ts",
+          "contains": "Math.floor(grams / 250)"
+        },
+        {
+          "path": "reglas/precios.md",
+          "contains": "bloque de 250 gramos empezado"
+        },
+        {
+          "path": "reglas/precios.md",
+          "contains": "incluido el peso cero"
+        }
+      ]
+    },
+    {
+      "id": "N10",
+      "kind": "solution",
+      "question": "Show what pack returns for (2,8,1,0) with limit 4. Replace it with a single pass returning the longest contiguous prefix that fits, stopping at the first rejection. Report the first rejected index or −1, and verify an exact fit followed by a zero. Assume nonnegative weights.",
+      "expected": "Actual (2) as running total 2,10,11,11. Accumulate while <= limit, break on first overflow, return prefix and index 1. (4,0) keeps both and gives −1. Linear.",
+      "sources": [
+        {
+          "path": "paquetes/palet.ts",
+          "contains": "weights.filter"
+        },
+        {
+          "path": "paquetes/palet.ts",
+          "contains": "(total += w) <= limit"
+        }
+      ]
+    }
+  ]
+}

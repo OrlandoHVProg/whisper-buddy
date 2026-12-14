@@ -3157,7 +3157,7 @@ fn structured_comparison_separates_rules_and_keeps_literal_lists_out_of_citation
     };
     code_answer::prepare(&mut p);
     assert!(p.instructions.contains("español") && p.instructions.contains("SAME inputs"));
-    assert!(p.instructions.contains("NEVER use square brackets") && !p.instructions.contains("new logic"));
+    assert!(p.instructions.contains("NEVER use square brackets") && !p.instructions.contains("Replay the fix"));
     assert!(!p.instructions.contains(['[', ']']));
     assert!(p.instructions.contains("IDs ONLY in refs"));
     assert!(p.instructions.contains("Fence code with language") && p.instructions.contains("Backtick identifiers"));
