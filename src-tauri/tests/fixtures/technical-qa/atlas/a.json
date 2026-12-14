@@ -1,0 +1,197 @@
+{
+  "files": {
+    "repo/riego/cama.ts": "import { aHoras } from './tiempo';\nexport function aguaCama(litrosHora: number, goteros: number, minutos: number) {\n  return litrosHora * goteros * aHoras(minutos);\n}\n",
+    "repo/riego/tiempo.ts": "export function aHoras(minutos: number) {\n  return minutos / 100;\n}\n",
+    "notes/fichas/cama.md": "# Riego de una cama · vigente\n\nCada gotero recibe el caudal nominal en litros por hora durante todo el turno indicado en minutos. La estimación debe expresar litros por cama.\n",
+    "repo/pump/log.ts": "export function pumpLog(pressure: number[]) {\n  let on = false;\n  return pressure.map(p => {\n    if (p > 10) on = true;\n    if (p < 7) on = false;\n    return on;\n  });\n}\n",
+    "repo/riego/arranque.ts": "export function arrancarZona(manual: boolean, bloqueo: boolean, programada: boolean) {\n  return manual || (programada && !bloqueo);\n}\n",
+    "notes/normas/arranque.md": "# Arranque de zona · acuerdo vigente\n\nUna zona bloqueada por obras no admite ningún arranque. Las demás admiten tanto arranque manual como programado.\n",
+    "notes/ideas/obras.md": "# Arranque manual con obras · borrador\n\nPermitir que toda petición manual arranque incluso una zona bloqueada por obras.\n",
+    "repo/pump/wash.ts": "export function washFlags(beds: number[]) {\n  return beds.reduce((word, bed) => word | (1 << bed), 0);\n}\n",
+    "notes/rules/wash.md": "# Wash flags · approved\n\nOne byte holds the eight beds, from bed 1 in the least significant bit to bed 8 in the most significant. A bed can only request one wash.\n",
+    "repo/riego/tubo.ts": "export function empalmes(bocas: string[]) {\n  const salida: string[] = [];\n  for (let i = 0; i + 1 < bocas.length; i += 2) {\n    salida.push(bocas[i] + '-' + bocas[i+1]);\n  }\n  return salida;\n}\n",
+    "repo/pump/night.ts": "export function dryEnough(moisturePct: number) {\n  return moisturePct < 22;\n}\n",
+    "notes/rules/night.md": "# Overnight watering · approved\n\nStart only below 18% moisture.\n",
+    "notes/ideas/night.md": "# Overnight watering · proposal\n\nStart at or below 22% moisture.\n",
+    "repo/riego/deposito.ts": "export function repartir(pedidos: number[], disponibles: number) {\n  return pedidos.map(litros => Math.min(disponibles, litros));\n}\n",
+    "notes/normas/deposito.md": "# Depósito común · acuerdo\n\nServir pedidos no negativos en orden de llegada. Admitir entregas parciales, sin reposición y sin omitir pedidos. El depósito nunca tiene saldo negativo.\n",
+    "repo/pump/overlap.ts": "export function sharedMinutes(a: number, b: number, c: number, d: number) {\n  return Math.max(b, d) - Math.max(a, c);\n}\n",
+    "repo/riego/fugas.ts": "export function perdidaMedia(litros: number[]) {\n  return litros.reduce((total, x) => total + x, 0) / litros.length;\n}\n",
+    "notes/normas/fugas.md": "# Pérdida por fuga · vigente\n\nMediana de los litros perdidos por cada fuga confirmada, según el mes UTC de cierre. Con dos valores centrales usar su promedio. Sin fugas no se informa el indicador.\n",
+    "repo/pump/nozzle.ts": "// Positions are sorted ascending. An empty line has no target.\nexport function nextNozzle(positions: number[], here: number) {\n  return positions.find(p => p > here);\n}\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "question": "Cada gotero da 3 litros por hora. Con 8 goteros funcionando 15 minutos, ¿cuántos litros estima hoy aguaCama y cómo corregirías las unidades para cualquier duración según la ficha de riego?",
+      "expected": "Hoy 15/100 = 0,15 y multiplicado por 3 y 8 da 3,6 L (aproximado). Convertir los minutos a horas dividiendo entre 60, multiplicar caudal por goteros y horas. Deben salir 6 L.",
+      "sources": [
+        {
+          "path": "riego/cama.ts",
+          "contains": "litrosHora * goteros * aHoras(minutos)"
+        },
+        {
+          "path": "riego/tiempo.ts",
+          "contains": "return minutos / 100"
+        },
+        {
+          "path": "fichas/cama.md",
+          "contains": "Cada gotero recibe el caudal nominal en litros por hora durante todo el turno indicado en minutos. La estimación debe expresar litros por cama."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A02",
+      "question": "The pump is off before the first reading. With pressure readings 11, 8, 10, 6, 9 and 11, which states does pumpLog record and how does a reading of 9 affect the state?",
+      "expected": "On, on, on, off, off, on. Values strictly above 10 switch on and values strictly below 7 switch off. The intermediate band preserves the previous state, so 9 leaves it off.",
+      "sources": [
+        {
+          "path": "pump/log.ts",
+          "contains": "let on = false"
+        },
+        {
+          "path": "pump/log.ts",
+          "contains": "if (p > 10)"
+        },
+        {
+          "path": "pump/log.ts",
+          "contains": "if (p < 7)"
+        },
+        {
+          "path": "pump/log.ts",
+          "contains": "return on"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A03",
+      "question": "Tenemos dos bancales con el riego manual activado. El primero está bloqueado por obras y el segundo no. ¿Cuáles arrancan según arrancarZona, cuáles según el acuerdo y qué cambiaría con el borrador de obras?",
+      "expected": "Con manual=true ambos arrancan porque basta manual. En el acuerdo el bloqueo tiene prioridad, solo el segundo arranca. El borrador permite saltar el bloqueo manualmente, así que arrancarían los dos.",
+      "sources": [
+        {
+          "path": "riego/arranque.ts",
+          "contains": "manual || (programada && !bloqueo)"
+        },
+        {
+          "path": "normas/arranque.md",
+          "contains": "Una zona bloqueada por obras no admite ningún arranque. Las demás admiten tanto arranque manual como programado."
+        },
+        {
+          "path": "ideas/obras.md",
+          "contains": "Permitir que toda petición manual arranque incluso una zona bloqueada por obras."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A04",
+      "question": "When bed 2 and bed 4 request a wash, washFlags turns on the wrong beds. What number does it store now, and how should we encode any set of beds 1 through 8 under the approved bit layout? Include a duplicate-bed regression test.",
+      "expected": "Current bit shifts by 2 and 4 yield 4 | 16 = 20. Start at zero, OR 1 shifted left by bed minus one for each bed. Result 2 | 8 = 10. A test such as 2,4,2 must still yield 10.",
+      "sources": [
+        {
+          "path": "pump/wash.ts",
+          "contains": "word | (1 << bed)"
+        },
+        {
+          "path": "rules/wash.md",
+          "contains": "One byte holds the eight beds, from bed 1 in the least significant bit to bed 8 in the most significant. A bed can only request one wash."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A05",
+      "question": "En tubería de ida y vuelta, ¿qué pares devuelve empalmes al pasar las bocas A, B, C, D y E en ese orden y qué ocurre con E?",
+      "expected": "Devuelve A-B, C-D. Se avanza de dos en dos y la guarda exige pareja completa. E se omite.",
+      "sources": [
+        {
+          "path": "riego/tubo.ts",
+          "contains": "i + 1 < bocas.length; i += 2"
+        },
+        {
+          "path": "riego/tubo.ts",
+          "contains": "bocas[i] + '-' + bocas[i+1]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A06",
+      "question": "For overnight watering, compare a bed at exactly 18% moisture and another at 22%. Which ones pass dryEnough, which pass the approved rule, and which pass the proposed rule?",
+      "expected": "Code passes 18 only because below 22. Approved strict below 18 passes neither. Proposed through 22 inclusive passes both.",
+      "sources": [
+        {
+          "path": "pump/night.ts",
+          "contains": "moisturePct < 22"
+        },
+        {
+          "path": "rules/night.md",
+          "contains": "Start only below 18% moisture."
+        },
+        {
+          "path": "ideas/night.md",
+          "contains": "Start at or below 22% moisture."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A07",
+      "question": "En la válvula común piden 7, 3 y 5 litros por ese orden, con 9 disponibles. ¿Qué entrega repartir y cómo aplicarías la prioridad de llegada sin exceder el depósito, incluso si queda vacío?",
+      "expected": "Ahora 7,3,5 porque compara cada uno con 9. Conservar saldo inicial, entregar mínimo de saldo y solicitud no negativa y restarlo en cada paso. Quedan entregas 7,2,0. Con saldo cero las restantes son cero.",
+      "sources": [
+        {
+          "path": "riego/deposito.ts",
+          "contains": "Math.min(disponibles, litros)"
+        },
+        {
+          "path": "normas/deposito.md",
+          "contains": "Servir pedidos no negativos en orden de llegada. Admitir entregas parciales, sin reposición y sin omitir pedidos. El depósito nunca tiene saldo negativo."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A08",
+      "question": "After the valve opened at minute 6 and closed at 11 we counted how many minutes overlap an open interval from 9 to 13. What does sharedMinutes give? Design a symmetric fix for any two ordered intervals, including disjoint or merely touching intervals.",
+      "expected": "Returns 4 by using 13 minus 9. Use max(0, min(11,13) minus max(6,9)) = 2 or equivalent symmetric formula. Both touching and disjoint intervals give zero.",
+      "sources": [
+        {
+          "path": "pump/overlap.ts",
+          "contains": "Math.max(b, d) - Math.max(a, c)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A09",
+      "question": "¿Sabemos la mediana real de litros perdidos por fuga en noviembre de 2026? Explica qué calcula perdidaMedia y cómo obtendrías el indicador vigente con el registro de fugas.",
+      "expected": "No hay registros observados. Se devuelve la media aritmética de los litros proporcionados. Filtrar fugas confirmadas cerradas en noviembre UTC, una por fuga, ordenar litros numéricamente, central si impar o media de los dos centrales, sin dato si vacío. Resultado en litros por fuga.",
+      "sources": [
+        {
+          "path": "riego/fugas.ts",
+          "contains": "total + x, 0) / litros.length"
+        },
+        {
+          "path": "normas/fugas.md",
+          "contains": "Mediana de los litros perdidos por cada fuga confirmada, según el mes UTC de cierre. Con dos valores centrales usar su promedio. Sin fugas no se informa el indicador."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A10",
+      "question": "A feeder uses narrow nozzles at positions 2, 5 and 8. What does nextNozzle pick after 8? Fix it to move strictly forward on a circular line, including an empty line, and give a test for a position between nozzles.",
+      "expected": "Current find for strictly greater returns undefined. For nonempty sorted list take first strictly greater or first element on wrap (2). Empty keeps undefined. A position like 3 gives 5.",
+      "sources": [
+        {
+          "path": "pump/nozzle.ts",
+          "contains": "positions.find(p => p > here)"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

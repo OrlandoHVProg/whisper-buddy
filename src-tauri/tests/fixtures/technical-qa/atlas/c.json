@@ -1,0 +1,198 @@
+{
+  "files": {
+    "repo/sala/luz.ts": "export function excesoLuz(lecturas: number[], limite: number) {\n  return lecturas.reduce((sum, lux) => sum + lux, 0) - limite;\n}\n",
+    "notes/normas/luz.md": "# Exposición extra de vitrina · aprobada\n\nContabilizar solo el exceso positivo sobre el límite de cada hora. Las horas oscuras no descuentan exposición. Expresar el total en lux hora.\n",
+    "repo/catalog/order.ts": "export function shelfOrder(labels: string[]) {\n  return [...labels].sort();\n}\n",
+    "notes/rules/shelf.md": "# Shelf order · agreed\n\nLabels consist of two uppercase ASCII letters, a hyphen and a positive integer. Sort by letters ascending, then by integer ascending.\n",
+    "repo/sala/piezas.ts": "type Sala = { piezas: number; hijas: Sala[] };\nexport function sumarSala(s: Sala): number {\n  return s.hijas.reduce((n, hija) => n + sumarSala(hija), s.piezas);\n}\n",
+    "repo/catalog/photo.ts": "export function showPhoto(clearance: boolean, credit: string) {\n  return clearance || credit.length > 0;\n}\n",
+    "notes/rules/photo.md": "# Photo publication · current policy\n\nDisplay a photo only when both clearance and a credit line are present.\n",
+    "notes/ideas/photo.md": "# Photo publication · draft\n\nRequire clearance and make the credit optional.\n",
+    "repo/archivo/prestamos.ts": "type Prestamo = { obra: string; museo: string; inicio: string; enviado: boolean };\nexport function obrasItinerantes(filas: Prestamo[]) {\n  return filas.length;\n}\n",
+    "notes/normas/itinerantes.md": "# Obras itinerantes · indicador aprobado\n\nUna obra itinerante ha salido hacia al menos dos museos distintos en el año UTC de inicio de los préstamos. Contar solo préstamos enviados. Sin envíos el recuento es cero.\n",
+    "repo/catalog/preview.ts": "import { fitFactor } from './fit';\nexport function previewBox(w: number, h: number, limit: number) {\n  const scale = fitFactor(w, h, limit);\n  return [Math.floor(w * scale), Math.floor(h * scale)];\n}\n",
+    "repo/catalog/fit.ts": "export function fitFactor(w: number, h: number, limit: number) {\n  return Math.min(1, limit / Math.max(w, h));\n}\n",
+    "repo/sala/inspeccion.ts": "export function pedirInspeccion(dias: number) {\n  return dias > 90;\n}\n",
+    "notes/normas/inspeccion.md": "# Inspección de piezas · vigente\n\nRevisar a partir de los noventa días transcurridos desde la última revisión, incluido el día noventa.\n",
+    "notes/ideas/inspeccion.md": "# Inspección de piezas · borrador\n\nAdelantar la obligación de revisión al día ochenta inclusive.\n",
+    "repo/catalog/caption.ts": "export function captionRows(text: string, width: number) {\n  const rows: string[] = [];\n  for (let i = 0; i < text.length; i += width) rows.push(text.slice(i, i + width));\n  return rows;\n}\n",
+    "notes/rules/caption.md": "# Printed caption rows · approved\n\nFill each row greedily with whole words, one space between words. Print an overlong word alone, without splitting. Do not emit blank rows.\n",
+    "repo/archivo/fichas.ts": "export function fichasRecientes(ids: string[]) {\n  return Array.from(new Set(ids));\n}\n",
+    "repo/visits/groups.ts": "export function peakGroups(bookings: [number, number][]) {\n  const events = bookings.flatMap(([a,b]) => [[a,1],[b,-1]]);\n  events.sort((p,q) => p[0] - q[0] || q[1] - p[1]);\n  let count = 0, peak = 0;\n  for (const [,delta] of events) peak = Math.max(peak, count += delta);\n  return peak;\n}\n",
+    "notes/rules/groups.md": "# Group reservations · approved\n\nA group occupies space from its arrival up to but excluding its departure. A departing group frees its place immediately.\n"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "question": "En una vitrina, veo 12, 18, 19, 13 y 8 lux durante cinco horas, una lectura por hora. ¿Qué exposición extra calcula excesoLuz por encima de 15 lux y cómo la acumularías según la norma para cualquier serie, incluso vacía?",
+      "expected": "Hoy suma los cinco valores, 70, y resta 15 una sola vez, dando 55. Sumar max(0, lectura menos 15) por cada hora partiendo de cero. Resultado 3 + 4 = 7 lux hora, con serie vacía 0.",
+      "sources": [
+        {
+          "path": "sala/luz.ts",
+          "contains": "sum + lux, 0) - limite"
+        },
+        {
+          "path": "normas/luz.md",
+          "contains": "Contabilizar solo el exceso positivo sobre el límite de cada hora. Las horas oscuras no descuentan exposición. Expresar el total en lux hora."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C02",
+      "question": "The catalogue contains labels AB-8, AB-12 and AB-2. What order does shelfOrder show? How would you change the comparator for labels with multiple prefixes under the agreed shelf rule? Give one test with two prefixes.",
+      "expected": "Lexicographic code unit order yields AB-12, AB-2, AB-8. Split on the hyphen, compare uppercase prefixes lexicographically first, then compare suffix numbers numerically. AB-2, AB-8, AB-12. For instance BA-1, AB-12, AB-2 should sort to AB-2, AB-12, BA-1.",
+      "sources": [
+        {
+          "path": "catalog/order.ts",
+          "contains": "[...labels].sort()"
+        },
+        {
+          "path": "rules/shelf.md",
+          "contains": "Labels consist of two uppercase ASCII letters, a hyphen and a positive integer. Sort by letters ascending, then by integer ascending."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C03",
+      "question": "Si la sala principal tiene 3 piezas y dos salas hijas con 1 y 4, y la hija de 1 tiene a su vez una sala con 2, ¿cuántas piezas devuelve sumarSala para la principal? ¿En qué momento se cuenta la de 2?",
+      "expected": "Se obtienen 10. Se suman recursivamente las hijas con las piezas propias como valor inicial. Los 2 se agregan en la primera hija que devuelve 3, y luego se incorpora la segunda hija con 4.",
+      "sources": [
+        {
+          "path": "sala/piezas.ts",
+          "contains": "n + sumarSala(hija), s.piezas"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C04",
+      "question": "A portrait and a sculpture both have clearance, but only the sculpture has a credit line. Compare showPhoto with the current publication policy and the draft. Which photos appear in each case?",
+      "expected": "Code shows both because clearance suffices. Current policy shows just the sculpture because both clearance and credit are needed. Draft shows both because clearance is enough.",
+      "sources": [
+        {
+          "path": "catalog/photo.ts",
+          "contains": "clearance || credit.length > 0"
+        },
+        {
+          "path": "rules/photo.md",
+          "contains": "Display a photo only when both clearance and a credit line are present."
+        },
+        {
+          "path": "ideas/photo.md",
+          "contains": "Require clearance and make the credit optional."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "C05",
+      "question": "¿Cuántas obras distintas se prestaron realmente a más de un museo durante el año 2025 según el catálogo? Explica qué cuenta hoy obrasItinerantes y diseña el cálculo del indicador aprobado, también para un registro vacío.",
+      "expected": "No se proporcionan los registros reales. El programa cuenta filas de préstamo. Filtrar por inicio en 2025 UTC y enviados, agrupar por obra y formar un conjunto de museos destino. Contar obras con más de un destino distinto. Unidad obras, cero con registro conocido vacío.",
+      "sources": [
+        {
+          "path": "archivo/prestamos.ts",
+          "contains": "return filas.length"
+        },
+        {
+          "path": "normas/itinerantes.md",
+          "contains": "Una obra itinerante ha salido hacia al menos dos museos distintos en el año UTC de inicio de los préstamos. Contar solo préstamos enviados. Sin envíos el recuento es cero."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C06",
+      "question": "In the photo viewer, what dimensions does previewBox produce for a 1200 by 800 image with a 500 pixel limit, and for a 320 by 200 image with the same limit? Explain the rounding.",
+      "expected": "First scale is 5/12, second 1 because scale is capped at 1. Floor each scaled dimension. First 500 by 333, second unchanged at 320 by 200.",
+      "sources": [
+        {
+          "path": "catalog/preview.ts",
+          "contains": "fitFactor(w, h, limit)"
+        },
+        {
+          "path": "catalog/preview.ts",
+          "contains": "Math.floor(w * scale), Math.floor(h * scale)"
+        },
+        {
+          "path": "catalog/fit.ts",
+          "contains": "Math.min(1, limit / Math.max(w, h))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "C07",
+      "question": "Dos piezas se revisaron hace 90 y 100 días. ¿Cuáles marca pedirInspeccion, cuáles exige revisar la norma vigente y cuáles adelantaría el borrador?",
+      "expected": "El código exige más de 90, solo marca la de 100. La norma vigente exige al menos 90, ambas. El borrador exige al menos 80, ambas, sin diferencia en estos dos casos frente a la norma vigente.",
+      "sources": [
+        {
+          "path": "sala/inspeccion.ts",
+          "contains": "return dias > 90"
+        },
+        {
+          "path": "normas/inspeccion.md",
+          "contains": "Revisar a partir de los noventa días transcurridos desde la última revisión, incluido el día noventa."
+        },
+        {
+          "path": "ideas/inspeccion.md",
+          "contains": "Adelantar la obligación de revisión al día ochenta inclusive."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "C08",
+      "question": "Our label printer wraps at 5 characters. What will captionRows print for \"red blue sky\"? Design a single-pass word wrapper under the approved rule, including how to handle a word wider than the row.",
+      "expected": "Current chunks \"red b\", \"lue s\", \"ky\". Iterate words, append with a single separator if it fits, otherwise flush a nonempty row and start the next word. An oversized word goes alone and intact. Flush final nonempty row. Result red, blue, sky on separate rows.",
+      "sources": [
+        {
+          "path": "catalog/caption.ts",
+          "contains": "text.slice(i, i + width)"
+        },
+        {
+          "path": "rules/caption.md",
+          "contains": "Fill each row greedily with whole words, one space between words. Print an overlong word alone, without splitting. Do not emit blank rows."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C09",
+      "question": "Una caja de archivo viene con las fichas N, M, N, L y M, en ese orden. ¿Qué conserva fichasRecientes y cómo la cambiarías para conservar la última aparición de cada ficha en su orden original, en tiempo lineal?",
+      "expected": "Hoy el conjunto conserva la primera aparición, N M L. Últimos índices 2,3,4 desde cero, N L M. Recorrer al revés con conjunto de vistos y añadir solo la primera vez en ese recorrido, invertir resultado, o mapa de últimos índices con segunda pasada. O(n) esperado.",
+      "sources": [
+        {
+          "path": "archivo/fichas.ts",
+          "contains": "Array.from(new Set(ids))"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "C10",
+      "question": "At 14:00 there are two groups with reservations ending and one starting. A second group starts at 14:15. The first pair arrived at 13:00, and both later groups stay until 15:00. What peak does peakGroups compute? Fix it for arbitrary positive-length bookings that share endpoints.",
+      "expected": "Current sort puts starts before ends at the same time, so it transiently counts three at 14:00. Process ends before starts at ties or aggregate deltas per time and scan in ascending order with a running total and maximum. Correct peak two, at the beginning and again after 14:15.",
+      "sources": [
+        {
+          "path": "visits/groups.ts",
+          "contains": "[[a,1],[b,-1]]"
+        },
+        {
+          "path": "visits/groups.ts",
+          "contains": "p[0] - q[0] || q[1] - p[1]"
+        },
+        {
+          "path": "visits/groups.ts",
+          "contains": "peak = Math.max(peak, count += delta)"
+        },
+        {
+          "path": "rules/groups.md",
+          "contains": "A group occupies space from its arrival up to but excluding its departure. A departing group frees its place immediately."
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "files": {
+    "repo/mapa/pintar.ts": "export function pintarRuta(ancho: number, indices: number[]) {\n  const fila = Array<string>(ancho).fill('.');\n  for (const i of indices) fila[i] = fila[i] === '.' ? 'X' : '.';\n  return fila.join('');\n}\n",
+    "repo/wall/span.ts": "export function wallSpan(dx: number, dy: number) {\n  return Math.abs(dx) + Math.abs(dy);\n}\n",
+    "notes/rules/span.md": "# Wall span · approved\n\nReport the straight-line distance between attachment points in the plane of the wall, measured in metres.\n",
+    "repo/mapa/grados.ts": "export function desdeGrado(vias: string[], minimo: string) {\n  return vias.filter(g => parseInt(g, 10) > parseInt(minimo, 10));\n}\n",
+    "notes/normas/grados.md": "# Escala de grados del muro · vigente\n\nLos únicos grados disponibles, de menor a mayor, son 5c, 6a, 6a+, 6b, 6b+, 6c y 7a. El mínimo está incluido.\n",
+    "repo/event/final.ts": "export function canEnterFinal(member: boolean, finishedOrange: boolean) {\n  return member || finishedOrange;\n}\n",
+    "notes/rules/final.md": "# Final admission · approved\n\nFinalists must be members and finish the orange circuit.\n",
+    "notes/ideas/final.md": "# Final admission · pending visitor proposal\n\nAllow anyone who finishes the orange circuit, regardless of membership.\n",
+    "repo/mapa/recorrido.ts": "export function recorridoCompleto(visitas: number[], tope: number) {\n  return visitas[0] === 1 && visitas.at(-1) === tope;\n}\n",
+    "repo/wall/mirror.ts": "import { columnOf } from './grid';\nexport function mirrorHolds(width: number, holds: number[]) {\n  return holds.map(id => {\n    const x = columnOf(id, width);\n    return id - x + (width - 1 - x);\n  });\n}\n",
+    "repo/wall/grid.ts": "export function columnOf(id: number, width: number) {\n  return id % width;\n}\n",
+    "repo/liga/bonus.ts": "export function extraVia(intentos: number) {\n  return Math.max(0, 6 - intentos);\n}\n",
+    "notes/normas/bonus.md": "# Bonificación de vía · acuerdo vigente\n\nSe suman cinco puntos extra solo al completar una vía en el primer intento. Luego no hay bonificación.\n",
+    "notes/ideas/bonus.md": "# Bonificación de vía · en estudio\n\nConceder tres puntos extra por completar la vía, sin mirar los intentos.\n",
+    "repo/gym/popular.ts": "export function popularHour(hours: number[]) {\n  return Math.max(...hours);\n}\n",
+    "notes/rules/popular.md": "# Busiest hour · approved reporting note\n\nUse all valid check-ins from June 1 through June 7 UTC, combining days by hour of day (0–23 UTC). The earliest hour wins ties for most check-ins. Leave the field blank with no valid entries.\n",
+    "repo/mapa/cintas.ts": "// Los tramos se identifican con enteros desde 1 hasta total.\nexport function sinCubrir(total: number, tramos: number[]) {\n  return total - tramos.length;\n}\n",
+    "repo/gym/rest.ts": "export function shortestRest(times: number[]) {\n  return Math.min(...times.slice(1).map((t, i) => t - times[i]));\n}\n",
+    "notes/rules/rest.md": "# Shortest rest · approved\n\nUse the smallest elapsed minutes between successive attempts in time order. With fewer than two attempts return null.\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "question": "En el mapa de presas, ¿qué símbolos deja pintarRuta al pintar los índices 0, 3, 1 y 0 en ese orden sobre una fila de cuatro huecos? Explica la repetición del primer índice.",
+      "expected": "La cadena es .X.X porque cada visita alterna el símbolo empezando por punto. El segundo paso por el 0 desmarca esa posición.",
+      "sources": [
+        {
+          "path": "mapa/pintar.ts",
+          "contains": "fill('.')"
+        },
+        {
+          "path": "mapa/pintar.ts",
+          "contains": "fila[i] === '.' ? 'X' : '.'"
+        },
+        {
+          "path": "mapa/pintar.ts",
+          "contains": "fila.join('')"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B02",
+      "question": "With a 3 m horizontal offset and a 4 m vertical rise, what length does wallSpan report? How would you implement the approved distance metric for offsets of either sign and check it with a negative input?",
+      "expected": "The code adds the absolute offsets, giving 7 m. Use Euclidean distance via hypot or sqrt(dx²+dy²), giving 5 m. For example (-3,4) also gives 5 m.",
+      "sources": [
+        {
+          "path": "wall/span.ts",
+          "contains": "Math.abs(dx) + Math.abs(dy)"
+        },
+        {
+          "path": "rules/span.md",
+          "contains": "Report the straight-line distance between attachment points in the plane of the wall, measured in metres."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B03",
+      "question": "Para las vías 6a, 6a+, 6b y 7a, ¿cuáles devuelve desdeGrado con mínimo 6b? ¿Cómo arreglarías el filtro para respetar la escala documentada y el orden de entrada?",
+      "expected": "Hoy retiene solo 7a porque convierte a 6 y exige mayor que 6. Comparar índices en la tabla de grados ordenada con mayor o igual, filtrar establemente. Salen 6b y 7a.",
+      "sources": [
+        {
+          "path": "mapa/grados.ts",
+          "contains": "parseInt(g, 10) > parseInt(minimo, 10)"
+        },
+        {
+          "path": "normas/grados.md",
+          "contains": "Los únicos grados disponibles, de menor a mayor, son 5c, 6a, 6a+, 6b, 6b+, 6c y 7a. El mínimo está incluido."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B04",
+      "question": "For a member and a visitor who have both finished the orange circuit, compare canEnterFinal with the approved admission policy and the pending visitor proposal. Who qualifies under each?",
+      "expected": "The code accepts both because the circuit is finished. The approved policy admits the member alone. The pending proposal would admit both.",
+      "sources": [
+        {
+          "path": "event/final.ts",
+          "contains": "member || finishedOrange"
+        },
+        {
+          "path": "rules/final.md",
+          "contains": "Finalists must be members and finish the orange circuit."
+        },
+        {
+          "path": "ideas/final.md",
+          "contains": "Allow anyone who finishes the orange circuit, regardless of membership."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B05",
+      "question": "Un problema tiene cinco presas numeradas del 1 al 5. Se anotan 1, 2, 2 y 5. ¿Qué indica ahora recorridoCompleto y qué algoritmo lineal exigiría visitar todos los números en orden, admitiendo repeticiones contiguas? Usa este registro y otro válido para probarlo.",
+      "expected": "Ahora da verdadero por comprobar solo extremos. Exigir inicio en 1, cada transición igual al número anterior o exactamente uno más, final en 5. Rechazar el salto 2 a 5 y aceptar, por ejemplo, 1,2,2,3,4,5.",
+      "sources": [
+        {
+          "path": "mapa/recorrido.ts",
+          "contains": "visitas[0] === 1 && visitas.at(-1) === tope"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B06",
+      "question": "In the route setter tool, what IDs come out of mirrorHolds for width 4 and hold IDs 0, 3, 5 and 10? Explain how it handles the second and later rows.",
+      "expected": "3,0,6,9. The helper uses the remainder for the zero-based column. Subtract the column to retain the row base and add width minus one minus column for the mirrored offset.",
+      "sources": [
+        {
+          "path": "wall/mirror.ts",
+          "contains": "columnOf(id, width)"
+        },
+        {
+          "path": "wall/mirror.ts",
+          "contains": "id - x + (width - 1 - x)"
+        },
+        {
+          "path": "wall/grid.ts",
+          "contains": "id % width"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "B07",
+      "question": "En la liga interna, dos personas completan una vía con 1 y 4 intentos respectivamente. ¿Qué bonificación reciben con extraVia, con el acuerdo vigente y con la idea aún en estudio?",
+      "expected": "Código 5 y 2 por restar intentos a 6 con mínimo de cero. Acuerdo 5 y 0, solo a la primera. Idea 3 y 3 por completar.",
+      "sources": [
+        {
+          "path": "liga/bonus.ts",
+          "contains": "Math.max(0, 6 - intentos)"
+        },
+        {
+          "path": "normas/bonus.md",
+          "contains": "Se suman cinco puntos extra solo al completar una vía en el primer intento. Luego no hay bonificación."
+        },
+        {
+          "path": "ideas/bonus.md",
+          "contains": "Conceder tres puntos extra por completar la vía, sin mirar los intentos."
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "B08",
+      "question": "Can we tell the actual busiest hour of the climbing gym in the first week of June 2026 from popularHour and the reporting note? How would you calculate it correctly from check-ins, including ties?",
+      "expected": "No observed check-ins are present. Code takes the largest numeric hour rather than its frequency. For June 1–7 UTC group valid check-ins by hour of day across the week, count, choose largest count and earliest hour on ties, return hour 0–23 UTC or no result if none.",
+      "sources": [
+        {
+          "path": "gym/popular.ts",
+          "contains": "Math.max(...hours)"
+        },
+        {
+          "path": "rules/popular.md",
+          "contains": "Use all valid check-ins from June 1 through June 7 UTC, combining days by hour of day (0–23 UTC). The earliest hour wins ties for most check-ins. Leave the field blank with no valid entries."
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B09",
+      "question": "En una pared con 6 tramos, hay cintas colocadas en los tramos 2 y 5. ¿Cuánto da sinCubrir si se repite por error el 2 al final? ¿Cómo evitarías que afecten repeticiones y números fuera del muro?",
+      "expected": "Resta tres registros y da 3. Conservar números válidos distintos del 1 al 6, restar la cardinalidad de ese conjunto al total. Resultado 4.",
+      "sources": [
+        {
+          "path": "mapa/cintas.ts",
+          "contains": "total - tramos.length"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "B10",
+      "question": "During practice the red route was logged at minutes 12, 4 and 16 in that order. Which gap does shortestRest return? Fix it to report the shortest chronological gap without modifying the input and follow the note for fewer than two attempts.",
+      "expected": "It returns min(-8,12) = -8. Check length and return null below two. Sort a copy numerically ascending (4,12,16) and take the minimum adjacent difference (8,4), giving 4 minutes.",
+      "sources": [
+        {
+          "path": "gym/rest.ts",
+          "contains": "Math.min(...times.slice(1).map((t, i) => t - times[i]))"
+        },
+        {
+          "path": "rules/rest.md",
+          "contains": "Use the smallest elapsed minutes between successive attempts in time order. With fewer than two attempts return null."
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}
