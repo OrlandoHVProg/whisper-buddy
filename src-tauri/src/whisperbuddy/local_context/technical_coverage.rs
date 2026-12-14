@@ -3,12 +3,16 @@
 //! Inputs, expected anchors and the frozen CSV stay outside the indexed roots.
 //! If the Summit CSV is present, also report a separate replay of sent cases
 //! under the current retriever. The recorded build labels each original cohort.
+//! To inspect the final structured requests for one frozen synthetic suite:
+//! WB_TECHNICAL_SUITE=crosscheck cargo test --lib offline_technical_requests -- --ignored --nocapture
 use super::{add, Fixture};
 use crate::whisperbuddy::{
     local_context::{Index, Kind, Scope, SearchScope},
     memory::{self, Source, SourceKind},
+    providers::verify_passage_contract,
 };
 use serde::Deserialize;
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     fs,
@@ -176,8 +180,12 @@ async fn summit_replay(root: &Path, pairs: &Path) {
                 continue;
             };
             let sources = retrieve(&index, &case).await;
-            checked +=
-                crate::whisperbuddy::providers::verify_passage_contract(&case.question, &sources);
+            let (keys, body) = verify_passage_contract(&case.question, &sources, None)
+                .expect("structured Summit request");
+            checked += keys;
+            if std::env::var_os("WB_AUDIT_SYNTHETIC").is_some() {
+                eprintln!("synthetic_body={body}");
+            }
             let (coverage, total, missing) = groups.entry(cohort).or_default();
             coverage.record(&case, &sources);
             *total += case.sources.len();
@@ -198,21 +206,167 @@ async fn summit_replay(root: &Path, pairs: &Path) {
     }
 }
 
-async fn crosscheck_replay(root: &Path, pairs: &Path) {
+// A replay measures the new request builder. It does not reconstruct historical
+// requests from logs, or infer that the model used the available evidence.
+#[derive(Default)]
+struct Requests {
+    counts: BTreeMap<&'static str, Vec<usize>>,
+    anchors: usize,
+    complete: usize,
+    single_anchors: usize,
+    single_cases: usize,
+    function_keys: BTreeMap<usize, usize>,
+    anchored_function_keys: BTreeMap<usize, usize>,
+}
+
+// Count keys spanning each complete top-level TypeScript function visible
+// in the fixtures. Only count the conventional multiline form ending with
+// a left-aligned brace. A split before the declaration is not a split inside it.
+fn function_widths(passages: &[&str]) -> Vec<usize> {
+    let mut widths = Vec::new();
+    let mut start = None;
+    for (i, passage) in passages.iter().enumerate() {
+        for line in passage.lines() {
+            if line.starts_with("export function ") || line.starts_with("function ") {
+                start = Some(i);
+            } else if line == "}" {
+                if let Some(first) = start.take() {
+                    widths.push(i + 1 - first);
+                }
+            }
+        }
+    }
+    widths
+}
+
+#[test]
+fn function_key_counts_exclude_imports_and_partial_definitions() {
+    let passages = [
+        "import { x } from './x'\n",
+        "export function read() {\n  if (x) {\n    return 1\n  }\n",
+        "  return 0\n}\nfunction next() {\n  return 2\n}\n",
+        "export function cut() {\n",
+    ];
+    assert_eq!(function_widths(&passages), [2, 1]);
+}
+
+impl Requests {
+    fn record(&mut self, case: &Case, sources: &[Source]) {
+        let Some((keys, body)) =
+            verify_passage_contract(&case.question, sources, Some("gemini-3.1-flash-lite"))
+        else {
+            // Count a different route as a miss, never as structured evidence.
+            eprintln!("request {} outside_structured_route", case.id);
+            return;
+        };
+        let parts = &body["contents"][0]["parts"];
+        let context = parts[0]["text"].as_str().unwrap();
+        let evidence: Value = serde_json::from_str(context).unwrap();
+        let rows = evidence["sources"].as_array().unwrap();
+        let schema = &body["generationConfig"]["responseJsonSchema"];
+        let system = body["systemInstruction"]["parts"][0]["text"]
+            .as_str()
+            .unwrap();
+        let bytes = body.to_string().len();
+        for (name, value) in [
+            ("body_bytes", bytes),
+            ("system_bytes", system.len()),
+            ("schema_bytes", schema.to_string().len()),
+            ("context_bytes", context.len()),
+            ("question_bytes", parts[1]["text"].as_str().unwrap().len()),
+            ("sources", rows.len()),
+            ("keys", keys),
+        ] {
+            self.counts.entry(name).or_default().push(value);
+        }
+        // Never join across files or distinct source excerpts. A check hint,
+        // worked example or a question that quotes the anchor cannot earn a hit.
+        let mut hits = vec!['-'; case.sources.len()];
+        let mut widths = Vec::new();
+        for row in rows {
+            let path = Path::new(row["file"]["path"].as_str().unwrap());
+            let passages: Vec<_> = row["passages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p["text"].as_str().unwrap())
+                .collect();
+            let literal = passages.concat();
+            let mut anchored = false;
+            for (hit, anchor) in hits.iter_mut().zip(&case.sources) {
+                if path == anchor.path && literal.contains(&anchor.contains) {
+                    anchored = true;
+                    if passages.iter().any(|t| t.contains(&anchor.contains)) {
+                        *hit = '1';
+                    } else if *hit == '-' {
+                        *hit = '+';
+                    }
+                }
+            }
+            if row["kind"] == "git" {
+                for width in function_widths(&passages) {
+                    *self.function_keys.entry(width).or_default() += 1;
+                    if anchored {
+                        *self.anchored_function_keys.entry(width).or_default() += 1;
+                    }
+                    widths.push(width);
+                }
+            }
+        }
+        let hits: String = hits.into_iter().collect();
+        self.anchors += hits.len() - hits.matches('-').count();
+        self.complete += usize::from(!hits.contains('-'));
+        self.single_anchors += hits.matches('1').count();
+        self.single_cases += usize::from(hits.bytes().all(|c| c == b'1'));
+        eprintln!(
+            "request {} anchors={hits} body_bytes={bytes} keys={keys} function_keys={widths:?}",
+            case.id
+        );
+    }
+
+    fn report(mut self, cases: usize, total: usize) {
+        eprintln!(
+            "structured anchors={}/{total} complete={}/{cases} single_key_anchors={}/{total} single_key_complete={}/{cases}",
+            self.anchors, self.complete, self.single_anchors, self.single_cases
+        );
+        eprintln!(
+            "function_key_histogram all={:?} in_excerpts_with_anchor={:?}",
+            self.function_keys, self.anchored_function_keys
+        );
+        for (name, values) in &mut self.counts {
+            values.sort_unstable();
+            let n = values.len();
+            let percentile = |p: usize| values[(n * p).div_ceil(100) - 1];
+            eprintln!(
+                "{name} n={n} min={} p50={} p95={} max={}",
+                values[0],
+                percentile(50),
+                percentile(95),
+                values[n - 1]
+            );
+        }
+    }
+}
+
+async fn replay(root: &Path, pairs: &Path, suite: &str, audit: bool) {
     let mut coverage = Coverage::default();
     let mut total = 0;
     let mut missing = Vec::new();
+    let mut requests = Requests::default();
     for domain in ["a", "b", "c"] {
         let fixture = Fixture::new();
-        let index = index_pair(&fixture, &pairs.join("crosscheck").join(domain));
+        let index = index_pair(&fixture, &pairs.join(suite).join(domain));
         let bank: Bank = serde_json::from_slice(
-            &fs::read(root.join("crosscheck").join(format!("{domain}.json"))).unwrap(),
+            &fs::read(root.join(suite).join(format!("{domain}.json"))).unwrap(),
         )
         .unwrap();
         assert_eq!(bank.cases.len(), 10);
         for case in bank.cases {
             let sources = retrieve(&index, &case).await;
             coverage.record(&case, &sources);
+            if audit {
+                requests.record(&case, &sources);
+            }
             total += case.sources.len();
             for (i, anchor) in case.sources.iter().enumerate() {
                 if !sources.iter().any(|s| contains(s, anchor)) {
@@ -222,18 +376,19 @@ async fn crosscheck_replay(root: &Path, pairs: &Path) {
         }
     }
     eprintln!(
-        "crosscheck anchors={}/{total} missing={missing:?} {coverage:?}",
+        "{suite} anchors={}/{total} missing={missing:?} {coverage:?}",
         coverage.anchors
     );
     assert_eq!(coverage.cases, 30);
     assert_eq!(coverage.anchors + missing.len(), total);
+    if audit {
+        assert!(requests.anchors <= coverage.anchors);
+        requests.report(coverage.cases, total);
+    }
 }
 
-#[tokio::test]
-#[ignore = "requires Git, Python 3 and local FTS indexes for synthetic pairs"]
-async fn offline_technical_coverage() {
+fn prepare(work: &Fixture) -> (PathBuf, PathBuf) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/technical-qa");
-    let work = Fixture::new();
     let pairs = work.0.join("pairs");
     let prepared = Command::new("python3")
         .arg("-B")
@@ -247,6 +402,32 @@ async fn offline_technical_coverage() {
         "fixture preparation failed: {}",
         String::from_utf8_lossy(&prepared.stderr)
     );
+    (root, pairs)
+}
+
+#[tokio::test]
+#[ignore = "offline replay of one frozen synthetic suite with Git and Python 3"]
+async fn offline_technical_requests() {
+    let suite = std::env::var("WB_TECHNICAL_SUITE").unwrap_or_else(|_| "crosscheck".into());
+    // Only select a prepared suite by name. Never accept a path to real files.
+    assert!(
+        suite.starts_with(|c: char| c.is_ascii_lowercase())
+            && suite
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
+    );
+    let work = Fixture::new();
+    let (root, pairs) = prepare(&work);
+    assert!(pairs.join(&suite).is_dir(), "unknown synthetic suite");
+    eprintln!("anchor order in sources: 1=single key, +=multiple keys, -=absent");
+    replay(&root, &pairs, &suite, true).await;
+}
+
+#[tokio::test]
+#[ignore = "requires Git, Python 3 and local FTS indexes for synthetic pairs"]
+async fn offline_technical_coverage() {
+    let work = Fixture::new();
+    let (root, pairs) = prepare(&work);
 
     // The frozen control CSV contains only unquoted, comma-free
     // columns. Use named columns so changes to their order do not affect us.
@@ -293,7 +474,7 @@ async fn offline_technical_coverage() {
     }
     eprintln!("field {field:?}\ncontrols {controls:?}");
     summit_replay(&root, &pairs).await;
-    crosscheck_replay(&root, &pairs).await;
+    replay(&root, &pairs, "crosscheck", false).await;
     assert_eq!((field.cases, controls.cases), (29, 210));
     assert!(losses.is_empty(), "regressions: {losses:?}");
     assert!(field.complete == 29 && controls.complete >= 192);

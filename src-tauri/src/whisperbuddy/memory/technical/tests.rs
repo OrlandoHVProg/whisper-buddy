@@ -411,3 +411,110 @@ fn explicit_execution_and_rule_requests_keep_distinct_evidence() {
         );
     }
 }
+
+#[test]
+fn prioritize_the_function_using_a_matched_type_without_losing_its_fields() {
+    let model = source(
+        Kind::Git,
+        "type",
+        "src/rentals.ts",
+        "Rental",
+        "type Rental = { deposit: number; premium: boolean; cycle: number; rentals: number }",
+    );
+    let body = source(
+        Kind::Git,
+        "body",
+        "src/rentals.ts",
+        "fee",
+        "export function fee(r: Rental) { return r.premium ? 0 : r.deposit; }",
+    );
+    let other = source(
+        Kind::Git,
+        "elsewhere",
+        "src/reports.ts",
+        "report",
+        "export function report(r: Rental) { return r.cycle; }",
+    );
+    let mut list = vec![model, other, body];
+    super::select_technical_sources(
+        "What happens to the deposit for a premium Rental during the current cycle?",
+        &mut list,
+    );
+    assert_eq!(list[0].id, "body");
+    assert_eq!(list[1].id, "type");
+    assert_eq!(list[2].id, "elsewhere");
+}
+
+#[test]
+fn strong_topic_match_keeps_helpers_and_constants_but_skips_unrelated_files() {
+    let caller = source(
+        Kind::Git, "caller", "src/vouchers.ts", "eligibleVoucher",
+        "export function eligibleVoucher(voucher: Voucher, premium: boolean) { return premium && count(voucher) >= MINIMUM; }",
+    );
+    let helper = source(
+        Kind::Git,
+        "count",
+        "src/helpers.ts",
+        "count",
+        "export function count(item: Item) { return item.total; }",
+    );
+    let constant = source(
+        Kind::Git,
+        "bound",
+        "src/limits.ts",
+        "MINIMUM",
+        "export const MINIMUM = 4;",
+    );
+    let noise = source(
+        Kind::Git,
+        "noise",
+        "src/calendar.ts",
+        "days",
+        "export function days(date: Date) { return date.getDay(); }",
+    );
+    let mut list = vec![noise, helper, constant, caller];
+    super::select_technical_sources(
+        "What does eligibleVoucher return for a premium voucher with a count of six?",
+        &mut list,
+    );
+    assert_eq!(
+        list.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        ["caller", "count", "bound"]
+    );
+}
+
+#[test]
+fn weak_question_keeps_alternate_implementations() {
+    let mut list = vec![
+        helper(),
+        caller(),
+        source(
+            Kind::Git,
+            "timer",
+            "src/timer.ts",
+            "clock",
+            "export function clock() { return 100; }",
+        ),
+    ];
+    super::select_technical_sources("What does this return?", &mut list);
+    assert_eq!(list.len(), 3);
+}
+
+#[test]
+fn prefer_a_single_implementation_over_an_isolated_header_comment() {
+    let mut header = source(
+        Kind::Git,
+        "header",
+        "src/notice.ts",
+        "",
+        "// Publish a notice when a warning becomes critical.",
+    );
+    header.local.as_mut().unwrap().heading = None;
+    let mut list = vec![header, helper()];
+    super::select_technical_sources(
+        "When does the warning publish a critical notice?",
+        &mut list,
+    );
+    assert_eq!(list[0].id, "helper");
+    assert_eq!(list[1].id, "header");
+}

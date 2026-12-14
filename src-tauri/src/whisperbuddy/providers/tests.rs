@@ -3115,21 +3115,30 @@ fn source_choices_are_ephemeral_and_scoped_to_independent_technical_questions() 
 // Exercise the real transport body with a synthetic selection for each key.
 // The placeholder claim has no factual value. This is a wiring test, not a
 // score for text generation or evidence relevance.
-pub(in crate::whisperbuddy) fn verify_passage_contract(question: &str, sources: &[Source]) -> usize {
-    let model = DEFAULT_GEMINI_FLASH_MODEL;
+pub(in crate::whisperbuddy) fn verify_passage_contract(
+    question: &str,
+    sources: &[Source],
+    model: Option<&str>,
+) -> Option<(usize, Value)> {
+    let model = model.unwrap_or(DEFAULT_GEMINI_FLASH_MODEL);
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.question = question.into();
+    ask.model = Some(model.into());
     let mut meeting = prompt_test_meeting();
     meeting.profile = memory::Profile::Interview;
-    let mode = flash_code::mode(&ask, question, sources).expect("technical question");
+    let mode = flash_code::mode(&ask, question, sources)?;
+    if mode != flash_code::Mode::Design
+        && factual_lookup_prompt(ask.provider, model, question, sources, false).is_some()
+    {
+        return None;
+    }
     let mut p = flash_code::prompt(mode, &ask, question, &meeting, sources, None);
-    assert!(code_answer::enabled(model, &p, &ask));
+    if !code_answer::enabled(model, &p, &ask) {
+        return None;
+    }
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     let body = gemini_text_body(&p, config);
-    if std::env::var_os("WB_AUDIT_SYNTHETIC").is_some() {
-        eprintln!("synthetic_body={body}");
-    }
     let refs: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
     let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
     let mut seen = std::collections::BTreeSet::new();
@@ -3138,7 +3147,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(question: &str, sources: 
         let spans = source["passages"].as_array().unwrap();
         assert!((1..=4).contains(&spans.len()));
         let literal: String = spans.iter().map(|s| s["text"].as_str().unwrap()).collect();
-        assert_eq!(literal, sources[i].text.chars().take(1600).collect::<String>());
+        assert!(literal == sources[i].text.chars().take(1600).collect::<String>());
         let field = if source["kind"] == "git" { "actual" } else { "decisions" };
         let other = if field == "actual" { "decisions" } else { "actual" };
         for span in spans {
@@ -3166,7 +3175,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(question: &str, sources: 
             assert!(render(&answer).is_err());
         }
     }
-    count
+    Some((count, body))
 }
 
 #[test]

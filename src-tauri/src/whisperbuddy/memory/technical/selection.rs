@@ -73,6 +73,45 @@ fn concepts(topic: &FocusTopic, text: &str) -> u32 {
         })
 }
 
+struct Ranked<'a> {
+    item: Excerpt<'a>,
+    explicit: bool,
+    strength: u32,
+    executable: bool,
+}
+
+fn same_file(a: &LocalCitation, b: &LocalCitation) -> bool {
+    a.source_id == b.source_id && a.path == b.path
+}
+
+/// A type can repeat more question words than its consumer. Preserve that file
+/// as the topic for note matching, but show executable logic first if it uses
+/// the type. For a standalone comment require an unambiguous implementation.
+fn implementation(ranked: &[Ranked<'_>]) -> usize {
+    let (n, source, file) = ranked[0].item;
+    if ranked[0].executable {
+        return n;
+    }
+    let symbol = file.heading.as_deref().unwrap_or_default();
+    let mut bodies = ranked
+        .iter()
+        .filter(|r| r.executable && same_file(file, r.item.2))
+        .map(|r| r.item);
+    if symbol.is_empty()
+        && source
+            .text
+            .lines()
+            .all(|l| l.trim_start().starts_with("//"))
+    {
+        if let (Some((i, _, _)), None) = (bodies.next(), bodies.next()) {
+            return i;
+        }
+    }
+    bodies
+        .find(|(_, candidate, _)| token(&candidate.text, symbol))
+        .map_or(n, |(i, _, _)| i)
+}
+
 pub(super) struct Subject {
     topic: Option<FocusTopic>,
     question: String,
@@ -237,7 +276,7 @@ impl Subject {
         )
     }
 
-    fn rank(&self, (_, source, file): Excerpt<'_>) -> (bool, u32, bool) {
+    fn rank<'a>(&self, item @ (_, source, file): Excerpt<'a>) -> Ranked<'a> {
         let name = file.heading.as_deref().unwrap_or_default();
         let symbol = fold(name);
         let explicit = mentions_file(&self.question, file)
@@ -253,16 +292,58 @@ impl Subject {
         let executable = ["return ", "=>", " if ", "match ", "->"]
             .iter()
             .any(|s| source.text.contains(s));
-        (explicit, score, executable)
+        Ranked {
+            item,
+            explicit,
+            strength: score,
+            executable,
+        }
+    }
+
+    fn ranked<'a>(&self, code: &[Excerpt<'a>]) -> Vec<Ranked<'a>> {
+        let mut ranked: Vec<_> = code.iter().map(|&item| self.rank(item)).collect();
+        // Keep the original ranking when the evidence ties.
+        ranked.sort_by_key(|r| std::cmp::Reverse((r.explicit, r.strength, r.executable)));
+        ranked
     }
 
     pub(super) fn lead<'a>(&self, code: &[Excerpt<'a>]) -> Excerpt<'a> {
-        // Keep the original ranking when the evidence ties.
-        code.iter()
-            .rev()
-            .copied()
-            .max_by_key(|item| self.rank(*item))
-            .expect("nonempty code shortlist")
+        self.ranked(code)[0].item
+    }
+
+    /// Filter entire unrelated files only on a strong topic match. Keep
+    /// definitions, constants, call chains and ambiguous or named files.
+    fn unrelated(&self, file: &LocalCitation, ranked: &[Ranked<'_>], links: &[[usize; 2]]) -> bool {
+        let lead = &ranked[0];
+        // Four points require at least two corroborated concepts or operations.
+        if lead.strength < 4 || lead.item.2.source_id != file.source_id {
+            return false;
+        }
+        let mut has_body = false;
+        for r in ranked {
+            let (n, source, meta) = r.item;
+            if !same_file(file, meta) {
+                continue;
+            }
+            has_body |= r.executable;
+            let name = meta.heading.as_deref().unwrap_or_default();
+            if r.explicit
+                || r.strength >= 2
+                || token(&self.question, &fold(name))
+                || links.iter().any(|pair| pair.contains(&n))
+                || ranked.iter().any(|candidate| {
+                    let (_, other, peer) = candidate.item;
+                    peer.source_id == file.source_id
+                        && peer.path != file.path
+                        && (token(&other.text, name)
+                            || token(&source.text, peer.heading.as_deref().unwrap_or_default())
+                            || mentions_file(&other.text, file))
+                })
+            {
+                return false;
+            }
+        }
+        has_body
     }
 
     /// The strongest match is an exact symbol or an explicit link to the
@@ -325,8 +406,7 @@ impl Subject {
     }
 }
 
-/// Keep every code candidate. A short signature, caller or literal from a
-/// different file can be essential even if the body has the best score.
+/// Keep the selected implementation alongside its declaration and helpers.
 pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources: &mut Vec<Source>) {
     if sources.iter().any(|s| {
         !matches!(s.kind, SourceKind::Git | SourceKind::Obsidian)
@@ -355,7 +435,9 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
     });
     let code = git_excerpts(&local);
     let subject = Subject::new(question);
-    let lead = subject.lead(&code);
+    let ranked = subject.ranked(&code);
+    let lead = ranked[0].item;
+    let body = implementation(&ranked);
     let links = call_hints(&code);
     let execution_only = subject.execution_only();
     let mut priorities = Vec::with_capacity(local.len());
@@ -371,13 +453,15 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
             } else {
                 continue;
             }
-        } else if n == lead.0 {
+        } else if n == body {
             0
-        } else if (file.source_id == lead.2.source_id && file.path == lead.2.path)
-            || links.contains(&[lead.0, n])
-            || links.contains(&[n, lead.0])
+        } else if same_file(file, lead.2)
+            || links.contains(&[body, n])
+            || links.contains(&[n, body])
         {
             1
+        } else if subject.unrelated(file, &ranked, &links) {
+            continue;
         } else {
             3
         };
