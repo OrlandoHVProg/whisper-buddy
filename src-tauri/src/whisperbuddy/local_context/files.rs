@@ -1192,9 +1192,10 @@ fn references_tests(words: &[String]) -> bool {
             let verb = words[..i].iter().rev().take(4).map(String::as_str)
                 .find(|w| !matches!(*w,
                     "a" | "an" | "one" | "new" | "unit" | "regression" | "integration"
+                    | "concrete" | "failing" | "boundary" | "positive" | "negative"
                     | "una" | "unas" | "nueva" | "nuevas"));
             !matches!(verb, Some(
-                "write" | "add" | "create" | "give" | "propose" | "include" | "suggest"
+                "write" | "add" | "create" | "give" | "propose" | "include" | "suggest" | "provide"
                 | "escribe" | "añade" | "anade" | "crea" | "da" | "propón" | "propon"
                 | "incluye" | "sugiere" | "dame"
             ))

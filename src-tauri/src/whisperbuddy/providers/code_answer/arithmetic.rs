@@ -211,6 +211,34 @@ fn eval(s: &str, bindings: &[(&str, i64)]) -> Option<Scalar> {
     parser.rest.trim().is_empty().then_some(x)
 }
 
+// Labels in simple conditional returns are values, not expressions.
+// Preserve the quotes to distinguish a string from a boolean or number.
+fn example_label(expr: &str, bindings: &[(&str, i64)]) -> Option<String> {
+    if !expr.contains(['\'', '"']) {
+        return eval(expr, bindings).map(Scalar::label);
+    }
+    fn label(s: &str) -> Option<&str> {
+        let s = s.trim();
+        let q = s.chars().next()?;
+        if !matches!(q, '\'' | '"') {
+            return None;
+        }
+        let inner = s.strip_prefix(q)?.strip_suffix(q)?;
+        (inner.len() <= 32
+            && inner
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-')))
+        .then_some(s)
+    }
+    let (condition, rest) = expr.split_once('?')?;
+    let (yes, no) = rest.split_once(':')?;
+    let (yes, no) = (label(yes)?, label(no)?);
+    let Scalar::Bool(predicate) = eval(condition, bindings)? else {
+        return None;
+    };
+    Some(if predicate { yes } else { no }.to_owned())
+}
+
 fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -366,8 +394,8 @@ pub(super) fn add_examples(evidence: &mut Value) {
                 .copied()
                 .zip(args.iter().copied())
                 .collect::<Vec<_>>();
-            if let Some(output) = eval(body, &bindings) {
-                checks.push(json!({"call":call_label(name, &args),"result":output.label()}));
+            if let Some(output) = example_label(body, &bindings) {
+                checks.push(json!({"call":call_label(name, &args),"result":output}));
                 if checks.len() == 6 {
                     break;
                 }
@@ -524,8 +552,8 @@ pub(super) fn add_series(evidence: &mut Value) {
             .into_iter()
             .map(|args| {
                 let bindings: Vec<_> = params.iter().copied().zip(args.iter().copied()).collect();
-                let x = eval(body, &bindings)?;
-                Some(json!({"call":call_label(name,&args),"result":x.label()}))
+                let x = example_label(body, &bindings)?;
+                Some(json!({"call":call_label(name,&args),"result":x}))
             })
             .collect::<Option<Vec<_>>>();
         if let Some(v) = values {
@@ -573,12 +601,12 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<String> {
             return None;
         }
         let bindings: Vec<_> = params.iter().copied().zip(inputs).collect();
-        let now = eval(original, &bindings)?;
-        let then = eval(replacement, &bindings)?;
-        if now.label() != c["result"].as_str()? {
+        let now = example_label(original, &bindings)?;
+        let then = example_label(replacement, &bindings)?;
+        if now != c["result"].as_str()? {
             return None;
         }
-        rows.push(format!("`{call}`  `{}` → `{}`", now.label(), then.label()));
+        rows.push(format!("`{call}`  `{now}` → `{then}`"));
     }
     (!rows.is_empty()).then(|| rows.join("  \n"))
 }
@@ -679,6 +707,24 @@ pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn conditional_labels_cannot_call_functions_or_add_markup() {
+        let q = "k>1 ? 'true' : '0'";
+        assert_eq!(example_label(q, &[("k", 1)]).unwrap(), "'0'");
+        assert_eq!(example_label(q, &[("k", 2)]).unwrap(), "'true'");
+        for bad in [
+            "k ? 'a':'b'",
+            "k>1?'a':f()",
+            "true?'a':'[cite 1]'",
+            "false?'a':'`b`'",
+            "true?'a':foo()",
+            "false?'a':'b'+1",
+            "true?'a\\n':'b'",
+        ] {
+            assert!(example_label(bad, &[("k", 1)]).is_none());
+        }
+    }
+
     #[test]
     fn tuple_examples_are_positional_and_all_or_nothing() {
         let src = json!({"kind":"git","text":"function cost(a,b) { return Math.ceil((b-a)/3); }","file":{"path":"cost.js"}});

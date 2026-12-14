@@ -425,6 +425,7 @@ impl Objectives {
                         | "patch"
                         | "change"
                         | "cambio"
+                        | "correction"
                         | "correccion"
                         | "ajuste"
                 );
@@ -846,6 +847,7 @@ fn design_noun(word: &str) -> bool {
             | "diseno"
             | "solucion"
             | "parche"
+            | "correction"
             | "correccion"
             | "cambio"
             | "ajuste"
@@ -969,6 +971,7 @@ mod tests {
     #[test]
     fn verification_complements_a_requested_revision() {
         for request in [
+            "Give a correction that preserves order and include a regression test.",
             "Write a minimal expression implementing both bounds and verify the outputs.",
             "Escribe una expresión general y una prueba de integración.",
             "Give a revised expression and a unit test for negative inputs.",

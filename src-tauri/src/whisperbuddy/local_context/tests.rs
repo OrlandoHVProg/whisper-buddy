@@ -2737,6 +2737,18 @@ fn bilingual_operation_vectors_use_code_and_ignore_labels() {
 }
 
 #[test]
+fn writing_a_new_test_does_not_redirect_a_code_question_to_test_files() {
+    for q in ["Adjust taxRate and provide a failing unit test.",
+              "Explain shippingCost and give a concrete regression test.",
+              "Write a positive test for shippingCost."] {
+        assert!(!files::SearchTerms::new(q).unwrap().prefers_tests(), "{q}");
+    }
+    for q in ["Which tests cover shippingCost?", "Show the failing unit test.", "¿Qué pruebas usan taxRate?"] {
+        assert!(files::SearchTerms::new(q).unwrap().prefers_tests(), "{q}");
+    }
+}
+
+#[test]
 fn manual_search_preserves_symbol_and_graph_queries() {
     assert!(!manual_enabled("retryInvoice"));
     assert!(!manual_enabled("src/invoices.ts"));
