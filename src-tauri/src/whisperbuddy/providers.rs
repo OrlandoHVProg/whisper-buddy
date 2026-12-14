@@ -23,6 +23,7 @@ mod technical;
 mod flash_code;
 mod code_answer;
 mod file_focus;
+mod request_stats;
 
 #[derive(Default)]
 pub struct Requests {
@@ -570,6 +571,8 @@ struct LiveTiming {
 struct TextTiming {
     #[serde(skip)]
     quick_code: bool,
+    #[serde(skip)]
+    sizes: Option<request_stats::Sizes>,
     preparation_ms: Option<u64>,
     attempts: Vec<TextAttempt>,
 }
@@ -2172,6 +2175,18 @@ fn code_retry_fits(elapsed: Duration, wait: Duration) -> bool {
     elapsed + wait + Duration::from_millis(3942 + 150) < Duration::from_secs(5)
 }
 
+// A hard HTTP 503 with no generated draft can still be recovered. The
+// previous 21 completed code requests took 2245 ms at p75. Keep 605 ms
+// beyond that for variance and persistence, with one retry at most.
+// Interrupted generations and other failures retain the p90 reserve.
+fn quick_retry_fits(elapsed: Duration, wait: Duration, unavailable: bool) -> bool {
+    if unavailable {
+        elapsed + wait + Duration::from_millis(2850) < Duration::from_secs(5)
+    } else {
+        code_retry_fits(elapsed, wait)
+    }
+}
+
 fn flash_retry_delay(status: u16, retry_after: Option<Duration>, retries: usize, start: Instant) -> Option<Duration> {
     let backoff = *FLASH_RETRY_DELAYS.get(retries)?;
     match status {
@@ -2216,6 +2231,9 @@ where
     let mut retries = 0;
     let quick = timing.quick_code;
     let limit = if quick { 1 } else { FLASH_RETRY_DELAYS.len() };
+    if quick && provider == Provider::GeminiFlash {
+        timing.sizes = request_stats::Sizes::measure(&request);
+    }
     loop {
         let replay = (provider == Provider::GeminiFlash && retries < limit)
             .then(|| request.try_clone()).flatten();
@@ -2229,6 +2247,10 @@ where
             provider_status: None,
         });
         let attempt = timing.attempts.last_mut().expect("just added text attempt");
+        let sizes = &mut timing.sizes;
+        if let Some(stats) = sizes.as_mut() {
+            stats.model_output_bytes = None;
+        }
         let response = send(request).await.map_err(|_| TextFailure::new(
             tr("El proveedor no respondió. Revisa la conexión o el modelo.", "The provider did not respond. Check the connection or the model."), "connection", retries,
         ))?;
@@ -2239,6 +2261,9 @@ where
         let mut failure = if status.is_success() {
             match read_text_response(response, provider, |text| {
                 attempt.first_text_ms.get_or_insert_with(|| start.elapsed().as_millis() as u64);
+                if let Some(stats) = sizes.as_mut() {
+                    stats.model_output_bytes = Some(text.len());
+                }
                 notify(text);
             }, start).await {
                 // A summary may reuse complete JSON at the token limit. A
@@ -2247,6 +2272,9 @@ where
                     TextFailure::incomplete()
                 }
                 Ok(mut generated) => {
+                    if let Some(stats) = sizes.as_mut() {
+                        stats.model_output_bytes = Some(generated.text.len());
+                    }
                     generated.retries = retries;
                     return Ok(generated);
                 }
@@ -2263,11 +2291,12 @@ where
         if provider == Provider::GeminiFlash && attempt.first_text_ms.is_some() {
             notify("");
         }
+        let unavailable = failure.http_status == Some(503) && attempt.first_text_ms.is_none();
         let Some((next, delay)) = replay.and_then(|next| {
             let status = failure.provider_status.or(failure.http_status)?;
             if quick && status == 429 { return None; }
             flash_retry_delay(status, wait_hint, retries, start)
-                .filter(|&delay| !quick || code_retry_fits(start.elapsed(), delay))
+                .filter(|&delay| !quick || quick_retry_fits(start.elapsed(), delay, unavailable))
                 .map(|delay| (next, delay))
         }) else {
             return Err(failure);
@@ -2277,7 +2306,7 @@ where
             return Err(TextFailure::new(tr("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.", "Settings or source access changed. Ask again."),
                 "authorization", retries));
         }
-        if quick && !code_retry_fits(start.elapsed(), Duration::ZERO) {
+        if quick && !quick_retry_fits(start.elapsed(), Duration::ZERO, unavailable) {
             return Err(failure);
         }
         request = next;
@@ -2903,7 +2932,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":14,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":15,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -2974,15 +3003,17 @@ pub async fn wb_ask(
             ).await {
                 Ok(generated) => Ok(generated),
                 Err(failure) => {
-                    let audit = json!({"provider":ask.provider,"model":model,
+                    let mut audit = json!({"provider":ask.provider,"model":model,
                         "elapsedMs":start.elapsed().as_millis() as u64,"retrievalMs":retrieval_ms,
                         "automatic":ask.automatic,"focused":focused,"responseLength":ask.response_length,
                         "outcome":"provider_error","failure":failure.kind,"httpStatus":failure.http_status,
+                        "flashRequest":&request_stats,
                         "providerStatus":failure.provider_status,
                         "retries":failure.retries,"sources":context_by_kind.total(),"cited":0,
                         "textTiming":&text_timing,"contextByKind":&context_by_kind,
                         "citedByKind":SourceCounts::default(),
                         "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
+                    text_timing.attach_sizes(&mut audit);
                     if let Err(error) = audit_result(&app, &ask.meeting_id, audit) {
                         log::warn!("Could not record provider metrics: {error}");
                     }
@@ -3014,8 +3045,10 @@ pub async fn wb_ask(
             if !matches!(tokio::time::timeout(Duration::from_millis(400), check).await, Ok(Ok(true)))
                 || !sources_authorized() || check_response_policy(&app, &ask, &model).is_err()
             {
-                let _ = audit_result(&app, &ask.meeting_id, json!({"provider":ask.provider,
-                    "outcome":"source_changed","failure":"revalidation","textTiming":&text_timing}));
+                let mut audit = json!({"provider":ask.provider,
+                    "outcome":"source_changed","failure":"revalidation","textTiming":&text_timing});
+                text_timing.attach_sizes(&mut audit);
+                let _ = audit_result(&app, &ask.meeting_id, audit);
                 return Err(tr("Cambió una fuente o no se pudo comprobar. Vuelve a preguntar.", "A source changed or could not be verified. Ask again.").into());
             }
             let parsed = code_answer::render(&prompt, &generated.text, generated.finish.as_deref());
@@ -3051,10 +3084,11 @@ pub async fn wb_ask(
         Err(tr("Consulta cancelada", "Request canceled").into())
     };
     if let Some(outcome) = interrupted.filter(|_| !text_timing.attempts.is_empty()) {
-        let audit = json!({"provider":ask.provider,"model":model,
+        let mut audit = json!({"provider":ask.provider,"model":model,
             "elapsedMs":start.elapsed().as_millis() as u64,"automatic":ask.automatic,
             "focused":ask.focus_segment_id.is_some(),"responseLength":ask.response_length,
             "outcome":outcome,"textTiming":&text_timing});
+        text_timing.attach_sizes(&mut audit);
         if let Err(error) = audit_result(&app, &ask.meeting_id, audit) {
             log::warn!("Could not record provider metrics: {error}");
         }
@@ -3166,6 +3200,7 @@ pub async fn wb_ask(
             .and_then(|u| u.get("thoughtsTokenCount")).is_some());
         audit["flashRequest"] = stats;
     }
+    text_timing.attach_sizes(&mut audit);
     if let Some(sent) = generated.live_audio_sent {
         audit["liveAudioSent"] = json!(sent);
     }

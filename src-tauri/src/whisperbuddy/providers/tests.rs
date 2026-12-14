@@ -3086,6 +3086,9 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(question: &str, sources: 
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     let body = gemini_text_body(&p, config);
+    if std::env::var_os("WB_AUDIT_SYNTHETIC").is_some() {
+        eprintln!("synthetic_body={body}");
+    }
     let refs: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
     let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
     let mut seen = std::collections::BTreeSet::new();
@@ -3111,13 +3114,10 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(question: &str, sources: 
             }
             answer[field] = json!([{"refs":[key],"text":"Example"}]);
             let render = |v: &Value| code_answer::render(&p, &v.to_string(), Some("STOP"));
-            if span["text"].as_str().unwrap().chars().any(char::is_alphanumeric) {
-                let shown = render(&answer).unwrap();
-                assert_eq!(citation_indices(&shown, sources.len()), vec![i+1]);
-                count += 1;
-            } else {
-                assert!(render(&answer).is_err());
-            }
+            assert!(span["text"].as_str().unwrap().chars().any(char::is_alphanumeric));
+            let shown = render(&answer).unwrap();
+            assert_eq!(citation_indices(&shown, sources.len()), vec![i+1]);
+            count += 1;
             answer[field][0]["refs"] = json!(["S999.1"]);
             assert!(render(&answer).is_err());
         }

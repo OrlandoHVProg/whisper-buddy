@@ -181,3 +181,40 @@ fn span_choices_are_bounded_exact_local_slices_even_with_unicode_and_embedded_la
     p.evidence["sources"][1]["text"] = json!(";\n}");
     assert_eq!(parse(&p, &v), Err(Rejection::Anchor));
 }
+
+#[test]
+fn punctuation_has_no_key_of_its_own_or_false_policy_status() {
+    let mut p = prompt(Mode::Design);
+    let sample = "\r\n{\n\nfunction tax() {\n return 1;\n}\n}\n";
+    p.evidence["sources"][0]["text"] = json!(";\n}\n");
+    p.evidence["sources"][1]["text"] = json!(sample);
+    p.evidence["guide"] = json!({"named_code":[2,3], "check_policy":[1]});
+    let spans = passages(2, &p.evidence["sources"][1]);
+    assert_eq!(spans, vec![("S2.1".into(), sample)]);
+    assert!(schema(&p)["properties"].get("decisions").is_none());
+    let mut outgoing = p.evidence.clone();
+    bind_passages(&mut outgoing);
+    assert!(outgoing.get("guide").is_none());
+    assert_eq!(outgoing["sources"][0]["passages"], json!([]));
+    assert_eq!(outgoing["sources"][1]["passages"][0]["text"], sample);
+    assert_eq!(p.evidence["guide"]["named_code"], json!([2, 3]));
+}
+
+#[test]
+fn a_supported_measurement_plan_survives_an_empirical_gap() {
+    let mut p = prompt(Mode::Design);
+    p.evidence["question"] = json!("How would you measure the approved average?");
+    p.evidence["sources"][0]["text"] = json!("Average latency in seconds per completed job.");
+    prepare(&mut p);
+    let answer = json!({
+        "actual":[],"missing":"No observations or implementation.",
+        "decisions":[{"text":"Use completed jobs.","refs":["S1.1"]}],
+        "proposal":"Sum elapsed seconds and divide by completed jobs.",
+        "verification":"One job in three seconds gives three. No jobs means no average."
+    });
+    let text = parse(&p, &answer).unwrap();
+    assert!(text.contains("completed jobs. [cite 1]"));
+    assert!(text.contains("divide by") && text.contains("No jobs"));
+    p.evidence["question"] = json!("How would you fix the logger?");
+    assert!(!parse(&p, &answer).unwrap().contains("divide by"));
+}

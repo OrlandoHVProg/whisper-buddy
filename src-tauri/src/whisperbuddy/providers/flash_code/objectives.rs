@@ -18,11 +18,11 @@ impl Objectives {
         let folded = question.to_lowercase();
         let clauses = folded
             .split(['.', '?', '!', ';', ':', ',', '\n', '¿', '¡'])
-            .flat_map(|clause| clause.split(" and "))
-            .flat_map(|clause| clause.split(" y "))
             .flat_map(|clause| clause.split(" but "))
-            .flat_map(|clause| clause.split(" pero "));
-        for clause in clauses {
+            .flat_map(|clause| clause.split(" pero "))
+            .flat_map(|s| s.split(" and ").flat_map(|c| c.split(" y ")).enumerate());
+        let mut carry_request = false;
+        for (part, clause) in clauses {
             let q = format!(" {} ", words(clause));
             let tokens: Vec<_> = q.split_whitespace().collect();
             if tokens.is_empty() {
@@ -66,30 +66,21 @@ impl Objectives {
                     " would you print ",
                     " would you see ",
                     " would you get ",
+                    " what would you measure ",
+                    " what would you test ",
                     " devolverias ",
                     " registrarias ",
                 ],
             );
-            let method = has(
-                &q,
-                &[
-                    " medirias ",
-                    " mediriamos ",
-                    " registrarias ",
-                    " instrumentarias ",
-                    " cuantificarias ",
-                    " estimarias ",
-                    " should we track ",
-                    " should we log ",
-                    " would you measure ",
-                    " would you track ",
-                    " would you instrument ",
-                ],
-            );
-            let design = design_clause(clause) && !predict;
-            let measure = !predict && (method || (design && estimate_request(clause)));
-            goals.measure |= measure;
+            let design =
+                !predict && solution_subject(&tokens).unwrap_or_else(|| design_clause(clause));
             let mut action = Self::default();
+            // Share the verb in "give a fix and a regression test", but never
+            // carry it into a separate sentence or an independent question.
+            if part > 0 && carry_request && matches!(tokens[0], "a" | "an" | "un" | "una") {
+                action.deliverable(&tokens);
+            }
+            carry_request = false;
             for (i, &token) in tokens.iter().enumerate() {
                 // A short syntactic window covers adjectives between a noun and
                 // its modal, without pairing unrelated words across the turn.
@@ -101,19 +92,116 @@ impl Objectives {
                         "then" | "luego" | "please" | "favor" | "tambien" | "ahora"
                     ] | [.., "can" | "could" | "would", "you"]
                 ) {
-                    action.command(token, tail);
+                    carry_request |= action.command(token, tail);
                 }
-                if matches!(token, "which" | "what" | "how" | "que" | "cual" | "como") {
-                    action.interrogative(token, tail);
+                if !predict {
+                    // A call such as test(42) is an input, not an imperative.
+                    let imperative = (i == 0
+                        && clause.trim_start().strip_prefix(token).is_some_and(|rest| {
+                            rest.starts_with(char::is_whitespace)
+                                || (part > 0 && rest.is_empty() && goals.needs_proposal())
+                        }))
+                        || matches!(&tokens[..i], [.., "then" | "luego" | "please" | "favor"]);
+                    action.method(&tokens[i..], imperative);
                 }
             }
+            action.measure |= design && !action.verify && estimate_request(clause);
+            // In "how would you test this change?" the change is the object
+            // of the test. A separate request to edit it still gets its turn.
+            if !predict && !action.measure && !action.verify {
+                for (i, &token) in tokens.iter().enumerate() {
+                    if matches!(token, "which" | "what" | "how" | "que" | "cual" | "como") {
+                        let tail = &tokens[i + 1..tokens.len().min(i + 10)];
+                        action.interrogative(token, tail);
+                    }
+                }
+            }
+            goals.measure |= action.measure;
             goals.verify |= action.verify;
-            goals.change |= action.change || (design && !measure && !action.verify);
+            goals.change |= action.change || (design && !action.measure && !action.verify);
         }
         goals
     }
 
-    fn command(&mut self, verb: &str, tail: &[&str]) {
+    fn method(&mut self, phrase: &[&str], imperative: bool) {
+        let verb = match phrase {
+            ["can" | "could" | "would" | "should", "we" | "you" | "i", verb, ..]
+            | ["how", "to", verb, ..] => *verb,
+            ["como", rest @ ..] => rest
+                .iter()
+                .copied()
+                .find(|w| {
+                    !matches!(
+                        *w,
+                        "lo" | "la"
+                            | "se"
+                            | "podemos"
+                            | "podriamos"
+                            | "podrias"
+                            | "puede"
+                            | "puedo"
+                            | "podria"
+                            | "deberiamos"
+                    )
+                })
+                .unwrap_or_default(),
+            [verb, ..] if verb.ends_with("rias") || verb.ends_with("riamos") => *verb,
+            // Present-tense descriptions like "cómo se mide" are reads.
+            ["mide", ..] if imperative => "medir",
+            ["prueba" | "comprueba" | "verifica", ..] if imperative => "probar",
+            ["test", "case" | "suite" | "results" | "coverage" | "passes" | "fails", ..] => return,
+            [verb, ..] if imperative => *verb,
+            _ => return,
+        };
+        self.measure |= matches!(
+            verb,
+            "measure"
+                | "track"
+                | "instrument"
+                | "estimate"
+                | "quantify"
+                | "medir"
+                | "medirias"
+                | "mediriamos"
+                | "registrarias"
+                | "instrumentarias"
+                | "cuantificarias"
+                | "estimarias"
+        ) || matches!(phrase, ["should", "we", "log", ..]);
+        self.verify |= matches!(
+            verb,
+            "test"
+                | "verify"
+                | "probar"
+                | "probarlo"
+                | "probarla"
+                | "probarias"
+                | "comprobar"
+                | "comprobarlo"
+                | "comprobarla"
+                | "comprobarias"
+                | "verificar"
+                | "verificarlo"
+                | "verificarla"
+                | "verificarias"
+        );
+    }
+
+    fn deliverable(&mut self, tail: &[&str]) {
+        // "Write a regression test for the patch" requests just a test.
+        for word in tail {
+            if test_noun(word) {
+                self.verify = true;
+                break;
+            }
+            if design_noun(word) {
+                self.change = true;
+                break;
+            }
+        }
+    }
+
+    fn command(&mut self, verb: &str, tail: &[&str]) -> bool {
         self.change |= matches!(
             verb,
             "fix"
@@ -145,19 +233,13 @@ impl Objectives {
                 | "anade"
                 | "plantea"
         ) {
-            self.change |= tail.iter().any(|w| design_noun(w));
-            self.verify |= tail.iter().any(|w| test_noun(w));
+            self.deliverable(tail);
+            return true;
         }
+        false
     }
 
     fn interrogative(&mut self, question: &str, tail: &[&str]) {
-        if matches!(question, "que" | "cual") && tail.iter().any(|w| design_noun(w)) {
-            self.change |= tail.iter().any(|w| {
-                w.ends_with("arias")
-                    || w.ends_with("irias")
-                    || matches!(*w, "cumpliria" | "permitiria" | "garantizaria" | "haria")
-            });
-        }
         let Some(idx) = tail.iter().position(|w| {
             matches!(
                 *w,
@@ -201,6 +283,35 @@ impl Objectives {
     }
 }
 
+// In “qué diseño soportaría …” the design is the requested subject. In
+// “qué valor devolvería el diseño …” it follows the verb and is just context.
+// Leave modal predicates (podría/debería + infinitive) to interrogative().
+fn solution_subject(tokens: &[&str]) -> Option<bool> {
+    let start = tokens.iter().position(|w| matches!(*w, "que" | "cual"))? + 1;
+    let tail = &tokens[start..tokens.len().min(start + 9)];
+    let index = tail.iter().position(|word| {
+        [
+            "aria", "eria", "iria", "dria", "arias", "erias", "irias", "drias",
+        ]
+        .iter()
+        .any(|ending| word.ends_with(ending))
+    })?;
+    let verb = tail[index];
+    if matches!(verb, "podria" | "deberia") || !tail[..index].iter().any(|w| design_noun(w)) {
+        return None;
+    }
+    let existing = tail[..index].iter().any(|word| {
+        matches!(
+            *word,
+            "actual" | "vigente" | "existente" | "aprobada" | "aprobado" | "anterior"
+        )
+    });
+    let today = tail
+        .iter()
+        .any(|w| matches!(*w, "hoy" | "ahora" | "actualmente"));
+    Some(verb.ends_with('s') || !(existing || today))
+}
+
 fn design_noun(word: &str) -> bool {
     matches!(
         word,
@@ -218,6 +329,9 @@ fn design_noun(word: &str) -> bool {
             | "predicate"
             | "implementacion"
             | "algoritmo"
+            | "arquitectura"
+            | "enfoque"
+            | "mecanismo"
             | "diseno"
             | "solucion"
             | "parche"
@@ -235,4 +349,102 @@ fn test_noun(word: &str) -> bool {
         word,
         "test" | "tests" | "assertion" | "prueba" | "pruebas" | "asercion"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Objectives;
+
+    #[test]
+    fn a_conditional_can_describe_the_requested_solution() {
+        for request in [
+            "¿Qué arquitectura admitiría esa carga?",
+            "¿Qué estrategia permitiría conservar los datos?",
+            "¿Qué implementación respetaría los límites?",
+            "¿Qué algoritmo de búsqueda resolvería los empates?",
+            "¿Qué diseño mantendría el orden actual?",
+            "¿Qué valor devuelve hoy y qué ajuste evitaría la pérdida de precisión?",
+            "¿Qué cambio propondrías para la implementación actual?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && !g.measure && !g.verify, "{request}");
+        }
+        for request in [
+            "¿Qué valor devolvería la implementación actual?",
+            "¿Qué carga admitiría esta arquitectura?",
+            "¿Qué límites respetaría el algoritmo?",
+            "¿Qué arquitectura aprobada admitiría esa carga?",
+            "¿Qué estrategia vigente aplicaría el equipo?",
+            "¿Qué solución elegiría hoy el sistema?",
+            "¿Qué implementación se aprobó ayer?",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
+
+    #[test]
+    fn test_and_measure_as_verbs_request_a_method_without_a_patch() {
+        for request in [
+            "How would you test this change?",
+            "How should we verify the existing implementation?",
+            "Write a regression test for the fix.",
+            "Test the parser with malformed records.",
+            "¿Cómo lo probarías?",
+            "¿Cómo podemos comprobar la corrección?",
+            "¿Cómo verificarlo sin tocar el código?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.verify && !g.measure && !g.change, "{request}");
+        }
+        for request in [
+            "How can we measure the current error rate?",
+            "How to measure the delay?",
+            "Measure the effect of this change.",
+            "¿Cómo medir la tasa?",
+            "¿Cómo se puede medir el impacto?",
+            "¿Cómo la medirías si faltan datos?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.measure && !g.verify && !g.change, "{request}");
+        }
+    }
+
+    #[test]
+    fn independent_requests_survive_clause_boundaries() {
+        for request in [
+            "Give a fix and a regression test.",
+            "How would you fix and test this?",
+            "Test the change and correct the parser.",
+            "Dame una prueba de integración y una corrección.",
+            "¿Qué cambiarías y cómo lo verificarías?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && g.verify && !g.measure, "{request}");
+        }
+        for request in [
+            "What would you see today? Fix it and measure the delay.",
+            "¿Cómo medir la tasa? Corrige el cálculo.",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && g.measure && !g.verify, "{request}");
+        }
+        let g = Objectives::parse("How would you measure and test the current implementation?");
+        assert!(g.verify && g.measure && !g.change);
+    }
+
+    #[test]
+    fn current_behavior_and_calls_are_not_requests_for_methods() {
+        for request in [
+            "What does the test measure today?",
+            "Which test did the team approve?",
+            "What would you measure today under the existing setup?",
+            "What would the current test return?",
+            "test(42) and measure(8) both return 0. Why?",
+            "¿Cómo se mide actualmente el tiempo de respuesta?",
+            "¿Qué prueba se aprobó ayer?",
+            "¿Qué verifica la función actual?",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
 }

@@ -260,7 +260,9 @@ async fn retry_budget_and_terminal_errors_are_enforced() {
 async fn quick_code_never_spends_an_attempt_on_a_late_retry_or_a_rate_limit() {
     assert!(code_retry_fits(Duration::from_millis(300), Duration::from_millis(500)));
     assert!(!code_retry_fits(Duration::from_millis(408), Duration::from_millis(500)));
-    for (code, elapsed, count) in [(429,0,1), (503,980,1), (503,0,2)] {
+    assert!(quick_retry_fits(Duration::from_millis(1649), Duration::from_millis(500), true));
+    assert!(!quick_retry_fits(Duration::from_millis(1650), Duration::from_millis(500), true));
+    for (code, elapsed, count) in [(429,0,1), (502,980,1), (503,980,2), (503,1650,1), (503,0,2)] {
         let mut timing = TextTiming {quick_code:true, ..Default::default()};
         let mut sent = 0;
         let failure = send_text_with_transport(

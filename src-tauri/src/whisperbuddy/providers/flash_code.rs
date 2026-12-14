@@ -64,7 +64,8 @@ fn targeted_change(tokens: &[&str]) -> bool {
                 && matches!(verb, "conseguir" | "hacer" | "lograr")
                 && words.next() == Some("que"))
         }
-        ["where" | "when" | "how", "would" | "could" | "should" | "can", "you" | "we" | "i", verb, ..] => {
+        ["where" | "when" | "how", "would" | "could" | "should" | "can", "you" | "we" | "i", verb, ..] =>
+        {
             matches!(
                 *verb,
                 "change"
@@ -602,7 +603,7 @@ fn numeric_cases(intent: &str, output: &mut String) {
             ],
         )
     {
-        output.push_str("For each numeric case substitute inputs and show the compact calculation. Verify counts, endpoints and units. ");
+        output.push_str("For each numeric case substitute inputs and show a short calculation. ");
     }
 }
 
@@ -642,6 +643,7 @@ fn review_operations<'a>(intent: &str, code: impl Iterator<Item = &'a str>, outp
             &[
                 "Math.ceil(",
                 "Math.floor(",
+                "Math.round(",
                 ".div_ceil(",
                 ".ceil()",
                 ".floor()",
@@ -796,9 +798,8 @@ fn design_checks(question: &str, estimate: bool, output: &mut String) {
         " consolid",
         " unific",
         " dedup",
-        " duplicad",
-        " duplicate ",
-    ]) {
+    ]) || duplicate_problem(&q)
+    {
         output.push_str("For grouping specify the complete grouping key and preserve the requested order. For repeated actions specify who deduplicates. ");
     }
     if asks(&[
@@ -848,6 +849,23 @@ fn design_checks(question: &str, estimate: bool, output: &mut String) {
     }
 }
 
+// "Duplicate a preset and avoid changing the original" asks for a copy.
+// Only add deduplication hints when the action targets nearby duplicates.
+fn duplicate_problem(question: &str) -> bool {
+    let tokens: Vec<_> = question.split_whitespace().collect();
+    tokens.iter().enumerate().any(|(i, &word)| {
+        (matches!(word, "duplicate" | "duplicates") || word.starts_with("duplicad"))
+            && tokens[..i].iter().rev().take(3).any(|action| {
+                matches!(
+                    *action,
+                    "sin" | "prevent" | "avoid" | "without" | "remove" | "reject" | "ignore"
+                ) || ["evit", "elimin", "rechaz", "descart", "detect"]
+                    .iter()
+                    .any(|prefix| action.starts_with(prefix))
+            })
+    })
+}
+
 fn question(p: &ProviderPrompt) -> &str {
     p.evidence["question"].as_str().unwrap_or_default()
 }
@@ -883,7 +901,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         return checks;
     }
     if goals.measure {
-        checks.push_str("Specify what to record, the eligible population and how to compute the metric. Distinguish observed values from estimates and missing data. ");
+        checks.push_str("Describe the code in actual even without observations. Specify what to record, eligible population and how to compute the metric. Never infer observations from code. ");
         if !goals.change {
             if estimate_request(intent) {
                 checks.push_str("For deterministic savings replay identical events under both rules. For causal impact compare with a control. ");
@@ -897,7 +915,10 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         numeric_cases(intent, &mut checks);
         return checks;
     }
-    checks.push_str("Replay the new logic on the same inputs and a boundary. Include what must stay unchanged. ");
+    checks.push_str("Replay the new logic on the same inputs. ");
+    if goals.verify {
+        checks.push_str("Include a discriminating boundary assertion. ");
+    }
     verify_examples(intent, &mut checks);
     design_checks(intent, false, &mut checks);
     checks
@@ -913,7 +934,7 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         Some("js" | "ts" | "jsx" | "tsx" | "cjs" | "mjs" | "mts" | "cts")
     ) {
         if code.contains("||") || code.contains("&&") {
-            hints.push("Evaluate each branch with the original grouping. Negation binds before &&, then ||. A false operand does not settle a disjunction.");
+            hints.push("Substitute booleans per case. Evaluate parentheses, !, && then ||. Example: true && (true || false) is true.");
         }
         if code.contains("new Set")
             || code.contains("new Map")
@@ -933,7 +954,7 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         if code.contains(".filter(") && has(code, &[".length", ".includes(", ".has("]) {
             hints.push("Filtering keeps repetitions in a new array. Check which collection is counted, duplicates and exclusions.");
         }
-        if code.contains("Math.ceil(") || code.contains("Math.floor(") {
+        if has(code, &["Math.ceil(", "Math.floor(", "Math.round("]) {
             hints.push("Trace operands before rounding. Check signs, per-group vs total, offsets and remainder against the original units.");
         }
         if code.contains(".slice(") || code.contains(".substring(") {
@@ -1208,6 +1229,33 @@ mod tests {
         );
         assert!(test_plan(&tests));
         assert!(structured_checks(&tests).contains("expected assertions"));
+    }
+
+    #[test]
+    fn copying_an_item_does_not_imply_deduplication() {
+        for (request, grouping) in [
+            ("Duplicate a preset without changing the original.", false),
+            (
+                "How would you duplicate a preset and avoid mutating it?",
+                false,
+            ),
+            (
+                "How would you modify the duplicate to keep it independent?",
+                false,
+            ),
+            (
+                "¿Cómo editarías la copia duplicada sin cambiar la original?",
+                false,
+            ),
+            ("How should we reject duplicate events?", true),
+            ("Merge records without duplicates.", true),
+            ("¿Cómo evitarías los registros duplicados?", true),
+            ("Agrupa los elementos por nombre.", true),
+        ] {
+            let mut hints = String::new();
+            super::design_checks(request, false, &mut hints);
+            assert_eq!(hints.contains("grouping key"), grouping, "{request}");
+        }
     }
 
     #[test]
