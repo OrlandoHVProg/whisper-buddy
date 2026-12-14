@@ -139,14 +139,35 @@ def report(rows):
                   f'mask_changed={row["changed"]}', f'wrong_route={row["wrong_route"]}')
 
 
+def check_coverage(rows, minimum):
+    """Match the same excerpt, even when a different one has been recovered."""
+    expected = minimum["gaps"]
+    require(set(expected) <= rows.keys(), "missing baseline case")
+    require({k.split("/")[0] for k in rows} >= set(minimum["suites"]), "missing baseline suite")
+    failures = []
+    for key, row in rows.items():
+        now = row["sent_mask"]
+        before = expected.get(key, "1" * len(now))
+        require(len(before) == len(now) and set(before) <= set("1-"), f"{key}: bad baseline")
+        lost = [i for i, (a, b) in enumerate(zip(before, now), 1) if a == "1" and b != a]
+        if lost or row["wrong_route"]:
+            failures.append(f'{key} lost={lost} wrong_route={row["wrong_route"]}')
+    require(not failures, "request regression: " + ", ".join(failures))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repeat", action="store_true", help="compare two independent captures")
+    parser.add_argument("--check-coverage", action="store_true",
+                        help="fail on any lost reference or misrouted question")
     args = parser.parse_args()
     suites = sorted({path.parts[0] for path in load_suites()})
 
     def run():
-        return {key: row for suite in suites for key, row in audit(suite, capture(suite)).items()}
+        rows = {key: row for suite in suites for key, row in audit(suite, capture(suite)).items()}
+        if args.check_coverage:
+            check_coverage(rows, json.loads((ROOT / "coverage-minimum.json").read_text()))
+        return rows
 
     rows = run()
     report(rows)

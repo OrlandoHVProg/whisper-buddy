@@ -170,11 +170,13 @@ impl Objectives {
                 action.measure = true;
                 action.change = false;
             }
-            let procedure = (metric || observed_metric) && new_procedure(object);
+            let observations = observation_source(&tokens);
+            let explicit_measurement = observations
+                && object.iter().any(|w| matches!(*w, "measurement" | "medicion"));
+            let procedure = (metric || observed_metric || explicit_measurement) && new_procedure(object);
             // Requests for an empirical procedure may use a project-specific
             // metric name. Require a prospective verb as well as a method.
-            let observations = observation_source(&tokens);
-            if !predict && (metric || observed_value || observed_metric || observations)
+            if !predict && (metric || observed_value || observed_metric || explicit_measurement)
                 && matches!(tokens[0], "specify" | "provide" | "design" | "give" | "describe"
                     | "define" | "especifica" | "disena" | "propone" | "indica" | "da")
                 && tokens.windows(2).any(|p| matches!(p,
@@ -780,7 +782,7 @@ fn new_procedure(words: &[&str]) -> bool {
         _ => tail,
     };
     match tail {
-        ["procedure" | "method", ..] => true,
+        ["procedure" | "method" | "measurement" | "medicion", ..] => true,
         ["procedimiento" | "metodo", qualifier, ..] => {
             !matches!(*qualifier, "vigente" | "actual" | "existente" | "aprobado")
         }
@@ -965,6 +967,12 @@ mod tests {
     fn reproducible_method_needs_measurement_context() {
         assert!(Objectives::parse("Can we know actual use? Specify a repeatable procedure.").measure);
         assert!(!Objectives::parse("Describe a reproducible method to sort a list.").measure);
+        for question in [
+            "Describe the output and a repeatable measurement from event logs.",
+            "Explica la salida y una medición reproducible con registros.",
+        ] {
+            assert!(Objectives::parse(question).measurement_only(), "{question}");
+        }
     }
 
     #[test]
@@ -1034,6 +1042,7 @@ mod tests {
         }
         for request in [
             "Describe a method using logs to restore the queue.",
+            "Describe a repeatable method using logs to restore the queue.",
             "What is the actual median delay? Describe the current method using logs.",
             "¿Se sabe la tasa real? Describe un método existente con registros.",
             "What is the actual median delay? Describe a method for sorting messages.",

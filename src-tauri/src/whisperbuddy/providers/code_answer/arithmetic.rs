@@ -888,7 +888,41 @@ fn opening_claim(text: &str) -> Option<(&str, &str)> {
     None
 }
 
+// A single inline span can contain several results. Walk whole calls so
+// commas inside argument lists are never interpreted as row separators.
+// Reject the parse, including earlier rows, if any qualifier is ambiguous.
+fn wrong_opening_series(text: &str, refs: &[usize], sources: &[Value]) -> Option<bool> {
+    let (mut series, tail) = text.trim_start().strip_prefix('`')?.split_once('`')?;
+    let tail = tail.trim_start();
+    if series.len() > 1024 || !(tail.is_empty() || tail == "." || tail.starts_with(". ")) {
+        return None;
+    }
+    let mut wrong = false;
+    let mut count = 0;
+    loop {
+        let end = series.find(')')? + 1;
+        let (call, rest) = series.split_at(end);
+        let (name, args) = call.strip_suffix(')')?.split_once('(')?;
+        if !identifier(name.trim()) {
+            return None;
+        }
+        arguments(args)?;
+        let value = rest.trim_start().strip_prefix([':', '='])?;
+        let (raw, next) = value.split_once([',', ';']).unwrap_or((value, ""));
+        scalar_label(raw.trim())?;
+        wrong |= contradicts(call, raw.trim(), refs, sources);
+        count += 1;
+        if next.is_empty() {
+            return (count > 1).then_some(wrong);
+        }
+        series = next.trim_start();
+    }
+}
+
 pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bool {
+    if wrong_opening_series(text, refs, sources) == Some(true) {
+        return true;
+    }
     let wrong = |(a, b)| contradicts(a, b, refs, sources);
     if opening_claim(text).is_some_and(wrong) {
         return true;
@@ -1165,6 +1199,34 @@ mod tests {
             "No es `delta(7,-3) = 2`",
         ] {
             assert!(!contradiction(text, &[1], sources), "{text}");
+        }
+    }
+
+    #[test]
+    fn series_check_requires_a_complete_affirmative_list_of_calls() {
+        let sources = [json!({"input_series":[
+            {"call":"inside(1,2)","result":"true"}, {"call":"inside(5,2)","result":"false"}
+        ]})];
+        let bad = "`inside(1, 2): true, inside(5, 2): true`";
+        assert!(contradiction(
+            &format!("{bad} . Next, fix the predicate."),
+            &[1],
+            &sources
+        ));
+        assert!(contradiction(
+            "`inside(1,2)=false; inside(5,2)=false`.",
+            &[1],
+            &sources
+        ));
+        assert!(!contradiction(bad, &[], &sources));
+        for other in [
+            format!("After: {bad}"),
+            format!("{bad} is incorrect."),
+            format!("{bad}\\nes incorrecto."),
+            "`inside(1,2): false, if the policy were applied`".into(),
+            "`inside(1,2): true, inside(5,2): false`.".into(),
+        ] {
+            assert!(!contradiction(&other, &[1], &sources), "{other}");
         }
     }
 

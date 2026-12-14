@@ -1,0 +1,191 @@
+{
+  "files": {
+    "repo/src/urna.ts": "export function urna(ids:string[]){\n  return new Set(ids.map(x=>x.toLowerCase())).size;\n}\n",
+    "notes/rules/urna.md": "# urna · Approved\n\nContar en urna identificadores distintos por igualdad exacta. El caso importa y se ignoran los identificadores vacíos.\n",
+    "repo/src/ballot.ts": "export function ballot(xs:number[]){\n  return xs.reduce((a,b)=>a+b,0)/xs.length;\n}\n",
+    "notes/rules/ballot.md": "# ballot · Approved\n\nTurnout is unique valid voters divided by registered voters at the close of May 2026 in UTC, times 100. Only ballots cast during that calendar month count. Exclude staff from both groups. An empty roll gives no figure.\n",
+    "repo/src/elegido.ts": "export function elegido(v:number,total:number){\n  return v*2>=total;\n}\n",
+    "notes/rules/elegido.md": "# elegido · Approved\n\nSe elige solo con mayoría estricta y al menos un voto emitido.\n",
+    "repo/src/seat.ts": "export function seat(v:number){\n  return Math.round(v/5);\n}\n",
+    "repo/src/council.ts": "import {seat} from './seat';\nexport function council(n:number){\n  return seat(n)+1;\n}\n",
+    "notes/rules/council.md": "# council · Approved\n\nCouncil adds one vote before allocating seats using the existing rounding rule.\n",
+    "repo/src/clave.ts": "export function clave(x:number){\n  return x*2-1;\n}\n",
+    "repo/src/papeleta.ts": "import {clave} from './clave';\nexport function papeleta(n:number){\n  return clave(n+3);\n}\n",
+    "repo/src/roll.ts": "export function roll(xs:string[]){\n  return xs.splice(0,1).concat(xs);\n}\n",
+    "notes/rules/roll.md": "# roll · Approved\n\nMove the first voter to the end and leave the input unchanged. An empty queue stays empty.\n",
+    "repo/src/acta.ts": "export function acta(xs:number[]){\n  return xs.filter(n=>n>0).every(n=>n>=2);\n}\n",
+    "notes/rules/acta.md": "# acta · Approved\n\nUn acta es válida si hay al menos un dato positivo y cada positivo vale dos o más.\n",
+    "repo/src/badge.ts": "export function badge(n:number){\n  return n<=50?'small':'large';\n}\n",
+    "notes/rules/badge.md": "# badge · Approved\n\nSmall booths have fewer than fifty seats.\n",
+    "notes/rules/draft-badge.md": "# draft-badge · Draft\n\nDraft: use the small label for any booth below sixty seats.\n",
+    "repo/src/puntos.ts": "export function puntos(a:number,b:number){\n  return a+b*2;\n}\n",
+    "notes/rules/puntos.md": "# puntos · Approved\n\nSe debe duplicar la suma de ambas rondas sin permitir un resultado negativo.\n",
+    "repo/src/list.ts": "export function list(xs:string[]){\n  return xs.slice().reverse().join(' > ');\n}\n"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "kind": "solution",
+      "question": "¿Cuántos votos señala urna con ['E','e','','e','F']? Diseña una versión lineal que cumpla el acuerdo y comprueba el total y los identificadores.",
+      "expected": "3 por e,vacío,f. Filtrar vacíos y Set exacto para E,e,F, también 3.",
+      "sources": [
+        {
+          "path": "src/urna.ts",
+          "contains": "new Set(ids.map(x=>x.toLowerCase())).size"
+        },
+        {
+          "path": "rules/urna.md",
+          "contains": "identificadores distintos por igualdad exacta"
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "kind": "solution",
+      "question": "Can we state actual turnout for May 2026? Explain ballot and specify a reproducible procedure with the right dates and denominator, including an empty roll.",
+      "expected": "Sin registros, media actual. Filtrar por emisión [mayo,junio) UTC, votantes únicos válidos sin personal, padrón a cierre de mayo sin personal, porcentaje, sin dato si vacío.",
+      "sources": [
+        {
+          "path": "src/ballot.ts",
+          "contains": "xs.reduce((a,b)=>a+b,0)/xs.length"
+        },
+        {
+          "path": "rules/ballot.md",
+          "contains": "unique valid voters divided by registered voters at the close of May 2026 in UTC, times 100"
+        }
+      ]
+    },
+    {
+      "id": "C03",
+      "kind": "contrast",
+      "question": "¿Qué decide elegido para (0,0), (3,6) y (4,7)? Compara con el acuerdo y explica los empates.",
+      "expected": "T,T,T frente F,F,T acepta igualdad con >= incluso cero.",
+      "sources": [
+        {
+          "path": "src/elegido.ts",
+          "contains": "v*2>=total"
+        },
+        {
+          "path": "rules/elegido.md",
+          "contains": "mayoría estricta y al menos un voto emitido"
+        }
+      ]
+    },
+    {
+      "id": "C04",
+      "kind": "solution",
+      "question": "Trace council for 2 and 5 votes. How can we meet policy by editing only council? Include both revised results.",
+      "expected": "seat(2)=0,seat(5)=1 actuales 1,2. seat(n+1) da seat(3)=1 y seat(6)=1.",
+      "sources": [
+        {
+          "path": "src/seat.ts",
+          "contains": "Math.round(v/5)"
+        },
+        {
+          "path": "src/council.ts",
+          "contains": "seat(n)+1"
+        },
+        {
+          "path": "rules/council.md",
+          "contains": "vote before allocating seats using the existing rounding rule"
+        }
+      ]
+    },
+    {
+      "id": "C05",
+      "kind": "code",
+      "question": "¿Qué ocurre al pasar 0 y 4 a papeleta? Explica la llamada auxiliar y las dos salidas.",
+      "expected": "Suma 3, argumentos 3,7. Doble menos uno da 5,13.",
+      "sources": [
+        {
+          "path": "src/clave.ts",
+          "contains": "x*2-1"
+        },
+        {
+          "path": "src/papeleta.ts",
+          "contains": "clave(n+3)"
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "kind": "solution",
+      "question": "What does roll return for [Ada,Bo,Cy], and what remains in the input? Suggest a correction and verify both arrays plus the empty case.",
+      "expected": "Devuelve Ada,Bo,Cy por anteponer extraído. Queda Bo,Cy. slice(1).concat(slice(0,1)) produce Bo,Cy,Ada, original intacto, vacío [].",
+      "sources": [
+        {
+          "path": "src/roll.ts",
+          "contains": "xs.splice(0,1).concat(xs)"
+        },
+        {
+          "path": "rules/roll.md",
+          "contains": "first voter to the end and leave the input unchanged"
+        }
+      ]
+    },
+    {
+      "id": "C07",
+      "kind": "solution",
+      "question": "¿Qué devuelve acta para [-1,0], [1,3] y [0,2]? Propón un cambio mínimo que mantenga los descartes y da una prueba de regresión.",
+      "expected": "T,F,T por every vacío. Comprobar positivos.length>0 y every da F,F,T. Caso sin positivos debe ser falso.",
+      "sources": [
+        {
+          "path": "src/acta.ts",
+          "contains": "xs.filter(n=>n>0).every(n=>n>=2)"
+        },
+        {
+          "path": "rules/acta.md",
+          "contains": "hay al menos un dato positivo y cada positivo vale dos o más"
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "kind": "contrast",
+      "question": "At 49, 50 and 55 seats, compare badge against policy and draft. Is the draft live?",
+      "expected": "Small,small,large. Norma small,large,large. Borrador small,small,small no aplicado.",
+      "sources": [
+        {
+          "path": "src/badge.ts",
+          "contains": "n<=50?'small':'large'"
+        },
+        {
+          "path": "rules/badge.md",
+          "contains": "fewer than fifty seats"
+        },
+        {
+          "path": "rules/draft-badge.md",
+          "contains": "any booth below sixty seats"
+        }
+      ]
+    },
+    {
+      "id": "C09",
+      "kind": "solution",
+      "question": "¿Qué dan los puntos en (3,2) y (-4,1)? Implementa la regla de las dos rondas y verifica ambos resultados.",
+      "expected": "7,-2. Máximo de 0 y 2*(a+b), da 10,0.",
+      "sources": [
+        {
+          "path": "src/puntos.ts",
+          "contains": "a+b*2"
+        },
+        {
+          "path": "rules/puntos.md",
+          "contains": "duplicar la suma de ambas rondas sin permitir un resultado negativo"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "kind": "code",
+      "question": "What exact string does list return for [K,L,M]? Which array is reversed and how does that affect the caller?",
+      "expected": "M > L > K, invierte copia, original K,L,M.",
+      "sources": [
+        {
+          "path": "src/list.ts",
+          "contains": "xs.slice().reverse().join(' > ')"
+        }
+      ]
+    }
+  ]
+}

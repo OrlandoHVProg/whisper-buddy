@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/peaje.ts": "export function peaje(km:number){\n  return 7+Math.floor(km/4)*3;\n}\n",
+    "notes/rules/peaje.md": "# peaje · Approved\n\nUna entrada válida cuesta siete euros más tres por cada bloque de cuatro kilómetros iniciado. El recorrido de cero kilómetros se cobra solo como entrada.\n",
+    "repo/src/planks.ts": "export function planks(widths:number[]){\n  return widths.sort().slice(0,2);\n}\n",
+    "notes/rules/planks.md": "# planks · Approved\n\nShow the two narrowest widths in ascending numeric order without editing the input.\n",
+    "repo/src/surco.ts": "export function surco(x:number){\n  return x*3-2;\n}\n",
+    "repo/src/rueda.ts": "import {surco} from './surco';\nexport function rueda(p:number){\n  return surco(p+4);\n}\n",
+    "repo/src/wet.ts": "export function wet(level:number){\n  return level>70;\n}\n",
+    "notes/rules/wet.md": "# wet · Approved\n\nThe lamp should come on from 70 inclusive.\n",
+    "notes/rules/draft-wet.md": "# draft-wet · Draft\n\nA draft would switch it on only above 71.\n",
+    "repo/src/sellos.ts": "export function sellos(s:string[]){\n  return new Set(s).size;\n}\n",
+    "notes/rules/sellos.md": "# sellos · Approved\n\nPara contar sellos, ignorar espacios exteriores y mayúsculas y excluir los vacíos.\n",
+    "repo/src/rental.ts": "export function rental(hours:number[]){\n  return hours.length;\n}\n",
+    "notes/rules/rental.md": "# rental · Approved\n\nJanuary 2026 rental utilization. Use the sum of billed hours on completed rentals ending in January UTC divided by the number of such rentals. Exclude staff bookings, no qualifying bookings means unavailable.\n",
+    "repo/src/margen.ts": "export function margen(a:number,b:number){\n  return Math.max(a-b,0);\n}\n",
+    "notes/rules/margen.md": "# margen · Approved\n\nMostrar el saldo firmado de entradas menos salidas.\n",
+    "repo/src/deck.ts": "export function deck(xs:string[]){\n  return xs.splice(-2,1).concat(xs[0]);\n}\n",
+    "repo/src/zona.ts": "export function zona(x:number){\n  return x>=10 || x<20;\n}\n",
+    "notes/rules/zona.md": "# zona · Approved\n\nPertenecen a la zona los valores desde diez inclusive hasta veinte exclusivo.\n",
+    "repo/src/series.ts": "export function series(ids:string[]){\n  return ids.filter((x,i)=>ids.indexOf(x)===i);\n}\n",
+    "notes/rules/series.md": "# series · Approved\n\nShow unique IDs in order of last occurrence.\n"
+  },
+  "cases": [
+    {
+      "id": "D01",
+      "kind": "solution",
+      "question": "¿Qué factura peaje a 0, 4 y 5 km? Propón el cambio de cálculo según la tarifa y verifica los tres importes.",
+      "expected": "7,10,10. Usar techo en vez de suelo antes de multiplicar. 7,10,13.",
+      "sources": [
+        {
+          "path": "src/peaje.ts",
+          "contains": "7+Math.floor(km/4)*3"
+        },
+        {
+          "path": "rules/peaje.md",
+          "contains": "por cada bloque de cuatro kilómetros iniciado"
+        }
+      ]
+    },
+    {
+      "id": "D02",
+      "kind": "solution",
+      "question": "For widths [9,20,11,3], give the output and side effect of planks. Implement the rule and state what both arrays should contain afterwards.",
+      "expected": "Salida 11,20 y entrada 11,20,3,9 por orden textual in situ. Copia con sort numérico, dos primeras 3,9 e inicial intacta.",
+      "sources": [
+        {
+          "path": "src/planks.ts",
+          "contains": "widths.sort().slice(0,2)"
+        },
+        {
+          "path": "rules/planks.md",
+          "contains": "two narrowest widths in ascending numeric order without editing the input"
+        }
+      ]
+    },
+    {
+      "id": "D03",
+      "kind": "code",
+      "question": "¿Qué devuelve rueda para 1 y 5 y con qué valores invoca surco en cada caso?",
+      "expected": "Suma 4 para argumentos 5,9. Triple menos dos devuelve 13,25.",
+      "sources": [
+        {
+          "path": "src/surco.ts",
+          "contains": "x*3-2"
+        },
+        {
+          "path": "src/rueda.ts",
+          "contains": "surco(p+4)"
+        }
+      ]
+    },
+    {
+      "id": "D04",
+      "kind": "contrast",
+      "question": "At levels 69, 70 and 71 compare wet to both the approved threshold and the draft. Which values disagree?",
+      "expected": "Código F,F,T. Aprobada F,T,T. Borrador F,F,F. Diferencias en 70 y 71.",
+      "sources": [
+        {
+          "path": "src/wet.ts",
+          "contains": "level>70"
+        },
+        {
+          "path": "rules/wet.md",
+          "contains": "from 70 inclusive"
+        },
+        {
+          "path": "rules/draft-wet.md",
+          "contains": "only above 71"
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "kind": "solution",
+      "question": "¿Cuántos sellos cuenta sellos con [' Q','q','  ','m']? Aplica el acuerdo proponiendo un cambio y verifica el recuento final.",
+      "expected": "4 por igualdad exacta. Recortar y pasar a minúsculas antes del Set, omitir vacíos, 2.",
+      "sources": [
+        {
+          "path": "src/sellos.ts",
+          "contains": "new Set(s).size"
+        },
+        {
+          "path": "rules/sellos.md",
+          "contains": "ignorar espacios exteriores y mayúsculas y excluir los vacíos"
+        }
+      ]
+    },
+    {
+      "id": "D06",
+      "kind": "solution",
+      "question": "Can we state the actual average billed time for January 2026? Explain rental and specify a reproducible procedure with the relevant timestamp and empty case.",
+      "expected": "Sin observaciones. Cuenta longitudes. Filtrar por fin UTC en [01/01,01/02), completas no internas, suma horas facturadas entre cantidad, vacío sin dato.",
+      "sources": [
+        {
+          "path": "src/rental.ts",
+          "contains": "hours.length"
+        },
+        {
+          "path": "rules/rental.md",
+          "contains": "sum of billed hours on completed rentals ending in January UTC divided by the number of such rentals"
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "kind": "contrast",
+      "question": "¿Qué muestra margen en (9,3), (2,7) y (5,5) y dónde discrepa de la regla?",
+      "expected": "6,0,0 por mínimo 0. Regla 6,-5,0, segundo caso.",
+      "sources": [
+        {
+          "path": "src/margen.ts",
+          "contains": "Math.max(a-b,0)"
+        },
+        {
+          "path": "rules/margen.md",
+          "contains": "saldo firmado de entradas menos salidas"
+        }
+      ]
+    },
+    {
+      "id": "D08",
+      "kind": "code",
+      "question": "Trace deck on [red, blue, tan, gold]. Which item is taken out and what are the final returned and original arrays?",
+      "expected": "Quita tan, devuelve tan,red, queda red,blue,gold.",
+      "sources": [
+        {
+          "path": "src/deck.ts",
+          "contains": "xs.splice(-2,1).concat(xs[0])"
+        }
+      ]
+    },
+    {
+      "id": "D09",
+      "kind": "solution",
+      "question": "¿Qué decide zona para 9, 10 y 20? Corrígela y da una prueba de ambos bordes según la norma.",
+      "expected": "Siempre verdadero por OR. AND da falso,verdadero,falso. Límites 10 sí y 20 no.",
+      "sources": [
+        {
+          "path": "src/zona.ts",
+          "contains": "x>=10 || x<20"
+        },
+        {
+          "path": "rules/zona.md",
+          "contains": "desde diez inclusive hasta veinte exclusivo"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "kind": "solution",
+      "question": "Explain series on [a,b,a,c,b]. Give a linear time implementation meeting the ordering policy and verify its result.",
+      "expected": "Actual a,b,c por primera aparición y búsqueda repetida. Recorrer al revés con Set y luego invertir para a,c,b. También vale Map con última posición y segundo pase.",
+      "sources": [
+        {
+          "path": "src/series.ts",
+          "contains": "ids.filter((x,i)=>ids.indexOf(x)===i)"
+        },
+        {
+          "path": "rules/series.md",
+          "contains": "in order of last occurrence"
+        }
+      ]
+    }
+  ]
+}

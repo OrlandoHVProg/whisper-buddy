@@ -1,0 +1,181 @@
+{
+  "files": {
+    "repo/src/tempo.ts": "export function tempo(xs:number[]){\n  return xs.reduce((s,n)=>s+n,0)/xs.length;\n}\n",
+    "notes/rules/tempo.md": "# tempo · Approved\n\nCalcular tempo con la media de valores estrictamente positivos y null si ninguno es válido.\n",
+    "repo/src/beat.ts": "export function beat(p:number){\n  return p%8;\n}\n",
+    "notes/rules/beat.md": "# beat · Approved\n\nBeat numbers cycle through 1 to 8, starting at 1 for pulse zero.\n",
+    "repo/src/orden.ts": "export function orden(xs:string[]){\n  return xs.slice(-3).reverse();\n}\n",
+    "repo/src/mix.ts": "export function mix(x:number,y:number){\n  return x+y/2;\n}\n",
+    "notes/rules/mix.md": "# mix · Approved\n\nMix should be the arithmetic midpoint, clipped to [-1,1] after mixing.\n",
+    "repo/src/voces.ts": "export function voces(a:string[],b:string[]){\n  return a.every(v=>b.includes(v));\n}\n",
+    "notes/rules/voces.md": "# voces · Approved\n\nLas voces coinciden cuando contienen exactamente los mismos nombres sin importar orden o repeticiones.\n",
+    "repo/src/loop.ts": "export function loop(i:number,n:number){\n  return (i-1)%n;\n}\n",
+    "notes/rules/loop.md": "# loop · Approved\n\nThe previous slot wraps to the last slot at index zero. Slot count n is positive and the current index is valid.\n",
+    "repo/src/sesiones.ts": "export function sesiones(xs:number[]){\n  return xs.length;\n}\n",
+    "notes/rules/sesiones.md": "# sesiones · Approved\n\nLa ocupación de cabinas es minutos ocupados entre minutos disponibles, por cien. Contar intersecciones con septiembre de 2026 UTC. Excluir mantenimiento del tiempo disponible y del ocupado. Cero disponible se informa sin dato.\n",
+    "repo/src/frame.ts": "export function frame(n:number){\n  return n*n-1;\n}\n",
+    "repo/src/delay.ts": "import {frame} from './frame';\nexport function delay(n:number){\n  return frame(n-2);\n}\n",
+    "repo/src/solo.ts": "export function solo(mute:boolean,lead:boolean){\n  return lead || !mute;\n}\n",
+    "notes/rules/solo.md": "# solo · Approved\n\nEn modo solo se escucha únicamente a quienes sean solistas y no estén silenciados.\n",
+    "repo/src/track.ts": "export function track(s:string){\n  return s.replace(' ','-').toLowerCase();\n}\n",
+    "notes/rules/track.md": "# track · Approved\n\nA track slug trims surrounding whitespace and collapses internal whitespace runs to one hyphen. Keep lowercase.\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "kind": "solution",
+      "question": "¿Qué devuelve tempo en [0,90,-30,150] y en []? Aplica la norma con una sola pasada y comprueba los resultados.",
+      "expected": "52.5 y NaN. Sumar y contar >0. Si count=0 null si no suma/count. 120 y null.",
+      "sources": [
+        {
+          "path": "src/tempo.ts",
+          "contains": "xs.reduce((s,n)=>s+n,0)/xs.length"
+        },
+        {
+          "path": "rules/tempo.md",
+          "contains": "la media de valores estrictamente positivos y null si ninguno es válido"
+        }
+      ]
+    },
+    {
+      "id": "B02",
+      "kind": "contrast",
+      "question": "For pulses 0,7,8 compare beat against the numbering agreement. Identify where the cycle restarts.",
+      "expected": "0,7,0 frente 1,8,1. Reinicio en 8, cada 8.",
+      "sources": [
+        {
+          "path": "src/beat.ts",
+          "contains": "p%8"
+        },
+        {
+          "path": "rules/beat.md",
+          "contains": "cycle through 1 to 8, starting at 1 for pulse zero"
+        }
+      ]
+    },
+    {
+      "id": "B03",
+      "kind": "code",
+      "question": "¿Qué devuelve orden para [do,re,mi,fa,sol] y qué efecto tiene sobre la lista original? Explica el orden de las operaciones.",
+      "expected": "Corta copia mi,fa,sol y la invierte a sol,fa,mi. Original intacta.",
+      "sources": [
+        {
+          "path": "src/orden.ts",
+          "contains": "xs.slice(-3).reverse()"
+        }
+      ]
+    },
+    {
+      "id": "B04",
+      "kind": "solution",
+      "question": "What does mix output on (1,1), (2,1) and (-2,1)? Propose the minimal fix and check all three results.",
+      "expected": "1.5,2.5,-1.5. Limitar (x+y)/2 entre -1 y 1 da 1,1,-0.5.",
+      "sources": [
+        {
+          "path": "src/mix.ts",
+          "contains": "x+y/2"
+        },
+        {
+          "path": "rules/mix.md",
+          "contains": "arithmetic midpoint, clipped to [-1,1] after mixing"
+        }
+      ]
+    },
+    {
+      "id": "B05",
+      "kind": "solution",
+      "question": "¿Qué dice voces al comparar [s,s] con [s,t], y [] con []? Diseña una comprobación lineal para el contrato y verifica ambos casos.",
+      "expected": "T,T comprueba solo inclusión. Dos sets de mismo tamaño e inclusión da F,T en tiempo lineal esperado.",
+      "sources": [
+        {
+          "path": "src/voces.ts",
+          "contains": "a.every(v=>b.includes(v))"
+        },
+        {
+          "path": "rules/voces.md",
+          "contains": "contienen exactamente los mismos nombres sin importar orden o repeticiones"
+        }
+      ]
+    },
+    {
+      "id": "B06",
+      "kind": "solution",
+      "question": "For a five-slot loop, what do loop(0,5) and loop(3,5) return in TypeScript? Correct the wrap and provide a boundary test.",
+      "expected": "-1,2. (i+n-1)%n para índices válidos da 4,2. Prueba cero espera 4.",
+      "sources": [
+        {
+          "path": "src/loop.ts",
+          "contains": "(i-1)%n"
+        },
+        {
+          "path": "rules/loop.md",
+          "contains": "wraps to the last slot at index zero"
+        }
+      ]
+    },
+    {
+      "id": "B07",
+      "kind": "solution",
+      "question": "¿Conocemos la ocupación real de las cabinas en septiembre de 2026? Explica sesiones y diseña la medición con sus límites y excepciones.",
+      "expected": "Faltan registros. Solo cuenta. Recortar ocupación y disponibilidad a [sep,oct) UTC, descontar mantenimiento en ambas, 100*ocupado/disponible, cero sin dato.",
+      "sources": [
+        {
+          "path": "src/sesiones.ts",
+          "contains": "xs.length"
+        },
+        {
+          "path": "rules/sesiones.md",
+          "contains": "minutos ocupados entre minutos disponibles, por cien"
+        }
+      ]
+    },
+    {
+      "id": "B08",
+      "kind": "code",
+      "question": "Trace delay for 2, 4 and 7. Which arguments enter frame, and what comes back?",
+      "expected": "Entradas 0,2,5. Cuadrado menos uno da -1,3,24.",
+      "sources": [
+        {
+          "path": "src/frame.ts",
+          "contains": "n*n-1"
+        },
+        {
+          "path": "src/delay.ts",
+          "contains": "frame(n-2)"
+        }
+      ]
+    },
+    {
+      "id": "B09",
+      "kind": "contrast",
+      "question": "¿Coincide solo con el modo acordado para (true,true), (false,false) y (false,true)? Explica cada discrepancia.",
+      "expected": "OR produce T,T,T. Regla F,F,T. Primer silenciado y segundo no solista.",
+      "sources": [
+        {
+          "path": "src/solo.ts",
+          "contains": "lead || !mute"
+        },
+        {
+          "path": "rules/solo.md",
+          "contains": "únicamente a quienes sean solistas y no estén silenciados"
+        }
+      ]
+    },
+    {
+      "id": "B10",
+      "kind": "solution",
+      "question": "What exactly does track produce for ' Hi  Hat '? Give a general fix satisfying the agreement and a regression example that includes a tab.",
+      "expected": "'-hi  hat ' sustituye solo espacio inicial. trim y reemplazar espacios consecutivos globalmente por guion y minúsculas da hi-hat. Tab se vuelve guion.",
+      "sources": [
+        {
+          "path": "src/track.ts",
+          "contains": "s.replace(' ','-').toLowerCase()"
+        },
+        {
+          "path": "rules/track.md",
+          "contains": "trims surrounding whitespace and collapses internal whitespace runs to one hyphen"
+        }
+      ]
+    }
+  ]
+}

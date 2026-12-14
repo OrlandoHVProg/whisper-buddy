@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/marca.ts": "export function marca(s:string){\n  return s.substring(3,1);\n}\n",
+    "repo/src/lockers.ts": "export function lockers(keys:number[]){\n  return keys.sort().at(-1);\n}\n",
+    "notes/rules/lockers.md": "# lockers · Approved\n\nReturn the largest numeric locker ID without mutating keys. Empty input yields null.\n",
+    "repo/src/canal.ts": "export function canal(x:number){\n  return x>2 && x<=6;\n}\n",
+    "notes/rules/canal.md": "# canal · Approved\n\nEl canal de piscina se habilita desde dos metros inclusive hasta seis sin incluir.\n",
+    "repo/src/depth.ts": "export function depth(xs:number[]){\n  return xs.reduce((a,b)=>a+b,0);\n}\n",
+    "notes/rules/depth.md": "# depth · Approved\n\nReport maximum valid depth in centimetres per UTC calendar month by reading timestamp. Omit maintenance readings and use unknown if no valid reading remains.\n",
+    "repo/src/calle.ts": "export function calle(n:number){\n  return n%2===0?'sur':'norte';\n}\n",
+    "notes/rules/calle.md": "# calle · Approved\n\nLas calles de natación pares quedan en norte y las impares en sur.\n",
+    "repo/src/clock.ts": "export function clock(minutes:number){\n  return Math.round(minutes/15)*15;\n}\n",
+    "notes/rules/clock.md": "# clock · Approved\n\nFor pool billing always round the duration up to a multiple of fifteen minutes. Exact multiples stay unchanged.\n",
+    "repo/src/relevo.ts": "export function relevo(ids:string[]){\n  return ids.filter((x,i)=>x!==ids[i-1]);\n}\n",
+    "notes/rules/relevo.md": "# relevo · Approved\n\nEn un relevo cada participante se inscribe una vez según su primera aparición.\n",
+    "repo/src/heat.ts": "export function heat(n:number){\n  return n<10?1:2;\n}\n",
+    "notes/rules/heat.md": "# heat · Approved\n\nHeat one covers bib numbers through ten inclusive. The rest enter heat two.\n",
+    "notes/rules/draft-heat.md": "# draft-heat · Draft\n\nProposed: assign the first twelve to heat one.\n",
+    "repo/src/tramo.ts": "export function tramo(x:number){\n  return x*4+1;\n}\n",
+    "repo/src/largo.ts": "import {tramo} from './tramo';\nexport function largo(n:number){\n  return tramo(n-1);\n}\n",
+    "repo/src/coupon.ts": "export function coupon(n:number){\n  return n>=3?2*n:n*4;\n}\n",
+    "notes/rules/coupon.md": "# coupon · Approved\n\nSwim visits one through three cost four each, only subsequent visits cost two each.\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "kind": "code",
+      "question": "¿Qué devuelve marca con 'ABCDEFG' y con 'PQ'? Explica cómo se interpretan los dos índices.",
+      "expected": "substring intercambia 3 y 1 tras limitar al tamaño. BC y Q.",
+      "sources": [
+        {
+          "path": "src/marca.ts",
+          "contains": "s.substring(3,1)"
+        }
+      ]
+    },
+    {
+      "id": "A02",
+      "kind": "solution",
+      "question": "Explain lockers for [18,3,102] and an empty list. Give a linear-time implementation meeting the rule and check both outputs and the input order.",
+      "expected": "Orden lexicográfico 102,18,3 mutado devuelve 3, vacío undefined. Recorrer con máximo o null si vacía, devuelve 102,null sin tocar lista.",
+      "sources": [
+        {
+          "path": "src/lockers.ts",
+          "contains": "keys.sort().at(-1)"
+        },
+        {
+          "path": "rules/lockers.md",
+          "contains": "the largest numeric locker ID without mutating keys"
+        }
+      ]
+    },
+    {
+      "id": "A03",
+      "kind": "solution",
+      "question": "¿Qué decide canal con 2, 4 y 6 metros? Propón una condición que aplique la norma y verifica las dos fronteras.",
+      "expected": "F,T,T. x>=2 && x<6 cambia a T,T,F.",
+      "sources": [
+        {
+          "path": "src/canal.ts",
+          "contains": "x>2 && x<=6"
+        },
+        {
+          "path": "rules/canal.md",
+          "contains": "desde dos metros inclusive hasta seis sin incluir"
+        }
+      ]
+    },
+    {
+      "id": "A04",
+      "kind": "solution",
+      "question": "Do we know the actual maximum for November 2026? Explain depth and how to measure the agreed figure with boundaries, exclusions and the empty case.",
+      "expected": "No hay lecturas. Código suma. Filtrar por instante UTC [nov,dic) lecturas válidas sin mantenimiento, máximo cm o desconocido.",
+      "sources": [
+        {
+          "path": "src/depth.ts",
+          "contains": "xs.reduce((a,b)=>a+b,0)"
+        },
+        {
+          "path": "rules/depth.md",
+          "contains": "maximum valid depth in centimetres per UTC calendar month by reading timestamp"
+        }
+      ]
+    },
+    {
+      "id": "A05",
+      "kind": "contrast",
+      "question": "¿Qué lado devuelve calle para 1, 2 y 8? Compáralo con el reparto aprobado.",
+      "expected": "Norte,sur,sur frente sur,norte,norte. Paridad invertida.",
+      "sources": [
+        {
+          "path": "src/calle.ts",
+          "contains": "n%2===0?'sur':'norte'"
+        },
+        {
+          "path": "rules/calle.md",
+          "contains": "pares quedan en norte y las impares en sur"
+        }
+      ]
+    },
+    {
+      "id": "A06",
+      "kind": "solution",
+      "question": "What does clock bill for 16, 29 and 30 minutes? Explain a general correction and check all three billable durations.",
+      "expected": "15,30,30 redondeo próximo. Ceil(minutes/15)*15 da 30,30,30.",
+      "sources": [
+        {
+          "path": "src/clock.ts",
+          "contains": "Math.round(minutes/15)*15"
+        },
+        {
+          "path": "rules/clock.md",
+          "contains": "round the duration up to a multiple of fifteen minutes"
+        }
+      ]
+    },
+    {
+      "id": "A07",
+      "kind": "solution",
+      "question": "¿Qué genera relevo para [v,v,w,v,z,w]? Implementa el acuerdo en tiempo lineal sin reordenar y verifica esa lista.",
+      "expected": "v,w,v,z,w quita solo consecutivos. Set de inserción a array da v,w,z.",
+      "sources": [
+        {
+          "path": "src/relevo.ts",
+          "contains": "ids.filter((x,i)=>x!==ids[i-1])"
+        },
+        {
+          "path": "rules/relevo.md",
+          "contains": "cada participante se inscribe una vez según su primera aparición"
+        }
+      ]
+    },
+    {
+      "id": "A08",
+      "kind": "contrast",
+      "question": "Compare heat with the agreement and draft for bibs 9, 10 and 11. Where does the code diverge?",
+      "expected": "1,2,2 frente 1,1,2 frente 1,1,1. Discrepa en 10 con norma y 10,11 con borrador.",
+      "sources": [
+        {
+          "path": "src/heat.ts",
+          "contains": "n<10?1:2"
+        },
+        {
+          "path": "rules/heat.md",
+          "contains": "bib numbers through ten inclusive"
+        },
+        {
+          "path": "rules/draft-heat.md",
+          "contains": "first twelve to heat one"
+        }
+      ]
+    },
+    {
+      "id": "A09",
+      "kind": "code",
+      "question": "¿Qué valores recibe tramo al llamar largo para 1, 3 y 6 y cuáles son las salidas finales?",
+      "expected": "0,2,5 por resta. Por cuatro más uno 1,9,21.",
+      "sources": [
+        {
+          "path": "src/tramo.ts",
+          "contains": "x*4+1"
+        },
+        {
+          "path": "src/largo.ts",
+          "contains": "tramo(n-1)"
+        }
+      ]
+    },
+    {
+      "id": "A10",
+      "kind": "solution",
+      "question": "For 2, 3 and 5 visits what does coupon charge? Design the correct tiered formula for any nonnegative integer and show the corrected totals.",
+      "expected": "8,6,10. 4*min(n,3)+2*max(n-3,0) da 8,12,16.",
+      "sources": [
+        {
+          "path": "src/coupon.ts",
+          "contains": "n>=3?2*n:n*4"
+        },
+        {
+          "path": "rules/coupon.md",
+          "contains": "one through three cost four each, only subsequent visits cost two each"
+        }
+      ]
+    }
+  ]
+}

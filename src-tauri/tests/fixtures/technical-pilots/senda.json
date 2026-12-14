@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/sello.ts": "export function sello(ids:string[]){\n  return ids.map(id=>id.trim()).length;\n}\n",
+    "notes/rules/sello.md": "# sello · Approved\n\nPara cada tren se cuentan los identificadores no vacíos distintos tras quitar espacios exteriores y pasar a minúsculas.\n",
+    "repo/src/lantern.ts": "export function lantern(w:number){\n  return w<8 ? w+4 : w-3;\n}\n",
+    "notes/rules/lantern.md": "# lantern · Approved\n\nThe lamp should add four up to and including eight watts, otherwise subtract three.\n",
+    "repo/src/torno.ts": "import {ficha} from \"./ficha\";\nexport function torno(n:number){\n  return ficha(n)*2;\n}\n",
+    "repo/src/ficha.ts": "export function ficha(x:number){\n  return Math.ceil(x/3)+1;\n}\n",
+    "notes/rules/torno.md": "# torno · Approved\n\nSe debe duplicar el número de viajeros antes de calcular las fichas y sumar solo un suplemento.\n",
+    "repo/src/racks.ts": "export function racks(values:number[]){\n  return values.splice(-2,1).concat(values);\n}\n",
+    "repo/src/espera.ts": "export function espera(xs:number[]){\n  return xs.reduce((a,b)=>a+b,0)/xs.length;\n}\n",
+    "notes/rules/espera.md": "# espera · Approved\n\nLa espera del andén es el porcentaje de trenes válidos con demora superior a cinco minutos. Se agrupa por hora de llegada real UTC. Excluir trenes de prueba. Sin llegadas válidas, sin dato.\n",
+    "repo/src/board.ts": "export function board(q:string[]){\n  return q.reverse().slice(1);\n}\n",
+    "notes/rules/board.md": "# board · Approved\n\nShow all stations except the first one in reverse travel order, preserving the caller's input.\n",
+    "repo/src/plaza.ts": "export function plaza(z:number){\n  return z%3===0 ? \"A\":\"B\";\n}\n",
+    "notes/rules/plaza.md": "# plaza · Approved\n\nEn vigor se asigna A a los múltiplos de dos y B al resto.\n",
+    "notes/rules/draft-plaza.md": "# draft-plaza · Draft\n\nSe propone A solo para números mayores de seis y B en otro caso.\n",
+    "repo/src/stamp.ts": "export function stamp(v:string){\n  return v.replace(\"x\",\"!\").split(\"\").reverse().join(\"\");\n}\n",
+    "repo/src/andador.ts": "export function andador(m:number){\n  return Math.ceil(m/6)*4;\n}\n",
+    "notes/rules/andador.md": "# andador · Approved\n\nLos primeros seis metros son gratuitos y cada tramo adicional de seis metros empezado cuesta cuatro euros. Se admiten distancias no negativas.\n",
+    "repo/src/ticket.ts": "export function ticket(age:number,pass:boolean){\n  return age<12 || pass;\n}\n",
+    "notes/rules/ticket.md": "# ticket · Approved\n\nOnly pass holders aged twelve or younger may travel free.\n"
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "kind": "solution",
+      "question": "¿Qué cuenta sello en [' KM ','km','','n','N '] y en []? Diseña un cálculo lineal siguiendo el acuerdo y verifica ambos recuentos.",
+      "expected": "Cuenta longitud 5,0 sin deduplicar. Recortar y bajar a minúsculas, excluir vacío y contar con conjunto en tiempo lineal esperado. km,n dan 2 y 0.",
+      "sources": [
+        {
+          "path": "src/sello.ts",
+          "contains": "ids.map(id=>id.trim()).length"
+        },
+        {
+          "path": "rules/sello.md",
+          "contains": "identificadores no vacíos distintos tras quitar espacios exteriores y pasar a minúsculas"
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "kind": "contrast",
+      "question": "At 7, 8 and 9 watts, compare lantern with the approved adjustment. Explain any mismatch.",
+      "expected": "11,5,6 vs 11,12,6. The code excludes 8 from the add branch.",
+      "sources": [
+        {
+          "path": "src/lantern.ts",
+          "contains": "w<8 ? w+4 : w-3"
+        },
+        {
+          "path": "rules/lantern.md",
+          "contains": "add four up to and including eight watts, otherwise subtract three"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "kind": "solution",
+      "question": "¿Cuánto devuelve torno para 3 y 7 viajeros? Sin editar ficha, corrige el orden de las operaciones según la nota y vuelve a calcular ambos ejemplos.",
+      "expected": "ficha(3)=2 y ficha(7)=4, se duplican a 4 y 8. Llamar ficha(2*n) para 6 y 14 da 3 y 6.",
+      "sources": [
+        {
+          "path": "src/torno.ts",
+          "contains": "ficha(n)*2"
+        },
+        {
+          "path": "src/ficha.ts",
+          "contains": "Math.ceil(x/3)+1"
+        },
+        {
+          "path": "rules/torno.md",
+          "contains": "duplicar el número de viajeros antes de calcular las fichas y sumar solo un suplemento"
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "kind": "code",
+      "question": "Trace racks for [7,4,9,2]. What is extracted, what is returned and what is left in the original array?",
+      "expected": "splice removes 9. New array 9,7,4,2 and original 7,4,2.",
+      "sources": [
+        {
+          "path": "src/racks.ts",
+          "contains": "values.splice(-2,1).concat(values)"
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "kind": "solution",
+      "question": "¿Podemos saber con espera y la nota el porcentaje real de febrero de 2026? Explica la función y cómo medir la cifra acordada incluyendo el intervalo, las exclusiones y la base vacía.",
+      "expected": "Sin registros no. Media aritmética. Llegadas reales UTC [1 feb,1 mar) válidas no prueba. 100 por demorados >5 entre total elegible. Sin dato con cero.",
+      "sources": [
+        {
+          "path": "src/espera.ts",
+          "contains": "xs.reduce((a,b)=>a+b,0)/xs.length"
+        },
+        {
+          "path": "rules/espera.md",
+          "contains": "porcentaje de trenes válidos con demora superior a cinco minutos"
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "kind": "solution",
+      "question": "For [Oak,Bay,Mill,Hill], what does board show and how does the caller see the input afterwards? Implement the approved behavior and check the same two arrays and an empty input.",
+      "expected": "Shows Mill,Bay,Oak and mutates to Hill,Mill,Bay,Oak. slice(1).reverse() shows Hill,Mill,Bay with original untouched. Empty stays empty.",
+      "sources": [
+        {
+          "path": "src/board.ts",
+          "contains": "q.reverse().slice(1)"
+        },
+        {
+          "path": "rules/board.md",
+          "contains": "all stations except the first one in reverse travel order, preserving the caller's input"
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "kind": "contrast",
+      "question": "¿Qué letra da plaza para 4, 6 y 9? Compara esos tres números con la distribución vigente y el borrador por separado.",
+      "expected": "Código B,A,A por divisibilidad por tres. Norma A,A,B por paridad. Borrador B,B,A por ser mayor de seis.",
+      "sources": [
+        {
+          "path": "src/plaza.ts",
+          "contains": "z%3===0 ? \"A\":\"B\""
+        },
+        {
+          "path": "rules/plaza.md",
+          "contains": "A a los múltiplos de dos y B al resto"
+        },
+        {
+          "path": "rules/draft-plaza.md",
+          "contains": "A solo para números mayores de seis y B en otro caso"
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "kind": "code",
+      "question": "For stamp on 'xQxx' and 'AxX', show the intermediate strings after substitution and the final strings. Which occurrences change?",
+      "expected": "First lowercase x only. !Qxx then xxQ!, A!X then X!A.",
+      "sources": [
+        {
+          "path": "src/stamp.ts",
+          "contains": "v.replace(\"x\",\"!\").split(\"\").reverse().join(\"\")"
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "kind": "solution",
+      "question": "¿Qué cobra andador por 0, 6, 7 y 13 metros? Propón una fórmula para cualquier distancia válida que respete la tarifa y comprueba los cuatro precios finales.",
+      "expected": "0,4,8,12. Restar seis con suelo cero antes de dividir entre seis y usar techo por cuatro. 0,0,4,8.",
+      "sources": [
+        {
+          "path": "src/andador.ts",
+          "contains": "Math.ceil(m/6)*4"
+        },
+        {
+          "path": "rules/andador.md",
+          "contains": "primeros seis metros son gratuitos y cada tramo adicional de seis metros empezado cuesta cuatro euros"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "kind": "solution",
+      "question": "What does ticket decide for (11,false), (12,true) and (13,true)? Give a corrected condition for free travel and a regression check covering these riders.",
+      "expected": "Today true,true,true from OR. age<=12 && pass gives false,true,false. Check all three.",
+      "sources": [
+        {
+          "path": "src/ticket.ts",
+          "contains": "age<12 || pass"
+        },
+        {
+          "path": "rules/ticket.md",
+          "contains": "pass holders aged twelve or younger may travel free"
+        }
+      ]
+    }
+  ]
+}

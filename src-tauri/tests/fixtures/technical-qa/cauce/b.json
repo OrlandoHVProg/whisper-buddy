@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/banda.ts": "export function banda(xs:number[]){\n  return xs.reduce((s,n)=>s+(n>=4?1:0),1);\n}\n",
+    "notes/rules/banda.md": "# banda · Approved\n\nEl conteo de banda devuelve el número de mediciones iguales o superiores a cuatro, incluso sin muestras.\n",
+    "repo/src/waves.ts": "export function waves(xs:number[]){\n  return xs.slice(1,-1).sort((a,b)=>b-a);\n}\n",
+    "repo/src/mareas.ts": "export function mareas(h:number){\n  return h<=5?'baja':'alta';\n}\n",
+    "notes/rules/mareas.md": "# mareas · Approved\n\nLa bandera de mareas dice baja solo con alturas menores que cinco.\n",
+    "repo/src/sensor.ts": "export function sensor(code:string){\n  return code.includes('OK');\n}\n",
+    "notes/rules/sensor.md": "# sensor · Approved\n\nThe sensor state is valid only if its entire trimmed value equals OK ignoring letter case.\n",
+    "repo/src/oleaje.ts": "export function oleaje(xs:number[]){\n  return xs.slice(0,3).reduce((a,b)=>a+b,0)/3;\n}\n",
+    "notes/rules/oleaje.md": "# oleaje · Approved\n\nPromedio de oleaje: usar las últimas tres muestras disponibles o todas si hay menos. Vacío da null.\n",
+    "repo/src/port.ts": "export function port(n:number){\n  return Math.round(n/100)*100;\n}\n",
+    "notes/rules/port.md": "# port · Approved\n\nReport the greatest complete hundred not exceeding the observed level.\n",
+    "notes/rules/draft-port.md": "# draft-port · Draft\n\nSuggestion: round up to the nearest hundred instead.\n",
+    "repo/src/sonda.ts": "export function sonda(n:number[]){\n  return n.filter(x=>x>0).length;\n}\n",
+    "notes/rules/sonda.md": "# sonda · Approved\n\nPorcentaje de actividad de sonda: lecturas positivas sobre lecturas válidas recibidas en marzo de 2026 UTC. Omitir las de simulador. Si la base es cero no hay indicador.\n",
+    "repo/src/anchor.ts": "export function anchor(s:string){\n  return s.split(',').length;\n}\n",
+    "notes/rules/anchor.md": "# anchor · Approved\n\nCount distinct nonblank comma-separated names after trimming. Names remain case sensitive.\n",
+    "repo/src/calado.ts": "export function calado(cm:number){\n  return Math.floor(cm/10);\n}\n",
+    "repo/src/quilla.ts": "import {calado} from './calado';\nexport function quilla(n:number){\n  return calado(n+6)-1;\n}\n",
+    "repo/src/bucket.ts": "export function bucket(x:number){\n  return x<0?0:x;\n}\n",
+    "notes/rules/bucket.md": "# bucket · Approved\n\nClamp the bucket level to the inclusive interval from zero to fifty.\n"
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "kind": "solution",
+      "question": "¿Qué devuelve banda con [3,4,8] y []? Explica el fallo y da una corrección con una prueba de lista vacía.",
+      "expected": "3,1 por inicial 1. Iniciar en cero da 2,0. Vacía debe ser 0.",
+      "sources": [
+        {
+          "path": "src/banda.ts",
+          "contains": "xs.reduce((s,n)=>s+(n>=4?1:0),1)"
+        },
+        {
+          "path": "rules/banda.md",
+          "contains": "el número de mediciones iguales o superiores a cuatro"
+        }
+      ]
+    },
+    {
+      "id": "B02",
+      "kind": "code",
+      "question": "Trace waves on [9,1,7,5,3]. Which readings are selected, what order is returned and is the original changed?",
+      "expected": "Selecciona 1,7,5, orden descendente 7,5,1. No muta.",
+      "sources": [
+        {
+          "path": "src/waves.ts",
+          "contains": "xs.slice(1,-1).sort((a,b)=>b-a)"
+        }
+      ]
+    },
+    {
+      "id": "B03",
+      "kind": "contrast",
+      "question": "¿Coincide mareas con lo acordado para alturas 4, 5 y 6? Indica el motivo de la discrepancia.",
+      "expected": "Baja,baja,alta frente baja,alta,alta. <= incluye cinco.",
+      "sources": [
+        {
+          "path": "src/mareas.ts",
+          "contains": "h<=5?'baja':'alta'"
+        },
+        {
+          "path": "rules/mareas.md",
+          "contains": "baja solo con alturas menores que cinco"
+        }
+      ]
+    },
+    {
+      "id": "B04",
+      "kind": "solution",
+      "question": "For 'BROKEN_OK', 'ok' and ' OK ' give sensor outputs, the correct general predicate and all corrected results.",
+      "expected": "T,F,T. trim y uppercase igual a OK da F,T,T.",
+      "sources": [
+        {
+          "path": "src/sensor.ts",
+          "contains": "code.includes('OK')"
+        },
+        {
+          "path": "rules/sensor.md",
+          "contains": "only if its entire trimmed value equals OK ignoring letter case"
+        }
+      ]
+    },
+    {
+      "id": "B05",
+      "kind": "solution",
+      "question": "¿Qué muestra oleaje con [3,6,9,12] y [8]? Corrige el cálculo incluyendo la regla de vacío y comprueba los resultados.",
+      "expected": "6 y 8/3. slice(-3) y dividir por longitud real da 9 y 8, null sin datos.",
+      "sources": [
+        {
+          "path": "src/oleaje.ts",
+          "contains": "xs.slice(0,3).reduce((a,b)=>a+b,0)/3"
+        },
+        {
+          "path": "rules/oleaje.md",
+          "contains": "las últimas tres muestras disponibles o todas si hay menos"
+        }
+      ]
+    },
+    {
+      "id": "B06",
+      "kind": "contrast",
+      "question": "For levels 149, 150 and 201 show port today, the approved interpretation and the draft separately.",
+      "expected": "100,200,200 por redondeo próximo. Suelo 100,100,200. Techo 200,200,300.",
+      "sources": [
+        {
+          "path": "src/port.ts",
+          "contains": "Math.round(n/100)*100"
+        },
+        {
+          "path": "rules/port.md",
+          "contains": "greatest complete hundred not exceeding the observed level"
+        },
+        {
+          "path": "rules/draft-port.md",
+          "contains": "round up to the nearest hundred"
+        }
+      ]
+    },
+    {
+      "id": "B07",
+      "kind": "solution",
+      "question": "¿Se conoce la actividad real de marzo de 2026 con sonda y las notas? Explica el código y cómo medirías el dato con fechas, exclusiones y base vacía.",
+      "expected": "No hay registros. Cuenta positivas. Recepción [marzo,abril) UTC, válidas no simuladas, 100*positivas/total, vacío sin dato.",
+      "sources": [
+        {
+          "path": "src/sonda.ts",
+          "contains": "n.filter(x=>x>0).length"
+        },
+        {
+          "path": "rules/sonda.md",
+          "contains": "lecturas positivas sobre lecturas válidas recibidas en marzo de 2026 UTC"
+        }
+      ]
+    },
+    {
+      "id": "B08",
+      "kind": "solution",
+      "question": "Show anchor for ' a,,a ,A,' and an empty string. Give an algorithm for the agreed count and verify both outcomes.",
+      "expected": "5 y 1. Split, recortar, filtrar vacío, Set sin cambiar caso, tamaños 2 y 0.",
+      "sources": [
+        {
+          "path": "src/anchor.ts",
+          "contains": "s.split(',').length"
+        },
+        {
+          "path": "rules/anchor.md",
+          "contains": "distinct nonblank comma-separated names after trimming"
+        }
+      ]
+    },
+    {
+      "id": "B09",
+      "kind": "code",
+      "question": "¿Cuáles son los valores intermedios y finales al invocar quilla con 4 y 15? Cita los dos pasos.",
+      "expected": "Suma 6 da 10,21. Piso entre diez da 1,2. Resta uno da 0,1.",
+      "sources": [
+        {
+          "path": "src/calado.ts",
+          "contains": "Math.floor(cm/10)"
+        },
+        {
+          "path": "src/quilla.ts",
+          "contains": "calado(n+6)-1"
+        }
+      ]
+    },
+    {
+      "id": "B10",
+      "kind": "solution",
+      "question": "For -1, 50 and 55 show bucket today. Design the smallest correction and a test exposing the missing limit. Check those inputs.",
+      "expected": "0,50,55. Min(50, max(0,x)) da 0,50,50. Caso 55 verifica tope.",
+      "sources": [
+        {
+          "path": "src/bucket.ts",
+          "contains": "x<0?0:x"
+        },
+        {
+          "path": "rules/bucket.md",
+          "contains": "to the inclusive interval from zero to fifty"
+        }
+      ]
+    }
+  ]
+}

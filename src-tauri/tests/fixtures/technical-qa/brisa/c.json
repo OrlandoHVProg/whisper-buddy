@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/riego.ts": "export function riego(d:number){\n  return d<3?8:5;\n}\n",
+    "notes/rules/riego.md": "# riego · Approved\n\nRiego: ocho minutos hasta el día tres incluido. Después, cinco.\n",
+    "notes/rules/draft-riego.md": "# draft-riego · Draft\n\nLa propuesta extiende los ocho minutos hasta el día cuatro incluido.\n",
+    "repo/src/crop.ts": "export function crop(xs:number[]){\n  return Math.max(...xs);\n}\n",
+    "notes/rules/crop.md": "# crop · Approved\n\nCrop report is kilograms per harvested square metre for beds harvested in July 2026 UTC. Exclude trial beds. Zero total area means unavailable.\n",
+    "repo/src/bolsa.ts": "export function bolsa(p:number){\n  return Math.round(p/7);\n}\n",
+    "notes/rules/bolsa.md": "# bolsa · Approved\n\nUsar el mínimo número de bolsas de siete semillas, sin descartar semillas.\n",
+    "repo/src/pot.ts": "export function pot(a:string[],b:string[]){\n  return a.concat(b).slice(-2);\n}\n",
+    "repo/src/raiz.ts": "export function raiz(n:number){\n  return 3*n+1;\n}\n",
+    "repo/src/riegoBase.ts": "import {raiz} from './raiz';\nexport function riegoBase(n:number){\n  return raiz(n)+2;\n}\n",
+    "notes/rules/riegoBase.md": "# riegoBase · Approved\n\nLos dos minutos de preparación se añaden antes de aplicar la función raiz.\n",
+    "repo/src/bed.ts": "export function bed(xs:number[]){\n  return xs.some(x=>x>0);\n}\n",
+    "notes/rules/bed.md": "# bed · Approved\n\nA bed passes only when at least one sample exists and every sample is positive.\n",
+    "repo/src/tallo.ts": "export function tallo(s:string){\n  return s.split('-').slice(1).join('/');\n}\n",
+    "repo/src/trimBox.ts": "export function trimBox(n:number){\n  return Math.min(n,12);\n}\n",
+    "notes/rules/trimBox.md": "# trimBox · Approved\n\nA trim box has a permitted range from two to twelve inclusive, clamping outside values.\n",
+    "repo/src/rota.ts": "export function rota(xs:string[]){\n  return xs.push(xs.shift()!);\n}\n",
+    "notes/rules/rota.md": "# rota · Approved\n\nLa rotación devuelve una lista nueva con el primero al final sin cambiar la original. Vacía sigue vacía.\n",
+    "repo/src/sprout.ts": "export function sprout(a:number,b:number){\n  return 100*a/b;\n}\n",
+    "notes/rules/sprout.md": "# sprout · Approved\n\nShow the sprouting percentage rounded down to an integer, or null if no seeds were planted.\n"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "kind": "contrast",
+      "question": "¿Qué minutos marca riego los días 2, 3 y 4? Contrasta las tres salidas con la regla vigente y el borrador.",
+      "expected": "8,5,5 frente 8,8,5 frente 8,8,8. Días 3 y 4 difieren.",
+      "sources": [
+        {
+          "path": "src/riego.ts",
+          "contains": "d<3?8:5"
+        },
+        {
+          "path": "rules/riego.md",
+          "contains": "ocho minutos hasta el día tres incluido"
+        },
+        {
+          "path": "rules/draft-riego.md",
+          "contains": "ocho minutos hasta el día cuatro incluido"
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "kind": "solution",
+      "question": "Can crop and our notes establish actual yield for July 2026? Describe the current output and a repeatable measurement from harvest records with the period and zero-area case.",
+      "expected": "Desconocido. Máximo actual. Filtrar por cosecha UTC [jul,ago), excluir pruebas, suma kg entre área total, si cero sin dato.",
+      "sources": [
+        {
+          "path": "src/crop.ts",
+          "contains": "Math.max(...xs)"
+        },
+        {
+          "path": "rules/crop.md",
+          "contains": "kilograms per harvested square metre for beds harvested in July 2026 UTC"
+        }
+      ]
+    },
+    {
+      "id": "C03",
+      "kind": "solution",
+      "question": "¿Qué devuelve bolsa para 1, 7 y 15 semillas? Propón una solución para cualquier cantidad entera no negativa y verifica esas entradas.",
+      "expected": "0,1,2. Ceil(p/7) da 1,1,3.",
+      "sources": [
+        {
+          "path": "src/bolsa.ts",
+          "contains": "Math.round(p/7)"
+        },
+        {
+          "path": "rules/bolsa.md",
+          "contains": "el mínimo número de bolsas de siete semillas"
+        }
+      ]
+    },
+    {
+      "id": "C04",
+      "kind": "code",
+      "question": "What does pot return for [rose,ivy] and [fern], and what happens to each input? Identify the intermediate array.",
+      "expected": "Concat rose,ivy,fern, últimos dos ivy,fern. No muta.",
+      "sources": [
+        {
+          "path": "src/pot.ts",
+          "contains": "a.concat(b).slice(-2)"
+        }
+      ]
+    },
+    {
+      "id": "C05",
+      "kind": "solution",
+      "question": "¿Cuántos minutos marca riegoBase para 2 y 5? Sin modificar raiz, aplica el acuerdo y comprueba los resultados.",
+      "expected": "raiz da 7,16 hoy 9,18. raiz(n+2) da 13,22.",
+      "sources": [
+        {
+          "path": "src/raiz.ts",
+          "contains": "3*n+1"
+        },
+        {
+          "path": "src/riegoBase.ts",
+          "contains": "raiz(n)+2"
+        },
+        {
+          "path": "rules/riegoBase.md",
+          "contains": "antes de aplicar la función raiz"
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "kind": "solution",
+      "question": "Trace bed on [1,-1], [] and [2]. Give a predicate for the approved rule and verify all three examples.",
+      "expected": "T,F,T. length>0 y every positivo devuelve F,F,T.",
+      "sources": [
+        {
+          "path": "src/bed.ts",
+          "contains": "xs.some(x=>x>0)"
+        },
+        {
+          "path": "rules/bed.md",
+          "contains": "only when at least one sample exists and every sample is positive"
+        }
+      ]
+    },
+    {
+      "id": "C07",
+      "kind": "code",
+      "question": "¿Qué devuelve tallo con 'N-12--B' y con 'N'? Explica qué ocurre con el campo vacío.",
+      "expected": "12//B conserva vacío intermedio. N queda lista vacía y texto vacío.",
+      "sources": [
+        {
+          "path": "src/tallo.ts",
+          "contains": "s.split('-').slice(1).join('/')"
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "kind": "contrast",
+      "question": "Compare trimBox with policy for 0, 2 and 15. Which boundary is missing?",
+      "expected": "0,2,12 frente 2,2,12. Falta mínimo dos.",
+      "sources": [
+        {
+          "path": "src/trimBox.ts",
+          "contains": "Math.min(n,12)"
+        },
+        {
+          "path": "rules/trimBox.md",
+          "contains": "range from two to twelve inclusive, clamping outside values"
+        }
+      ]
+    },
+    {
+      "id": "C09",
+      "kind": "solution",
+      "question": "¿Qué devuelve rota al recibir [a,b,c] y qué deja en la entrada? Diseña una versión que cumpla el contrato y cubra la entrada vacía.",
+      "expected": "Devuelve número 3, entrada b,c,a. Si vacía [] si no slice(1) concatenar primer elemento da b,c,a sin cambiar original.",
+      "sources": [
+        {
+          "path": "src/rota.ts",
+          "contains": "xs.push(xs.shift()!)"
+        },
+        {
+          "path": "rules/rota.md",
+          "contains": "devuelve una lista nueva con el primero al final sin cambiar la original"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "kind": "solution",
+      "question": "For (0,0) and (2,3) explain sprout now. How would you meet the rule? Give one test that distinguishes rounding down from nearest.",
+      "expected": "NaN, 66.666... . b===0?null:floor(100*a/b) da null,66. 2/3 distingue 66 de 67.",
+      "sources": [
+        {
+          "path": "src/sprout.ts",
+          "contains": "100*a/b"
+        },
+        {
+          "path": "rules/sprout.md",
+          "contains": "rounded down to an integer, or null if no seeds were planted"
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from audit_requests import inspect, positions, records
+from audit_requests import check_coverage, inspect, positions, records
 
 
 class RequestAudit(unittest.TestCase):
@@ -35,6 +35,17 @@ class RequestAudit(unittest.TestCase):
         self.assertIsNone(row["depth"])
         self.assertEqual(row["outside"], {"named_code": 1})
         self.assertFalse(row["first"])
+
+    def test_recovering_a_different_reference_never_offsets_a_loss(self):
+        floor = {"suites": ["demo"], "gaps": {"demo/C": "1-"}}
+        row = {"sent_mask": "11", "wrong_route": False}
+        check_coverage({"demo/C": row}, floor)
+        row["sent_mask"] = "-1"
+        with self.assertRaisesRegex(ValueError, "lost="):
+            check_coverage({"demo/C": row}, floor)
+        row.update(sent_mask="11", wrong_route=True)
+        with self.assertRaisesRegex(ValueError, "wrong_route=True"):
+            check_coverage({"demo/C": row}, floor)
 
     def test_duplicate_ids_cannot_overwrite_results(self):
         with self.assertRaises(ValueError):

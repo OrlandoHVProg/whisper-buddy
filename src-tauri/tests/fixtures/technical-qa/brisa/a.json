@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/bultos.ts": "export function bultos(m:number){\n  return Math.floor(m/9)+1;\n}\n",
+    "notes/rules/bultos.md": "# bultos · Approved\n\nPara el recuento de bultos, agrupar hasta nueve metros por rollo sin abrir rollos vacíos.\n",
+    "repo/src/labels.ts": "export function labels(tags:string[]){\n  return tags.reverse().slice(1);\n}\n",
+    "repo/src/costura.ts": "export function costura(cm:number){\n  return cm*3+12;\n}\n",
+    "notes/rules/costura.md": "# costura · Approved\n\nEl importe de costura es de tres céntimos por centímetro con un importe mínimo total de doce céntimos.\n",
+    "repo/src/dispatch.ts": "export function dispatch(times:number[]){\n  return Math.min(...times);\n}\n",
+    "notes/rules/dispatch.md": "# dispatch · Approved\n\nDispatch dashboard uses the median transit time in hours for delivered parcels by delivery timestamp in UTC. Ignore test parcels. For even counts average the middle pair. No parcels means unknown.\n",
+    "repo/src/cinta.ts": "export function cinta(n:number){\n  return n%6;\n}\n",
+    "notes/rules/cinta.md": "# cinta · Approved\n\nUna caja va completa si el sobrante es cero. El panel de cinta debe indicar unidades que faltan hasta completar la caja de seis, cero si está llena.\n",
+    "repo/src/lane.ts": "export function lane(codes:string[]){\n  return codes.filter(c=>c.startsWith('A'));\n}\n",
+    "notes/rules/lane.md": "# lane · Approved\n\nLane accepts exactly an uppercase A followed by two ASCII digits.\n",
+    "repo/src/tara.ts": "export function tara(n:number){\n  return 2*n+3;\n}\n",
+    "repo/src/neto.ts": "import {tara} from './tara';\nexport function neto(n:number){\n  return tara(n*2);\n}\n",
+    "repo/src/packs.ts": "export function packs(n:number){\n  return n>14;\n}\n",
+    "notes/rules/packs.md": "# packs · Approved\n\nApply a surcharge at fourteen packs or more.\n",
+    "notes/rules/draft-packs.md": "# draft-packs · Draft\n\nProposed: apply the charge at sixteen or more.\n",
+    "repo/src/palet.ts": "export function palet(ids:string[]){\n  return ids.map(s=>s.trim()).sort();\n}\n",
+    "notes/rules/palet.md": "# palet · Approved\n\nPara palet hay que conservar la primera aparición de cada identificador limpio sin ordenar. Descartar cadenas vacías.\n",
+    "repo/src/patches.ts": "export function patches(a:number[],b:number[]){\n  return a.concat(b).filter(x=>x>0);\n}\n",
+    "notes/rules/patches.md": "# patches · Approved\n\nFor patches add signed corrections at equal indices and keep zeros. Inputs have equal length.\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "kind": "solution",
+      "question": "¿Qué devuelve bultos para 0, 8, 9 y 19 metros? Corrige la expresión y verifica tanto los múltiplos como el sobrante.",
+      "expected": "Actual 1,1,2,3. Techo(m/9) da 0,1,1,3.",
+      "sources": [
+        {
+          "path": "src/bultos.ts",
+          "contains": "Math.floor(m/9)+1"
+        },
+        {
+          "path": "rules/bultos.md",
+          "contains": "nueve metros por rollo sin abrir rollos vacíos"
+        }
+      ]
+    },
+    {
+      "id": "A02",
+      "kind": "code",
+      "question": "Trace labels for [axe,bolt,clip,drill]. What comes back, and what remains in the caller's array?",
+      "expected": "Invierte in situ a drill,clip,bolt,axe. Devuelve copia clip,bolt,axe desde índice 1.",
+      "sources": [
+        {
+          "path": "src/labels.ts",
+          "contains": "tags.reverse().slice(1)"
+        }
+      ]
+    },
+    {
+      "id": "A03",
+      "kind": "solution",
+      "question": "¿Cómo solucionarías el cobro de costura para cualquier longitud positiva? Muestra los importes actuales y corregidos para 2, 4 y 10 cm.",
+      "expected": "18,24,42. Máximo de 12 y 3cm para 12,12,30.",
+      "sources": [
+        {
+          "path": "src/costura.ts",
+          "contains": "cm*3+12"
+        },
+        {
+          "path": "rules/costura.md",
+          "contains": "tres céntimos por centímetro con un importe mínimo total de doce céntimos"
+        }
+      ]
+    },
+    {
+      "id": "A04",
+      "kind": "solution",
+      "question": "Do we know the actual median transit time for September 2026? Explain dispatch now and how to measure the agreed value from delivery logs, including empty and even samples.",
+      "expected": "Faltan datos. Mínimo. Entregados reales según hora de entrega UTC en [sep,oct), mediana de horas ordenadas con promedio central par, vacío desconocido.",
+      "sources": [
+        {
+          "path": "src/dispatch.ts",
+          "contains": "Math.min(...times)"
+        },
+        {
+          "path": "rules/dispatch.md",
+          "contains": "median transit time in hours for delivered parcels by delivery timestamp in UTC"
+        }
+      ]
+    },
+    {
+      "id": "A05",
+      "kind": "contrast",
+      "question": "¿Coincide el panel cinta con el acuerdo para 6, 8 y 11 unidades? Compara ambos valores en cada caso.",
+      "expected": "Resto 0,2,5. Faltan 0,4,1. Coincide solo 6.",
+      "sources": [
+        {
+          "path": "src/cinta.ts",
+          "contains": "n%6"
+        },
+        {
+          "path": "rules/cinta.md",
+          "contains": "unidades que faltan hasta completar la caja de seis, cero si está llena"
+        }
+      ]
+    },
+    {
+      "id": "A06",
+      "kind": "solution",
+      "question": "For A09, A1, A25x and a22 what survives lane? Specify a complete check for the policy and a regression test with a trailing space.",
+      "expected": "Primeros tres. Longitud 3, A y dos dígitos ASCII, solo A09. A09 con espacio debe rechazarse.",
+      "sources": [
+        {
+          "path": "src/lane.ts",
+          "contains": "codes.filter(c=>c.startsWith('A'))"
+        },
+        {
+          "path": "rules/lane.md",
+          "contains": "exactly an uppercase A followed by two ASCII digits"
+        }
+      ]
+    },
+    {
+      "id": "A07",
+      "kind": "code",
+      "question": "¿Qué calcula neto para 2 y 6? Indica también los argumentos reales que recibe tara.",
+      "expected": "Argumentos 4,12. Tara duplica y suma tres. 11,27.",
+      "sources": [
+        {
+          "path": "src/tara.ts",
+          "contains": "2*n+3"
+        },
+        {
+          "path": "src/neto.ts",
+          "contains": "tara(n*2)"
+        }
+      ]
+    },
+    {
+      "id": "A08",
+      "kind": "contrast",
+      "question": "Compare packs for 14, 15 and 16 to the approved surcharge and the draft. Is either implemented exactly?",
+      "expected": "F,T,T frente T,T,T y F,F,T. Ninguna exacta.",
+      "sources": [
+        {
+          "path": "src/packs.ts",
+          "contains": "n>14"
+        },
+        {
+          "path": "rules/packs.md",
+          "contains": "at fourteen packs or more"
+        },
+        {
+          "path": "rules/draft-packs.md",
+          "contains": "at sixteen or more"
+        }
+      ]
+    },
+    {
+      "id": "A09",
+      "kind": "solution",
+      "question": "¿Qué produce palet para [' b','a','b ',' ']? Propón una solución lineal según el acuerdo, con resultado y efecto sobre la entrada.",
+      "expected": "Actual vacío,a,b,b ordenado en nueva lista. Trim, omitir vacíos y Set en orden, b,a. Entrada intacta.",
+      "sources": [
+        {
+          "path": "src/palet.ts",
+          "contains": "ids.map(s=>s.trim()).sort()"
+        },
+        {
+          "path": "rules/palet.md",
+          "contains": "conservar la primera aparición de cada identificador limpio sin ordenar"
+        }
+      ]
+    },
+    {
+      "id": "A10",
+      "kind": "solution",
+      "question": "Trace patches for [3,0,2] and [-3,4,-1]. How would you implement the rule without changing the inputs? Verify all positions.",
+      "expected": "3,2,4 concatena y filtra. Map a[i]+b[i] devuelve 0,4,1 sin mutar.",
+      "sources": [
+        {
+          "path": "src/patches.ts",
+          "contains": "a.concat(b).filter(x=>x>0)"
+        },
+        {
+          "path": "rules/patches.md",
+          "contains": "add signed corrections at equal indices and keep zeros"
+        }
+      ]
+    }
+  ]
+}

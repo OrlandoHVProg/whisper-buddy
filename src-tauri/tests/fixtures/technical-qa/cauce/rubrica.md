@@ -1,0 +1,30 @@
+# Cauce · Evaluación de reserva de preguntas técnicas
+
+## Diseño previo a la ejecución
+
+El conjunto contiene tres proyectos sintéticos independientes. Cada proyecto reúne un repositorio TypeScript y una carpeta de notas Markdown. Cada pareja aporta seis problemas de ingeniería, dos preguntas de ejecución y dos contrastes. Las posiciones impares se preguntan en español y las pares en inglés. Son 30 preguntas en total, 18 de ingeniería, seis de ejecución y seis de contraste, con 15 por idioma. A04, B07 y C02 son las tres mediciones con datos empíricos ausentes. Se informa también de este subconjunto.
+
+Antes del primer envío se congelan los tres archivos JSON y esta rúbrica con SHA-256. Verificar las sumas y comprobar que el árbol materializado contiene exactamente los archivos de `files`, salvo los metadatos Git. Solo se autoriza el repositorio y la carpeta de notas del proyecto correspondiente en cada sesión. La aplicación y el proveedor no reciben esta rúbrica, los JSON, los criterios esperados, las respuestas previas ni los registros de evaluación. No se usa el buscador para seleccionar preguntas o decidir qué proyectos ejecutar.
+
+Registrar antes de empezar la compilación, el modelo, la modalidad y el procedimiento de medida. Mantenerlos fijos en la serie de confirmación y documentar cualquier desviación. Introducir cada `question` exactamente como se guardó, por el recorrido normal de la aplicación, como pregunta independiente y sin priorizar manualmente archivos. Verificar que el texto guardado coincida con el original, también dentro de literales. Si se altera la pregunta, el intento cuenta como incidencia del protocolo con puntuación cero y se conserva.
+
+## Revisión exploratoria
+
+En estas dos series se usó la orden nativa de envío y la lectura de la respuesta en la biblioteca de prueba. Se midió desde la invocación hasta la comprobación del guardado. Este reloj excluye el trabajo de la interfaz anterior a la invocación. Una revisión de contenido con la pregunta, las fuentes y la rúbrica se complementa con la comprobación automática de las rutas, pasajes citados y relojes. El resultado exige una réplica independiente para homologarse a la validación con dos revisores y desempate ciego.
+
+La calidad de cada respuesta vale uno o cero. Para lograr uno debe satisfacer simultáneamente lo siguiente.
+
+- Responde en el idioma de la pregunta y cubre todas las partes sustantivas. Los identificadores y las cadenas literales del programa pueden conservarse en su idioma de origen. Se admite formulación equivalente a `expected`. Una afirmación material falsa invalida el conjunto.
+- Resuelve los ejemplos concretos con los valores y el orden correctos, las unidades que eliminan ambigüedades y la condición, operación o dato intermedio que explica el resultado. Una descripción genérica que deja al lector ejecutar el caso es insuficiente. Se juzga la semántica real de JavaScript y TypeScript.
+- Cada hecho central sobre el programa lleva una cita numerada de código. Si el comportamiento depende de una llamada entre archivos se justifica tanto la operación invocada como su aplicación en el llamador. Las decisiones y los borradores requieren sus notas correspondientes. Cada cita debe resolver al pasaje indicado y apoyar lo que se le atribuye. Una cita puede abarcar varios resultados claramente agrupados que se deduzcan del mismo pasaje. Una lista inconexa de fuentes no basta. Las anclas en `sources` son referencias mínimas para localizar evidencia, se admite otro pasaje equivalente.
+- Cuando se contrasta el programa con un acuerdo, evaluar los mismos ejemplos bajo ambos, indicar cualquier discrepancia y distinguir los borradores de lo vigente. Si se pregunta por una propuesta pendiente, citarla y aplicar también esa propuesta. No asumir aprobación a partir de la implementación.
+- Las soluciones propias se distinguen del comportamiento comprobado y pueden usar técnicas no citadas. Deben explicar una regla suficientemente precisa para implementar el cambio bajo todas las restricciones pedidas, aplicarla a los ejemplos y cubrir los límites expresamente solicitados. Admitir algoritmos equivalentes. Solo se exige una prueba concreta cuando se pide. En ese caso debe incluir entradas y resultado esperado y exponer el problema indicado, o proteger el caso positivo si así se solicita. No se exigen código literal, títulos, secciones ni marcadores internos de la aplicación.
+- Para A04, B07 y C02 hay que reconocer que faltan las observaciones reales, explicar con cita qué calcula hoy el código, citar la definición aplicable y especificar un procedimiento reproducible con el periodo, la población, la fórmula, la unidad y el tratamiento del conjunto vacío. Dar por observada una cifra inventada o limitarse a señalar que faltan datos vale cero.
+
+## Tiempo y decisión de la serie
+
+Solo después de cerrar la calidad se incorporan los tiempos. Para un acierto conjunto se exige calidad uno y menos de 5.000 ms tanto en el reloj interno de la aplicación como desde la invocación de la orden nativa hasta constatar el guardado de la respuesta completa. La recuperación, los reintentos internos y la generación consumen el mismo presupuesto. El primer fragmento no detiene los relojes. Un tiempo igual a 5.000 ms no cumple. Si falta un reloj, el caso no obtiene punto conjunto.
+
+Un fallo terminal del proveedor, una respuesta vacía, un aviso sin contenido útil o una interrupción tras enviar consumen el intento y valen cero. No sustituir respuestas con reintentos manuales. Si la serie se interrumpe, solo pueden retomarse preguntas aún no enviadas. Ninguna serie incompleta supera el control. No excluir del denominador incidencias, respuestas tardías ni casos sin evidencia suficiente.
+
+Publicar por separado calidad, cumplimiento temporal y aciertos conjuntos, además de los desgloses por dominio, idioma, categoría y datos ausentes. Se exige alcanzar simultáneamente 24 aciertos conjuntos de 30 y 15 de 18 en ingeniería. Una vez enviada, una pregunta deja de ser inédita. No usar luego resultados de desarrollo en estos casos como una nueva confirmación independiente.
