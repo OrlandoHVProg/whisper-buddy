@@ -3072,10 +3072,10 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     let alternative = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(alternative["responseJsonSchema"], config["responseJsonSchema"]);
-    assert_eq!(alternative["maxOutputTokens"], 2560);
+    assert_eq!(alternative["maxOutputTokens"], 2048);
     let body = gemini_text_body(&p, config);
     let system = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
     assert!(system.contains("español") && system.contains("substitute inputs") && system.contains("Replay"));
@@ -3160,6 +3160,7 @@ fn structured_comparison_separates_rules_and_keeps_literal_lists_out_of_citation
     assert!(p.instructions.contains("NEVER use square brackets") && !p.instructions.contains("new logic"));
     assert!(!p.instructions.contains(['[', ']']));
     assert!(p.instructions.contains("IDs ONLY in refs"));
+    assert!(p.instructions.contains("Fence code with language") && p.instructions.contains("Backtick identifiers"));
     let contract = code_answer::schema(&p);
     let rules = &contract["properties"]["decisions"];
     assert!(rules["description"].as_str().unwrap().contains("One relevant rule per item"));
@@ -3285,8 +3286,8 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     assert_eq!(initial["maxOutputTokens"], 2048);
     assert_eq!(alternate["responseJsonSchema"], initial["responseJsonSchema"]);
     assert_eq!(alternate["responseMimeType"], initial["responseMimeType"]);
-    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "MEDIUM");
-    assert_eq!(alternate["maxOutputTokens"], 2560);
+    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(alternate["maxOutputTokens"], 2048);
     ask.response_length = ResponseLength::Detailed;
     let detailed = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(detailed["thinkingConfig"]["thinkingLevel"], "HIGH");

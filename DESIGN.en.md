@@ -15,6 +15,12 @@ Settings groups audio, transcription, the assistant, window and language, and pu
 
 In the floating window, the top bar keeps Reply, capture, pause and end within reach. With the assistant open, its selector shows the provider and the bar shows the channel or an outstanding permission. Closing the assistant brings the provider back to the bar.
 
+## Reading answers
+
+The assistant, floating panel and saved suggestions share a reader. Each example keeps its own line and grouped citations stay with the claim. When a technical proposal starts with cited facts, “From the sources” and “Proposal” separate the evidence from the recommendation. Short verification pairs appear on separate lines.
+
+Inline expressions use the system monospace font. Code blocks preserve indentation and offer a “Copy code” action. At widths up to 380 px, code wraps visually without changing the copied text. Blocks labeled TypeScript, JavaScript, Python or Rust distinguish keywords, strings and comments.
+
 ## Appearance
 
 The dark theme uses charcoal surfaces and lavender for selection, focus, and primary actions. Amber indicates issues. Coral marks recording and destructive actions. The floating window's background opacity setting ranges from 32% to 100%. The app respects the system's reduced transparency setting.

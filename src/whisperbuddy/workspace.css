@@ -373,8 +373,41 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .suggestion:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .suggestion h3 { margin: 4px 0 7px; color: var(--muted); font-size: 14px; font-weight: 500; }
 .suggestion p { max-width: 68ch; overflow-wrap: anywhere; font-size: 16px; }
-.suggestion-copy { min-width: 0; overflow-wrap: anywhere; }
-.suggestion-copy > :not(span) + :not(span) { margin-top: 8px; }
+.suggestion-copy { min-width: 0; max-width: 100%; line-height: 1.55; overflow-wrap: anywhere; }
+.suggestion-copy > :not(span) + :not(span) { margin-top: .68em; }
+.suggestion-copy > p { margin: 0; white-space: pre-line; }
+.suggestion-copy > :is(h1,h2,h3,h4,h5,h6) {
+  margin: 0;
+  font-size: .9em;
+  font-weight: 650;
+  color: var(--accent);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.suggestion-copy > :not(span) + :is(h1,h2,h3,h4,h5,h6) { margin-top: 1.2em; }
+.suggestion-copy > :is(h1,h2,h3,h4,h5,h6) + p { margin-top: .35em; }
+.suggestion-copy :not(pre) > code {
+  font: .9em/1.5 var(--time-font);
+  background: var(--control);
+  color: var(--text);
+  padding: .08em .23em;
+  border-radius: 4px;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.suggestion-copy li + li { margin-top: .3em; }
+.suggestion-copy blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--line-strong); }
+.suggestion-copy .answer-references {
+  color: var(--muted);
+  font-size: .88em;
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+  max-width: 100%;
+}
+.suggestion-copy .inline-citation { font-weight: 600; }
+.compact-mode .suggestion-copy > p + p { margin-top: .55em; }
 .suggestion-proposal > span { display: block; margin-bottom: 4px; color: var(--accent); font-size: 12px; font-weight: 600; }
 .suggestion-copy pre { overflow-x: auto; padding: 8px 12px; border-radius: 6px; background: var(--control); font-size: 12px; }
 .suggestion-copy :is(ol, ul) { padding-inline-start: 20px; }

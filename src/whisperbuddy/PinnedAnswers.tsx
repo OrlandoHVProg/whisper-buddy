@@ -38,7 +38,7 @@ export function PinAnswer({ meetingId, answerId, pinned, onSaved }: {
 
 /** Review-only material. It never becomes a transcript segment, task or agreement. */
 export function PinnedAnswers({ meetingId }: { meetingId: string }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [pins, setPins] = useState<SavedAnswer[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -67,7 +67,7 @@ export function PinnedAnswers({ meetingId }: { meetingId: string }) {
         "Comprueba esta sugerencia en Asistencia. La fuente cambió o falta parte de la respuesta o de sus citas.",
         "Check this suggestion in Assistant. The source changed or part of the answer or its citations is missing.",
       )}</p>}
-      <div className="suggestion-copy"><AnswerText text={item.answer.text} citations={new Map()} /></div>
+      <div className="suggestion-copy"><AnswerText text={item.answer.text} answer={item.answer} language={language} citations={new Map()} /></div>
       {item.answer.sources.map((source, i) => <details key={source.id + i}>
         <summary>{t("Fuente", "Source")} {source.citationNumber ?? i + 1}</summary>
         <p>{source.text}</p>

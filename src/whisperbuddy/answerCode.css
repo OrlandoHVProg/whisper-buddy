@@ -1,0 +1,61 @@
+.answer-code {
+  container-type: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+.answer-code figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 2px 4px 2px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.answer-code figcaption > span { min-width: 0; overflow-wrap: anywhere; }
+.answer-code figcaption button {
+  margin-inline-start: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  gap: 6px;
+  background: transparent;
+  border-color: transparent;
+  font-size: 12px;
+  white-space: normal;
+}
+.answer-code figcaption button:hover:not(:disabled) { background: var(--control); border-color: transparent; }
+.suggestion-copy .answer-code pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: transparent;
+  font: 13px/1.6 var(--time-font);
+  tab-size: 4;
+  white-space: pre;
+  overflow-wrap: normal;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.answer-code pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@container (max-width: 380px) {
+  .suggestion-copy .answer-code pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+}
+.answer-code pre > code { font: inherit; color: inherit; background: none; padding: 0; }
+.answer-code .syntax-keyword { color: var(--accent); }
+.answer-code .syntax-comment { color: var(--muted); }
+.answer-code .syntax-string { color: #a7dfca; }
+.compact-mode .answer-code { background: rgb(21 21 26 / var(--floating-opacity)); }

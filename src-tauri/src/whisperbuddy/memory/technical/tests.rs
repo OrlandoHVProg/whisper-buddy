@@ -394,6 +394,19 @@ fn explicit_execution_and_rule_requests_keep_distinct_evidence() {
     for (q, notes) in [
         ("What does sendNotice return today?", false),
         ("¿Qué devuelve sendNotice ahora?", false),
+        ("¿Qué devuelve hoy sendNotice en el código vigente?", false),
+        (
+            "¿Qué devuelve hoy sendNotice y dónde discrepa del protocolo vigente?",
+            true,
+        ),
+        (
+            "¿Coincide con los límites vigentes lo que hace hoy sendNotice?",
+            true,
+        ),
+        (
+            "¿La salida de sendNotice contradice el procedimiento en vigor?",
+            true,
+        ),
         ("¿Qué devuelve sendNotice según la regla definida?", true),
         ("¿Qué devuelve sendNotice y qué piden las pautas?", true),
         ("¿Qué devuelve sendNotice y qué dice la directriz?", true),

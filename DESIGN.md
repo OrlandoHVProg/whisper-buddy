@@ -17,6 +17,12 @@ Con una sesión abierta, **Esta reunión** muestra el proveedor, los modelos y l
 
 En el flotante, la transcripción y la respuesta empiezan a partes iguales. El texto de ambas columnas usa el mismo tamaño, peso e interlineado. La barra mantiene a mano Responder, capturar, pausar y terminar. Con Asistencia abierta, el selector indica el proveedor y la barra muestra el canal o un permiso pendiente. Al cerrar Asistencia, el nombre del proveedor vuelve a la barra.
 
+## Lectura de respuestas
+
+El asistente, el flotante y las sugerencias guardadas comparten el mismo visor. Cada ejemplo conserva su línea y las citas agrupadas quedan junto a la afirmación. En las propuestas técnicas con un primer grupo de hechos citados, «Según las fuentes» y «Propuesta» separan la evidencia de la recomendación. Las comprobaciones con varios pares de entrada y salida se leen en filas independientes.
+
+Las expresiones cortas usan la tipografía monoespaciada del sistema. Los bloques de código conservan la sangría y ofrecen «Copiar código». Un panel de hasta 380 px de ancho ajusta visualmente las líneas largas sin cambiar el texto copiado. Los fragmentos de TypeScript, JavaScript, Python y Rust con el lenguaje indicado distinguen palabras clave, cadenas y comentarios.
+
 ## Apariencia
 
 El tema oscuro usa carbón para las superficies y lavanda para las selecciones, el foco y las acciones principales. El ámbar señala incidencias y el coral identifica la grabación y las acciones destructivas. El fondo de la ventana flotante sigue el control de opacidad entre 32 % y 100 %. Respeta la preferencia del sistema para reducir la transparencia.

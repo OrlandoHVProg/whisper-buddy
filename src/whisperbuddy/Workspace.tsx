@@ -198,7 +198,7 @@ function dismissDisclosure(event: ReactKeyboardEvent<HTMLDetailsElement>) {
 }
 
 export function Workspace() {
-  const { locale, preference, setPreference, t } = useI18n();
+  const { locale, language: uiLanguage, preference, setPreference, t } = useI18n();
   const statuses = statusLabels(t);
   const responseLengths = responseLengthLabels(t);
   const exportLabels = deliveryLabels(t);
@@ -1967,8 +1967,9 @@ export function Workspace() {
                 ) : unanswered ? (
                   <p className="suggestion-warning"><strong>{t("Sin respuesta.", "No answer.")}</strong> {t("El contexto disponible no bastó para responder.", "There was not enough context to answer.")}</p>
                 ) : draft.text ? <div className={draft.answer?.proposal ? "suggestion-copy suggestion-proposal" : "suggestion-copy"}>
-                  {draft.answer?.proposal && <span>{t("Idea para responder", "Suggested wording")}</span>}
-                  <AnswerText text={draft.text} citations={citations} fallback={legacySources.length > 0 ? legacySources.map((source) =>
+                  {draft.answer?.proposal && !draft.answer.sources.some(s => s.kind === "git") &&
+                    <span>{t("Idea para responder", "Suggested wording")}</span>}
+                  <AnswerText text={draft.text} citations={citations} answer={draft.answer} language={uiLanguage} fallback={legacySources.length > 0 ? legacySources.map((source) =>
                     <button key={sourceKey(source)} type="button" onClick={() => jump(source, draft.id)}>{sourceLabel(source, t)}</button>) : undefined} />
                 </div> : draft.pending ? <p>{t("Buscando respuesta…", "Looking for an answer…")}</p> : null}
                 {draft.answer && !completedRetry && answerWarnings(draft.answer, t, draft.sourceChanged).map((warning) => <p key={warning} className="suggestion-warning">{warning}</p>)}

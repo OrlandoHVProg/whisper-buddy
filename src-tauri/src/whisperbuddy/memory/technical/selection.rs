@@ -185,10 +185,20 @@ impl Subject {
             "note",
             "obsidian",
         ];
+        let mut words = question.split(|c: char| !c.is_alphabetic());
+        // "Hoy" can describe the input to a comparison. A contrast with
+        // what is in force needs notes even when the user omits "policy".
+        // Status alone ("código vigente") can still be a pure execution trace.
+        let effective = words.clone().any(|w| matches!(w, "vigente" | "vigentes"))
+            || question.contains("en vigor");
         let asks_notes = question.contains(".md")
-            || question
-                .split(|c: char| !c.is_alphabetic())
-                .any(|word| POLICY_REQUEST.iter().any(|prefix| word.starts_with(prefix)));
+            || words.any(|word| {
+                POLICY_REQUEST.iter().any(|prefix| word.starts_with(prefix))
+                    || (effective
+                        && ["discrep", "contradic", "difier", "coincid", "contrast", "ajusta"]
+                            .iter()
+                            .any(|prefix| word.starts_with(prefix)))
+            });
         Self {
             topic,
             question,

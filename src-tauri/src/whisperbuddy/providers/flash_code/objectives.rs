@@ -23,6 +23,8 @@ impl Objectives {
             .flat_map(|s| s.split(" and ").flat_map(|c| c.split(" y ")).enumerate());
         let mut carry_request = false;
         let mut observed_value = false;
+        let mut observed_metric = false;
+        let mut describing = false;
         for (part, clause) in clauses {
             let q = format!(" {} ", words(clause));
             let tokens: Vec<_> = q.split_whitespace().collect();
@@ -117,7 +119,29 @@ impl Objectives {
                     action.method(&tokens[i..], imperative);
                 }
             }
-            action.measure |= !predict && metric_plan(&tokens, observed_value);
+            // A request can coordinate two objects of one verb, e.g.
+            // "describe the output and a method using logs". Only connect
+            // the second object to that verb within the same sentence.
+            let metric = metric_subject(&tokens);
+            let describe = matches!(
+                tokens[0],
+                "describe" | "outline" | "explain" | "give" | "provide" | "explica"
+                    | "detalla" | "dame" | "da"
+            );
+            let object: &[&str] = if describe {
+                &tokens[1..]
+            } else if part > 0 && describing {
+                &tokens[..]
+            } else {
+                &[]
+            };
+            describing = describe;
+            let procedure = (metric || observed_metric) && new_procedure(object);
+            action.measure |= !predict && metric_plan(&tokens, observed_value, metric, procedure);
+            observed_metric |= metric && has(
+                &q,
+                &[" actual ", " observed ", " real ", " reales ", " observado ", " observada "],
+            );
             // A later "how would you calculate it from ..." can refer back
             // to a real observation without repeating its name or units.
             observed_value |= has(&q, &[" can ", " know ", " tell "])
@@ -176,6 +200,16 @@ impl Objectives {
             [verb, ..] if imperative => *verb,
             _ => return,
         };
+        // An infinitive requests an edit. Present-tense descriptions such
+        // as "cómo cambia" and "how it changes" describe existing behavior.
+        if matches!(phrase, ["como", ..] | ["how", "to", ..]) {
+            self.change |= matches!(
+                verb,
+                "adaptar" | "cambiar" | "modificar" | "ajustar" | "sustituir"
+                    | "reemplazar" | "reescribir" | "corregir" | "arreglar"
+                    | "adapt" | "change" | "modify" | "adjust" | "replace" | "rewrite"
+            );
+        }
         if matches!(verb, "design" | "disenar" | "disenarias" | "disenariamos") {
             if let Some(i) = phrase.iter().position(|&w| w == verb) {
                 self.measure |= measurement_object(&phrase[i + 1..], true);
@@ -501,9 +535,23 @@ impl Objectives {
 // A formula becomes a design request when the caller asks for a general
 // construction subject to constraints. A concrete evaluation remains a trace.
 fn construction(words: &[&str], i: usize) -> bool {
+    // Rules can be existing policy. Require both a new artifact and
+    // a general constraint before treating one as a construction.
+    if matches!(words[i], "rule" | "regla")
+        && (!matches!(words.first(), Some(&("a" | "an" | "un" | "una")))
+            || words.iter().any(|w| matches!(
+                *w,
+                "approved" | "current" | "existing" | "previous" | "vigente"
+                    | "aprobada" | "actual" | "existente" | "anterior"
+            )))
+    {
+        return false;
+    }
     if !matches!(
         words[i],
-        "formula"
+        "rule"
+            | "regla"
+            | "formula"
             | "calculation"
             | "calculo"
             | "transformation"
@@ -523,7 +571,7 @@ fn construction(words: &[&str], i: usize) -> bool {
             matches!(
                 p,
                 ["for", "all" | "any" | "every"]
-                    | ["para", "todo" | "toda" | "cualquier"]
+                    | ["para", "todo" | "toda" | "todos" | "todas" | "cualquier"]
                     | ["que", "cumpla" | "garantice" | "permita"]
                     | ["that", "satisfies" | "ensures"]
             )
@@ -579,9 +627,71 @@ fn measurement_object(mut words: &[&str], design: bool) -> bool {
     }
 }
 
+fn metric_subject(tokens: &[&str]) -> bool {
+    tokens.iter().any(|&word| {
+        matches!(
+            if word == "indicadores" {
+                "indicador"
+            } else {
+                word.strip_suffix('s').unwrap_or(word)
+            },
+            "metric"
+                | "indicator"
+                | "indicador"
+                | "metrica"
+                | "kpi"
+                | "tasa"
+                | "rate"
+                | "ratio"
+                | "proporcion"
+                | "porcentaje"
+                | "percentage"
+                | "promedio"
+                | "average"
+                | "media"
+                | "mean"
+                | "mediana"
+                | "median"
+                | "percentil"
+                | "percentile"
+                | "frecuencia"
+                | "frequency"
+                | "latencia"
+                | "latency"
+                | "rendimiento"
+                | "throughput"
+                | "duracion"
+                | "duration"
+                | "velocidad"
+                | "speed"
+                | "precision"
+                | "accuracy"
+                | "fiabilidad"
+                | "reliability"
+        )
+    })
+}
+
+fn new_procedure(words: &[&str]) -> bool {
+    let ["a" | "an" | "un" | "una", tail @ ..] = words else {
+        return false;
+    };
+    let tail = match tail {
+        ["reproducible" | "repeatable" | "general" | "practical" | "repetible", rest @ ..] => rest,
+        _ => tail,
+    };
+    match tail {
+        ["procedure" | "method", ..] => true,
+        ["procedimiento" | "metodo", qualifier, ..] => {
+            !matches!(*qualifier, "vigente" | "actual" | "existente" | "aprobado")
+        }
+        _ => false,
+    }
+}
+
 // A metric name by itself often belongs to an ordinary code trace. Require
 // a request for a procedure or for the observations needed to obtain it.
-fn metric_plan(tokens: &[&str], observed_value: bool) -> bool {
+fn metric_plan(tokens: &[&str], observed_value: bool, metric: bool, procedure: bool) -> bool {
     // Let an explicit source of observations establish a measurement task
     // even when the requested quantity has a domain-specific name. A data
     // source alone must not trigger the route without a method request.
@@ -605,6 +715,9 @@ fn metric_plan(tokens: &[&str], observed_value: bool) -> bool {
             .iter()
             .any(|t| matches!(*t, "from" | "using" | "con" | "usando" | "de"))
     });
+    if procedure && observations {
+        return true;
+    }
     let refers_back = observed_value
         && tokens.windows(2).any(|p| {
             matches!(p,
@@ -612,50 +725,7 @@ fn metric_plan(tokens: &[&str], observed_value: bool) -> bool {
                     | ["como", "lo" | "la"])
         })
         && tokens.iter().any(|w| matches!(*w, "from" | "using" | "con" | "usando"));
-    if !observations && !refers_back
-        && !tokens.iter().any(|&word| {
-            matches!(
-                if word == "indicadores" {
-                    "indicador"
-                } else {
-                    word.strip_suffix('s').unwrap_or(word)
-                },
-                "metric"
-                    | "indicator"
-                    | "indicador"
-                    | "metrica"
-                    | "kpi"
-                    | "tasa"
-                    | "rate"
-                    | "ratio"
-                    | "proporcion"
-                    | "porcentaje"
-                    | "percentage"
-                    | "promedio"
-                    | "average"
-                    | "media"
-                    | "mean"
-                    | "mediana"
-                    | "median"
-                    | "percentil"
-                    | "percentile"
-                    | "frecuencia"
-                    | "frequency"
-                    | "latencia"
-                    | "latency"
-                    | "rendimiento"
-                    | "throughput"
-                    | "duracion"
-                    | "duration"
-                    | "velocidad"
-                    | "speed"
-                    | "precision"
-                    | "accuracy"
-                    | "fiabilidad"
-                    | "reliability"
-            )
-        })
-    {
+    if !observations && !refers_back && !metric {
         return false;
     }
     tokens.iter().enumerate().any(|(i, &verb)| {
@@ -780,6 +850,50 @@ fn test_noun(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Objectives;
+
+    #[test]
+    fn constrained_rules_and_edits_are_distinct_from_reading_current_policy() {
+        for request in [
+            "Give a routing rule for every parcel size.",
+            "Da una regla de redondeo para todos los importes.",
+            "¿Cuánto devuelve? Detalla cómo adaptar el filtro a otras unidades.",
+            "Explica cómo cambiar los límites del contador.",
+            "Explain how to adjust the queue without losing entries.",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && !g.measure && !g.verify, "{request}");
+        }
+        for request in [
+            "Give the routing rule for every parcel size.",
+            "Give an existing rule that ensures consistency.",
+            "Dame una regla aprobada para todos los importes.",
+            "Explica cómo cambia la tarifa al añadir otro paquete.",
+            "¿Cómo se adapta el filtro hoy?",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
+
+    #[test]
+    fn empirical_procedures_need_both_a_metric_and_an_observation_source() {
+        for request in [
+            "Can the report show the actual median delay? Outline the output and a repeatable method using delivery logs.",
+            "¿Se sabe la tasa real? Explica el valor y un procedimiento con muestras.",
+            "Describe a method for estimating average revenue from actual sales records.",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.measure && !g.change && !g.verify, "{request}");
+        }
+        for request in [
+            "Describe a method using logs to restore the queue.",
+            "What is the actual median delay? Describe the current method using logs.",
+            "¿Se sabe la tasa real? Describe un método existente con registros.",
+            "What is the actual median delay? Describe a method for sorting messages.",
+            "What is the actual rate? Describe the result. A procedure using logs exists.",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
 
     #[test]
     fn design_artifacts_with_constraints_differ_from_historical_changes() {

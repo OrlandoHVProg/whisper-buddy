@@ -51,6 +51,14 @@ Al reconstruir las cinco primeras series con la 0.1.64 aparecieron las 460 refer
 
 La 0.1.65 conserva la implementación al pedir que se escriba una prueba y recupera notas sobre pautas aunque se pregunte por el resultado de una función. La revisión 23 reconoce peticiones de diseñar una fórmula general con restricciones y evita presentar cifras de ejemplo en el esquema de respuesta. En la repetición sin red de Atlas a Hiedra se incluyeron las 599 referencias mínimas y se eligió el tipo de respuesta esperado en los 180 casos. Los pasajes de otros archivos subieron de 75/502 a 79/509. Esta comprobación usa preguntas conocidas y queda fuera de los aciertos de Iris.
 
+## Verificación local posterior en 0.1.66
+
+El ensayo con razonamiento medio en Iris dejó 15/30 resultados dentro de plazo y 5/30 aciertos conjuntos. La versión 0.1.66 vuelve a `LOW` en las preguntas técnicas estándar de 3.1. Conserva la configuración de respuestas detalladas y del modelo predeterminado. Distingue las solicitudes de reglas generales, los métodos de medición y las peticiones de modificar una operación. La referencia a una norma vigente puede conservar las notas incluso cuando se pregunta también por el código actual.
+
+La reconstrucción sin red incluyó **756/756 referencias mínimas en 210/210 preguntas ya conocidas**. El esquema eligió el contrato de propuesta en las 126 solicitudes de ingeniería y el de explicación en las 84 restantes. Se corrigieron los cuatro errores de clasificación y la pauta omitida en Iris. Los controles históricos independientes conservaron 29/29 en Field, 193/210 en las siete series anteriores, 27/29 en Summit y 28/30 en Crosscheck.
+
+El [visor de respuestas](../DESIGN.md#lectura-de-respuestas) se comprobó con una respuesta real a una pregunta de Iris sobre traslados de celdas y con un bloque de código sintético. Se verificaron la selección de la cita, el texto que recibe el control de copia y la presentación en un panel estrecho. El formato no modifica la puntuación histórica. La 0.1.66 carece de una nueva medición de precisión con el servicio. Las siete series completas no alcanzaron el objetivo. Para evitar gastar cuota en repeticiones, no se volvieron a enviar las preguntas conocidas.
+
 ## Disponibilidad, privacidad y cuota
 
 Las siete tandas con 3.1 sumaron 218 intentos para 210 preguntas. El [piloto separado con 3.5 Flash-Lite](validacion-gemini-delta-0.1.61.md) consumió 12 intentos para diez preguntas y se interrumpió después de seis fallos terminales. Las cinco incidencias 503 de ese piloto incluyeron tres errores dentro de una transmisión que comenzó con HTTP 200. En [Greda](validacion-gemini-hiedra-0.1.64.md) se interrumpió el segundo piloto de 3.5 tras dos esperas de 45 segundos en cuatro preguntas. Los dos pilotos sumaron 17 intentos y solo seis respuestas guardadas de 14 preguntas. Ninguno se puntuó como una serie completa. La app admite un único reintento temprano para código estructurado y vuelve a comprobar los permisos. Se conservan los errores en la medición. La [guía de incidencias de Google](https://ai.google.dev/gemini-api/docs/troubleshooting) distingue un 503 de un 429. Otros desarrolladores han descrito [esperas y errores 503](https://discuss.ai.google.dev/t/gemini-3-1-flash-lite-frequent-503s-and-high-latency-recently/138414), sin que ese informe permita atribuir la causa de cada intento.
@@ -73,7 +81,7 @@ Para repetir la prueba local, usar el [entorno de desarrollo](DEVELOPMENT.md) co
 source scripts/macos-env.sh
 export MACOSX_DEPLOYMENT_TARGET=14.2 CARGO_INCREMENTAL=0
 cd src-tauri
-for suite in atlas boreal delta estela
+for suite in atlas boreal delta estela faro hiedra iris
 do
   WB_TECHNICAL_SUITE="$suite" WB_TECHNICAL_MODEL=gemini-3.1-flash-lite \
     cargo test --locked --offline --lib offline_technical_requests -- --ignored --nocapture
