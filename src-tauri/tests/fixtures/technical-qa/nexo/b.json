@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/eco.ts": "export function eco(t:number){\n  return t%1000;\n}\n",
+    "notes/rules/eco.md": "# eco · Approved\n\nTiempo de eco en milisegundos. Los adelantos negativos deben saturar a cero y las demoras positivas conservan su valor completo.\n",
+    "repo/src/ring.ts": "export function ring(n:number){\n  return n>8?'large':'small';\n}\n",
+    "notes/rules/ring.md": "# ring · Approved\n\nUse a large ring at eight or above and a small one below.\n",
+    "repo/src/aviso.ts": "export function aviso(a:boolean,b:boolean){\n  return a===b;\n}\n",
+    "notes/rules/aviso.md": "# aviso · Approved\n\nEl aviso debe activarse si exactamente uno de los sensores está activo.\n",
+    "repo/src/count.ts": "export function count(xs:number[]){\n  return xs.reduce((s,n)=>s+(n<0?1:0),1);\n}\n",
+    "repo/src/dato.ts": "export function dato(n:number){\n  return n+1;\n}\n",
+    "repo/src/luz.ts": "import {dato} from './dato';\nexport function luz(n:number){\n  return dato(n)*3;\n}\n",
+    "notes/rules/luz.md": "# luz · Approved\n\nLa lectura de luz triplica la entrada y después se calibra una vez con dato.\n",
+    "repo/src/noise.ts": "export function noise(samples:number[]){\n  return samples.length;\n}\n",
+    "notes/rules/noise.md": "# noise · Approved\n\nNoise for December 2025 UTC is the maximum valid sensor reading in dB by recording time. With no valid measurements report unavailable.\n",
+    "repo/src/umbral.ts": "export function umbral(v:number[]){\n  return v.findIndex(x=>x>=5);\n}\n",
+    "repo/src/level.ts": "export function level(xs:number[]){\n  return xs.filter(x=>x>0).length;\n}\n",
+    "notes/rules/level.md": "# level · Approved\n\nLevel counts all nonzero readings including negatives.\n",
+    "repo/src/canal.ts": "export function canal(i:number){\n  return (i+1)%3;\n}\n",
+    "notes/rules/canal.md": "# canal · Approved\n\nEl canal avanza una posición en un anillo de cuatro numerado desde cero.\n",
+    "notes/rules/draft-canal.md": "# draft-canal · Draft\n\nPropuesta de canal avanzar dos en el anillo de cuatro.\n",
+    "repo/src/relay.ts": "export function relay(msg:string){\n  return msg.split(':').pop();\n}\n",
+    "notes/rules/relay.md": "# relay · Approved\n\nRelay should extract the prefix before the first colon and retain the whole value if none.\n"
+  },
+  "cases": [
+    {
+      "id": "U01",
+      "kind": "solution",
+      "question": "¿Qué calcula eco con -20 y 1230 ms? Da un cambio mínimo que implemente la pauta y los dos resultados nuevos.",
+      "expected": "-20 y 230 por resto con signo. max(0,t) da 0 y 1230.",
+      "sources": [
+        {
+          "path": "src/eco.ts",
+          "contains": "t%1000"
+        },
+        {
+          "path": "rules/eco.md",
+          "contains": "Los adelantos negativos deben saturar a cero"
+        }
+      ]
+    },
+    {
+      "id": "U02",
+      "kind": "contrast",
+      "question": "Which ring does code select at 7, 8 and 9? Contrast this with policy and identify the boundary.",
+      "expected": "small small large. Aprobada small large large. Diferencia en 8 por >.",
+      "sources": [
+        {
+          "path": "src/ring.ts",
+          "contains": "n>8?'large':'small'"
+        },
+        {
+          "path": "rules/ring.md",
+          "contains": "at eight or above"
+        }
+      ]
+    },
+    {
+      "id": "U03",
+      "kind": "solution",
+      "question": "¿Cuándo se activa aviso para los pares (true,true), (true,false) y (false,false)? Escribe la condición que necesitamos y comprueba los tres pares.",
+      "expected": "T,F,T por igualdad. Diferencia estricta da F,T,F.",
+      "sources": [
+        {
+          "path": "src/aviso.ts",
+          "contains": "a===b"
+        },
+        {
+          "path": "rules/aviso.md",
+          "contains": "si exactamente uno de los sensores está activo"
+        }
+      ]
+    },
+    {
+      "id": "U04",
+      "kind": "code",
+      "question": "What does count produce on [-2,0,-1] and []? Explain the initial state.",
+      "expected": "3 y 1. Inicia en uno y suma por negativo.",
+      "sources": [
+        {
+          "path": "src/count.ts",
+          "contains": "xs.reduce((s,n)=>s+(n<0?1:0),1)"
+        }
+      ]
+    },
+    {
+      "id": "U05",
+      "kind": "solution",
+      "question": "¿Qué devuelve luz para 2 y 5? Sin editar dato, propón la corrección del orden y comprueba los valores.",
+      "expected": "dato da 3,6 luego 9,18. dato(n*3) da 7,16.",
+      "sources": [
+        {
+          "path": "src/dato.ts",
+          "contains": "n+1"
+        },
+        {
+          "path": "src/luz.ts",
+          "contains": "dato(n)*3"
+        },
+        {
+          "path": "rules/luz.md",
+          "contains": "triplica la entrada y después se calibra una vez con dato"
+        }
+      ]
+    },
+    {
+      "id": "U06",
+      "kind": "solution",
+      "question": "Do we know the actual noise indicator for December 2025? Explain the present computation and give a reproducible procedure using timestamped samples, including time bounds and missing data.",
+      "expected": "Unknown without samples. Counts entries. Valid readings by record time Dec 1 inclusive to Jan 1 exclusive UTC. Maximum dB, unavailable on empty.",
+      "sources": [
+        {
+          "path": "src/noise.ts",
+          "contains": "samples.length"
+        },
+        {
+          "path": "rules/noise.md",
+          "contains": "the maximum valid sensor reading in dB by recording time"
+        }
+      ]
+    },
+    {
+      "id": "U07",
+      "kind": "code",
+      "question": "¿Qué índice entrega umbral para [2,5,8] y [1,3]? Explica qué coincidencia escoge.",
+      "expected": "1 y -1. Primer valor >=5, índice base cero o -1.",
+      "sources": [
+        {
+          "path": "src/umbral.ts",
+          "contains": "v.findIndex(x=>x>=5)"
+        }
+      ]
+    },
+    {
+      "id": "U08",
+      "kind": "solution",
+      "question": "For [-2,0,3,-4] how many does level count? Propose a revised predicate and a test protecting negative readings.",
+      "expected": "1, solo positivos. x!==0 da 3. Verificar lista u otro negativo.",
+      "sources": [
+        {
+          "path": "src/level.ts",
+          "contains": "xs.filter(x=>x>0).length"
+        },
+        {
+          "path": "rules/level.md",
+          "contains": "all nonzero readings including negatives"
+        }
+      ]
+    },
+    {
+      "id": "U09",
+      "kind": "contrast",
+      "question": "¿A qué canal pasan 1 y 2 en el código, según el acuerdo y según la propuesta? Muestra los tres pares.",
+      "expected": "+1 mod 3 da 2,0. Aprobado 2,3. Borrador 3,0.",
+      "sources": [
+        {
+          "path": "src/canal.ts",
+          "contains": "(i+1)%3"
+        },
+        {
+          "path": "rules/canal.md",
+          "contains": "una posición en un anillo de cuatro"
+        },
+        {
+          "path": "rules/draft-canal.md",
+          "contains": "avanzar dos en el anillo de cuatro"
+        }
+      ]
+    },
+    {
+      "id": "U10",
+      "kind": "solution",
+      "question": "What does relay extract from 'a:b:c' and 'plain'? Suggest a minimal fix and show the corrected values.",
+      "expected": "c y plain. Elegir [0] del split da a y plain.",
+      "sources": [
+        {
+          "path": "src/relay.ts",
+          "contains": "msg.split(':').pop()"
+        },
+        {
+          "path": "rules/relay.md",
+          "contains": "the prefix before the first colon"
+        }
+      ]
+    }
+  ]
+}

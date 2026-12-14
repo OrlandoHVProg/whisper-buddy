@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/barniz.ts": "export function barniz(metros:number){\n  return Math.round(metros/5)*12;\n}\n",
+    "notes/rules/barniz.md": "# barniz · Approved\n\nEn barniz, cada lata entera cubre cinco metros y cuesta doce. Comprar lo mínimo que cubra toda la superficie.\n",
+    "repo/src/view.ts": "export function view(items:string[]){\n  return items.splice(1,2).reverse();\n}\n",
+    "repo/src/merito.ts": "export function merito(xs:number[]){\n  return xs.reduce((s,n)=>s+n,0);\n}\n",
+    "notes/rules/merito.md": "# merito · Approved\n\nIndicador merito de marzo 2025 UTC. Media en euros por pedido cerrado ese mes, sin anulados. Sin pedidos elegibles no hay indicador.\n",
+    "repo/src/frame.ts": "export function frame(w:number){\n  return w*2+4;\n}\n",
+    "notes/rules/frame.md": "# frame · Approved\n\nA frame needs four units of allowance at each of its two ends besides twice its width.\n",
+    "repo/src/lote.ts": "export function lote(n:number){\n  return n%4===0;\n}\n",
+    "notes/rules/lote.md": "# lote · Approved\n\nEl lote se admite si es múltiplo positivo de cuatro.\n",
+    "repo/src/wood.ts": "export function wood(s:string){\n  return s.trim().replace(' ','_');\n}\n",
+    "notes/rules/wood.md": "# wood · Approved\n\nWood labels replace each internal run of whitespace with one underscore after trimming.\n",
+    "repo/src/precio.ts": "export function precio(n:number){\n  return n*7;\n}\n",
+    "repo/src/mesa.ts": "import {precio} from './precio';\nexport function mesa(n:number){\n  return precio(n+2);\n}\n",
+    "repo/src/paint.ts": "export function paint(p:string[]){\n  return Array.from(new Set(p)).map(c=>c.toUpperCase());\n}\n",
+    "notes/rules/paint.md": "# paint · Approved\n\nPaint stores distinct uppercase color names in first-seen order.\n",
+    "repo/src/turno.ts": "export function turno(n:number){\n  return n<12?'A':'B';\n}\n",
+    "notes/rules/turno.md": "# turno · Approved\n\nEl turno A llega hasta las doce inclusive y luego B.\n",
+    "notes/rules/draft-turno.md": "# draft-turno · Draft\n\nPropuesta de turno B desde las once inclusive y A antes.\n",
+    "repo/src/parts.ts": "export function parts(stock:number,ordered:number){\n  return stock-ordered;\n}\n",
+    "notes/rules/parts.md": "# parts · Approved\n\nAvailable parts must never fall below zero. An exact match leaves zero.\n"
+  },
+  "cases": [
+    {
+      "id": "T01",
+      "kind": "solution",
+      "question": "¿Qué presupuesto da barniz para cubrir 6 y 10 metros? Corrige la compra para cumplir el acuerdo y comprueba ambos importes.",
+      "expected": "12,24 por redondeo. Techo(metros/5) por 12 para 24,24.",
+      "sources": [
+        {
+          "path": "src/barniz.ts",
+          "contains": "Math.round(metros/5)*12"
+        },
+        {
+          "path": "rules/barniz.md",
+          "contains": "Comprar lo mínimo que cubra toda la superficie"
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "kind": "code",
+      "question": "Trace view on oak, pine, elm and ash in that order. Which array is reversed and what stays in the input?",
+      "expected": "Extrae pine,elm e invierte esa copia a elm,pine. Original oak,ash.",
+      "sources": [
+        {
+          "path": "src/view.ts",
+          "contains": "items.splice(1,2).reverse()"
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "kind": "solution",
+      "question": "¿Cuál fue la media real de merito en marzo de 2025? Contrasta el cálculo actual y diseña un método de medición desde pedidos, indicando límites y mes sin pedidos.",
+      "expected": "Sin registros, desconocida. Suma desde cero. Por cierre [1 marzo,1 abril) UTC, excluir anulados, suma en euros entre pedidos válidos o sin dato.",
+      "sources": [
+        {
+          "path": "src/merito.ts",
+          "contains": "xs.reduce((s,n)=>s+n,0)"
+        },
+        {
+          "path": "rules/merito.md",
+          "contains": "Media en euros por pedido cerrado ese mes, sin anulados"
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "kind": "solution",
+      "question": "How long does frame cut for widths 3 and 7? Give a minimal correction that implements the allowance and a regression assertion.",
+      "expected": "10,18 por sumar cuatro en total. 2w+8 produce 14,22. Probar cualquiera.",
+      "sources": [
+        {
+          "path": "src/frame.ts",
+          "contains": "w*2+4"
+        },
+        {
+          "path": "rules/frame.md",
+          "contains": "four units of allowance at each of its two ends"
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "kind": "contrast",
+      "question": "¿Coincide lote para 0, 4 y 6 con la decisión aprobada? Justifica los tres casos.",
+      "expected": "T,T,F por resto. Aprobada F,T,F por positividad.",
+      "sources": [
+        {
+          "path": "src/lote.ts",
+          "contains": "n%4===0"
+        },
+        {
+          "path": "rules/lote.md",
+          "contains": "si es múltiplo positivo de cuatro"
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "kind": "solution",
+      "question": "What does wood return for ' a  b c '? Show a fix for arbitrary whitespace and the result for this label and a blank label.",
+      "expected": "a_ b c, solo primer espacio. trim y reemplazo global de grupos de blancos por _. a_b_c y cadena vacía.",
+      "sources": [
+        {
+          "path": "src/wood.ts",
+          "contains": "s.trim().replace(' ','_')"
+        },
+        {
+          "path": "rules/wood.md",
+          "contains": "each internal run of whitespace with one underscore"
+        }
+      ]
+    },
+    {
+      "id": "T07",
+      "kind": "code",
+      "question": "¿Cuánto devuelve mesa al pedir una y cuatro unidades? Explica qué valores entran en precio.",
+      "expected": "3,6 por sumar dos, precio multiplica por siete para 21,42.",
+      "sources": [
+        {
+          "path": "src/precio.ts",
+          "contains": "n*7"
+        },
+        {
+          "path": "src/mesa.ts",
+          "contains": "precio(n+2)"
+        }
+      ]
+    },
+    {
+      "id": "T08",
+      "kind": "solution",
+      "question": "What does paint produce on 'red', 'RED', 'blue'? How should we implement the rule and what would the result be?",
+      "expected": "RED,RED,BLUE, Set antes de normalizar. Mayúsculas antes de Set da RED,BLUE.",
+      "sources": [
+        {
+          "path": "src/paint.ts",
+          "contains": "Array.from(new Set(p)).map(c=>c.toUpperCase())"
+        },
+        {
+          "path": "rules/paint.md",
+          "contains": "distinct uppercase color names in first-seen order"
+        }
+      ]
+    },
+    {
+      "id": "T09",
+      "kind": "contrast",
+      "question": "¿Qué turno corresponde a las 11 y las 12 en el programa, el acuerdo y el borrador?",
+      "expected": "A,B por <12. A,A según vigente. B,B según borrador.",
+      "sources": [
+        {
+          "path": "src/turno.ts",
+          "contains": "n<12?'A':'B'"
+        },
+        {
+          "path": "rules/turno.md",
+          "contains": "hasta las doce inclusive"
+        },
+        {
+          "path": "rules/draft-turno.md",
+          "contains": "desde las once inclusive"
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "kind": "solution",
+      "question": "How does parts behave for (4,7), (4,4) and (7,4)? Propose a general replacement and verify all three results.",
+      "expected": "-3,0,3 por resta. max(0,stock-ordered) da 0,0,3.",
+      "sources": [
+        {
+          "path": "src/parts.ts",
+          "contains": "stock-ordered"
+        },
+        {
+          "path": "rules/parts.md",
+          "contains": "must never fall below zero"
+        }
+      ]
+    }
+  ]
+}

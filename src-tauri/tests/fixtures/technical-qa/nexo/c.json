@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/cupo.ts": "export function cupo(n:number){\n  return n>10?10:n;\n}\n",
+    "notes/rules/cupo.md": "# cupo · Approved\n\nEl cupo por aula se restringe al intervalo cerrado de uno a diez.\n",
+    "repo/src/teams.ts": "export function teams(p:number){\n  return Math.floor(p/3);\n}\n",
+    "notes/rules/teams.md": "# teams · Approved\n\nForm teams of three. A partial final team still counts.\n",
+    "repo/src/beca.ts": "export function beca(m:number){\n  return m>=7;\n}\n",
+    "notes/rules/beca.md": "# beca · Approved\n\nLa beca requiere nota estrictamente mayor que siete.\n",
+    "repo/src/rank.ts": "export function rank(xs:number[]){\n  return xs.slice().sort((x,y)=>y-x)[1];\n}\n",
+    "repo/src/inicial.ts": "export function inicial(s:string){\n  return s[0].toUpperCase();\n}\n",
+    "notes/rules/inicial.md": "# inicial · Approved\n\nLa inicial usa el primer carácter no blanco en mayúscula o un guion si no existe. Entradas ASCII.\n",
+    "repo/src/score.ts": "export function score(n:number){\n  return n*3;\n}\n",
+    "repo/src/bonus.ts": "import {score} from './score';\nexport function bonus(n:number){\n  return score(n)-1;\n}\n",
+    "repo/src/apto.ts": "export function apto(n:number,ausente:boolean){\n  return n>=5 || !ausente;\n}\n",
+    "notes/rules/apto.md": "# apto · Approved\n\nSolo es apto quien está presente y alcanza al menos cinco.\n",
+    "repo/src/term.ts": "export function term(m:number){\n  return m<6?'first':'second';\n}\n",
+    "notes/rules/term.md": "# term · Approved\n\nThe first term includes month six, then the second starts.\n",
+    "notes/rules/draft-term.md": "# draft-term · Draft\n\nDraft first term ends with month seven, followed by the second.\n",
+    "repo/src/tasa.ts": "export function tasa(xs:number[]){\n  return xs.filter(n=>n>=5).length;\n}\n",
+    "notes/rules/tasa.md": "# tasa · Approved\n\nTasa de aprobados en enero 2026 UTC. Porcentaje de exámenes finalizados ese mes con nota al menos cinco sobre todos los finalizados, salvo anulados. Vacío sin dato.\n",
+    "repo/src/mean.ts": "export function mean(total:number,count:number){\n  return total/count;\n}\n",
+    "notes/rules/mean.md": "# mean · Approved\n\nGrade mean must return null with no grades and retain fractional precision otherwise.\n"
+  },
+  "cases": [
+    {
+      "id": "V01",
+      "kind": "solution",
+      "question": "¿Qué cupo se asigna a -1, 4 y 12? Diseña una solución que respete ambos extremos y recalcula los tres casos.",
+      "expected": "-1,4,10. max(1,min(10,n)) da 1,4,10.",
+      "sources": [
+        {
+          "path": "src/cupo.ts",
+          "contains": "n>10?10:n"
+        },
+        {
+          "path": "rules/cupo.md",
+          "contains": "al intervalo cerrado de uno a diez"
+        }
+      ]
+    },
+    {
+      "id": "V02",
+      "kind": "solution",
+      "question": "How does teams handle 7 and 9 pupils? Suggest a correction and test the partial and complete groups.",
+      "expected": "2 y 3 por suelo. Techo p/3 para 3 y 3.",
+      "sources": [
+        {
+          "path": "src/teams.ts",
+          "contains": "Math.floor(p/3)"
+        },
+        {
+          "path": "rules/teams.md",
+          "contains": "A partial final team still counts"
+        }
+      ]
+    },
+    {
+      "id": "V03",
+      "kind": "contrast",
+      "question": "¿Qué decide beca al recibir 6, 7 y 8? Contrasta las decisiones con el criterio de la nota.",
+      "expected": "F,T,T y F,F,T. Igualdad.",
+      "sources": [
+        {
+          "path": "src/beca.ts",
+          "contains": "m>=7"
+        },
+        {
+          "path": "rules/beca.md",
+          "contains": "estrictamente mayor que siete"
+        }
+      ]
+    },
+    {
+      "id": "V04",
+      "kind": "code",
+      "question": "What does rank return for [9,7,9,2] and [4]? Explain tie handling and whether the input changes.",
+      "expected": "9 por empates no deduplicados y undefined para un solo elemento. Copia.",
+      "sources": [
+        {
+          "path": "src/rank.ts",
+          "contains": "xs.slice().sort((x,y)=>y-x)[1]"
+        }
+      ]
+    },
+    {
+      "id": "V05",
+      "kind": "solution",
+      "question": "¿Qué hace inicial con ' ana' y con la cadena vacía? Propón un cambio para cumplir la regla y prueba esos casos.",
+      "expected": "Espacio y excepción por undefined. trim y comprobar vacío antes de acceder. A y guion.",
+      "sources": [
+        {
+          "path": "src/inicial.ts",
+          "contains": "s[0].toUpperCase()"
+        },
+        {
+          "path": "rules/inicial.md",
+          "contains": "el primer carácter no blanco en mayúscula o un guion si no existe"
+        }
+      ]
+    },
+    {
+      "id": "V06",
+      "kind": "code",
+      "question": "Show the intermediate and final values when bonus is applied to 0 and 5.",
+      "expected": "score da 0 y 15, luego resta uno para -1 y 14.",
+      "sources": [
+        {
+          "path": "src/score.ts",
+          "contains": "n*3"
+        },
+        {
+          "path": "src/bonus.ts",
+          "contains": "score(n)-1"
+        }
+      ]
+    },
+    {
+      "id": "V07",
+      "kind": "solution",
+      "question": "¿Qué decide apto con (4,false), (6,true) y (5,false)? Propón la condición correcta y comprueba el límite.",
+      "expected": "T,T,T frente F,F,T con n>=5 && !ausente.",
+      "sources": [
+        {
+          "path": "src/apto.ts",
+          "contains": "n>=5 || !ausente"
+        },
+        {
+          "path": "rules/apto.md",
+          "contains": "quien está presente y alcanza al menos cinco"
+        }
+      ]
+    },
+    {
+      "id": "V08",
+      "kind": "contrast",
+      "question": "For months 5, 6 and 7 compare term with both the approved and draft rules. When does each switch?",
+      "expected": "F,S,S por <6. Aprobada F,F,S. Borrador F,F,F. Cambios 6,7,8.",
+      "sources": [
+        {
+          "path": "src/term.ts",
+          "contains": "m<6?'first':'second'"
+        },
+        {
+          "path": "rules/term.md",
+          "contains": "includes month six"
+        },
+        {
+          "path": "rules/draft-term.md",
+          "contains": "ends with month seven"
+        }
+      ]
+    },
+    {
+      "id": "V09",
+      "kind": "solution",
+      "question": "¿Se conoce la tasa real de aprobados de enero de 2026? Explica la función y cómo medirías el indicador con registros de examen, límites y grupo vacío.",
+      "expected": "Faltan registros, cuenta >=5. Por fin del 1 enero al 1 febrero excluido UTC sin anulados, 100 por aprobados entre elegibles, vacío sin dato.",
+      "sources": [
+        {
+          "path": "src/tasa.ts",
+          "contains": "xs.filter(n=>n>=5).length"
+        },
+        {
+          "path": "rules/tasa.md",
+          "contains": "Porcentaje de exámenes finalizados ese mes con nota al menos cinco"
+        }
+      ]
+    },
+    {
+      "id": "V10",
+      "kind": "solution",
+      "question": "What does mean return for (0,0) and (7,2)? Fix the missing grade case and give the expected results.",
+      "expected": "NaN y 3.5. count===0?null:total/count da null y 3.5.",
+      "sources": [
+        {
+          "path": "src/mean.ts",
+          "contains": "total/count"
+        },
+        {
+          "path": "rules/mean.md",
+          "contains": "return null with no grades"
+        }
+      ]
+    }
+  ]
+}
