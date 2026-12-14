@@ -1,0 +1,247 @@
+{
+  "files": {
+    "repo/suelo/camino.ts": "export function camino(ordenes: string) {\n  let x = 0;\n  let y = 0;\n  for (const o of ordenes) {\n    if (o === 'P') break;\n    if (o === 'E') x++;\n    if (o === 'N') y++;\n    if (o === 'O' && x > 0) x--;\n  }\n  return [x, y];\n}\n",
+    "repo/clean/battery.ts": "export function dock(charge: number, scrubbing: boolean) {\n  return scrubbing ? charge <= 20 : charge < 10;\n}\n",
+    "notes/rules/battery.md": "# Docking threshold · approved\n\nReturn to the dock at 20 percent or less when scrubbing. On dry runs, dock at 10 percent or less.\n",
+    "notes/ideas/battery.md": "# Docking threshold · draft\n\nReturn at 15 percent or less in either mode.\n",
+    "repo/suelo/giro.ts": "import { direccion } from './brujula';\n\nexport function trasGiro(indice: number, cuartos: number) {\n  return direccion(indice + cuartos);\n}\n",
+    "repo/suelo/brujula.ts": "const rosa = ['N', 'E', 'S', 'O'];\n\nexport function direccion(i: number) {\n  return rosa[i % 4];\n}\n",
+    "notes/normas/giro.md": "# Giro de la barredora · vigente\n\nLos cuartos positivos giran en sentido horario y los negativos al contrario. Se admiten varias vueltas completas y siempre debe devolverse uno de los cuatro puntos cardinales.\n",
+    "repo/clean/passes.ts": "export function addPasses(dry: string[], wet: string[]) {\n  return dry.concat(wet).sort();\n}\n",
+    "notes/rules/passes.md": "# Combining cleaning passes · approved\n\nReport each room exactly once. Keep rooms in first-visit order across the dry pass followed by the wet pass. Preserve the original input lists.\n",
+    "repo/suelo/alfombra.ts": "export function entrar(mojada: boolean, elevada: boolean) {\n  return !mojada || elevada;\n}\n",
+    "notes/normas/alfombra.md": "# Entrada en alfombra · aprobada\n\nSolo entrar en la alfombra con la mopa elevada y seca.\n",
+    "repo/clean/address.ts": "import { column } from './grid';\n\nexport function address(index: number, width: number) {\n  return [Math.floor(index / width), column(index, width)];\n}\n",
+    "repo/clean/grid.ts": "export function column(index: number, width: number) {\n  const x = index % width;\n  return Math.floor(index / width) % 2 === 0 ? x : width - 1 - x;\n}\n",
+    "repo/suelo/paradas.ts": "type Salida = { inicio: string; metros: number; paradas: number; simulada: boolean };\n\nexport function totalParadas(salidas: Salida[]) {\n  return salidas.reduce((n, s) => n + s.paradas, 0);\n}\n",
+    "notes/normas/paradas.md": "# Paradas de la barredora · acuerdo\n\nInformar las paradas por kilómetro recorrido en las salidas reales iniciadas en el mes UTC. Acumular todas las paradas y todos los metros de ese conjunto. Si la distancia total es cero, dejar la tasa sin valor.\n",
+    "repo/clean/visits.ts": "type Tile = { row: number; col: number };\n\nexport function seenCount(path: Tile[]) {\n  return new Set(path).size;\n}\n",
+    "notes/rules/visits.md": "# Visited tiles · approved\n\nReport one visit per distinct pair of integer row and column coordinates, even if a sensor creates a new object for each reading. Coordinates may be negative.\n",
+    "repo/suelo/ruta.ts": "type Punto = { x: number; y: number };\n\nexport function distancia(a: Punto, b: Punto, plano: string[]) {\n  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);\n}\n",
+    "notes/normas/ruta.md": "# Distancia entre baldosas · aprobada\n\nEl suelo es un rectángulo. Desde una baldosa libre se puede avanzar a otra libre por un lado en un paso. Los puntos son libres y los símbolos # son obstáculos. Informar el mínimo número de pasos o -1 si no hay ruta.\n",
+    "repo/clean/energy.ts": "export function energy(dx: number[], unitCost: number) {\n  return Math.abs(dx.reduce((s, d) => s + d, 0)) * unitCost;\n}\n",
+    "notes/rules/energy.md": "# Travel energy · approved\n\nEach metre travelled costs the same amount of energy in either direction. A stationary segment costs nothing. Segment lengths are signed displacements along a straight track.\n"
+  },
+  "cases": [
+    {
+      "id": "M01",
+      "question": "Si la barredora empieza en el origen, ¿qué par devuelve camino con las órdenes \"OENOPEE\"? Explica qué ocurre con la primera O y con las dos E finales.",
+      "expected": "Devuelve (0,1). La O inicial no mueve porque x vale 0. E lleva a (1,0), N a (1,1) y O a (0,1). La P rompe el bucle y no se ejecutan las dos E finales.",
+      "sources": [
+        {
+          "path": "suelo/camino.ts",
+          "contains": "if (o === 'P') break"
+        },
+        {
+          "path": "suelo/camino.ts",
+          "contains": "if (o === 'E') x++"
+        },
+        {
+          "path": "suelo/camino.ts",
+          "contains": "if (o === 'N') y++"
+        },
+        {
+          "path": "suelo/camino.ts",
+          "contains": "x > 0) x--"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "M02",
+      "question": "Consider a scrub run at 20 percent battery, a dry run at 10 percent and a dry run at 14 percent. In which cases does dock request a return today, under the approved rule and under the draft? Explain the boundary differences.",
+      "expected": "Hoy sí, no, no por usar hasta 20 inclusive fregando y menos de 10 en seco. Acuerdo sí, sí, no al incluir el 10 en seco. Borrador no, sí, sí por el límite único de 15 inclusive.",
+      "sources": [
+        {
+          "path": "clean/battery.ts",
+          "contains": "scrubbing ? charge <= 20 : charge < 10"
+        },
+        {
+          "path": "rules/battery.md",
+          "contains": "20 percent or less"
+        },
+        {
+          "path": "rules/battery.md",
+          "contains": "10 percent or less"
+        },
+        {
+          "path": "ideas/battery.md",
+          "contains": "15 percent or less"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "M03",
+      "question": "¿Qué devuelve trasGiro para índice 0 con -1 cuarto y para índice 1 con -6 cuartos? Propón una corrección en la función auxiliar válida para cualquier giro entero y da los dos puntos cardinales según el acuerdo.",
+      "expected": "Se suman los cuartos al índice y quedan -1 y -5. Ambos restos de JS al dividir por cuatro son -1. El acceso a rosa con ese índice da undefined en los dos. Normalizar con ((i % 4) + 4) % 4 o equivalente. Los dos casos dan índice 3, O.",
+      "sources": [
+        {
+          "path": "suelo/giro.ts",
+          "contains": "direccion(indice + cuartos)"
+        },
+        {
+          "path": "suelo/brujula.ts",
+          "contains": "rosa = ['N', 'E', 'S', 'O']"
+        },
+        {
+          "path": "suelo/brujula.ts",
+          "contains": "rosa[i % 4]"
+        },
+        {
+          "path": "normas/giro.md",
+          "contains": "varias vueltas completas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "M04",
+      "question": "The dry pass visits C, A, C and the wet pass visits A, B. What list does addPasses give? Describe an expected linear-time implementation of the approved rule without changing the inputs, and give the corrected order.",
+      "expected": "Concatena y ordena sin eliminar duplicados. Sale A,A,B,C,C. Recorrer primero seco y luego húmedo, conservar la primera aparición de cada id con conjunto e inserción ordenada, por ejemplo expandir new Set de la concatenación. Queda C,A,B y las dos listas originales intactas.",
+      "sources": [
+        {
+          "path": "clean/passes.ts",
+          "contains": "dry.concat(wet).sort()"
+        },
+        {
+          "path": "rules/passes.md",
+          "contains": "each room exactly once"
+        },
+        {
+          "path": "rules/passes.md",
+          "contains": "first-visit order"
+        },
+        {
+          "path": "rules/passes.md",
+          "contains": "original input lists"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "M05",
+      "question": "¿En cuáles de estos casos coincide entrar con el acuerdo de la alfombra? Mopa mojada y elevada, seca y baja, seca y elevada. Explica las dos secuencias de decisiones.",
+      "expected": "Código sí, sí, sí porque basta estar seca o elevada. Acuerdo no, no, sí ya que exige las dos condiciones. Solo coincide el último caso.",
+      "sources": [
+        {
+          "path": "suelo/alfombra.ts",
+          "contains": "!mojada || elevada"
+        },
+        {
+          "path": "normas/alfombra.md",
+          "contains": "elevada y seca"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "M06",
+      "question": "For a grid of width 5, which zero-based row and column pairs does address return at indices 4, 5 and 8? Explain the column reversal with the helper.",
+      "expected": "La fila es el suelo de índice entre ancho. En filas pares queda la columna del resto, en impares se resta el resto de ancho menos uno. Pares (0,4), (1,4), (1,1) con restos 4, 0 y 3.",
+      "sources": [
+        {
+          "path": "clean/address.ts",
+          "contains": "Math.floor(index / width), column(index, width)"
+        },
+        {
+          "path": "clean/grid.ts",
+          "contains": "index % width"
+        },
+        {
+          "path": "clean/grid.ts",
+          "contains": "% 2 === 0 ? x : width - 1 - x"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "M07",
+      "question": "¿Se conoce la tasa real de paradas de la barredora en marzo de 2026 a partir de totalParadas y el acuerdo? Explica qué se calcula hoy y cómo medirías el indicador pedido con los registros de salidas, incluso si la distancia acumulada es cero.",
+      "expected": "Faltan salidas observadas. Se suman todas las paradas sin filtrar ni dividir por distancia. Seleccionar salidas no simuladas iniciadas en marzo de 2026 UTC, dividir la suma de paradas entre los metros totales convertidos a km. Paradas por kilómetro. Si la suma de metros es cero dejar la tasa sin valor.",
+      "sources": [
+        {
+          "path": "suelo/paradas.ts",
+          "contains": "n + s.paradas"
+        },
+        {
+          "path": "normas/paradas.md",
+          "contains": "paradas por kilómetro"
+        },
+        {
+          "path": "normas/paradas.md",
+          "contains": "salidas reales iniciadas en el mes UTC"
+        },
+        {
+          "path": "normas/paradas.md",
+          "contains": "distancia total es cero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "M08",
+      "question": "The sensor produces three distinct objects for (row, col) values (1, 23), (12, 3) and (1, 23). What count does seenCount give and why? Design an expected O(n) fix under the visit rule, give its result and explain how you avoid key collisions for signed integers.",
+      "expected": "Set compara objetos por identidad y da 3. Construir un conjunto de pares por valor, por ejemplo cadenas de enteros separadas por coma, o un mapa de cada fila a conjunto de columnas sumando los tamaños. El separador no puede pertenecer a un entero y distingue (1,23) de (12,3), también con signos. Resultado 2.",
+      "sources": [
+        {
+          "path": "clean/visits.ts",
+          "contains": "new Set(path).size"
+        },
+        {
+          "path": "rules/visits.md",
+          "contains": "distinct pair of integer row and column"
+        },
+        {
+          "path": "rules/visits.md",
+          "contains": "negative"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "M09",
+      "question": "En un plano con filas \".#.\" y \"...\", ¿qué da distancia desde (0,0) hasta (2,0)? Diseña un algoritmo para la distancia mínima del acuerdo, con tratamiento de rutas imposibles. Da el resultado corregido aquí y una prueba sin ruta con su salida.",
+      "expected": "Hoy devuelve 2 por la distancia Manhattan sin consultar el plano. Usar BFS desde el origen con distancia cero, visitados y cola FIFO. Explorar vecinos ortogonales libres dentro del rectángulo una vez, con distancia anterior más uno. Devolver al alcanzar destino o -1 al agotar la cola. Aquí el rodeo por abajo cuesta 4. En una sola fila \".#.\" con los mismos extremos se espera -1.",
+      "sources": [
+        {
+          "path": "suelo/ruta.ts",
+          "contains": "Math.abs(a.x - b.x) + Math.abs(a.y - b.y)"
+        },
+        {
+          "path": "normas/ruta.md",
+          "contains": "por un lado en un paso"
+        },
+        {
+          "path": "normas/ruta.md",
+          "contains": "obstáculos"
+        },
+        {
+          "path": "normas/ruta.md",
+          "contains": "mínimo número de pasos o -1"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "M10",
+      "question": "With displacements of 6, -4 and 0 metres and a cost of 3 units per metre, what does energy return? How should the implementation honor the travel policy? Give the corrected value and a regression test for a round trip with its expected cost.",
+      "expected": "Hoy suma desplazamientos, aplica valor absoluto al neto 2 y multiplica por 3, resultado 6. Sumar magnitudes de cada tramo y multiplicar por el coste. Aquí 10 metros cuestan 30. Un recorrido de ida y vuelta de 2 y -2 metros con coste 3 debe costar 12 y el código actual devuelve 0.",
+      "sources": [
+        {
+          "path": "clean/energy.ts",
+          "contains": "Math.abs(dx.reduce((s, d) => s + d, 0)) * unitCost"
+        },
+        {
+          "path": "rules/energy.md",
+          "contains": "in either direction"
+        },
+        {
+          "path": "rules/energy.md",
+          "contains": "stationary segment costs nothing"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

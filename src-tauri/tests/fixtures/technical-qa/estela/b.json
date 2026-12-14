@@ -1,0 +1,243 @@
+{
+  "files": {
+    "repo/club/finalistas.ts": "type Libro = { titulo: string; puntos: number };\n\nexport function finalistas(libros: Libro[], plazas: number) {\n  return libros.slice().sort((a, b) => b.puntos - a.puntos)\n    .slice(0, plazas).map(l => l.titulo);\n}\n",
+    "notes/acuerdos/finalistas.md": "# Pase de libros a la final · aprobado\n\nHay al menos una plaza. En orden de puntuación descendente, admitir también a quienes empaten con la última plaza. Mantener el orden de inscripción entre empatados. Si sobran plazas pasan todos.\n",
+    "repo/books/list.ts": "export function collect(votes: string[][]) {\n  return votes.flatMap(v => v.slice(0, 2)).filter((id, i, all) => all.indexOf(id) === i);\n}\n",
+    "repo/club/proponer.ts": "export function proponer(socio: boolean, invitado: boolean, lector: boolean) {\n  return lector && (socio || invitado);\n}\n",
+    "notes/acuerdos/proponer.md": "# Propuestas de libros · vigente\n\nUn socio puede proponer aunque aún no sea lector. Los invitados solo pueden proponer si son lectores. Los demás no pueden proponer.\n",
+    "notes/ideas/proponer.md": "# Propuestas de libros · borrador\n\nReservar las propuestas a quienes sean socios y lectores a la vez.\n",
+    "repo/books/ties.ts": "type Round = { day: string; closed: boolean; scores: number[] };\n\nexport function duplicateScores(rounds: Round[]) {\n  return rounds.filter(r => new Set(r.scores).size < r.scores.length).length;\n}\n",
+    "notes/rules/ties.md": "# Weekly tie rate · approved\n\nReport the percentage of closed rounds with a tie for the highest score. Use UTC Monday through Sunday and exclude rounds with fewer than two scores from both counts. If no eligible round remains, report no rate.\n",
+    "repo/club/votos.ts": "import { valor } from './tarifa';\n\nexport function puntosDeLibro(id: string, votos: string[][]) {\n  return votos.reduce((suma, voto) => suma + valor(voto.indexOf(id)), 0);\n}\n",
+    "repo/club/tarifa.ts": "export function valor(puesto: number) {\n  return [5, 3, 1][puesto] ?? 0;\n}\n",
+    "repo/books/transfer.ts": "export function nextChoice(ballot: string[], removed: Set<string>) {\n  return removed.has(ballot[0]) ? ballot[1] : ballot[0];\n}\n",
+    "notes/rules/transfer.md": "# Ballot transfer · approved\n\nAward the ballot to its first remaining title, skipping any number of eliminated choices. If all choices are eliminated or the ballot is empty, return null.\n",
+    "repo/club/limpiar.ts": "export function limpiarVoto(ids: string[]) {\n  return ids.slice(0, 3).filter(id => id.length > 0);\n}\n",
+    "notes/acuerdos/limpiar.md": "# Normalización del voto · aprobada\n\nOmitir identificadores vacíos y repeticiones. Conservar, por orden de aparición, hasta tres identificadores distintos. Los identificadores son cadenas exactas, sin espacios.\n",
+    "repo/books/quorum.ts": "export function quorum(present: number, members: number) {\n  return present >= Math.floor(members / 2);\n}\n",
+    "notes/rules/quorum.md": "# Reading club quorum · approved\n\nA session needs strictly more than half of all members present. Attendance is counted as a whole number.\n",
+    "repo/club/jurado.ts": "import { media } from './panel';\n\nexport function notaFinal(jurado: number[], lectores: number[]) {\n  return media(jurado.concat(lectores));\n}\n",
+    "repo/club/panel.ts": "export function media(notas: number[]) {\n  return notas.reduce((s, n) => s + n, 0) / notas.length;\n}\n",
+    "notes/acuerdos/jurado.md": "# Nota final · decisión vigente\n\nOtorgar el mismo peso al promedio del jurado que al promedio de lectores. Si falta uno de los dos grupos no se publica nota y se devuelve null.\n",
+    "repo/books/rank.ts": "export function places(scores: number[]) {\n  return scores.map((score, i) => i + 1);\n}\n",
+    "notes/rules/rank.md": "# Reading list standings · approved\n\nScores already arrive in descending order. Equal scores must have the same competition rank. A title’s rank is one plus the number of titles with a strictly higher score.\n"
+  },
+  "cases": [
+    {
+      "id": "N01",
+      "question": "Se inscriben A con 7 puntos, B con 9, C con 7 y D con 6. ¿Qué lista devuelve finalistas con dos plazas? Diseña una versión que cumpla el acuerdo incluso cuando sobren plazas y da el orden corregido aquí.",
+      "expected": "Se ordena por puntos descendentes de forma estable y se toman dos, B,A. Ordenar estable manteniendo inscripción en empates, si hay como mucho tantas obras como plazas devolver todas en ese orden. Si no tomar la nota de la última plaza y conservar a todas con nota mayor o igual. Pasan B,A,C.",
+      "sources": [
+        {
+          "path": "club/finalistas.ts",
+          "contains": "b.puntos - a.puntos"
+        },
+        {
+          "path": "club/finalistas.ts",
+          "contains": ".slice(0, plazas)"
+        },
+        {
+          "path": "acuerdos/finalistas.md",
+          "contains": "empaten con la última plaza"
+        },
+        {
+          "path": "acuerdos/finalistas.md",
+          "contains": "orden de inscripción"
+        },
+        {
+          "path": "acuerdos/finalistas.md",
+          "contains": "sobran plazas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N02",
+      "question": "Three ballots list C, A, B on the first, A, D on the second and B, C on the third. What exact order does collect return? Explain which entries are discarded at each step.",
+      "expected": "Se conservan solo dos por voto, por lo que se descarta la primera B y queda C,A,A,D,B,C. El filtro por primer índice descarta la segunda A y la última C y devuelve C,A,D,B.",
+      "sources": [
+        {
+          "path": "books/list.ts",
+          "contains": "v.slice(0, 2)"
+        },
+        {
+          "path": "books/list.ts",
+          "contains": "all.indexOf(id) === i"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "N03",
+      "question": "¿A quién permite proponer un libro el código de proponer, a quién el acuerdo vigente y a quién el borrador? Compara por orden un socio sin lecturas, un invitado lector que no es socio y un socio lector.",
+      "expected": "Código no, sí, sí por exigir lector y socio o invitado. Acuerdo sí, sí, sí ya que admite a todos los socios y al invitado lector. Borrador no, no, sí porque exige a la vez socio y lector.",
+      "sources": [
+        {
+          "path": "club/proponer.ts",
+          "contains": "lector && (socio || invitado)"
+        },
+        {
+          "path": "acuerdos/proponer.md",
+          "contains": "socio puede proponer"
+        },
+        {
+          "path": "acuerdos/proponer.md",
+          "contains": "invitados solo pueden proponer"
+        },
+        {
+          "path": "ideas/proponer.md",
+          "contains": "socios y lectores a la vez"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "N04",
+      "question": "Do duplicateScores and our notes establish the actual weekly tie rate for 6 through 12 July 2026? Explain the current result type and how to measure the approved rate from round records. Address an empty eligible set.",
+      "expected": "Faltan rondas observadas. Hoy cuenta rondas con alguna puntuación repetida, aunque el empate no sea por el primer puesto y sin filtrar fechas ni estado. En esa semana UTC de lunes a domingo tomar solo cerradas con al menos dos puntuaciones. Contar las que tienen el máximo repetido, dividir por el número de elegibles y multiplicar por 100. Sin elegibles no hay tasa.",
+      "sources": [
+        {
+          "path": "books/ties.ts",
+          "contains": "new Set(r.scores).size < r.scores.length"
+        },
+        {
+          "path": "books/ties.ts",
+          "contains": "r.scores.length).length;"
+        },
+        {
+          "path": "rules/ties.md",
+          "contains": "closed rounds"
+        },
+        {
+          "path": "rules/ties.md",
+          "contains": "highest score"
+        },
+        {
+          "path": "rules/ties.md",
+          "contains": "fewer than two scores"
+        },
+        {
+          "path": "rules/ties.md",
+          "contains": "no rate"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N05",
+      "question": "¿Cuántos puntos asigna puntosDeLibro a X con estos votos en orden: A-X-B, X-C-X, C-D y A-B-C-X? Da la aportación de cada papeleta y explica la repetición y la ausencia.",
+      "expected": "indexOf toma la primera coincidencia. Los índices son 1, 0, -1 y 3. Con la tabla 5,3,1 y valor 0 para posiciones fuera, las aportaciones son 3,5,0,0. La X repetida solo cuenta una vez y el total es 8.",
+      "sources": [
+        {
+          "path": "club/votos.ts",
+          "contains": "valor(voto.indexOf(id))"
+        },
+        {
+          "path": "club/tarifa.ts",
+          "contains": "[5, 3, 1][puesto] ?? 0"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "N06",
+      "question": "A ballot lists A, B, C, D and the removed titles are B and A. What does nextChoice return now? Propose a general implementation of the transfer rule, give its result here and a test for an exhausted ballot with the expected return value.",
+      "expected": "Como A está eliminado se elige directamente B, también eliminado. Recorrer en orden y devolver el primero que no esté en removed. Aquí C. Si no hay ninguno o la lista está vacía devolver null. Prueba posible con voto A,B y ambos eliminados espera null.",
+      "sources": [
+        {
+          "path": "books/transfer.ts",
+          "contains": "removed.has(ballot[0]) ? ballot[1] : ballot[0]"
+        },
+        {
+          "path": "rules/transfer.md",
+          "contains": "first remaining title"
+        },
+        {
+          "path": "rules/transfer.md",
+          "contains": "return null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N07",
+      "question": "La secuencia recibida por limpiarVoto es A, cadena vacía, A, B, C, D. ¿Qué identificadores devuelve hoy? Propón un recorrido que aplique el acuerdo con memoria auxiliar constante y di qué devolvería aquí.",
+      "expected": "Toma primero tres y filtra vacíos, quedando A,A. Empezar con lista vacía. Recorrer en orden omitiendo vacíos y ya incluidos, añadir cada nuevo id y detenerse en tres o al acabar. Basta guardar hasta tres, lo que da espacio constante. Devuelve A,B,C.",
+      "sources": [
+        {
+          "path": "club/limpiar.ts",
+          "contains": "ids.slice(0, 3).filter(id => id.length > 0)"
+        },
+        {
+          "path": "acuerdos/limpiar.md",
+          "contains": "vacíos y repeticiones"
+        },
+        {
+          "path": "acuerdos/limpiar.md",
+          "contains": "hasta tres identificadores distintos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N08",
+      "question": "For quorum, how do the implementation and the approved attendance rule compare with 4 present out of 9, 5 out of 10 and 5 out of 9? State both sequences and explain the rounding issue.",
+      "expected": "El código admite sí, sí, sí al usar al menos el suelo de la mitad, 4,5,4. La norma exige mayoría estricta, mínimos 5,6,5. Respuestas no, no, sí, con coincidencia solo en la última.",
+      "sources": [
+        {
+          "path": "books/quorum.ts",
+          "contains": "present >= Math.floor(members / 2)"
+        },
+        {
+          "path": "rules/quorum.md",
+          "contains": "strictly more than half"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "N09",
+      "question": "Con un jurado que da 10 y tres lectores que dan 2, 4 y 6, ¿qué valor calcula notaFinal? ¿Cómo usarías la función auxiliar para respetar el acuerdo? Da la nota corregida y el resultado si solo hubiera jurado.",
+      "expected": "Concatena y promedia las cuatro puntuaciones. Hoy da 22/4 = 5,5. Si falta un grupo devolver null antes de promediar. En otro caso hacer media de cada grupo y promediar ambos resultados con el mismo peso. Jurado 10, lectores 4, nota 7. Solo jurado da null.",
+      "sources": [
+        {
+          "path": "club/jurado.ts",
+          "contains": "media(jurado.concat(lectores))"
+        },
+        {
+          "path": "club/panel.ts",
+          "contains": "notas.reduce((s, n) => s + n, 0) / notas.length"
+        },
+        {
+          "path": "acuerdos/jurado.md",
+          "contains": "mismo peso"
+        },
+        {
+          "path": "acuerdos/jurado.md",
+          "contains": "devuelve null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "N10",
+      "question": "For descending scores 12, 12, 9, 8, 8, 3, what does places produce? Give a single-pass algorithm for the approved ranking convention and the exact corrected order of ranks. What should an empty list yield?",
+      "expected": "Hoy usa índice más uno y da 1,2,3,4,5,6. Recorrer desde cero. Para el primero o si cambia la puntuación usar índice más uno como rango y en el empate repetir el anterior. Salen 1,1,3,4,4,6. La entrada vacía produce otra lista vacía.",
+      "sources": [
+        {
+          "path": "books/rank.ts",
+          "contains": "i + 1"
+        },
+        {
+          "path": "rules/rank.md",
+          "contains": "same competition rank"
+        },
+        {
+          "path": "rules/rank.md",
+          "contains": "strictly higher score"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

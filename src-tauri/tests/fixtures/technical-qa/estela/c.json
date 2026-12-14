@@ -1,0 +1,247 @@
+{
+  "files": {
+    "repo/texto/activo.ts": "export function activo(ms: number, inicio: number, fin: number) {\n  return inicio < ms && ms <= fin;\n}\n",
+    "notes/pautas/activo.md": "# Subtítulo activo · acuerdo\n\nMostrar cada subtítulo desde el instante inicial incluido hasta el final excluido.\n",
+    "notes/ideas/activo.md": "# Subtítulo activo · propuesta pendiente\n\nIncluir tanto el instante inicial como el final para cada subtítulo.\n",
+    "repo/render/clock.ts": "export function tick(ms: number, fps: number) {\n  return Math.floor(ms * fps / 1000);\n}\n",
+    "notes/guide/clock.md": "# Caption start · approved\n\nChoose the first video frame whose start time is at or after the requested nonnegative millisecond value. Frames are numbered from zero at a positive integer frame rate.\n",
+    "repo/texto/duracion.ts": "import { caracteres } from './conteo';\n\nexport function lecturaMs(texto: string, limite: number) {\n  return Math.ceil(1000 * caracteres(texto) / limite);\n}\n",
+    "repo/texto/conteo.ts": "export function caracteres(texto: string) {\n  return texto.length;\n}\n",
+    "notes/pautas/lectura.md": "# Tiempo mínimo de lectura · acordado\n\nContar puntos de código Unicode, incluidos espacios. El límite es una cantidad positiva de puntos de código por segundo. Redondear el tiempo hacia arriba al milisegundo entero.\n",
+    "repo/render/speaker.ts": "export function speakers(tags: (string | null)[]) {\n  let last = 'Narrator';\n  return tags.map(tag => {\n    last = tag ?? last;\n    return last;\n  });\n}\n",
+    "repo/texto/margen.ts": "import { borde } from './guia';\n\nexport function inicioLinea(ancho: number, linea: number) {\n  return Math.max(borde(ancho), Math.floor((ancho - linea) / 2));\n}\n",
+    "repo/texto/guia.ts": "export function borde(ancho: number) {\n  return Math.ceil(ancho * 0.06);\n}\n",
+    "repo/render/forced.ts": "export function showCue(enabled: boolean, forced: boolean, muted: boolean) {\n  return enabled || forced && muted;\n}\n",
+    "notes/guide/forced.md": "# Forced captions · approved\n\nAlways display forced captions. Display ordinary captions only if captions are enabled. Muting audio must not affect these decisions.\n",
+    "repo/texto/emparejar.ts": "type Linea = { id: string; texto: string };\n\nexport function emparejar(original: Linea[], traducida: Linea[]) {\n  return original.map((l, i) => [l.texto, traducida[i]?.texto ?? null]);\n}\n",
+    "notes/pautas/parejas.md": "# Pares bilingües · acuerdo\n\nMostrar una pareja por línea original en el orden original. Buscar la traducción por id exacto. Los id son únicos en cada lista. Ante una traducción ausente usar null y omitir las traducciones huérfanas.\n",
+    "repo/render/shift.ts": "type Cue = { start: number; end: number };\n\nexport function shift(cues: Cue[], delay: number) {\n  return cues.map(c => ({ start: Math.max(0, c.start + delay), end: c.end + delay }));\n}\n",
+    "notes/guide/shift.md": "# Caption shift · approved\n\nAfter applying a signed delay to both endpoints, keep only the part inside the video from zero to the video duration. Remove cues whose remaining duration is zero or negative. Preserve input order.\n",
+    "repo/texto/revision.ts": "type Revision = { fecha: string; final: boolean; ms: number; lineas: number };\n\nexport function tiempoMaximo(lotes: Revision[]) {\n  return Math.max(0, ...lotes.map(l => l.ms));\n}\n",
+    "notes/pautas/revision.md": "# Coste de revisión · vigente\n\nInformar segundos de trabajo por línea en lotes finales con al menos una línea, revisados en el trimestre UTC. Dividir la suma de tiempos de esos lotes por la suma de sus líneas. Sin líneas elegibles devolver null.\n",
+    "repo/render/flatten.ts": "export function collapse(text: string) {\n  return text.replace(' ', '').trim();\n}\n",
+    "notes/guide/whitespace.md": "# Single line export · approved\n\nIn a single-line caption, collapse each run of spaces, tabs or line breaks to one ordinary space and remove surrounding whitespace. Keep words and punctuation intact.\n"
+  },
+  "cases": [
+    {
+      "id": "O01",
+      "question": "Para un subtítulo que va de 250 a 900 ms, ¿qué devuelve activo en 250, 600 y 900 ms? Compara en ese orden el código con el acuerdo y con la propuesta pendiente. Explica las dos fronteras.",
+      "expected": "Código no, sí, sí por excluir inicio e incluir fin. Acuerdo sí, sí, no por incluir inicio y excluir fin. Propuesta sí, sí, sí al incluir ambos. Los tres coinciden solo en 600.",
+      "sources": [
+        {
+          "path": "texto/activo.ts",
+          "contains": "inicio < ms && ms <= fin"
+        },
+        {
+          "path": "pautas/activo.md",
+          "contains": "inicial incluido"
+        },
+        {
+          "path": "pautas/activo.md",
+          "contains": "final excluido"
+        },
+        {
+          "path": "ideas/activo.md",
+          "contains": "Incluir tanto el instante inicial como el final"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "O02",
+      "question": "At 25 fps, what frame numbers does tick give for 81 ms and 120 ms? How would you implement the approved start policy for arbitrary input times and frame rates? Give the corrected frame numbers for both timestamps.",
+      "expected": "Código usa el suelo del tiempo en fotogramas, 2,025 y 3 se convierten en 2 y 3. Para el primer fotograma que no empieza antes, calcular ceil(ms*fps/1000). Resultan 3 y 3, conservando el instante exacto.",
+      "sources": [
+        {
+          "path": "render/clock.ts",
+          "contains": "Math.floor(ms * fps / 1000)"
+        },
+        {
+          "path": "guide/clock.md",
+          "contains": "at or after"
+        },
+        {
+          "path": "guide/clock.md",
+          "contains": "numbered from zero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O03",
+      "question": "¿Qué devuelve lecturaMs para \"A🟢B\" con límite 4 y cuál es la causa? Explica cómo adaptar el auxiliar de conteo al acuerdo, calcula el tiempo corregido y da una prueba de texto solo ASCII con salida esperada.",
+      "expected": "length cuenta unidades UTF-16 y el círculo verde ocupa dos. Son cuatro unidades, luego 1000 ms. Contar puntos de código con Array.from(texto).length, spread de la cadena o recorrido for of. Son tres, luego 750 ms. Por ejemplo ABC con límite 4 sigue dando 750 ms.",
+      "sources": [
+        {
+          "path": "texto/duracion.ts",
+          "contains": "Math.ceil(1000 * caracteres(texto) / limite)"
+        },
+        {
+          "path": "texto/conteo.ts",
+          "contains": "texto.length"
+        },
+        {
+          "path": "pautas/lectura.md",
+          "contains": "puntos de código Unicode"
+        },
+        {
+          "path": "pautas/lectura.md",
+          "contains": "milisegundo entero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O04",
+      "question": "The input tags for speakers are null, \"Iris\", null, an empty string, then null. What is the exact output sequence? Explain how the initial value and the empty string interact with the fallback.",
+      "expected": "Las salidas son Narrator, Iris, Iris, cadena vacía, cadena vacía. El primer null conserva el valor inicial y el siguiente null el último nombre. El operador de coalescencia solo sustituye null o undefined, de modo que la cadena vacía reemplaza el nombre y el último null la conserva.",
+      "sources": [
+        {
+          "path": "render/speaker.ts",
+          "contains": "last = 'Narrator'"
+        },
+        {
+          "path": "render/speaker.ts",
+          "contains": "last = tag ?? last"
+        },
+        {
+          "path": "render/speaker.ts",
+          "contains": "return last"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "O05",
+      "question": "Para un ancho de 101 píxeles, ¿qué posición horizontal devuelve inicioLinea si la línea mide 92 píxeles y si mide 50? Explica ambos redondeos y qué posición prevalece.",
+      "expected": "El margen es ceil(101*0,06) = 7. El centrado usa floor((101-92)/2) = 4 y floor((101-50)/2) = 25. Se toma el máximo, por lo que las posiciones finales son 7 y 25 píxeles.",
+      "sources": [
+        {
+          "path": "texto/margen.ts",
+          "contains": "Math.max(borde(ancho), Math.floor((ancho - linea) / 2))"
+        },
+        {
+          "path": "texto/guia.ts",
+          "contains": "Math.ceil(ancho * 0.06)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "O06",
+      "question": "Captions are disabled for the first two cases: a forced cue with sound on and a forced cue while muted. The third is an ordinary cue with captions enabled and sound on. How does showCue compare with the approved rule in all three cases? Explain the operator precedence.",
+      "expected": "Código no, sí, sí porque AND se evalúa antes que OR y solo se usa forced si muted cuando enabled es falso. Acuerdo sí, sí, sí por mostrar todo forzado y permitir el ordinario con subtítulos activos, independientemente del silencio. Falla el primer caso.",
+      "sources": [
+        {
+          "path": "render/forced.ts",
+          "contains": "enabled || forced && muted"
+        },
+        {
+          "path": "guide/forced.md",
+          "contains": "Always display forced captions"
+        },
+        {
+          "path": "guide/forced.md",
+          "contains": "ordinary captions only if captions are enabled"
+        },
+        {
+          "path": "guide/forced.md",
+          "contains": "Muting audio"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "O07",
+      "question": "Los originales son (A, sol) y (B, mar). Las traducciones son (B, sea) y (C, sky). ¿Qué parejas de textos da emparejar? Diseña una versión de coste lineal esperado que respete el acuerdo y da la salida corregida con estos datos.",
+      "expected": "Hoy se empareja por índice y resultan (sol, sea) y (mar, sky). Construir mapa de id a texto traducido, recorrer los originales en orden consultando por id, usando null si no hay pareja e ignorando traducciones sin original. Salen (sol, null) y (mar, sea).",
+      "sources": [
+        {
+          "path": "texto/emparejar.ts",
+          "contains": "original.map((l, i)"
+        },
+        {
+          "path": "texto/emparejar.ts",
+          "contains": "traducida[i]?.texto ?? null"
+        },
+        {
+          "path": "pautas/parejas.md",
+          "contains": "id exacto"
+        },
+        {
+          "path": "pautas/parejas.md",
+          "contains": "usar null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O08",
+      "question": "With cues (1, 3), (2, 7) and (8, 11) seconds, what does shift produce for a delay of -3 seconds? How would you extend it for the approved clipping policy? Give the corrected list for a 6-second video and say what happens to a cue shifted entirely beyond the end.",
+      "expected": "Hoy limita solo el comienzo inferior y da (0,0), (0,4), (5,8). Pasar duración del vídeo, desplazar extremos y tomar máximo de 0 y comienzo, mínimo de duración y fin. Solo conservar pares cuyo fin sea mayor que el inicio en el mismo orden. Quedan (0,4) y (5,6). Los que quedan totalmente después del vídeo se eliminan.",
+      "sources": [
+        {
+          "path": "render/shift.ts",
+          "contains": "Math.max(0, c.start + delay)"
+        },
+        {
+          "path": "render/shift.ts",
+          "contains": "end: c.end + delay"
+        },
+        {
+          "path": "guide/shift.md",
+          "contains": "zero to the video duration"
+        },
+        {
+          "path": "guide/shift.md",
+          "contains": "zero or negative"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O09",
+      "question": "¿Permiten tiempoMaximo y la pauta de revisión saber los segundos reales por línea del primer trimestre de 2026? Explica el cálculo actual y diseña la medición acordada con los datos de lotes, incluyendo el caso sin líneas.",
+      "expected": "Faltan datos reales. Hoy toma el máximo de los tiempos ms entre cero y todos los lotes sin filtrar. Tomar lotes finales con líneas positivas revisados desde enero hasta marzo de 2026 incluidos en UTC. Sumar los ms de esos lotes, dividir entre 1000 y entre el total de sus líneas para dar segundos por línea. Sin líneas elegibles devolver null.",
+      "sources": [
+        {
+          "path": "texto/revision.ts",
+          "contains": "Math.max(0, ...lotes.map(l => l.ms))"
+        },
+        {
+          "path": "pautas/revision.md",
+          "contains": "segundos de trabajo por línea"
+        },
+        {
+          "path": "pautas/revision.md",
+          "contains": "trimestre UTC"
+        },
+        {
+          "path": "pautas/revision.md",
+          "contains": "devolver null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O10",
+      "question": "One input contains the words red and fox separated by two spaces. A second input has the same words separated by one space. What does collapse return for each? Propose a general implementation of the single-line export policy. Give the corrected strings and a test mixing a tab and a line break with its expected output.",
+      "expected": "Hoy elimina solo el primer espacio y después recorta extremos. Resultan \"red fox\" y \"redfox\". Recortar extremos y sustituir globalmente grupos de espacios, tabulaciones y saltos de línea por un espacio sencillo. Ambas quedan \"red fox\". Por ejemplo \"red\\t\\nfox\" debe dar \"red fox\".",
+      "sources": [
+        {
+          "path": "render/flatten.ts",
+          "contains": "text.replace(' ', '').trim()"
+        },
+        {
+          "path": "guide/whitespace.md",
+          "contains": "collapse each run of spaces, tabs or line breaks"
+        },
+        {
+          "path": "guide/whitespace.md",
+          "contains": "remove surrounding whitespace"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}
