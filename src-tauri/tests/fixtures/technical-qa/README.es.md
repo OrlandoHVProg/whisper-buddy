@@ -31,6 +31,8 @@ python3 -B src-tauri/tests/fixtures/technical-qa/audit_requests.py --repeat
 (cd src-tauri && cargo test --locked --offline --lib technical_audit:: -- --ignored --nocapture)
 ```
 
+El [diagnóstico de objetivos](../../../../docs/investigacion-ingenieria-gemini-2026-12-15.md) compara tres redacciones de 30 consultas y las pistas que se envían a Gemini 3.1 y 3.5 Flash-Lite. Se ejecuta sin red y por separado de la auditoría general. Sus casos miden la construcción de la petición y no se usan como preguntas inéditas.
+
 ## Verificar las puntuaciones publicadas
 
 Ejecuta `python3 -B "$QA/score.py" --allow-incomplete` desde la raíz para cotejar el [CSV](../../../../docs/gemini-0.1.50.csv) con los casos congelados y los intervalos citados. Una respuesta truncada no supera la prueba conjunta. El programa conserva el dictamen registrado sobre el contenido y recalcula los aciertos combinados y de ingeniería exigiendo menos de 5000 ms en cada medición disponible de respuesta completa. Puedes indicar la ruta a otro CSV. Omite `--allow-incomplete` para rechazar series con filas pendientes al final. Una serie incompleta no puede superar el control.

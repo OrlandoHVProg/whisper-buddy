@@ -16,13 +16,13 @@ import subprocess
 from prepare import DOMAINS, ROOT, frozen_files, load_suites, require
 
 
-def capture(suite):
+def capture(suite, *, model="gemini-3.5-flash-lite"):
     result = subprocess.run(
         ["cargo", "test", "--locked", "--offline", "--lib",
          "offline_technical_requests", "--", "--ignored", "--nocapture"],
         cwd=ROOT.parents[2],
         env=dict(os.environ, WB_AUDIT_SYNTHETIC="1", WB_TECHNICAL_SUITE=suite,
-                 WB_TECHNICAL_MODEL="gemini-3.5-flash-lite"),
+                 WB_TECHNICAL_MODEL=model),
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
     if result.returncode or "test result: ok. 1 passed" not in result.stdout:
