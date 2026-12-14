@@ -44,6 +44,21 @@ fn policy_test_ask(provider: Provider, automatic: bool) -> Ask {
 }
 
 #[test]
+fn empty_failed_lookup_stops_only_standalone_manual_flash_requests() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    assert!(interrupted_empty_search(&ask, &[], false, true, false));
+    assert!(interrupted_empty_search(&ask, &[], false, false, true));
+    assert!(!interrupted_empty_search(&ask, &[], false, false, false));
+    assert!(!interrupted_empty_search(&ask, &[], true, true, true));
+    assert!(!interrupted_empty_search(&ask, &[transcript("s", "partial", 0)], false, true, true));
+    ask.focus_segment_id = Some("s".into());
+    assert!(!interrupted_empty_search(&ask, &[], false, true, false));
+    for (provider, automatic) in [(Provider::GeminiFlash, true), (Provider::GeminiLive, false)] {
+        assert!(!interrupted_empty_search(&policy_test_ask(provider, automatic), &[], false, true, false));
+    }
+}
+
+#[test]
 fn turn_actions_search_the_selected_topic_without_overriding_spoken_questions() {
     let turn = "¿Cuántos intentos admite retryInvoice para las facturas?";
     let spoken = "What was the retry limit?";

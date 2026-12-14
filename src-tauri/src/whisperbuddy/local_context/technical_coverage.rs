@@ -262,7 +262,8 @@ impl Requests {
             model.as_str(),
             "gemini-3.1-flash-lite" | "gemini-3.5-flash-lite"
         ));
-        let Some((keys, body, design)) = verify_passage_contract(&case.question, sources, Some(&model))
+        let Some((keys, body, design)) =
+            verify_passage_contract(&case.question, sources, Some(&model))
         else {
             // Count a different route as a miss, never as structured evidence.
             eprintln!("request {} outside_structured_route", case.id);
@@ -276,11 +277,12 @@ impl Requests {
         let schema = &body["generationConfig"]["responseJsonSchema"];
         // Count the contract the provider actually receives, independently
         // of retrieval success or the task label in the synthetic fixture.
-        let route = if (schema.is_null() && design) || schema["properties"].get("proposal").is_some() {
-            "engineering"
-        } else {
-            "code_trace"
-        };
+        let route =
+            if (schema.is_null() && design) || schema["properties"].get("proposal").is_some() {
+                "engineering"
+            } else {
+                "code_trace"
+            };
         let level = body["generationConfig"]["thinkingConfig"]["thinkingLevel"]
             .as_str()
             .unwrap_or("unset");
@@ -296,7 +298,14 @@ impl Requests {
         for (name, value) in [
             ("body_bytes", bytes),
             ("system_bytes", system.len()),
-            ("schema_bytes", if schema.is_null() { 0 } else { schema.to_string().len() }),
+            (
+                "schema_bytes",
+                if schema.is_null() {
+                    0
+                } else {
+                    schema.to_string().len()
+                },
+            ),
             ("context_bytes", context.len()),
             ("question_bytes", parts[1]["text"].as_str().unwrap().len()),
             ("sources", rows.len()),
@@ -310,12 +319,16 @@ impl Requests {
         let mut widths = Vec::new();
         for row in rows {
             let path = Path::new(row["file"]["path"].as_str().unwrap());
-            let passages: Vec<_> = if let Some(text) = row["text"].as_str() { vec![text] } else { row["passages"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|p| p["text"].as_str().unwrap())
-                .collect() };
+            let passages: Vec<_> = if let Some(text) = row["text"].as_str() {
+                vec![text]
+            } else {
+                row["passages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p["text"].as_str().unwrap())
+                    .collect()
+            };
             let literal = passages.concat();
             let mut anchored = false;
             for (hit, anchor) in hits.iter_mut().zip(&case.sources) {
@@ -467,6 +480,43 @@ async fn offline_technical_regressions() {
         losses.extend(failures.into_iter().map(|f| format!("{suite}/{f}")));
     }
     assert!(losses.is_empty(), "request regressions: {losses:?}");
+}
+
+#[tokio::test]
+#[ignore = "extended offline checks for 150 synthetic questions"]
+async fn offline_technical_extended() {
+    let work = Fixture::new();
+    let (root, pairs) = prepare(&work);
+    // Each baseline letter is a particular source excerpt. An improvement
+    // elsewhere cannot offset losing one that already reached the model.
+    let mut regressions = Vec::new();
+    for (suite, gaps) in [
+        (
+            "transfer",
+            &[("A04", "1--"), ("B05", "1-"), ("C10", "111-")][..],
+        ),
+        ("jade", &[("T10", "-11")][..]),
+        ("lumen", &[("U09", "111---")][..]),
+        ("marea", &[][..]),
+        ("norte", &[][..]),
+    ] {
+        for failure in replay(&root, &pairs, suite, true).await {
+            let known = failure.split_once(" anchors=").is_some_and(|(id, hits)| {
+                gaps.iter().any(|&(case, previous)| {
+                    id == case
+                        && hits.len() == previous.len()
+                        && previous
+                            .bytes()
+                            .zip(hits.bytes())
+                            .all(|(was, now)| was == b'-' || now == b'1')
+                })
+            });
+            if !known {
+                regressions.push(format!("{suite}/{failure}"));
+            }
+        }
+    }
+    assert!(regressions.is_empty(), "additional losses: {regressions:?}");
 }
 
 #[tokio::test]

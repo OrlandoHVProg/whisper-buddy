@@ -1283,6 +1283,17 @@ fn interview_follow_up(task: &str, prior: &str, answer: &str) -> bool {
             && (q.starts_with("and what about ") || flash_code::follow_up(task, prior, answer)))
 }
 
+// A failed local search is different from a completed search with no
+// matches. Do not spend a cloud request on an empty, interrupted lookup.
+// Partial evidence and an authorized follow-up remain useful.
+fn interrupted_empty_search(
+    ask: &Ask, sources: &[Source], has_previous: bool, timed_out: bool, failed: bool,
+) -> bool {
+    (timed_out || failed) && sources.is_empty() && !has_previous
+        && ask.provider == Provider::GeminiFlash && !ask.automatic
+        && ask.focus_segment_id.is_none() && ask.turn_action.is_none()
+}
+
 fn missing_interview_evidence(ask: &Ask, task: &str, record: &memory::Meeting, sources: &[Source]) -> Option<Generation> {
     if !ask.provider.cloud() || record.profile != memory::Profile::Interview || ask.turn_action.is_some()
         || sources.iter().any(|s| s.kind == SourceKind::Pdf) || !interview_document_request(task)
@@ -2886,6 +2897,20 @@ pub async fn wb_ask(
             return Ok((local, sources, 0, Vec::new(), retrieval_ms, None,
                 memory::attachments::Attachments::default(), local_search_timed_out, local_search_failed,
                 false, SourceCounts::default(), None, false));
+        }
+        if interrupted_empty_search(&ask, &sources, previous.is_some(), local_search_timed_out, local_search_failed) {
+            let _ = audit_result(&app, &ask.meeting_id, json!({
+                "provider":ask.provider, "outcome":"local_search_incomplete",
+                "retrievalMs":retrieval_ms, "localSearchTimedOut":local_search_timed_out,
+                "localSearchFailed":local_search_failed, "inputBytes":0,
+            }));
+            return Err(if local_search_timed_out {
+                tr("La búsqueda local agotó el tiempo sin recuperar fuentes. No se envió la pregunta a Gemini. Vuelve a intentarlo.",
+                   "Local search timed out before finding any sources. Your question was not sent to Gemini. Try again.")
+            } else {
+                tr("No se pudo consultar el índice local. Revisa las fuentes y vuelve a intentarlo. No se envió la pregunta a Gemini.",
+                   "Local search failed. Check your sources and try again. Your question was not sent to Gemini.")
+            }.into());
         }
         // A provider lookup must not interrupt a meeting with a Keychain dialog.
         let key = if ask.provider.cloud() {
