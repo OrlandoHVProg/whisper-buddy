@@ -2,9 +2,9 @@
 
 2026-12-14 · Pruebas en macOS Apple Silicon · Ediciones locales firmadas
 
-En la 0.1.59, **14 de 30** respuestas a preguntas nuevas fueron correctas, estuvieron respaldadas por citas y llegaron en menos de cinco segundos. En ingeniería cumplieron las tres condiciones **6 de 18**. En la 0.1.64 fueron **4/30** y **3/18** respectivamente. El objetivo sigue sin acreditarse.
+En la 0.1.59, **14 de 30** respuestas a preguntas nuevas fueron correctas, estuvieron respaldadas por citas y llegaron en menos de cinco segundos. En ingeniería cumplieron las tres condiciones **6 de 18**. En la 0.1.65 fueron **5/30** y **2/18** respectivamente. El objetivo sigue sin acreditarse.
 
-## Seis tandas nuevas y una referencia anterior
+## Siete tandas nuevas y una referencia anterior
 
 Cada enlace incluye el CSV por pregunta, el diagnóstico de los fallos y los datos sintéticos. Se usó Gemini 3.1 Flash-Lite con respuestas estándar. Las preguntas y proyectos variaron entre versiones. La comparación describe la experiencia de cada tanda. Para aislar un cambio habría que controlar también los datos de entrada y la variación del servicio.
 
@@ -17,16 +17,17 @@ Cada enlace incluye el CSV por pregunta, el diagnóstico de los fallos y los dat
 | [0.1.62 · Estela](validacion-gemini-estela-0.1.62.md) | 11/30 | 29/30 | 11/30 | 6/18 | 6/18 | 2,633 |
 | [0.1.63 · Faro](validacion-gemini-faro-0.1.63.md) | 13/30 | 27/30 | 12/30 | 6/18 | 6/18 | 2,263 |
 | [0.1.64 · Hiedra](validacion-gemini-hiedra-0.1.64.md) | 6/30 | 22/30 | 4/30 | 5/18 | 3/18 | 2,434 |
+| [0.1.65 · Iris](validacion-gemini-iris-0.1.65.md) | 11/30 | 15/30 | 5/30 | 5/18 | 2/18 | 4,777 |
 
 Cada tanda debe superar o igualar **24/30 en total y 15/18 en ingeniería**. Para hablar de un resultado sostenido se piden dos tandas consecutivas con proyectos y preguntas inéditos, la misma versión y la misma configuración. La columna de tiempo admite avisos y respuestas con errores de contenido guardados dentro del plazo. Un fallo del servicio sigue contando en el denominador. El plazo estricto se aplica al reloj interno y al que va de Enviar hasta observar el guardado completo.
 
-Entre Atlas e Hiedra, 76 respuestas de 180 superaron la revisión de contenido y citas. De ellas, 14 excedieron el tiempo. Incluso con latencia cero habrían quedado 104 preguntas por resolver. Estos recuentos agrupan versiones distintas para clasificar fallos y carecen de valor como prueba de estabilidad de una versión concreta.
+Entre Atlas e Iris, 87 respuestas de 210 superaron la revisión de contenido y citas. De ellas, 20 excedieron el tiempo. Incluso con latencia cero habrían quedado 123 preguntas por resolver. Estos recuentos agrupan versiones distintas para clasificar fallos y carecen de valor como prueba de estabilidad de una versión concreta.
 
 ## Qué cambió
 
 - Se dio prioridad a las declaraciones de las funciones solicitadas, sus auxiliares y las notas vinculadas. El [análisis de fragmentos por archivo](ajustes-gemini-0.1.61.md) permite comprobar el efecto sobre los mismos proyectos.
 - El cálculo original, las reglas documentadas y la solución tienen campos diferentes. La revisión 22 pide el resultado del cambio sobre los ejemplos originales. Si se solicita también una prueba, debe incluir sus precondiciones y su resultado. Una medición pide declarar qué registros faltan. Los identificadores internos pertenecen a los campos de referencia. Se conservan las comprobaciones locales de tipo, rango y permisos.
-- Se probó `MINIMAL` en Estela. A pesar de las 29 respuestas dentro de plazo, hubo 18 respuestas con citas que fallaron la revisión y un aviso. Faro e Hiedra vuelven a `LOW`. Google describe los [niveles de razonamiento admitidos](https://ai.google.dev/gemini-api/docs/thinking) y advierte que [la salida estructurada necesita validación semántica](https://ai.google.dev/gemini-api/docs/structured-output).
+- Se probó `MINIMAL` en Estela. A pesar de las 29 respuestas dentro de plazo, hubo 18 respuestas con citas que fallaron la revisión y un aviso. Faro e Hiedra vuelven a `LOW` e Iris usa `MEDIUM`. Google describe los [niveles de razonamiento admitidos](https://ai.google.dev/gemini-api/docs/thinking) y advierte que [la salida estructurada necesita validación semántica](https://ai.google.dev/gemini-api/docs/structured-output).
 - El comprobador aritmético acepta llamadas explícitas a funciones sencillas de JavaScript y TypeScript con hasta tres argumentos enteros. Si una declaración es ambigua o la expresión supera su gramática, se abstiene. No ejecuta archivos de los repositorios.
 
 ## Prueba local con los mismos proyectos
@@ -48,9 +49,11 @@ Esta repetición comprueba la recuperación y el tamaño de las peticiones. No m
 
 Al reconstruir las cinco primeras series con la 0.1.64 aparecieron las 460 referencias mínimas de las 150 preguntas. En la nueva serie Hiedra aparecieron 135/139 en 28 preguntas completas de 30. No se registraron rechazos por grupos numéricos en esta serie. El clasificador identificó como explicación cinco de las 18 peticiones de ingeniería. En esos casos el sistema llegó a pedir explícitamente que se omitiera la solución. El detalle está en el [informe de Hiedra](validacion-gemini-hiedra-0.1.64.md).
 
+La 0.1.65 conserva la implementación al pedir que se escriba una prueba y recupera notas sobre pautas aunque se pregunte por el resultado de una función. La revisión 23 reconoce peticiones de diseñar una fórmula general con restricciones y evita presentar cifras de ejemplo en el esquema de respuesta. En la repetición sin red de Atlas a Hiedra se incluyeron las 599 referencias mínimas y se eligió el tipo de respuesta esperado en los 180 casos. Los pasajes de otros archivos subieron de 75/502 a 79/509. Esta comprobación usa preguntas conocidas y queda fuera de los aciertos de Iris.
+
 ## Disponibilidad, privacidad y cuota
 
-Las seis tandas con 3.1 sumaron 186 intentos para 180 preguntas. El [piloto separado con 3.5 Flash-Lite](validacion-gemini-delta-0.1.61.md) consumió 12 intentos para diez preguntas y se interrumpió después de seis fallos terminales. Las cinco incidencias 503 de ese piloto incluyeron tres errores dentro de una transmisión que comenzó con HTTP 200. En [Greda](validacion-gemini-hiedra-0.1.64.md) se interrumpió el segundo piloto de 3.5 tras dos esperas de 45 segundos en cuatro preguntas. Los dos pilotos sumaron 17 intentos y solo seis respuestas guardadas de 14 preguntas. Ninguno se puntuó como una serie completa. La app admite un único reintento temprano para código estructurado y vuelve a comprobar los permisos. Se conservan los errores en la medición. La [guía de incidencias de Google](https://ai.google.dev/gemini-api/docs/troubleshooting) distingue un 503 de un 429. Otros desarrolladores han descrito [esperas y errores 503](https://discuss.ai.google.dev/t/gemini-3-1-flash-lite-frequent-503s-and-high-latency-recently/138414), sin que ese informe permita atribuir la causa de cada intento.
+Las siete tandas con 3.1 sumaron 218 intentos para 210 preguntas. El [piloto separado con 3.5 Flash-Lite](validacion-gemini-delta-0.1.61.md) consumió 12 intentos para diez preguntas y se interrumpió después de seis fallos terminales. Las cinco incidencias 503 de ese piloto incluyeron tres errores dentro de una transmisión que comenzó con HTTP 200. En [Greda](validacion-gemini-hiedra-0.1.64.md) se interrumpió el segundo piloto de 3.5 tras dos esperas de 45 segundos en cuatro preguntas. Los dos pilotos sumaron 17 intentos y solo seis respuestas guardadas de 14 preguntas. Ninguno se puntuó como una serie completa. La app admite un único reintento temprano para código estructurado y vuelve a comprobar los permisos. Se conservan los errores en la medición. La [guía de incidencias de Google](https://ai.google.dev/gemini-api/docs/troubleshooting) distingue un 503 de un 429. Otros desarrolladores han descrito [esperas y errores 503](https://discuss.ai.google.dev/t/gemini-3-1-flash-lite-frequent-503s-and-high-latency-recently/138414), sin que ese informe permita atribuir la causa de cada intento.
 
 El ensayo limita cada serie a 45 intentos, con un máximo de nueve en una ventana de 61 segundos y parada ante un 429. Solo se autorizaron carpetas con código y notas sintéticos. Las respuestas esperadas, los dictámenes y los proyectos personales quedaron fuera del contexto. Las reuniones de prueba se retiraron tras comprobar las copias.
 
@@ -61,7 +64,7 @@ Los CSV conservan la decisión de contenido de la revisión a ciegas. Los progra
 ```sh
 QA=src-tauri/tests/fixtures/technical-qa
 python3 -B "$QA/prepare.py" --check
-python3 -B "$QA/compare.py" docs/gemini-{atlas-0.1.59,boreal-0.1.60,delta-0.1.61,estela-0.1.62,faro-0.1.63,hiedra-0.1.64}.csv
+python3 -B "$QA/compare.py" docs/gemini-{atlas-0.1.59,boreal-0.1.60,delta-0.1.61,estela-0.1.62,faro-0.1.63,hiedra-0.1.64,iris-0.1.65}.csv
 ```
 
 Para repetir la prueba local, usar el [entorno de desarrollo](DEVELOPMENT.md) con los datos ya congelados en [technical-qa](../src-tauri/tests/fixtures/technical-qa/). Los informes de cada serie identifican el commit del programa. La comparación requiere las mismas carpetas de datos en ambas revisiones.

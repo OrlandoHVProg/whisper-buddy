@@ -1,0 +1,316 @@
+{
+  "files": {
+    "repo/linea/salida.ts": "export function salida(minutos: number[], ahora: number) {\n  return minutos.findIndex(t => t > ahora);\n}\n",
+    "notes/pautas/salida.md": "# Panel de salidas · vigente\n\nLos minutos vienen en orden no decreciente. Desde el índice cero, elegir la primera salida igual o posterior al minuto consultado. Entre salidas simultáneas, elegir la primera. Si no queda ninguna, devolver -1.\n",
+    "repo/bus/run.ts": "import { freeAfterExit } from './seats';\n\nexport function runBus(seats: number, stops: [number, number][]) {\n  let onboard = 0, denied = 0;\n  for (const [enter, leave] of stops) {\n    const free = freeAfterExit(seats, onboard, leave);\n    const accepted = Math.min(enter, free);\n    onboard = seats - free + accepted;\n    denied += enter - accepted;\n  }\n  return { onboard, denied };\n}\n",
+    "repo/bus/seats.ts": "export function freeAfterExit(seats: number, aboard: number, exits: number) {\n  return seats - Math.max(0, aboard - exits);\n}\n",
+    "repo/linea/trayecto.ts": "import { minuto } from './reloj';\n\nexport function trayecto(salida: string, llegada: string) {\n  return minuto(llegada) - minuto(salida);\n}\n",
+    "repo/linea/reloj.ts": "export function minuto(hora: string) {\n  const [h, m] = hora.split(':').map(Number);\n  return (h % 24) * 60 + m;\n}\n",
+    "notes/pautas/trayecto.md": "# Horario de servicio · vigente\n\nLos horarios de un mismo día de servicio van de 00:00 a 47:59. La hora 24 corresponde a la medianoche siguiente y la numeración continúa sin reiniciarse. Informar de los minutos transcurridos desde la salida hasta la llegada.\n",
+    "repo/bus/bike.ts": "export function bikeAllowed(minutes: number, folding: boolean) {\n  return minutes <= 420 || minutes > 540;\n}\n",
+    "notes/policy/bike.md": "# Bikes on buses · approved\n\nFolding bikes are allowed all day. Other bikes are excluded from 07:00 inclusive until 09:00 exclusive, local time.\n",
+    "notes/ideas/bike.md": "# Bike pilot · pending\n\nExclude all bikes, even folding bikes, from 07:00 inclusive until 09:00 exclusive, local time. Allow them otherwise.\n",
+    "repo/linea/cambios.ts": "export function cambios(tramos: string[]) {\n  const lineas = tramos.filter(l => l !== 'pie');\n  const indices: number[] = [];\n  for (let i = 1; i < lineas.length; i++) {\n    if (lineas[i] !== lineas[i - 1]) indices.push(i);\n  }\n  return indices;\n}\n",
+    "repo/bus/load.ts": "type Leg = { start: string; publicRun: boolean; km: number; seats: number; riders: number | null };\n\nexport function loadRatio(legs: Leg[]) {\n  const sum = legs.reduce((s, l) => s + (l.riders ?? 0) / l.seats, 0);\n  return sum / legs.length;\n}\n",
+    "notes/policy/load.md": "# Fleet load factor · approved\n\nUse segments of public service by UTC month of segment start. Seats are positive. Omit missing passenger readings and include recorded zeroes. Express total passenger-kilometres as a percentage of total seat-kilometres for the same segments. Report no data if no seat-kilometres remain.\n",
+    "repo/linea/calendario.ts": "export function circula(semanal: boolean, excepcion: 'alta' | 'baja' | null) {\n  return semanal || excepcion === 'alta';\n}\n",
+    "notes/pautas/calendario.md": "# Calendario de línea · vigente\n\nUna excepción prevalece sobre el calendario semanal. Un alta añade el servicio y una baja lo suprime. Sin excepción, conservar la decisión semanal.\n",
+    "repo/bus/ride.ts": "export function ride(route: string[], from: string, to: string) {\n  const a = route.indexOf(from), b = route.indexOf(to);\n  return a >= 0 && b > a ? [a, b] : null;\n}\n",
+    "notes/policy/ride.md": "# Circular routes · approved\n\nUse zero-based indices. Board at the first origin and leave at the first destination strictly after boarding, even if the two names coincide. Never wrap beyond the recorded sequence. Return null if no such ride exists.\n",
+    "repo/linea/ocupacion.ts": "export function ocupacion(paradas: number, viajes: [number, number, number][]) {\n  const carga = Array<number>(paradas - 1).fill(0);\n  for (const [a, b, n] of viajes) {\n    for (let i = a; i <= b && i < carga.length; i++) carga[i] += n;\n  }\n  return carga;\n}\n",
+    "notes/pautas/ocupacion.md": "# Ocupación por tramo · vigente\n\nHay al menos dos paradas. El tramo i une las paradas i e i+1. Cada viaje empieza antes de su destino y ocupa todos los tramos desde el origen hasta el inmediatamente anterior al destino. Los índices empiezan en cero.\n",
+    "repo/bus/charges.ts": "import { debit } from './cap';\n\nexport function charges(paid: number, fares: number[]) {\n  return fares.map(fare => debit(paid, fare));\n}\n",
+    "repo/bus/cap.ts": "export function debit(paid: number, fare: number) {\n  return Math.min(fare, Math.max(0, 500 - paid));\n}\n",
+    "notes/policy/charges.md": "# Daily fare cap · approved\n\nAll amounts are nonnegative integer cents. Debit each fare up to the remaining daily allowance of 500 cents per rider, taking all earlier debits into account. Include a zero entry for every free trip.\n"
+  },
+  "cases": [
+    {
+      "id": "Z01",
+      "question": "El panel tiene salidas en los minutos [12,16,16,21,30]. Al consultar los minutos 16 y 31, ¿qué índices da salida? Propón una búsqueda logarítmica que cumpla la pauta, explica cómo avanzan sus límites y da los dos resultados corregidos. ¿Qué pasa con el panel vacío?",
+      "expected": "Hoy findIndex exige una salida posterior, por lo que da 3 y -1. Con límites iniciales 0 y longitud, mientras el inferior sea menor, tomar el medio redondeado hacia abajo. Si el valor es menor que la consulta, avanzar el inferior a medio más uno. De lo contrario bajar el superior a medio. Devolver el inferior salvo si es la longitud, en cuyo caso devolver -1. Da 1 y -1. En vacío da -1.",
+      "sources": [
+        {
+          "path": "linea/salida.ts",
+          "contains": "findIndex(t => t > ahora)"
+        },
+        {
+          "path": "pautas/salida.md",
+          "contains": "orden no decreciente"
+        },
+        {
+          "path": "pautas/salida.md",
+          "contains": "igual o posterior"
+        },
+        {
+          "path": "pautas/salida.md",
+          "contains": "simultáneas"
+        },
+        {
+          "path": "pautas/salida.md",
+          "contains": "devolver -1"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z02",
+      "question": "An empty bus with five seats sees boarding and alighting requests (4,0), (4,2), (0,7) and (6,0). What does runBus return? Give the occupancy and number left behind after each stop and explain the third stop.",
+      "expected": "En cada parada se restan primero las bajadas, con mínimo cero. Hay 4, 5, 0 y 5 viajeros a bordo, con 0, 1, 0 y 1 sin subir en cada parada. En la tercera piden bajar siete pero solo hay cinco, por lo que queda vacío. runBus devuelve {onboard:5,denied:2}.",
+      "sources": [
+        {
+          "path": "bus/run.ts",
+          "contains": "freeAfterExit(seats, onboard, leave)"
+        },
+        {
+          "path": "bus/run.ts",
+          "contains": "Math.min(enter, free)"
+        },
+        {
+          "path": "bus/run.ts",
+          "contains": "onboard = seats - free + accepted"
+        },
+        {
+          "path": "bus/run.ts",
+          "contains": "denied += enter - accepted"
+        },
+        {
+          "path": "bus/seats.ts",
+          "contains": "seats - Math.max(0, aboard - exits)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Z03",
+      "question": "El horario de un mismo día de servicio marca una salida a las 23:50 y llegada a las 25:05. ¿Qué duración da trayecto? Corrige la conversión para todo el rango admitido y calcula el resultado. Incluye una prueba de un minuto que cruce la medianoche con entrada y salida esperada.",
+      "expected": "El auxiliar reduce la hora módulo 24. Los tiempos se convierten en 1430 y 65, por lo que se restan y dan -1365 minutos. Usar hora completa por 60 más minutos sin normalizar la hora. Quedan 1430 y 1505, duración 75 minutos. Prueba de 23:59 a 24:00 con un minuto esperado.",
+      "sources": [
+        {
+          "path": "linea/trayecto.ts",
+          "contains": "minuto(llegada) - minuto(salida)"
+        },
+        {
+          "path": "linea/reloj.ts",
+          "contains": "hora.split(':').map(Number)"
+        },
+        {
+          "path": "linea/reloj.ts",
+          "contains": "(h % 24) * 60 + m"
+        },
+        {
+          "path": "pautas/trayecto.md",
+          "contains": "00:00 a 47:59"
+        },
+        {
+          "path": "pautas/trayecto.md",
+          "contains": "continúa sin reiniciarse"
+        },
+        {
+          "path": "pautas/trayecto.md",
+          "contains": "minutos transcurridos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z04",
+      "question": "A folding bike arrives at 08:15, a regular bike at 07:00 and another regular bike at 09:00. Which can board according to bikeAllowed, the current policy and the pending pilot? Explain the boundary decisions.",
+      "expected": "Código no, sí, no, porque excluye a todas las bicicletas después de las siete y hasta las nueve inclusive. Vigente sí, no, sí. Las plegables entran siempre y para las demás se excluye desde las siete inclusive hasta las nueve sin incluirlas. Piloto no, no, sí porque amplía la misma restricción a las plegables.",
+      "sources": [
+        {
+          "path": "bus/bike.ts",
+          "contains": "minutes <= 420 || minutes > 540"
+        },
+        {
+          "path": "policy/bike.md",
+          "contains": "Folding bikes"
+        },
+        {
+          "path": "policy/bike.md",
+          "contains": "07:00 inclusive until 09:00 exclusive"
+        },
+        {
+          "path": "ideas/bike.md",
+          "contains": "even folding bikes"
+        },
+        {
+          "path": "ideas/bike.md",
+          "contains": "09:00 exclusive"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Z05",
+      "question": "Para el recorrido [\"L2\",\"pie\",\"L2\",\"L1\",\"pie\",\"L1\",\"L2\"] y para [\"pie\",\"pie\"], ¿qué listas entrega cambios? Explica sobre qué lista se calculan los índices y cómo se tratan los regresos a una línea anterior.",
+      "expected": "Se retira pie antes de calcular los índices, quedando [L2,L2,L1,L1,L2] y []. Se salta el primer embarque y se anota cada índice con línea distinta a la anterior. Los resultados son [2,4] y []. Volver a L2 desde L1 sí cuenta porque solo se mira el tramo anterior de transporte.",
+      "sources": [
+        {
+          "path": "linea/cambios.ts",
+          "contains": "tramos.filter"
+        },
+        {
+          "path": "linea/cambios.ts",
+          "contains": "let i = 1"
+        },
+        {
+          "path": "linea/cambios.ts",
+          "contains": "lineas[i] !== lineas[i - 1]"
+        },
+        {
+          "path": "linea/cambios.ts",
+          "contains": "indices.push(i)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Z06",
+      "question": "Can loadRatio and the reporting policy tell us the actual fleet load factor for June 2026? Explain what the code computes and how you would calculate the approved percentage from segment logs, including empty vehicles, missing readings and a zero denominator.",
+      "expected": "Faltan datos reales por tramo. El programa promedia sin ponderación los cocientes viajeros sobre plazas de todas las filas, tomando una lectura ausente como cero. Para junio de 2026 UTC por inicio de tramo seleccionar solo servicios comerciales con lectura disponible, incluidos los de cero viajeros. Dividir la suma de los productos viajeros × km entre la suma de plazas × km de esos mismos tramos y multiplicar por cien. Si el denominador es cero indicar sin datos.",
+      "sources": [
+        {
+          "path": "bus/load.ts",
+          "contains": "(l.riders ?? 0) / l.seats"
+        },
+        {
+          "path": "bus/load.ts",
+          "contains": "sum / legs.length"
+        },
+        {
+          "path": "policy/load.md",
+          "contains": "public service by UTC month"
+        },
+        {
+          "path": "policy/load.md",
+          "contains": "include recorded zeroes"
+        },
+        {
+          "path": "policy/load.md",
+          "contains": "percentage of total seat-kilometres"
+        },
+        {
+          "path": "policy/load.md",
+          "contains": "Report no data"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z07",
+      "question": "Una línea con servicio semanal hoy tiene una excepción de baja. Otra sin servicio semanal tiene un alta. Una tercera sin servicio semanal carece de excepción. ¿Qué indica circula en los tres casos y en cuáles discrepa del calendario vigente? Explica la prioridad que aplica cada uno.",
+      "expected": "Código sí, sí, no porque basta el servicio semanal o el alta y la baja no lo anula. Calendario no, sí, no. Tanto altas como bajas prevalecen sobre la semana base y sin excepción se conserva el calendario semanal. Solo discrepa la primera línea.",
+      "sources": [
+        {
+          "path": "linea/calendario.ts",
+          "contains": "semanal || excepcion === 'alta'"
+        },
+        {
+          "path": "pautas/calendario.md",
+          "contains": "prevalece"
+        },
+        {
+          "path": "pautas/calendario.md",
+          "contains": "una baja lo suprime"
+        },
+        {
+          "path": "pautas/calendario.md",
+          "contains": "Sin excepción"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Z08",
+      "question": "A circular route is stored as the finite sequence A, B, C, A, B. Call ride with C to B, A to A and B to D. What index pairs or nulls come back today? Give a one-pass algorithm with constant extra space under the route policy and the three corrected results.",
+      "expected": "indexOf busca ambas primeras apariciones desde el principio. Para C a B se obtiene 2 y 1, para A a A dos ceros y para B a D 1 y -1. Se devuelve null las tres veces. Guardar la primera aparición del origen y devolverla junto al primer destino posterior. Comprobar el destino antes de fijar el origen en cada iteración para no reutilizar la misma posición. Si no hay pareja devolver null. Salen [2,4], [0,3] y null.",
+      "sources": [
+        {
+          "path": "bus/ride.ts",
+          "contains": "route.indexOf(from)"
+        },
+        {
+          "path": "bus/ride.ts",
+          "contains": "route.indexOf(to)"
+        },
+        {
+          "path": "bus/ride.ts",
+          "contains": "a >= 0 && b > a"
+        },
+        {
+          "path": "policy/ride.md",
+          "contains": "first origin"
+        },
+        {
+          "path": "policy/ride.md",
+          "contains": "strictly after boarding"
+        },
+        {
+          "path": "policy/ride.md",
+          "contains": "Never wrap"
+        },
+        {
+          "path": "policy/ride.md",
+          "contains": "Return null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z09",
+      "question": "Hay cinco paradas numeradas de 0 a 4. Los viajes se indican como origen, destino y viajeros. Para (0,2,3), (2,4,4) y (1,3,2), ¿qué array da ocupacion? Diseña un cálculo lineal en paradas más viajes, explica dónde sumar y restar y da la ocupación correcta por tramo.",
+      "expected": "El código suma cada viaje hasta su destino inclusive y genera [3,5,9,6] para los cuatro tramos. Usar un array de diferencias de longitud cinco a cero. Por cada viaje sumar en origen y restar en destino. Los cambios son [3,2,1,-2,-4]. Acumular de izquierda a derecha hasta el índice tres y devolver [3,5,6,4]. Coste O(paradas + viajes).",
+      "sources": [
+        {
+          "path": "linea/ocupacion.ts",
+          "contains": "paradas - 1"
+        },
+        {
+          "path": "linea/ocupacion.ts",
+          "contains": "i <= b && i < carga.length"
+        },
+        {
+          "path": "linea/ocupacion.ts",
+          "contains": "carga[i] += n"
+        },
+        {
+          "path": "pautas/ocupacion.md",
+          "contains": "tramo i"
+        },
+        {
+          "path": "pautas/ocupacion.md",
+          "contains": "inmediatamente anterior al destino"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Z10",
+      "question": "A rider has already paid 430 cents today and takes two trips priced at 120 and 90 cents, in order. What does charges debit for each? Describe a general correction for the daily cap and give the corrected debits. Add a test starting exactly at the cap with one positive fare and its expected output.",
+      "expected": "El auxiliar compara cada tarifa con el saldo original de 70 céntimos porque el llamador siempre pasa 430. Se cobran [70,70]. Mantener el acumulado durante el recorrido, cobrando el menor entre la tarifa y lo que quede hasta 500 y sumando solo lo cobrado al acumulado. Debe dar [70,0]. Prueba charges(500,[25]) con resultado [0].",
+      "sources": [
+        {
+          "path": "bus/charges.ts",
+          "contains": "fares.map(fare => debit(paid, fare))"
+        },
+        {
+          "path": "bus/cap.ts",
+          "contains": "Math.min(fare, Math.max(0, 500 - paid))"
+        },
+        {
+          "path": "policy/charges.md",
+          "contains": "500 cents per rider"
+        },
+        {
+          "path": "policy/charges.md",
+          "contains": "earlier debits"
+        },
+        {
+          "path": "policy/charges.md",
+          "contains": "zero entry"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

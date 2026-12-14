@@ -1,0 +1,307 @@
+{
+  "files": {
+    "repo/receta/historial.ts": "import { mover } from './pila';\n\nexport function historial(titulo: string, acciones: string[]) {\n  const anteriores: string[] = [], futuros: string[] = [];\n  for (const a of acciones) {\n    if (a === '<') titulo = mover(titulo, anteriores, futuros);\n    else if (a === '>') titulo = mover(titulo, futuros, anteriores);\n    else {\n      anteriores.push(titulo);\n      futuros.length = 0;\n      titulo = a;\n    }\n  }\n  return { titulo, anteriores, futuros };\n}\n",
+    "repo/receta/pila.ts": "export function mover(actual: string, origen: string[], destino: string[]) {\n  if (!origen.length) return actual;\n  destino.push(actual);\n  return origen.pop()!;\n}\n",
+    "repo/sync/title.ts": "export function syncTitle(base: string, local: string, remote: string) {\n  if (local === remote) return remote;\n  return local;\n}\n",
+    "notes/policy/title.md": "# Recipe titles · approved\n\nApply a change made on only one side since the base version. Equal edits are one change. Preserve both alternatives as an explicit conflict when the two sides made different edits. Never discard an edit because of device order.\n",
+    "repo/receta/credito.ts": "export function autores(nombres: string[]) {\n  return nombres.slice(0, 2).join(' y ');\n}\n",
+    "notes/pautas/credito.md": "# Créditos de recetas · vigente\n\nConservar la primera mención de cada persona en orden. Si hay una o dos personas, mostrar sus nombres unidos por « y ». Con más de dos personas, usar el primer nombre seguido de « y N más », donde N es el número de otras personas distintas.\n",
+    "notes/ideas/credito.md": "# Créditos de recetas · propuesta pendiente\n\nMostrar solo el primer nombre. Si hay otras personas distintas, añadir « y N más » contando una vez a cada una de ellas.\n",
+    "repo/card/cups.ts": "export function scaleCup(top: number, bottom: number, factor: number) {\n  return String(top * factor) + '/' + bottom;\n}\n",
+    "notes/policy/cups.md": "# Recipe card · approved\n\nThe amount in cups is a nonnegative numerator over a positive denominator, scaled by a positive whole number. All inputs and products are safe integers. Show a reduced fraction, even above one. Print integers including zero with no slash.\n",
+    "repo/receta/eventos.ts": "type Intento = { edicion: string; instante: string; prueba: boolean; ok: boolean };\n\nexport function eventosSync(historial: Intento[]) {\n  return historial.filter(i => !i.ok).length;\n}\n",
+    "notes/pautas/eventos.md": "# Reintentos de sincronización · vigente\n\nCada fila registra un intento. Cada edición tiene un identificador global y es siempre de prueba o siempre real. Medir por mes UTC del primer intento. Entre las ediciones reales, informar del porcentaje con dos o más intentos en cualquier fecha. Sin ediciones reales del mes, mostrar «sin datos».\n",
+    "repo/card/shopping.ts": "import { grams } from './unit';\n\ntype Item = { food: string; amount: number; unit: 'kg' | 'g' };\nexport function shopping(list: Item[]) {\n  const totals = new Map<string, number>();\n  for (const i of list) {\n    const n = grams(i.amount, i.unit);\n    totals.set(i.food, (totals.get(i.food) ?? 0) + n);\n  }\n  return [...totals];\n}\n",
+    "repo/card/unit.ts": "export function grams(amount: number, unit: 'kg' | 'g') {\n  return unit === 'kg' ? amount * 1000 : amount;\n}\n",
+    "repo/receta/variante.ts": "type Paso = { texto: string; equipo: string[] };\n\nexport function variante(pasos: Paso[]) {\n  return pasos.slice();\n}\n",
+    "notes/pautas/variante.md": "# Variantes de receta · vigente\n\nLa variante empieza con los mismos datos. Editar el texto o la lista de equipo de cualquier paso en una versión debe dejar intacta la otra.\n",
+    "repo/card/time.ts": "export function cardTime(prep: number, waits: number[]) {\n  return waits.reduce((sum, w) => sum + w, prep);\n}\n",
+    "notes/policy/time.md": "# Recipe duration · approved\n\nAll waits start together after prep finishes. Show the elapsed minutes from the start of prep to the end of the last wait. With no waits, show prep alone.\n",
+    "repo/receta/cache.ts": "export class Cache {\n  datos = new Map<string, number>();\n  leer(clave: string) { return this.datos.get(clave); }\n  guardar(clave: string, version: number) {\n    this.datos.set(clave, version);\n    if (this.datos.size > 2) this.datos.delete(this.datos.keys().next().value!);\n  }\n}\n",
+    "notes/pautas/cache.md": "# Caché de recetas · vigente\n\nConservar dos recetas y expulsar la de uso menos reciente. Cuentan como uso la lectura con éxito y cualquier escritura, incluida una actualización. Leer una clave ausente devuelve undefined y deja el orden intacto.\n",
+    "repo/sync/includes.ts": "type Book = Record<string, string[]>;\n\nexport function circular(book: Book, recipe: string) {\n  return book[recipe].includes(recipe);\n}\n",
+    "notes/policy/includes.md": "# Nested recipes · approved\n\nReject any cycle reachable from the chosen recipe, including indirect loops through subrecipes. Two branches may use a shared ingredient recipe. Every referenced recipe has a list, possibly empty.\n"
+  },
+  "cases": [
+    {
+      "id": "Y01",
+      "question": "El título inicial es \"Pan\". En historial ejecuto por orden \"Miga\", \"Corteza\", \"<\", \"<\", \">\", \"Masa\" y \">\". ¿Qué título se ve tras cada paso y cómo quedan las dos pilas? Explica qué pasa con la última orden.",
+      "expected": "Se ve Miga, Corteza, Miga, Pan, Miga, Masa, Masa. La flecha izquierda mueve el título a futuros y saca el último anterior. La derecha hace lo inverso. Escribir Masa apila Miga y vacía futuros, por lo que la última flecha no cambia nada. Quedan anteriores [Pan,Miga] y futuros [].",
+      "sources": [
+        {
+          "path": "receta/historial.ts",
+          "contains": "mover(titulo, anteriores, futuros)"
+        },
+        {
+          "path": "receta/historial.ts",
+          "contains": "mover(titulo, futuros, anteriores)"
+        },
+        {
+          "path": "receta/historial.ts",
+          "contains": "anteriores.push(titulo)"
+        },
+        {
+          "path": "receta/historial.ts",
+          "contains": "futuros.length = 0"
+        },
+        {
+          "path": "receta/pila.ts",
+          "contains": "!origen.length"
+        },
+        {
+          "path": "receta/pila.ts",
+          "contains": "destino.push(actual)"
+        },
+        {
+          "path": "receta/pila.ts",
+          "contains": "origen.pop()"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Y02",
+      "question": "A recipe title was edited offline. In base, local, remote order, try (Pie, Pie, Tart), (Pie, Bun, Tart) and (Pie, Bun, Bun). What does syncTitle return? Give a three-way merge rule for all cases and the new outputs, including how to represent a conflict.",
+      "expected": "Devuelve Pie, Bun, Bun porque gana el título local en cada discrepancia. Si local y remoto coinciden, usar su texto. Si local coincide con la base tomar remoto, y si remoto coincide con la base tomar local. En los demás casos devolver los dos cambios como conflicto, por ejemplo un objeto {local,remote}. Resultados Tart, conflicto con Bun y Tart, Bun.",
+      "sources": [
+        {
+          "path": "sync/title.ts",
+          "contains": "local === remote"
+        },
+        {
+          "path": "sync/title.ts",
+          "contains": "return local"
+        },
+        {
+          "path": "policy/title.md",
+          "contains": "only one side"
+        },
+        {
+          "path": "policy/title.md",
+          "contains": "Equal edits"
+        },
+        {
+          "path": "policy/title.md",
+          "contains": "explicit conflict"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y03",
+      "question": "En los créditos de tres recetas aparecen por orden [Ana, Luis, Ana], [Eva, Eva] y [Paz, Leo, Sol]. ¿Qué firma muestra autores en cada una? Contrasta las cadenas con la pauta vigente y con la propuesta. Explica cómo influyen las repeticiones y el límite de espacio.",
+      "expected": "Código \"Ana y Luis\", \"Eva y Eva\", \"Paz y Leo\" al tomar las dos primeras posiciones. Vigente \"Ana y Luis\", \"Eva\", \"Paz y 2 más\" porque se eliminan repeticiones y se abrevia solo por encima de dos personas. Propuesta \"Ana y 1 más\", \"Eva\", \"Paz y 2 más\" al abreviar desde dos personas distintas.",
+      "sources": [
+        {
+          "path": "receta/credito.ts",
+          "contains": "nombres.slice(0, 2).join(' y ')"
+        },
+        {
+          "path": "pautas/credito.md",
+          "contains": "primera mención"
+        },
+        {
+          "path": "pautas/credito.md",
+          "contains": "una o dos personas"
+        },
+        {
+          "path": "pautas/credito.md",
+          "contains": "más de dos personas"
+        },
+        {
+          "path": "ideas/credito.md",
+          "contains": "solo el primer nombre"
+        },
+        {
+          "path": "ideas/credito.md",
+          "contains": "contando una vez"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Y04",
+      "question": "I scale 3/4 of a cup by a factor of 2 and 2/3 of a cup by 3. What strings does scaleCup produce? Describe a general implementation of the recipe card format with both corrected strings. Include a test with a zero numerator and its expected string.",
+      "expected": "Multiplica solo el numerador y concatena la fracción, por lo que salen \"6/4\" y \"6/3\". Con n igual al producto, dividir n y el denominador por su máximo común divisor. Si el denominador reducido es uno, mostrar solo el entero. Salen \"3/2\" y \"2\". Por ejemplo scaleCup(0,5,3) debe dar \"0\".",
+      "sources": [
+        {
+          "path": "card/cups.ts",
+          "contains": "String(top * factor) + '/' + bottom"
+        },
+        {
+          "path": "policy/cups.md",
+          "contains": "positive denominator"
+        },
+        {
+          "path": "policy/cups.md",
+          "contains": "reduced fraction"
+        },
+        {
+          "path": "policy/cups.md",
+          "contains": "including zero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y05",
+      "question": "¿Se puede saber con eventosSync y la pauta qué porcentaje real de ediciones precisó reintentos en marzo de 2026? Explica el recuento actual y cómo calcularías la tasa con el historial completo, incluso si un reintento cae en abril o si no hay ediciones elegibles.",
+      "expected": "Faltan registros reales. El programa cuenta intentos fallidos en todas las filas. Agrupar intentos por edición, excluir pruebas y seleccionar las ediciones con primer intento en marzo de 2026 UTC. Usar todo el historial, incluido abril, para saber cuáles tuvieron al menos dos intentos. Dividir ese número de ediciones entre todas las elegibles y multiplicar por cien. Sin ediciones elegibles indicar sin datos.",
+      "sources": [
+        {
+          "path": "receta/eventos.ts",
+          "contains": "historial.filter(i => !i.ok).length"
+        },
+        {
+          "path": "pautas/eventos.md",
+          "contains": "mes UTC del primer intento"
+        },
+        {
+          "path": "pautas/eventos.md",
+          "contains": "Entre las ediciones reales"
+        },
+        {
+          "path": "pautas/eventos.md",
+          "contains": "dos o más intentos en cualquier fecha"
+        },
+        {
+          "path": "pautas/eventos.md",
+          "contains": "sin datos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y06",
+      "question": "For a shopping list with sugar 300 g, salt 4 g, sugar 0.5 kg, salt 0.002 kg and sugar 50 g in that order, what does shopping return? Show how each entry updates its running total and explain the final order.",
+      "expected": "El auxiliar pasa los kg a gramos multiplicando por 1000 y conserva los gramos. Los acumulados del ingrediente afectado son sugar 300, salt 4, sugar 800, salt 6 y sugar 850. El Map conserva el orden de primera inserción aunque cambien los valores. Se devuelve [[\"sugar\",850],[\"salt\",6]], en gramos.",
+      "sources": [
+        {
+          "path": "card/shopping.ts",
+          "contains": "grams(i.amount, i.unit)"
+        },
+        {
+          "path": "card/shopping.ts",
+          "contains": "totals.set(i.food"
+        },
+        {
+          "path": "card/shopping.ts",
+          "contains": "return [...totals]"
+        },
+        {
+          "path": "card/unit.ts",
+          "contains": "unit === 'kg' ? amount * 1000"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Y07",
+      "question": "Duplico con variante una receta cuyo único paso tiene texto \"Batir\" y equipo [\"varilla\"]. Cambio el texto de la copia a \"Mezclar\" y añado \"bol\" con push a su equipo. ¿Cómo quedan ambas recetas? Propón una copia independiente e incluye una prueba con estos cambios y los estados finales esperados.",
+      "expected": "Hoy ambas tienen Mezclar y [varilla,bol]. Se copia el array de pasos pero se comparten el objeto del paso y su equipo. Crear un array nuevo de pasos con objetos nuevos y copiar también cada array de equipo, o clonar en profundidad. Prueba con la entrada y acciones dadas. Verificar que la original conserve Batir y [varilla] y que la variante tenga Mezclar y [varilla,bol].",
+      "sources": [
+        {
+          "path": "receta/variante.ts",
+          "contains": "equipo: string[]"
+        },
+        {
+          "path": "receta/variante.ts",
+          "contains": "pasos.slice()"
+        },
+        {
+          "path": "pautas/variante.md",
+          "contains": "mismos datos"
+        },
+        {
+          "path": "pautas/variante.md",
+          "contains": "intacta la otra"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y08",
+      "question": "For recipes with 10 minutes of prep and two parallel waits of 15 and 20 minutes, 5 minutes of prep and a single wait of 10, and 7 minutes of prep with no waits, compare cardTime with the approved display. Why does any difference occur?",
+      "expected": "Se suman todos los tiempos a la preparación. El programa da 45, 15 y 7 minutos. La pauta suma a la preparación solo la espera más larga porque empiezan juntas, o cero sin esperas. Pide 30, 15 y 7 minutos. Solo sobra la espera de 15 en el primer caso.",
+      "sources": [
+        {
+          "path": "card/time.ts",
+          "contains": "sum + w, prep"
+        },
+        {
+          "path": "policy/time.md",
+          "contains": "start together"
+        },
+        {
+          "path": "policy/time.md",
+          "contains": "end of the last wait"
+        },
+        {
+          "path": "policy/time.md",
+          "contains": "prep alone"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Y09",
+      "question": "La caché de recetas admite dos claves. Desde vacío guardo A con 1, guardo B con 2, leo A y guardo C con 3. ¿Qué pares quedan en orden de expulsión? Explica cómo adaptar lectura y escritura a la política acordada, incluidas las lecturas fallidas y las actualizaciones. Da el orden final corregido.",
+      "expected": "Hoy leer usa get sin cambiar el orden y se borra A al superar dos entradas. Quedan B con 2 y C con 3. Para que el orden refleje el uso, si la lectura acierta borrar y reinsertar su par. Si falla devolver undefined sin tocar nada. En escritura borrar la clave antes de ponerla y expulsar la primera si se supera el límite. La lectura deja B,A y al entrar C quedan A con 1 y C con 3.",
+      "sources": [
+        {
+          "path": "receta/cache.ts",
+          "contains": "new Map"
+        },
+        {
+          "path": "receta/cache.ts",
+          "contains": "this.datos.get(clave)"
+        },
+        {
+          "path": "receta/cache.ts",
+          "contains": "this.datos.set"
+        },
+        {
+          "path": "receta/cache.ts",
+          "contains": "this.datos.size > 2"
+        },
+        {
+          "path": "pautas/cache.md",
+          "contains": "uso menos reciente"
+        },
+        {
+          "path": "pautas/cache.md",
+          "contains": "incluida una actualización"
+        },
+        {
+          "path": "pautas/cache.md",
+          "contains": "orden intacto"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Y10",
+      "question": "Recipe A includes B and C. Both B and C include D, and D includes nothing. In a second book D includes A instead. What does circular report starting at A in each book? Design a linear-time cycle check that handles shared ingredients correctly and give the corrected results.",
+      "expected": "Devuelve false en los dos libros porque solo comprueba si A se incluye directamente. Recorrer desde A en profundidad, con un conjunto de recetas en la ruta activa y otro de ya terminadas. Volver a una activa prueba un ciclo. Saltar las terminadas, sacar cada receta de la ruta al terminar y marcarla terminada. Coste O(V+E). En el primero compartir D no crea ciclo, false. En el segundo A,B,D,A forma ciclo, true.",
+      "sources": [
+        {
+          "path": "sync/includes.ts",
+          "contains": "book[recipe].includes(recipe)"
+        },
+        {
+          "path": "policy/includes.md",
+          "contains": "cycle reachable"
+        },
+        {
+          "path": "policy/includes.md",
+          "contains": "shared ingredient"
+        },
+        {
+          "path": "policy/includes.md",
+          "contains": "possibly empty"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

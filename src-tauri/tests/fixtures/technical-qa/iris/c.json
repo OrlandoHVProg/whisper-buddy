@@ -1,0 +1,327 @@
+{
+  "files": {
+    "repo/hoja/trasladar.ts": "export function trasladar(ref: string, dx: number, dy: number) {\n  const [, fc, col, ff, fila] = /^(\\$?)([A-Z])(\\$?)(\\d+)$/.exec(ref)!;\n  const letra = String.fromCharCode(col.charCodeAt(0) + dx);\n  return fc + letra + ff + (Number(fila) + dy);\n}\n",
+    "notes/pautas/trasladar.md": "# Copia de fórmulas · vigente\n\nCada signo de dólar fija solo la coordenada que lo sigue. Desplazar las coordenadas restantes y conservar los signos originales. El traslado de fórmulas admite columnas de A a Z y filas positivas. Las copias solicitadas quedan dentro de esos límites.\n",
+    "repo/grid/display.ts": "export function displayCell(error: boolean, value: string, cached: string | null) {\n  return error ? cached ?? '#ERR' : value;\n}\n",
+    "notes/policy/display.md": "# Formula errors · approved\n\nAlways show #ERR for a failed formula. Otherwise show the latest computed value.\n",
+    "notes/ideas/display.md": "# Formula errors · draft\n\nOn failure show the cached text prefixed with ~ if available. Without a cache show #ERR. Keep the latest computed value on success.\n",
+    "repo/hoja/cabeceras.ts": "import { columna } from './letra';\n\nexport function cabeceras(fila: number, inicio: number, cuenta: number) {\n  return Array.from({ length: cuenta }, (_, i) => columna(inicio + i) + fila);\n}\n",
+    "repo/hoja/letra.ts": "export function columna(indice: number) {\n  let n = indice + 1, nombre = '';\n  while (n > 0) {\n    n--;\n    nombre = String.fromCharCode(65 + n % 26) + nombre;\n    n = Math.floor(n / 26);\n  }\n  return nombre;\n}\n",
+    "repo/grid/csv.ts": "export function csvLine(fields: string[]) {\n  return fields.join(',');\n}\n",
+    "notes/policy/csv.md": "# Spreadsheet CSV · approved\n\nQuote exactly the fields containing a comma, a double quote, CR or LF. Use double quotes as delimiters and double each internal quote. Preserve empty fields. Separate fields with commas and add no row terminator.\n",
+    "repo/hoja/rellenar.ts": "export function rellenar(a: number, b: number, total: number) {\n  const base = [a, b];\n  return Array.from({ length: total }, (_, i) => base[i % 2]);\n}\n",
+    "notes/pautas/rellenar.md": "# Relleno de series · vigente\n\nCon dos semillas enteras extender la progresión aritmética que definen, incluso si desciende. Devolver exactamente el número de celdas pedido desde el primer valor, incluidas las semillas que quepan.\n",
+    "repo/grid/histogram.ts": "import { bin } from './bounds';\n\nexport function histogram(limits: number[], values: number[]) {\n  const counts = Array<number>(limits.length + 1).fill(0);\n  for (const v of values) counts[bin(limits, v)]++;\n  return counts;\n}\n",
+    "repo/grid/bounds.ts": "export function bin(limits: number[], value: number) {\n  const i = limits.findIndex(b => value < b);\n  return i < 0 ? limits.length : i;\n}\n",
+    "notes/policy/histogram.md": "# Histogram bins · approved\n\nAssign each observation to the first upper bound that contains it, including equality. Bounds are strictly increasing. Keep an overflow bin for everything above the last bound. With no bounds, count every observation in that single extra bin.\n",
+    "repo/hoja/ocupadas.ts": "type Valor = number | boolean | string | null;\n\nexport function ocupadas(rango: Valor[]) {\n  return rango.filter(Boolean).length;\n}\n",
+    "notes/pautas/ocupadas.md": "# Celdas ocupadas · vigente\n\nExcluir únicamente las celdas sin dato, representadas por null, y el texto vacío. Contar los valores lógicos y todos los números, incluido el cero.\n",
+    "repo/grid/recalc.ts": "type Recalc = { started: string; interactive: boolean; ok: boolean; micros: number };\n\nexport function recalcTime(events: Recalc[]) {\n  return events.reduce((max, e) => Math.max(max, e.micros), 0);\n}\n",
+    "notes/policy/recalc.md": "# Recalculation performance · approved\n\nUse successful interactive runs by UTC month of start. Durations are nonnegative microseconds. Report p95 in milliseconds using ascending order and the one-based rank obtained by rounding 0.95 times the count upward. No qualifying runs means no data.\n",
+    "repo/hoja/pegar.ts": "export function pegar(fila: number[], cambios: [number, number][]) {\n  for (const [i, valor] of cambios) {\n    if (valor < 0) return false;\n    fila[i] = valor;\n  }\n  return true;\n}\n",
+    "notes/pautas/pegar.md": "# Pegado en bloque · vigente\n\nLos índices de destino son válidos y empiezan en cero. Si algún valor es negativo, rechazar el bloque completo con false y conservar la fila intacta. En otro caso escribir todos los cambios en orden sobre la misma fila, incluso los repetidos, y devolver true.\n",
+    "repo/grid/inspect.ts": "export function inspectRow(width: number, writes: [number, number][]) {\n  const row = new Array<number>(width);\n  for (const [i, v] of writes) row[i] = v;\n  let visited = 0;\n  const present = row.map(v => { visited++; return v; });\n  return { width: present.length, visited, copied: Object.keys([...present]).length };\n}\n"
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "question": "Copio una fórmula dos columnas a la derecha y tres filas abajo. ¿Qué referencias da trasladar para B4, $B4, B$4 y $B$4? Explica cómo corregir el desplazamiento para cada eje y da los cuatro resultados. Añade una prueba de copia hacia arriba y a la izquierda con una sola coordenada fija.",
+      "expected": "Se suman ambos desplazamientos y se conservan los signos, de modo que devuelve D7, $D7, D$7 y $D$7. Hay que sumar en cada eje solo si el signo de dólar correspondiente está ausente y preservar ambos marcadores. Resulta D7, $B7, D$4 y $B$4. Por ejemplo trasladar(\"$C6\",-1,-2) debe dar \"$C4\".",
+      "sources": [
+        {
+          "path": "hoja/trasladar.ts",
+          "contains": "[, fc, col, ff, fila]"
+        },
+        {
+          "path": "hoja/trasladar.ts",
+          "contains": "col.charCodeAt(0) + dx"
+        },
+        {
+          "path": "hoja/trasladar.ts",
+          "contains": "fc + letra + ff + (Number(fila) + dy)"
+        },
+        {
+          "path": "pautas/trasladar.md",
+          "contains": "fija solo la coordenada"
+        },
+        {
+          "path": "pautas/trasladar.md",
+          "contains": "conservar los signos"
+        },
+        {
+          "path": "pautas/trasladar.md",
+          "contains": "columnas de A a Z"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A02",
+      "question": "For a formula with an error and cached text \"12\", a formula with an error and no cache, and a healthy formula showing \"7\" with cached text \"6\", compare displayCell with the approved display and the proposed change. Where is stale text visible?",
+      "expected": "El código muestra \"12\", \"#ERR\", \"7\". En un error usa la caché si existe y en otro caso el indicador. La regla vigente da \"#ERR\", \"#ERR\", \"7\". El borrador pide \"~12\", \"#ERR\", \"7\". Solo en el primer caso se ve texto antiguo, sin marca en el código y con marca en la propuesta.",
+      "sources": [
+        {
+          "path": "grid/display.ts",
+          "contains": "error ? cached ?? '#ERR' : value"
+        },
+        {
+          "path": "policy/display.md",
+          "contains": "Always show #ERR"
+        },
+        {
+          "path": "policy/display.md",
+          "contains": "latest computed value"
+        },
+        {
+          "path": "ideas/display.md",
+          "contains": "prefixed with ~"
+        },
+        {
+          "path": "ideas/display.md",
+          "contains": "Without a cache"
+        },
+        {
+          "path": "ideas/display.md",
+          "contains": "on success"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A03",
+      "question": "En la fila 7 pido a cabeceras cuatro direcciones seguidas a partir de la columna de índice 24. ¿Qué lista obtengo? Explica con los valores intermedios del auxiliar cómo se pasa de la última letra a un nombre de dos letras.",
+      "expected": "Se usan los índices 24, 25, 26 y 27 y se añade la fila 7. El auxiliar empieza por sumar uno. Para 26 el valor inicial 27 baja a 26, cuyo resto es 0, letra A. Su cociente entero 1 baja a 0 y se antepone otra A. Con 27 se obtiene primero B y delante A. Resultado [\"Y7\",\"Z7\",\"AA7\",\"AB7\"].",
+      "sources": [
+        {
+          "path": "hoja/cabeceras.ts",
+          "contains": "length: cuenta"
+        },
+        {
+          "path": "hoja/cabeceras.ts",
+          "contains": "columna(inicio + i) + fila"
+        },
+        {
+          "path": "hoja/letra.ts",
+          "contains": "indice + 1"
+        },
+        {
+          "path": "hoja/letra.ts",
+          "contains": "n--;"
+        },
+        {
+          "path": "hoja/letra.ts",
+          "contains": "String.fromCharCode(65 + n % 26) + nombre"
+        },
+        {
+          "path": "hoja/letra.ts",
+          "contains": "Math.floor(n / 26)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "A04",
+      "question": "Export four fields in order. Their contents are `red`, `a,b`, `say \"hi\"` and the empty string. What exact line does csvLine emit? Give a general escaping algorithm, including how to handle line breaks, and the corrected line without a row terminator.",
+      "expected": "El código une los campos sin escapar y produce «red,a,b,say \"hi\",». En cada campo con coma, comilla doble, retorno de carro o salto de línea, duplicar cada comilla doble y rodear el campo de comillas dobles. Dejar intactos los demás campos. Unir con comas, conservando el vacío final. Sale «red,\"a,b\",\"say \"\"hi\"\"\",».",
+      "sources": [
+        {
+          "path": "grid/csv.ts",
+          "contains": "fields.join(',')"
+        },
+        {
+          "path": "policy/csv.md",
+          "contains": "CR or LF"
+        },
+        {
+          "path": "policy/csv.md",
+          "contains": "double each internal quote"
+        },
+        {
+          "path": "policy/csv.md",
+          "contains": "Preserve empty fields"
+        },
+        {
+          "path": "policy/csv.md",
+          "contains": "no row terminator"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A05",
+      "question": "Para dos semillas 9 y 6 se piden cinco celdas en total. ¿Qué serie devuelve rellenar y cuál exige la pauta? Explica cómo cambiar el algoritmo para cualquier par de semillas y qué devolver al pedir cero o una celda.",
+      "expected": "Se repite el par alternando con el resto módulo dos y sale [9,6,9,6,9]. Usar la diferencia segunda menos primera y para cada índice i desde cero hasta el total menos uno devolver primera más i por esa diferencia. Con paso -3 se obtiene [9,6,3,0,-3]. Para cero devolver [] y para una [9].",
+      "sources": [
+        {
+          "path": "hoja/rellenar.ts",
+          "contains": "base = [a, b]"
+        },
+        {
+          "path": "hoja/rellenar.ts",
+          "contains": "base[i % 2]"
+        },
+        {
+          "path": "pautas/rellenar.md",
+          "contains": "progresión aritmética"
+        },
+        {
+          "path": "pautas/rellenar.md",
+          "contains": "incluidas las semillas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A06",
+      "question": "With upper bounds [10,20] and observations [0,10,10,11,20,21], what does histogram return? Explain the binning bug and give a fix that handles any increasing bounds, including the overflow bin. State the corrected counts and give a test with no bounds and at least one observation.",
+      "expected": "El auxiliar busca el primer límite estrictamente mayor. Los dos dieces pasan al segundo grupo y el veinte al último. Sale [1,3,2]. Buscar el primer límite mayor o igual al valor y usar el índice igual al número de límites si no existe. Sale [3,2,1]. Con límites [] y datos [7,9] la salida esperada es [2].",
+      "sources": [
+        {
+          "path": "grid/histogram.ts",
+          "contains": "limits.length + 1"
+        },
+        {
+          "path": "grid/histogram.ts",
+          "contains": "counts[bin(limits, v)]++"
+        },
+        {
+          "path": "grid/bounds.ts",
+          "contains": "value < b"
+        },
+        {
+          "path": "grid/bounds.ts",
+          "contains": "i < 0 ? limits.length : i"
+        },
+        {
+          "path": "policy/histogram.md",
+          "contains": "including equality"
+        },
+        {
+          "path": "policy/histogram.md",
+          "contains": "overflow bin"
+        },
+        {
+          "path": "policy/histogram.md",
+          "contains": "With no bounds"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A07",
+      "question": "En las celdas [null,0,\"\",false,\"0\",3] y [0,false,null], ¿qué valores cuenta ocupadas y qué totales da? Contrasta ambas selecciones con la definición de celda ocupada y explica qué diferencias introduce la conversión a booleano.",
+      "expected": "El filtro booleano solo cuenta \"0\" y 3 en la primera, total dos, y nada en la segunda, total cero. La pauta solo excluye null y el texto vacío, por lo que cuenta 0, false, \"0\" y 3, total cuatro, y 0 y false, total dos. El cero numérico y false desaparecen por ser falsos al convertir, a diferencia del texto \"0\".",
+      "sources": [
+        {
+          "path": "hoja/ocupadas.ts",
+          "contains": "rango.filter(Boolean).length"
+        },
+        {
+          "path": "pautas/ocupadas.md",
+          "contains": "representadas por null"
+        },
+        {
+          "path": "pautas/ocupadas.md",
+          "contains": "texto vacío"
+        },
+        {
+          "path": "pautas/ocupadas.md",
+          "contains": "incluido el cero"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "A08",
+      "question": "Can recalcTime and the performance policy establish the actual 95th percentile of interactive recalculation time for October 2026? Describe the current result and a reproducible procedure using real events, including the rank calculation, units and the empty case.",
+      "expected": "Faltan eventos reales. El programa devuelve el máximo de todas las duraciones en microsegundos, o cero sin eventos. Filtrar por inicio en octubre de 2026 UTC, modo interactivo y ejecución exitosa. Ordenar las duraciones numéricamente de menor a mayor. Con n eventos tomar la posición de base uno techo de 0,95 × n y dividir sus microsegundos entre mil para informar milisegundos. Sin elegibles indicar sin datos.",
+      "sources": [
+        {
+          "path": "grid/recalc.ts",
+          "contains": "Math.max(max, e.micros), 0"
+        },
+        {
+          "path": "policy/recalc.md",
+          "contains": "successful interactive runs"
+        },
+        {
+          "path": "policy/recalc.md",
+          "contains": "UTC month of start"
+        },
+        {
+          "path": "policy/recalc.md",
+          "contains": "p95 in milliseconds"
+        },
+        {
+          "path": "policy/recalc.md",
+          "contains": "one-based rank"
+        },
+        {
+          "path": "policy/recalc.md",
+          "contains": "no data"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A09",
+      "question": "La fila inicial es [3,4,5]. En llamadas independientes a pegar se envían los pares de índice y valor [(0,8),(2,-1)] y [(1,7),(1,9)]. ¿Qué devuelve cada llamada y cómo queda la fila? Propón una solución lineal con espacio extra constante que respete la pauta y da ambos estados finales corregidos.",
+      "expected": "Se escribe cada valor en cuanto pasa la validación. La primera llamada devuelve false dejando [8,4,5], porque se rechaza -1 después del primer cambio. La segunda devuelve true y queda [3,9,5], ya que prevalece la última escritura. Hacer una pasada de validación sin escribir y abortar con false si hay un negativo. Solo si todo vale, aplicar en orden y devolver true. Quedan false con [3,4,5] y true con [3,9,5].",
+      "sources": [
+        {
+          "path": "hoja/pegar.ts",
+          "contains": "if (valor < 0) return false"
+        },
+        {
+          "path": "hoja/pegar.ts",
+          "contains": "fila[i] = valor"
+        },
+        {
+          "path": "hoja/pegar.ts",
+          "contains": "return true"
+        },
+        {
+          "path": "pautas/pegar.md",
+          "contains": "fila intacta"
+        },
+        {
+          "path": "pautas/pegar.md",
+          "contains": "sobre la misma fila"
+        },
+        {
+          "path": "pautas/pegar.md",
+          "contains": "incluso los repetidos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "A10",
+      "question": "Call inspectRow with width 5 and writes (1,0), (3,4), (1,2) and (4,0) in that order. What exact object comes back? Explain which positions map visits and why the visited and copied counts differ.",
+      "expected": "Las posiciones 0 y 2 quedan como huecos, el índice 1 se sobrescribe con 2 y los valores finales en 3 y 4 son 4 y 0. map solo visita 1,3,4. El cero explícito cuenta como visita. El operador de propagación convierte ambos huecos en elementos undefined al copiar. Al contar las claves de la copia se obtiene {width:5,visited:3,copied:5}.",
+      "sources": [
+        {
+          "path": "grid/inspect.ts",
+          "contains": "new Array<number>(width)"
+        },
+        {
+          "path": "grid/inspect.ts",
+          "contains": "row[i] = v"
+        },
+        {
+          "path": "grid/inspect.ts",
+          "contains": "row.map(v => { visited++; return v; })"
+        },
+        {
+          "path": "grid/inspect.ts",
+          "contains": "width: present.length"
+        },
+        {
+          "path": "grid/inspect.ts",
+          "contains": "copied: Object.keys([...present]).length"
+        }
+      ],
+      "kind": "code"
+    }
+  ]
+}
