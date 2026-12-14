@@ -22,6 +22,7 @@ impl Objectives {
             .flat_map(|clause| clause.split(" pero "))
             .flat_map(|s| s.split(" and ").flat_map(|c| c.split(" y ")).enumerate());
         let mut carry_request = false;
+        let mut observed_value = false;
         for (part, clause) in clauses {
             let q = format!(" {} ", words(clause));
             let tokens: Vec<_> = q.split_whitespace().collect();
@@ -116,7 +117,13 @@ impl Objectives {
                     action.method(&tokens[i..], imperative);
                 }
             }
-            action.measure |= !predict && metric_plan(&tokens);
+            action.measure |= !predict && metric_plan(&tokens, observed_value);
+            // A later "how would you calculate it from ..." can refer back
+            // to a real observation without repeating its name or units.
+            observed_value |= has(&q, &[" can ", " know ", " tell "])
+                && has(&q, &[" actual ", " observed "])
+                || has(&q, &[" sabemos ", " podemos ", " conoce "])
+                    && has(&q, &[" real ", " reales ", " observado ", " observada "]);
             action.measure |= design && !action.verify && estimate_request(clause);
             // In "how would you test this change?" the change is the object
             // of the test. A separate request to edit it still gets its turn.
@@ -138,6 +145,7 @@ impl Objectives {
     fn method(&mut self, phrase: &[&str], imperative: bool) {
         let verb = match phrase {
             ["can" | "could" | "would" | "should", "we" | "you" | "i", verb, ..]
+            | ["how", "we" | "you" | "i", "can" | "could" | "would" | "should" | "d", verb, ..]
             | ["how", "to", verb, ..] => *verb,
             ["como", rest @ ..] => rest
                 .iter()
@@ -153,6 +161,9 @@ impl Objectives {
                             | "puede"
                             | "puedo"
                             | "podria"
+                            | "debe"
+                            | "deberia"
+                            | "deberias"
                             | "deberiamos"
                     )
                 })
@@ -165,6 +176,11 @@ impl Objectives {
             [verb, ..] if imperative => *verb,
             _ => return,
         };
+        if matches!(verb, "design" | "disenar" | "disenarias" | "disenariamos") {
+            if let Some(i) = phrase.iter().position(|&w| w == verb) {
+                self.measure |= measurement_object(&phrase[i + 1..], true);
+            }
+        }
         self.measure |= matches!(
             verb,
             "measure"
@@ -208,6 +224,10 @@ impl Objectives {
     }
 
     fn deliverable(&mut self, tail: &[&str]) {
+        if measurement_object(tail, false) {
+            self.measure = true;
+            return;
+        }
         // "Write a regression test for the patch" requests just a test.
         for (i, word) in tail.iter().enumerate() {
             if test_noun(word) {
@@ -229,6 +249,14 @@ impl Objectives {
     }
 
     fn command(&mut self, verb: &str, tail: &[&str]) -> bool {
+        if matches!(
+            verb,
+            "design" | "propose" | "plan" | "disena" | "propon" | "planifica"
+        ) && measurement_object(tail, true)
+        {
+            self.measure = true;
+            return true;
+        }
         self.change |= matches!(
             verb,
             "fix"
@@ -422,9 +450,34 @@ fn revision(words: &[&str], i: usize) -> bool {
         ))
 }
 
+// Recognize the requested artifact, not a metric mentioned as the target
+// of a patch ("a change to the measurement service").
+fn measurement_object(mut words: &[&str], design: bool) -> bool {
+    while let [
+        "a" | "an" | "the" | "un" | "una" | "el" | "la" | "agreed" | "approved" | "new",
+        rest @ ..,
+    ] = words
+    {
+        words = rest;
+    }
+    match words {
+        ["measurement", "plan" | "method" | "procedure", ..]
+        | ["plan" | "metodo" | "procedimiento", "de", "medicion", ..] => true,
+        // "Give the measurements" may just ask for existing values.
+        ["medicion" | "mediciones", ..]
+        | ["measurement" | "measurements"]
+        | ["measurement" | "measurements", "of" | "for" | "from" | "using" | "with", ..] => design,
+        ["calculo" | "calculation", "de" | "del" | "of", tail @ ..] => design
+            && tail.iter().take(3).any(|w| {
+                matches!(*w, "metric" | "indicator" | "metrica" | "indicador" | "kpi")
+            }),
+        _ => false,
+    }
+}
+
 // A metric name by itself often belongs to an ordinary code trace. Require
 // a request for a procedure or for the observations needed to obtain it.
-fn metric_plan(tokens: &[&str]) -> bool {
+fn metric_plan(tokens: &[&str], observed_value: bool) -> bool {
     // Let an explicit source of observations establish a measurement task
     // even when the requested quantity has a domain-specific name. A data
     // source alone must not trigger the route without a method request.
@@ -448,7 +501,14 @@ fn metric_plan(tokens: &[&str]) -> bool {
             .iter()
             .any(|t| matches!(*t, "from" | "using" | "con" | "usando" | "de"))
     });
-    if !observations
+    let refers_back = observed_value
+        && tokens.windows(2).any(|p| {
+            matches!(p,
+                ["calculate" | "compute" | "derive" | "obtain", "it" | "that"]
+                    | ["como", "lo" | "la"])
+        })
+        && tokens.iter().any(|w| matches!(*w, "from" | "using" | "con" | "usando"));
+    if !observations && !refers_back
         && !tokens.iter().any(|&word| {
             matches!(
                 if word == "indicadores" {
@@ -711,6 +771,55 @@ mod tests {
             "Corrige el contador y explica cómo calcular el porcentaje según el acuerdo.",
         );
         assert!(both.change && both.measure && both.compare);
+    }
+
+    #[test]
+    fn indirect_methods_and_named_measurement_plans_do_not_imply_a_patch() {
+        for request in [
+            "Explain how we could measure queueing delay.",
+            "Describe how you would track shipments that arrive late.",
+            "Describe how you'd measure the time between clicks.",
+            "Design a measurement plan for the time between clicks.",
+            "Explain how you would design a measurement procedure for waiting time.",
+            "¿Cómo se debería medir la precisión del buscador?",
+            "¿Cómo diseñarías la medición del rendimiento?",
+            "¿Qué informa el panel hoy? Propón la medición de abandonos por visita.",
+            "Diseña el cálculo de la métrica de disponibilidad.",
+            "Can we know the actual peak load? How would you compute it from invoices?",
+            "¿Sabemos el consumo real? Explica cómo lo calcularías con facturas.",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.measure && !g.change && !g.verify, "{request}");
+        }
+        for request in [
+            "Patch the timer and describe how we should measure jitter.",
+            "Give a corrected formula and a measurement plan.",
+            "Modifica la cola y diseña un plan de medición del retraso.",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && g.measure && !g.verify, "{request}");
+        }
+    }
+
+    #[test]
+    fn measurement_results_and_instrumentation_code_have_distinct_goals() {
+        for request in [
+            "Compare how the two counters measure errors.",
+            "Give the measurements from yesterday.",
+            "Compara la medición acordada con el dato del panel.",
+            "Dame la medición de la semana pasada.",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+        for request in [
+            "Design a measurement service for network packets.",
+            "Implement the approved metric and test the boundary.",
+            "Diseña una corrección para la medición del retardo.",
+            "¿Podemos leer el código actual? ¿Cómo lo calcularías con un bucle?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && !g.measure, "{request}");
+        }
     }
 
     #[test]

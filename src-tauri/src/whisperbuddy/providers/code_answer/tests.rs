@@ -375,7 +375,7 @@ fn empirical_methods_need_filtering_criteria_without_fabricated_observations() {
         let sc = schema(&p);
         assert!(sc["required"].as_array().unwrap().contains(&json!("missing")));
         assert!(!sc["required"].as_array().unwrap().contains(&json!("witness")));
-        assert!(sc["properties"]["missing"]["description"].as_str().unwrap().contains("supplied"));
+        assert!(sc["properties"]["missing"]["description"].as_str().unwrap().contains("observations"));
         assert!(!p.instructions.contains("Example only"));
         assert!(schema(&p)["properties"]["proposal"]["description"]
             .as_str()
@@ -390,6 +390,7 @@ fn acceptance_precedes_the_change_and_an_extra_test_never_replaces_replay() {
     let sc = schema(&p);
     let keys = sc["required"].as_array().unwrap();
     assert!(keys.contains(&json!("goal")) && !keys.contains(&json!("witness")));
+    assert!(sc["properties"].get("witness").is_none());
     let mut v = response();
     let main = parse(&p, &v).unwrap();
     v["witness"] = json!("Con 11, esperar 0.");

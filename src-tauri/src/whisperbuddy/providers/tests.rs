@@ -3129,7 +3129,9 @@ fn structured_replay_keeps_one_calculation_per_stage_and_checks_the_requested_te
     code_answer::prepare(&mut p);
     assert!(!p.instructions.contains("regression case"));
     let plain = code_answer::schema(&p);
-    assert_eq!(plain["properties"], schema["properties"]);
+    let mut plain_fields = fields.clone();
+    plain_fields.as_object_mut().unwrap().remove("witness");
+    assert_eq!(plain["properties"], plain_fields);
     assert!(schema["required"].as_array().unwrap().contains(&json!("witness")));
     assert!(!plain["required"].as_array().unwrap().contains(&json!("witness")));
 }
@@ -3151,7 +3153,9 @@ fn structured_comparison_separates_rules_and_keeps_literal_lists_out_of_citation
     };
     code_answer::prepare(&mut p);
     assert!(p.instructions.contains("español") && p.instructions.contains("SAME inputs"));
-    assert!(p.instructions.contains("backticks") && !p.instructions.contains("new logic"));
+    assert!(p.instructions.contains("NEVER use square brackets") && !p.instructions.contains("new logic"));
+    assert!(!p.instructions.contains(['[', ']']));
+    assert!(p.instructions.contains("IDs ONLY in refs"));
     let contract = code_answer::schema(&p);
     let rules = &contract["properties"]["decisions"];
     assert!(rules["description"].as_str().unwrap().contains("One relevant rule per item"));

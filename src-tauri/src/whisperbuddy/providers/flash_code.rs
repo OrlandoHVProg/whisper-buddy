@@ -910,7 +910,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
             if estimate_request(intent) {
                 checks.push_str("For deterministic savings replay identical events under both rules. For causal impact compare with a control. ");
             }
-            checks.push_str("Still give the measurement method. Normalize timestamps before filtering. Include the start, exclude the next period. ");
+            checks.push_str("Still give the measurement method. Use the specified event timestamp and time zone. Include the start, exclude the next period. ");
             return checks;
         }
         checks.push_str("Specify eligible records and how to compute the metric. ");
@@ -932,10 +932,14 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
             " o n ",
             " single pass",
             " one pass",
-            " una pasada",
+            " una pasada ",
+            " un recorrido ",
         ],
     ) {
         checks.push_str("Justify the bound including setup and data structures. ");
+        if has(&q, &[" single pass ", " one pass ", " una pasada ", " un recorrido "]) {
+            checks.push_str("Count actual traversals. Fuse filtering and updates into one loop. ");
+        }
     }
     if has(
         &q,
@@ -1291,6 +1295,16 @@ mod tests {
                 assert!(!s.contains(forbidden), "{forbidden}");
             }
         }
+    }
+
+    #[test]
+    fn a_pass_limit_is_stricter_than_linear_time() {
+        for q in ["Give a one-pass algorithm.", "Dame un algoritmo de una pasada."] {
+            let p = structured(q, Mode::Design);
+            assert!(structured_checks(&p).contains("one loop"), "{q}");
+        }
+        let p = structured("Propose a linear algorithm.", Mode::Design);
+        assert!(!structured_checks(&p).contains("one loop"));
     }
 
     #[test]
