@@ -25,3 +25,18 @@ Additional suites such as `fresh` use the same five files, `a.json`, `b.json`, `
 ## Verify the published scores
 
 Run `python3 -B "$QA/score.py" --allow-incomplete` from the repository root to check the [CSV](../../../../docs/gemini-0.1.50.csv) against the frozen cases and cited line ranges. It keeps the recorded assessment of meaning. A truncated answer never passes the combined check. It recomputes combined and engineering passes with every available completion clock strictly below 5,000 ms. Pass a CSV path to check a different report. Omit `--allow-incomplete` to reject runs with missing trailing cases. An incomplete run cannot earn a pass.
+
+## Compare consecutive runs
+
+From the repository root, pass the CSV files in execution order. Each run must occupy one contiguous block of 30 rows. The second command tests the boundaries with synthetic data.
+
+```sh
+QA=src-tauri/tests/fixtures/technical-qa
+python3 -B "$QA/compare.py" docs/gemini-atlas-0.1.59.csv docs/gemini-boreal-0.1.60.csv \
+  docs/gemini-delta-0.1.61.csv docs/gemini-estela-0.1.62.csv
+python3 -B "$QA/test_compare.py"
+```
+
+`compare.py` validates each CSV with `score.py` and keeps the original grades. It reports correct answers with citations, on-time responses, combined passes and engineering solutions meeting both criteria. To count as on time, both the internal clock and the interval from Send to save must be between 1 and 4,999 ms. Service errors stay in the denominator and are excluded from the on-time count and median save time. The median uses only positive save times and includes the sample size.
+
+The final check considers only the last two runs. `PASS` requires at least 24/30 combined passes and 15/18 engineering passes **in each run**. Revision, build, model and thinking level must be recorded, constant and identical across both runs. The suites must be distinct, marked `repeat=0` and contain no questions seen earlier in the supplied reports. The script can verify only the recorded settings and questions. The example returns `NOT CONFIRMED`. It also checks for identical project contents and repeated questions after Unicode normalization and case folding. It cannot identify paraphrases.

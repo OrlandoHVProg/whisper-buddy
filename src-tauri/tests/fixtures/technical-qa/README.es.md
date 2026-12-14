@@ -25,3 +25,18 @@ Las baterías adicionales como `fresh` llevan los mismos cinco archivos, `a.json
 ## Verificar las puntuaciones publicadas
 
 Ejecuta `python3 -B "$QA/score.py" --allow-incomplete` desde la raíz para cotejar el [CSV](../../../../docs/gemini-0.1.50.csv) con los casos congelados y los intervalos citados. Una respuesta truncada no supera la prueba conjunta. El programa conserva el dictamen registrado sobre el contenido y recalcula los aciertos combinados y de ingeniería exigiendo menos de 5000 ms en cada medición disponible de respuesta completa. Puedes indicar la ruta a otro CSV. Omite `--allow-incomplete` para rechazar series con filas pendientes al final. Una serie incompleta no puede superar el control.
+
+## Comparar series consecutivas
+
+Desde la raíz, indica los CSV en orden de ejecución. Cada serie debe ocupar un bloque continuo de 30 filas. El segundo comando prueba los límites con datos sintéticos.
+
+```sh
+QA=src-tauri/tests/fixtures/technical-qa
+python3 -B "$QA/compare.py" docs/gemini-atlas-0.1.59.csv docs/gemini-boreal-0.1.60.csv \
+  docs/gemini-delta-0.1.61.csv docs/gemini-estela-0.1.62.csv
+python3 -B "$QA/test_compare.py"
+```
+
+`compare.py` valida cada CSV con `score.py` y conserva los dictámenes originales. Muestra los aciertos con citas, las respuestas en plazo, los aciertos conjuntos y los de ingeniería que cumplen ambos criterios. Para entrar en plazo, los relojes interno y de Enviar a guardado deben registrar entre 1 y 4.999 ms cada uno. Los errores de servicio cuentan en el denominador y se excluyen del recuento en plazo y de la mediana de guardado. La mediana incluye solo tiempos positivos observados y muestra el número de casos.
+
+El aviso final solo evalúa las dos últimas series. `PASS` exige al menos 24/30 aciertos conjuntos y 15/18 en ingeniería **en cada una**. Deben coincidir la revisión, versión, modelo y nivel de razonamiento, todos registrados y constantes. Se requieren dos baterías distintas con `repeat=0` y preguntas que no hayan aparecido antes en los archivos indicados. El programa solo puede comprobar las preguntas y la configuración documentadas. La comparación de ejemplo devuelve `NOT CONFIRMED`. También compara el contenido completo de cada proyecto y las preguntas normalizadas sin distinguir mayúsculas. No detecta paráfrasis.
