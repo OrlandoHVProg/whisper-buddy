@@ -294,6 +294,11 @@ impl Requests {
         let system = body["systemInstruction"]["parts"][0]["text"]
             .as_str()
             .unwrap();
+        // Only available in this test, whose sources come exclusively
+        // from the hash-checked synthetic corpus.
+        if std::env::var_os("WB_AUDIT_SYNTHETIC").is_some() {
+            eprintln!("synthetic_body {} {body}", case.id);
+        }
         let bytes = body.to_string().len();
         for (name, value) in [
             ("body_bytes", bytes),

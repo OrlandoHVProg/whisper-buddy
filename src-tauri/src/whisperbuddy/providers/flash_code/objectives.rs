@@ -568,6 +568,8 @@ fn construction(words: &[&str], i: usize) -> bool {
         "rule"
             | "regla"
             | "formula"
+            | "expression"
+            | "expresion"
             | "calculation"
             | "calculo"
             | "transformation"
@@ -967,6 +969,8 @@ mod tests {
     #[test]
     fn verification_complements_a_requested_revision() {
         for request in [
+            "Write a minimal expression implementing both bounds and verify the outputs.",
+            "Escribe una expresión general y una prueba de integración.",
             "Give a revised expression and a unit test for negative inputs.",
             "Dame una regla corregida con una prueba de integración.",
             "How should it handle expired entries, and which test would catch duplicates?",

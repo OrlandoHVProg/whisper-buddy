@@ -3088,7 +3088,7 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     assert!(code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
     let compact = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
     assert!(compact.get("responseJsonSchema").is_none());
-    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "LOW");
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");

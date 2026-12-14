@@ -41,11 +41,67 @@ impl Parser<'_> {
         }
     }
 
+    // No dispatch to a repository function. For rounding, accept a
+    // quotient of two atoms only. Parentheses can group their operands.
+    fn math(&mut self, depth: u8) -> Option<Scalar> {
+        let (op, tail) = self.rest.split_once('(')?;
+        let op = op.trim();
+        self.rest = tail;
+        if matches!(op, "max" | "min" | "abs") {
+            let a = self.value(0, depth + 1)?.number()?;
+            let n = if op == "abs" {
+                a.checked_abs()?
+            } else {
+                if !self.take(",") {
+                    return None;
+                }
+                let b = self.value(0, depth + 1)?.number()?;
+                if op == "min" {
+                    a.min(b)
+                } else {
+                    a.max(b)
+                }
+            };
+            return self.take(")").then_some(Scalar::Int(n));
+        }
+        if !matches!(op, "floor" | "ceil" | "trunc" | "round") {
+            return None;
+        }
+        let a = self.value(7, depth + 1)?.number()?;
+        if !self.take("/") {
+            return None;
+        }
+        let b = self.value(7, depth + 1)?.number()?;
+        if b == 0 || !self.take(")") {
+            return None;
+        }
+        let x = a as f64 / b as f64;
+        let rounded = match op {
+            "floor" => x.floor(),
+            "ceil" => x.ceil(),
+            "trunc" => x.trunc(),
+            // JavaScript half ties go towards positive infinity.
+            _ if x - x.floor() >= 0.5 => x.ceil(),
+            _ => x.floor(),
+        };
+        if rounded == 0.0 && x.is_sign_negative() {
+            return None;
+        }
+        Some(Scalar::Int(rounded as i64))
+    }
+
     fn value(&mut self, min: u8, depth: u8) -> Option<Scalar> {
         if depth > 16 {
             return None;
         }
-        let mut left = if self.take("(") {
+        let mut left = if self.take("Math.") {
+            self.math(depth)?
+        } else if self.take("!") {
+            let Scalar::Bool(b) = self.value(7, depth + 1)? else {
+                return None;
+            };
+            Scalar::Bool(!b)
+        } else if self.take("(") {
             let v = self.value(0, depth + 1)?;
             self.take(")").then_some(v)?
         } else {
@@ -66,24 +122,26 @@ impl Parser<'_> {
                     ),
                 }
             } else if self.take("-") {
-                Scalar::Int(-self.value(5, depth + 1)?.number()?)
+                Scalar::Int(-self.value(7, depth + 1)?.number()?)
             } else {
                 return None;
             }
         };
         loop {
             let Some((op, priority)) = [
-                ("===", 2),
-                ("!==", 2),
-                ("<=", 2),
-                (">=", 2),
-                ("<", 2),
-                (">", 2),
-                ("+", 3),
-                ("-", 3),
-                ("*", 4),
-                ("/", 4),
-                ("%", 4),
+                ("||", 1),
+                ("&&", 2),
+                ("===", 3),
+                ("!==", 3),
+                ("<=", 4),
+                (">=", 4),
+                ("<", 4),
+                (">", 4),
+                ("+", 5),
+                ("-", 5),
+                ("*", 6),
+                ("/", 6),
+                ("%", 6),
             ]
             .into_iter()
             .find(|(op, _)| self.rest.trim_start().starts_with(op)) else {
@@ -94,6 +152,13 @@ impl Parser<'_> {
             }
             self.take(op);
             let right = self.value(priority + 1, depth + 1)?;
+            if matches!(op, "&&" | "||") {
+                let (Scalar::Bool(x), Scalar::Bool(y)) = (left, right) else {
+                    return None;
+                };
+                left = Scalar::Bool(if op == "&&" { x && y } else { x || y });
+                continue;
+            }
             let (x, y) = (left.number()?, right.number()?);
             left = match op {
                 "===" => Scalar::Bool(x == y),
@@ -158,7 +223,7 @@ fn identifier(s: &str) -> bool {
 const MAX_PARAMS: usize = 3;
 
 // Only a full JS/TS function with one to three numeric parameters and one
-// return statement. No coercions, floating point, side effects or calls.
+// return statement. Only integer results, booleans and whitelisted Math operations.
 fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
     let path = source["file"]["path"].as_str()?;
     let ts = path.ends_with(".ts");
@@ -185,6 +250,8 @@ fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
         };
         if names.len() == MAX_PARAMS
             || !identifier(param)
+            || param == "Math"
+            || name == "Math"
             || param == name
             || names.contains(&param)
         {
@@ -312,6 +379,210 @@ pub(super) fn add_examples(evidence: &mut Value) {
     }
 }
 
+// Only infer a contiguous list for one named, single-argument function.
+// Never split a decimal comma, a date, an interval or a literal array.
+fn series(q: &str, name: &str) -> Option<Vec<i64>> {
+    let q = q.replace('`', " ");
+    if q.contains(['[', ']', '(', ')', '%', '/', '\\', '#', '$', '=', ':'])
+        || !q
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|w| w == name)
+    {
+        return None;
+    }
+    let numeric = |c: char| c.is_ascii_digit();
+    let mut start = q.find(numeric)?;
+    if q[..start].ends_with('-') {
+        start -= 1;
+    }
+    let prefix = q[..start].trim_end();
+    let marker = prefix.split_whitespace().next_back()?.to_ascii_lowercase();
+    if !matches!(
+        marker.as_str(),
+        "para"
+            | "con"
+            | "for"
+            | "at"
+            | "with"
+            | "on"
+            | "inputs"
+            | "values"
+            | "valores"
+            | "entradas"
+            | "de"
+            | "of"
+    ) {
+        return None;
+    }
+    let end = q.rfind(numeric)? + 1;
+    if q[end..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '+' | '-')) {
+        return None;
+    }
+    let mut items = Vec::new();
+    let mut rest = &q[start..end];
+    loop {
+        let digits = rest.strip_prefix('-').unwrap_or(rest);
+        let width = digits.bytes().take_while(u8::is_ascii_digit).count();
+        let size = rest.len() - digits.len() + width;
+        items.push(integer(&rest[..size])?);
+        if items.len() > 6 {
+            return None;
+        }
+        rest = &rest[size..];
+        if rest.is_empty() {
+            break;
+        }
+        let more = rest.strip_prefix(", ").or_else(|| rest.strip_prefix("; "));
+        rest = more.or_else(|| rest.strip_prefix(' '))?.trim_start();
+        let joined = rest
+            .strip_prefix("y ")
+            .or_else(|| rest.strip_prefix("and "));
+        if more.is_none() && joined.is_none() {
+            return None;
+        }
+        rest = joined.unwrap_or(rest);
+    }
+    (items.len() >= 2).then_some(items)
+}
+
+// Bind positional tuples only as a complete list, without other numeric
+// quantities or embedded calls. A single tuple can be a range or coordinate.
+fn input_rows(q: &str, name: &str, arity: usize) -> Option<Vec<Vec<i64>>> {
+    if arity == 1 {
+        return Some(series(q, name)?.into_iter().map(|n| vec![n]).collect());
+    }
+    let q = q.replace('`', " ");
+    if q.contains(['[', ']', '%', '$', '#', '/', '=', '\\', ':'])
+        || !q
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|w| w == name)
+    {
+        return None;
+    }
+    let (prefix, mut rest) = q.split_once('(')?;
+    if prefix.contains(|c: char| c.is_ascii_digit() || c == ')')
+        || !matches!(
+            prefix
+                .split_whitespace()
+                .next_back()?
+                .to_ascii_lowercase()
+                .as_str(),
+            "con" | "para" | "on" | "for" | "at" | "with" | "inputs" | "entradas"
+        )
+    {
+        return None;
+    }
+    let mut rows = Vec::new();
+    loop {
+        let (row, tail) = rest.split_once(')')?;
+        let args = arguments(row)?;
+        if args.len() != arity || rows.len() >= 6 {
+            return None;
+        }
+        rows.push(args);
+        let Some((sep, next)) = tail.split_once('(') else {
+            return (rows.len() >= 2 && !tail.contains(|c: char| c.is_ascii_digit() || c == ')'))
+                .then_some(rows);
+        };
+        if !matches!(sep.trim(), "," | ";" | "y" | "and" | ", and") {
+            return None;
+        }
+        rest = next;
+    }
+}
+
+// These are conditional examples, not evidence that the author intended
+// a given argument. Keep them separate from literal calls.
+pub(super) fn add_series(evidence: &mut Value) {
+    let Some(q) = evidence["question"].as_str().map(str::to_owned) else {
+        return;
+    };
+    let Some(src) = evidence["sources"].as_array_mut() else {
+        return;
+    };
+    let names = src
+        .iter()
+        .filter(|s| s["kind"] == "git")
+        .filter_map(|s| s["text"].as_str())
+        .flat_map(declared_names)
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut candidates = Vec::new();
+    for (index, s) in src.iter().enumerate().filter(|(_, s)| s["kind"] == "git") {
+        let Some((name, params, body)) = function(s) else {
+            continue;
+        };
+        if s.get("checked_examples").is_some()
+            || names.iter().filter(|n| n.as_str() == name).count() != 1
+        {
+            continue;
+        }
+        let Some(inputs) = input_rows(&q, name, params.len()) else {
+            continue;
+        };
+        let values = inputs
+            .into_iter()
+            .map(|args| {
+                let bindings: Vec<_> = params.iter().copied().zip(args.iter().copied()).collect();
+                let x = eval(body, &bindings)?;
+                Some(json!({"call":call_label(name,&args),"result":x.label()}))
+            })
+            .collect::<Option<Vec<_>>>();
+        if let Some(v) = values {
+            candidates.push((index, v));
+        }
+    }
+    if candidates.len() == 1 {
+        let (i, v) = candidates.remove(0);
+        src[i]["input_series"] = json!(v);
+    }
+}
+
+// Check a single replacement returned by the model. Never run model or
+// repository code: only the bounded scalar grammar above can produce a row.
+pub(super) fn replay(source: &Value, answer: &str) -> Option<String> {
+    let (name, params, original) = function(source)?;
+    if answer.contains("``") || answer.contains("\\`") || answer.matches('`').count() % 2 != 0 {
+        return None;
+    }
+    let mut expressions = answer
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter_map(|s| s.trim().strip_prefix("return "));
+    let first = expressions.next()?;
+    if expressions.next().is_some() || first.contains(['\n', '\r', '\u{2028}', '\u{2029}']) {
+        return None;
+    }
+    let replacement = first.trim().strip_suffix(';')?.trim();
+    if replacement == original.trim() {
+        return None;
+    }
+    let mut rows = Vec::new();
+    let examples = source["input_series"]
+        .as_array()
+        .or_else(|| source["checked_examples"].as_array())?;
+    for c in examples {
+        let call = c["call"].as_str()?;
+        let inputs = arguments(
+            call.strip_prefix(name)?
+                .strip_prefix('(')?
+                .strip_suffix(')')?,
+        )?;
+        if inputs.len() != params.len() || call_label(name, &inputs) != call {
+            return None;
+        }
+        let bindings: Vec<_> = params.iter().copied().zip(inputs).collect();
+        let now = eval(original, &bindings)?;
+        let then = eval(replacement, &bindings)?;
+        if now.label() != c["result"].as_str()? {
+            return None;
+        }
+        rows.push(format!("`{call}`  `{}` → `{}`", now.label(), then.label()));
+    }
+    (!rows.is_empty()).then(|| rows.join("  \n"))
+}
+
 fn scalar_label(s: &str) -> Option<Scalar> {
     match s.trim() {
         "true" | "verdadero" => Some(Scalar::Bool(true)),
@@ -408,6 +679,116 @@ pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tuple_examples_are_positional_and_all_or_nothing() {
+        let src = json!({"kind":"git","text":"function cost(a,b) { return Math.ceil((b-a)/3); }","file":{"path":"cost.js"}});
+        let mut e = json!({"question":"Trace cost for (1, 4), (0, 7) and (5, 6).","sources":[src]});
+        add_series(&mut e);
+        let v = &e["sources"][0]["input_series"];
+        assert_eq!(v[0], json!({"call":"cost(1,4)","result":"1"}));
+        assert_eq!(v[1]["result"], "3");
+        assert_eq!(v[2]["result"], "1");
+        for bad in [
+            "cost for (0, 2)",
+            "cost for (0, 1) and (2, 3, 4)",
+            "cost for (0, 1) and other(3, 9)",
+            "cost for (0, 1) and (3, 9) in 2024",
+            "cost for (0, 1) and (3, f())",
+        ] {
+            assert!(input_rows(bad, "cost", 2).is_none());
+        }
+    }
+
+    #[test]
+    fn replay_needs_one_complete_replacement_and_matching_original() {
+        let mut source = json!({"file":{"path":"fee.js"},"text":"function fee(t) { return t+1; }",
+            "checked_examples":[{"call":"fee(3)","result":"4"}]});
+        assert!(replay(&source, "Fix `return t*2;`")
+            .unwrap()
+            .contains("`4` → `6`"));
+        for bad in [
+            "`return t+1;`",
+            "`return t*2;",
+            "`return t*2;` or `return t*3;`",
+            "```return t*2;```",
+            "`return helper(t);`",
+            "`return \nt*2;`",
+            "`return t/0;`",
+        ] {
+            assert_eq!(replay(&source, bad), None, "{bad}");
+        }
+        source["checked_examples"][0]["result"] = json!("3");
+        assert!(replay(&source, "`return t*2;`").is_none());
+    }
+
+    #[test]
+    fn integer_series_are_conditional_and_reject_mixed_quantities() {
+        let q = "¿Qué devuelve carga para -4, 0 y 19 minutos?";
+        assert_eq!(series(q, "carga").unwrap(), [-4, 0, 19]);
+        assert_eq!(
+            series("Check load for 2, 5, and 7.", "load").unwrap(),
+            [2, 5, 7]
+        );
+        for q in [
+            "load of 1,25",
+            "load at 10:30",
+            "load with [3, 5]",
+            "load at 2025-11-10",
+            "load with 12 users and 4 requests",
+            "load with 1, 2, 3, 4, 5, 6, 7",
+            "unload for 3 and 4",
+            "load at 1.5 and 2.5",
+        ] {
+            assert_eq!(series(q, "load"), None, "{q}");
+        }
+        let src = json!({"kind":"git","text":"function carga(t:number) { return Math.max(0, Math.ceil(t/5)); }","file":{"path":"a.ts"}});
+        let mut e = json!({"question":q,"sources":[src]});
+        add_series(&mut e);
+        // Math.ceil(-4/5) is negative zero. Partial lists are unsafe.
+        assert!(e["sources"][0].get("input_series").is_none());
+        let q = "¿Qué devuelve carga para -6, 0 y 19 minutos?";
+        e["question"] = json!(q);
+        add_series(&mut e);
+        assert_eq!(
+            e["sources"][0]["input_series"][2],
+            json!({"call":"carga(19)","result":"4"})
+        );
+        assert!(e["sources"][0].get("checked_examples").is_none());
+        let mut ambiguous = json!({"question":q,"sources":[src,src]});
+        add_series(&mut ambiguous);
+        assert!(ambiguous["sources"][0].get("input_series").is_none());
+    }
+
+    #[test]
+    fn only_supported_math_and_boolean_operators_are_folded() {
+        for (expr, n) in [
+            ("Math.floor(-9/4)", -3),
+            ("Math.ceil(-9/4)", -2),
+            ("Math.round(-5/2)", -2),
+            ("Math.trunc(23/8)", 2),
+            ("Math.abs(-5)", 5),
+            ("Math.min(18, Math.ceil((12+5)/4))", 5),
+        ] {
+            assert_eq!(eval(expr, &[]), Some(Scalar::Int(n)), "{expr}");
+        }
+        assert_eq!(
+            eval("4 < 8 || 3 < 1 && false", &[]),
+            Some(Scalar::Bool(true))
+        );
+        for e in [
+            "Math.random()",
+            "Math.floor(4/0)",
+            "Math.ceil(1/2*3)",
+            "Math.round(f(3)/7)",
+            "Math.abs(1,2)",
+            "true || 1",
+            "3 && 1",
+            "Math.round(-1/4)",
+        ] {
+            assert_eq!(eval(e, &[]), None, "{e}");
+        }
+    }
+
     #[test]
     fn integer_precedence_bounds_and_unsupported_operations() {
         assert_eq!(eval("4+2*3", &[]), Some(Scalar::Int(10)));

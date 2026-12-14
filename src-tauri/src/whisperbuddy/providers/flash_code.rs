@@ -997,16 +997,16 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         Some("js" | "ts" | "jsx" | "tsx" | "cjs" | "mjs" | "mts" | "cts")
     ) {
         if code.contains("??") {
-            hints.push("JS ?? uses the fallback only for null or undefined. Test false, zero and empty strings separately.");
+            hints.push("JS ?? uses the fallback only for null or undefined.");
         }
         if code.contains(".splice(") {
-            hints.push("splice mutates its receiver. Recompute indices on the changed sequence after every removal.");
+            hints.push("splice mutates its receiver, shifting later indices. It returns the removed elements.");
         }
         if code.contains(".fill(") {
             hints.push("Array.fill reuses the same value at each index, including object references. Track mutations through aliases.");
         }
         if code.contains("||") || code.contains("&&") {
-            hints.push("Substitute booleans per case. Evaluate parentheses, !, && then ||. Example: true && (true || false) is true.");
+            hints.push("Substitute booleans per case. Evaluate parentheses, !, && then ||.");
         }
         if code.contains("new Set")
             || code.contains("new Map")
@@ -1030,7 +1030,7 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
             hints.push("Trace operands before rounding. Check signs, per-group vs total, offsets and remainder against the original units.");
         }
         if code.contains(".slice(") || code.contains(".substring(") {
-            hints.push("Use zero-based positions. End is exclusive. For strings count UTF-16 code units. Trace exactly what the prefix and suffix retain.");
+            hints.push("Use zero-based positions. End is exclusive. Only string positions count UTF-16 code units.");
         }
         if code.contains(" % ") {
             hints.push("JS remainder has the sign of the dividend. A negative array key does not count from the end.");
@@ -1038,7 +1038,20 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         if code.contains("break;") || code.contains("continue;") {
             hints.push("Trace loop state in order. A break exits its target, a continue skips the rest of the iteration.");
         }
-        if code.contains(".length") && (code.contains("string") || code.contains("String(")) {
+        // A parameter typed string[] is an array, even though its element
+        // type happens to contain the word "string".
+        let string_length = code.match_indices(".length").any(|(i, _)| {
+            let prefix=&code[..i];
+            let receiver=prefix.rsplit(|c:char| !c.is_alphanumeric() && c!='_' && c!='$').next().unwrap_or("");
+            if receiver.is_empty() {return false;}
+            prefix.match_indices(receiver).any(|(j,_)| {
+                !prefix[..j].ends_with(|c:char| c.is_alphanumeric() || matches!(c,'_'|'$'))
+                    && prefix[j+receiver.len()..].trim_start().strip_prefix(':')
+                    .and_then(|v|v.trim_start().strip_prefix("string"))
+                    .is_some_and(|v|v.trim_start().starts_with([',',')',';','=']))
+            })
+        });
+        if string_length {
             hints.push("For JS strings, length counts UTF-16 code units. Distinguish code points and grapheme clusters.");
         }
         if code.contains(".normalize(") || code.contains(".toLowerCase(") {
@@ -1444,6 +1457,13 @@ mod tests {
         ] {
             assert!(execution_checks("a.ts", src).join(" ").contains(hint));
             assert!(execution_checks("a.rs", src).is_empty());
+        }
+    }
+
+    #[test]
+    fn element_types_do_not_turn_array_lengths_into_string_lengths() {
+        for code in ["function n(tags:string[]){return tags.length}", "function n(s:string,data:number[]) {return data.length}"] {
+            assert!(execution_checks("a.ts",code).is_empty());
         }
     }
 
