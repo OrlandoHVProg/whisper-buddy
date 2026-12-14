@@ -5,12 +5,14 @@ import ReactMarkdown from "react-markdown";
 import { isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { ExportSnapshot, Screenshot, ReminderReference } from "./api";
+import type { ExportSnapshot, FileFocus, Screenshot, ReminderReference } from "./api";
 import { ArrowLeft, Bookmark, CalendarDays, CalendarPlus, ChevronRight, Circle, Clipboard, ExternalLink, FileText, FolderDown, FolderOpen, ListChecks, Maximize2, MessageSquare, MessageSquareReply, Play, Plus, Search, Send, Settings2, Shield, Square, SquarePen, Trash2, X } from "lucide-react";
 import { commands, on, type Answer, type CalendarEvent, type Caption, type CaptionEvent, type CaptureOptions, type CaptureStatus, type Device, type Download, type Exports, type GeminiAccess, type LocalGeminiStatus, type LocalSourceKind, type Meeting, type MeetingOptions, type MeetingRecord, type Provider, type ResolvedCitation, type ResponseLength, type Review, type Segment, type Source, type ScreenshotInfo } from "./api";
 import { AutoAnswer, autoAnswerClock } from "./autoAnswer";
 import { assistanceRoute, holdQuestion, replyTarget, turnInstruction, type DeferredTurn, type TurnAction, type Unattended } from "./liveAssistance";
 import { AnswerText } from "./AnswerText";
+import { ConsultedFiles, NextQuestionFiles } from "./ConsultedFiles";
+import { eligibleSource, focusForQuestion, updateFileFocus, type FocusOption } from "./fileFocus";
 import { PinAnswer } from "./PinnedAnswers";
 import { BrandIcon } from "./BrandIcon";
 import { WhisperDevLink } from "./WhisperDevLink";
@@ -168,6 +170,7 @@ interface Suggestion {
   error?: string;
   pending: boolean;
   arrived?: boolean;
+  usedFileFocus?: boolean;
   retryContext?: { question: string; focusSegmentId?: string; focusedQuestion?: boolean; turnAction?: "clarify" | "compare"; previousReplyId?: string; retryOf?: string };
 }
 
@@ -260,6 +263,7 @@ export function Workspace() {
   });
   const [muted, setMuted] = useState(false);
   const [question, setQuestion] = useState("");
+  const [fileChoices, setFileChoices] = useState<FileFocus[]>([]);
   const [drafts, setDrafts] = useState<Suggestion[]>([]);
   const [readingFrom, setReadingFrom] = useState<string>();
   const [unattended, setUnattended] = useState<Unattended[]>([]);
@@ -353,6 +357,15 @@ export function Workspace() {
   const audioConsent = Boolean(selected && meetingOptions.audioConsent && failedAudioGrant === undefined);
   const auto = Boolean(selected && !record?.meeting.endedAt && meetingOptions.autoAnswer);
   const { sources: localSources, listError: localSourceError } = useMeetingLocalSources(selected, sourceRevision, modal === "local-sources");
+  const focusSources = localSourceError ? undefined : localSources;
+  const canFocusFiles = provider === "gemini_flash" && responseLength === "standard"
+    && (!responseModel?.trim() || responseModel.trim() === modelDefaults.gemini_flash) && record?.meeting.brief == null;
+  const filesBlocked = fileChoices.length > 0 && (!canFocusFiles || fileChoices.some((entry) => !eligibleSource(entry, focusSources)));
+  useEffect(() => { setFileChoices([]); }, [selected, provider, responseModel, responseLength, sourceRevision]);
+  function chooseFile(file: Pick<FileFocus, "sourceId" | "path">, option: FocusOption) {
+    if (option !== "normal" && (!canFocusFiles || !eligibleSource(file, focusSources))) return;
+    setFileChoices((current) => updateFileFocus(current, file, option));
+  }
   const localSourceCount = localSources && !localSourceError ? countLocalSources(localSources) : undefined;
   const attachmentCount = record && localSourceCount !== undefined && screenshots !== undefined
     ? record.documents.length + localSourceCount + screenshots.length
@@ -730,6 +743,7 @@ export function Workspace() {
     if (request.current) void commands.cancel(request.current.id).catch(() => {});
     request.current = undefined;
     currentId.current = meeting.id;
+    setFileChoices([]);
     setCaptions({}); setDrafts([]); liveTracks.reset(); setFocus(undefined); setQuery(""); setBottom(true);
     setCitationReturn(undefined); setHistoryAssistant(false);
     // What was chosen while preparing the meeting applies again when it is reopened.
@@ -1232,6 +1246,8 @@ export function Workspace() {
       if (automatic) automaton.current?.settled();
       return false;
     }
+    const fileFocus = focusForQuestion(fileChoices, { automatic, focusSegmentId, retry: Boolean(retryOf), action });
+    if (fileFocus && filesBlocked) return false;
     if (missingConsent) {
       if (automatic) automaton.current?.settled();
       else {
@@ -1273,17 +1289,18 @@ export function Workspace() {
       focusSegmentId,
       focusedQuestion: Boolean(focusSegmentId && (automatic || action !== "reply" || retryOf?.retryContext?.focusedQuestion)),
       turnAction: retryOf?.retryContext?.turnAction ?? (action === "reply" ? undefined : action),
-      previousReplyId: automatic || action !== "reply" ? undefined : retryOf ? retryOf.retryContext?.previousReplyId : drafts.find((draft) =>
+      previousReplyId: fileFocus || automatic || action !== "reply" ? undefined : retryOf ? retryOf.retryContext?.previousReplyId : drafts.find((draft) =>
         draft.answer?.proposal && !draft.sourceChanged && draft.answer.provider === provider)?.id,
       retryOf: retryOf?.answer?.automaticOutcome === "unanswered" ? retryOf.id : retryOf?.retryContext?.retryOf,
     };
     request.current = { id, automatic, focusSegmentId, text };
+    if (fileFocus) setFileChoices([]);
     setDrafts((previous) => [
-      { id, question: text.trim(), automatic, focusSegmentId, reply: Boolean(focusSegmentId), text: "", pending: true, retryContext },
+      { id, question: text.trim(), automatic, focusSegmentId, reply: Boolean(focusSegmentId), text: "", pending: true, retryContext, usedFileFocus: Boolean(fileFocus) },
       ...previous.filter((draft) => draft.id !== retryOf?.id || draft.answer?.automaticOutcome === "unanswered"),
     ]);
     if (retryOf) focusSuggestion(id);
-    void commands.ask({ requestId: id, meetingId: selected, provider, model: responseModel, question: requestQuestion, audioConsent, focusSegmentId, focusedQuestion: retryContext.focusedQuestion || undefined, turnAction: retryContext.turnAction, automatic: automatic || undefined, previousReplyId: retryContext.previousReplyId, responseLength, retryOf: retryContext.retryOf }).then((answer) => {
+    void commands.ask({ requestId: id, meetingId: selected, provider, model: responseModel, question: requestQuestion, audioConsent, focusSegmentId, focusedQuestion: retryContext.focusedQuestion || undefined, turnAction: retryContext.turnAction, automatic: automatic || undefined, previousReplyId: retryContext.previousReplyId, responseLength, retryOf: retryContext.retryOf, fileFocus }).then((answer) => {
       if (request.current?.id === id) {
         if (providerUnavailable) setProviderCheckAttempt((value) => value + 1);
         const unanswered = answer.automaticOutcome === "unanswered";
@@ -1952,12 +1969,22 @@ export function Workspace() {
                   {draft.answer.contextByKind && <div className="suggestion-meta">{sentContext(draft.answer.contextByKind, t)}</div>}
                   {draft.answer.localSearchTimedOut && <div className="suggestion-meta">{t("Se agotó el tiempo para parte de la búsqueda local.", "Part of the local search timed out.")}</div>}
                   {draft.answer.localSearchFailed && <div className="suggestion-meta">{t("No se pudo consultar parte del índice local.", "Part of the local index was unavailable.")}</div>}
+                  {draft.answer.consultedFiles?.length ? <ConsultedFiles files={draft.answer.consultedFiles}
+                    sources={focusSources} choices={fileChoices} onChange={chooseFile}
+                    editable={canFocusFiles && !compact && !draft.sourceChanged && !savingOptions} /> : null}
                 </details>}
                 {completedRetry && <button type="button" onClick={() => {
                   setReadingFrom(drafts[0]?.id);
                   focusSuggestion(completedRetry);
                 }}>{t("Ver respuesta", "View answer")}</button>}
-                {!completedRetry && draft.retryContext && (unanswered || (draft.error && (draft.automatic || draft === latestManualSuggestion))) && <button type="button" onClick={() => {
+                {draft.error && draft.usedFileFocus && draft === latestManualSuggestion && <>
+                  <p className="suggestion-warning">{t("Vuelve a elegir los archivos en Detalles de una respuesta anterior antes de enviar.", "Select files again in the Details of an earlier answer before sending.")}</p>
+                  {!compact && !question && <button type="button" onClick={() => {
+                    setQuestion(draft.question);
+                    assistantQuestion.current?.focus();
+                  }}>{t("Editar pregunta", "Edit question")}</button>}
+                </>}
+                {!completedRetry && draft.retryContext && !draft.usedFileFocus && (unanswered || (draft.error && (draft.automatic || draft === latestManualSuggestion))) && <button type="button" onClick={() => {
                   submit(draft.question, false, draft.retryContext?.focusSegmentId, draft);
                 }}>{t("Reintentar", "Retry")}</button>}
                 {draft.error && draft.retryContext && (draft.automatic || draft === latestManualSuggestion) &&
@@ -1985,11 +2012,13 @@ export function Workspace() {
                 }}>{readingIndex >= 0 ? t("Volver a la actual", "Back to latest") : t(`Anteriores · ${drafts.length - 1}`, `Earlier · ${drafts.length - 1}`)}</button>}
             </div>
             <div className="assistant-footer">
+            {!compact && <NextQuestionFiles choices={fileChoices} sources={focusSources} onChange={chooseFile} blocked={filesBlocked}
+              onClear={() => { setFileChoices([]); assistantQuestion.current?.focus(); }} />}
             {compact ? <div className="floating-compose">
               <button type="button" aria-label={t("Escribir en vista completa", "Type in the full window")} title={t("Escribir en vista completa", "Type in the full window")} onClick={() => expandForInput("assistant")}><Maximize2 size={14} aria-hidden="true" /> {t("Escribir", "Type")}</button>
             </div> : <form className="ask" onSubmit={(event) => { event.preventDefault(); if (submit(question)) setQuestion(""); }}>
               <input ref={assistantQuestion} value={question} onChange={(event) => setQuestion(event.target.value)} aria-label={t("Pregunta para el asistente", "Question for the assistant")} placeholder={t("Escribe una pregunta…", "Enter a question…")} required />
-              <button type="submit" className="primary icon-button" aria-label={t("Enviar pregunta", "Send question")} disabled={!question.trim() || savingOptions}><Send size={17} aria-hidden="true" /></button>
+              <button type="submit" className="primary icon-button" aria-label={t("Enviar pregunta", "Send question")} disabled={!question.trim() || savingOptions || filesBlocked}><Send size={17} aria-hidden="true" /></button>
             </form>}
             <details className="documents" name="assistant-disclosures" onKeyDown={dismissDisclosure}><summary><FileText size={15} aria-hidden="true" /> {t("Fuentes y adjuntos", "Sources and attachments")} {attachmentCount !== undefined && <span>{attachmentCount}</span>}</summary>
               <div className="attachment-options">

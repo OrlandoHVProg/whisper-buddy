@@ -255,3 +255,26 @@ async fn retry_budget_and_terminal_errors_are_enforced() {
     assert_eq!(failure.retries, 2);
     assert_eq!(attempts, 3);
 }
+
+#[tokio::test]
+async fn quick_code_never_spends_an_attempt_on_a_late_retry_or_a_rate_limit() {
+    assert!(code_retry_fits(Duration::from_millis(300), Duration::from_millis(500)));
+    assert!(!code_retry_fits(Duration::from_millis(408), Duration::from_millis(500)));
+    for (code, elapsed, count) in [(429,0,1), (503,980,1), (503,0,2)] {
+        let mut timing = TextTiming {quick_code:true, ..Default::default()};
+        let mut sent = 0;
+        let failure = send_text_with_transport(
+            request(), Provider::GeminiFlash, |_| {},
+            Instant::now()-Duration::from_millis(elapsed),
+            &mut timing, || true, |_| {
+                sent += 1;
+                let mut r = status(code);
+                r.headers_mut().insert(reqwest::header::RETRY_AFTER, "0".parse().unwrap());
+                std::future::ready(Ok(r))
+            }
+        ).await.err().unwrap();
+        assert_eq!(sent, count);
+        assert_eq!(timing.attempts.len(), count);
+        assert_eq!(failure.retries, count-1);
+    }
+}

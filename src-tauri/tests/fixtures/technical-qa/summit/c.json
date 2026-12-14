@@ -1,0 +1,235 @@
+{
+  "files": {
+    "repo/escena/fundido.ts": "export function nivelDeFundido(inicio: number, final: number, ms: number, duracion: number) {\n  return inicio + (final - inicio) * (ms / duracion);\n}\n",
+    "repo/stage/runs.ts": "type Cue = { scene: string; number: number; enabled: boolean };\n\nexport function nextCue(cues: Cue[], scene: string, last: number) {\n  return cues.find(c => c.scene === scene && c.number > last)?.number;\n}\n",
+    "repo/escena/cambios.ts": "type Cambio = { canal: string; nivel: number };\n\nexport function aplicarCambios(base: Record<string, number>, cambios: Cambio[]) {\n  const salida = { ...base };\n  for (const c of cambios) salida[c.canal] += c.nivel;\n  return salida;\n}\n",
+    "repo/stage/overlap.ts": "type Block = { room: string; start: number; end: number };\n\nexport function overlaps(a: Block, b: Block) {\n  return a.start <= b.end && b.start <= a.end;\n}\n",
+    "repo/ensayo/pista.ts": "import { compasEnMs } from './tempo';\n\nexport function esperaDePista(compases: number, pulsosPorMinuto: number, pulsosPorCompas: number) {\n  return compases * compasEnMs(pulsosPorMinuto, pulsosPorCompas);\n}\n",
+    "repo/ensayo/tempo.ts": "export function compasEnMs(bpm: number, pulsos: number) {\n  return Math.round(60000 / bpm) * pulsos;\n}\n",
+    "repo/stage/preset.ts": "type Preset = { title: string; levels: number[] };\n\nexport function duplicatePreset(source: Preset) {\n  return { ...source, title: source.title + ' copy' };\n}\n",
+    "repo/escena/duracion.ts": "type Pie = { arranque: number; pausa: number; duracion: number; activo: boolean };\n\n// Todos los tiempos se expresan en segundos desde el comienzo de la escena.\nexport function finDeEscena(pies: Pie[]) {\n  return Math.max(0, ...pies.filter(p => p.activo).map(p => p.arranque + p.pausa + p.duracion));\n}\n",
+    "repo/stage/timing.ts": "import { ticksPerSecond } from './clock';\n\nexport function cueTick(ms: number) {\n  return Math.floor(ms * ticksPerSecond / 1000);\n}\n",
+    "repo/stage/clock.ts": "export const ticksPerSecond = 25;\n",
+    "repo/ensayo/descanso.ts": "export function mostrarDescanso(minutos: number, general: boolean) {\n  return minutos > 75 || general;\n}\n",
+    "repo/stage/blackout.ts": "type Light = { id: string; group: 'set' | 'aisle'; level: number };\n\nexport function blackout(lights: Light[]) {\n  return lights.map(light => light.group === 'aisle' ? light : { ...light, level: 0 });\n}\n",
+    "notes/criterios/fundido.md": "# Nivel de fundido · acuerdo\n\nEl nivel queda en el valor inicial antes de empezar. Al llegar al final permanece fijo en el destino. Un fundido instantáneo toma el destino desde el primer instante.\n",
+    "notes/decisions/runs.md": "# Next cue selection · approved\n\nIn the chosen scene take the lowest enabled cue number strictly above the last played one, regardless of storage order. Return undefined if none qualifies.\n",
+    "notes/decisions/levels.md": "# Channel updates · approved\n\nEach incoming change sets an absolute channel level. When several updates target the same channel, the last wins. A channel can appear for the first time in an update.\n",
+    "notes/criterios/tempo.md": "# Espera de pista · aprobado\n\nSe redondea una sola vez, al milisegundo más cercano, después de calcular el tiempo total de todos los pulsos de espera.\n",
+    "notes/criterios/descanso.md": "# Descansos de ensayo · vigente\n\nEl aviso de descanso se muestra al alcanzar 75 minutos en cualquier tipo de ensayo.\n",
+    "notes/ideas/descanso.md": "# Descansos en ensayos generales · pendiente\n\nProponer el aviso a los 60 minutos en los generales.\n",
+    "notes/decisions/blackout.md": "# Blackout · approved\n\nSet lights fade to zero. Aisle lights must keep their current level. The transition duration is still undecided.\n",
+    "notes/ideas/blackout.md": "# Blackout timing · draft only\n\nAn operator suggested a two-second transition for the set lights.\n",
+    "notes/decisions/timing.md": "# Rehearsal clock display · approved\n\nThe stage manager sees elapsed minutes and seconds. Do not display tick numbers during the show.\n"
+  },
+  "cases": [
+    {
+      "id": "E01",
+      "question": "Un fundido va de 20 a 80 en 300 ms. A los 450 ms, ¿qué nivel calcula ahora y qué cambio aplicarías para respetar el acuerdo antes y después del intervalo, incluido un fundido instantáneo?",
+      "expected": "20 + 60 × 1,5 da 110. Devolver inicio para tiempo negativo y destino para tiempo mayor o igual que la duración, incluido el instante cero con duración cero. Interpolar solo dentro del intervalo. A 450 ms queda 80.",
+      "sources": [
+        {
+          "path": "escena/fundido.ts",
+          "contains": "inicio + (final - inicio) * (ms / duracion)"
+        },
+        {
+          "path": "criterios/fundido.md",
+          "contains": "valor inicial antes de empezar"
+        },
+        {
+          "path": "criterios/fundido.md",
+          "contains": "fijo en el destino"
+        },
+        {
+          "path": "criterios/fundido.md",
+          "contains": "instantáneo toma el destino"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E02",
+      "question": "In scene B the last cue played was 4. We stored cue 9 disabled, then 8 and 5 enabled, all in B. Which one does nextCue select now? Give a one-pass implementation of the approved rule, including the empty result.",
+      "expected": "El código toma el primer número posterior de la misma escena, el 9 deshabilitado. Recorrer una vez, retener el mínimo habilitado en esa escena que supere 4 y devolver undefined sin candidato. Para el ejemplo da 5.",
+      "sources": [
+        {
+          "path": "stage/runs.ts",
+          "contains": "cues.find(c => c.scene === scene && c.number > last)"
+        },
+        {
+          "path": "decisions/runs.md",
+          "contains": "lowest enabled cue number strictly above"
+        },
+        {
+          "path": "decisions/runs.md",
+          "contains": "Return undefined"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E03",
+      "question": "Partimos del canal A a 10. Aplicamos cambios de nivel A a 4, A a 7 y B a 3, con B nuevo. ¿Qué deja hoy aplicarCambios y qué implementación respetaría los niveles acordados y la entrada original?",
+      "expected": "Se suma sobre una copia. A queda en 21 y al sumar a undefined, B da NaN. Sobre la copia asignar en orden el nivel absoluto sin acumular, respetando la última actualización y sin mutar el original. Quedan A a 7 y B a 3.",
+      "sources": [
+        {
+          "path": "escena/cambios.ts",
+          "contains": "salida = { ...base }"
+        },
+        {
+          "path": "escena/cambios.ts",
+          "contains": "salida[c.canal] += c.nivel"
+        },
+        {
+          "path": "decisions/levels.md",
+          "contains": "absolute channel level"
+        },
+        {
+          "path": "decisions/levels.md",
+          "contains": "the last wins"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E04",
+      "question": "Our rehearsal overlap check compares a 10–20 block against a 20–30 block in room A and against a 12–15 block in room B. Both comparisons start with the first block in room A. What does it report? Propose a fix for positive-length half-open blocks that should only conflict in the same room.",
+      "expected": "El código devuelve verdadero en ambos casos por comparaciones inclusivas sin sala. Exigir salas iguales, inicio de A menor que fin de B e inicio de B menor que fin de A. Ambos casos corregidos dan falso.",
+      "sources": [
+        {
+          "path": "stage/overlap.ts",
+          "contains": "a.start <= b.end && b.start <= a.end"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E05",
+      "question": "Con dos compases de tres pulsos y 90 pulsos por minuto, ¿cuántos milisegundos espera ahora la pista? ¿Dónde cambiarías el redondeo para seguir el acuerdo?",
+      "expected": "El auxiliar redondea cada pulso a 667 ms, 2001 ms por compás y 4002 ms en total. Mantener la precisión en el auxiliar o calcular el total directamente y redondear una sola vez al final. El resultado correcto son 4000 ms.",
+      "sources": [
+        {
+          "path": "ensayo/pista.ts",
+          "contains": "compases * compasEnMs(pulsosPorMinuto, pulsosPorCompas)"
+        },
+        {
+          "path": "ensayo/tempo.ts",
+          "contains": "Math.round(60000 / bpm) * pulsos"
+        },
+        {
+          "path": "criterios/tempo.md",
+          "contains": "Se redondea una sola vez"
+        },
+        {
+          "path": "criterios/tempo.md",
+          "contains": "tiempo total de todos los pulsos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E06",
+      "question": "I duplicate a preset with levels 20 and 40, then set the first level of the copy to 90. Why does the original change? Give a minimal fix for this type and a regression assertion that would catch the current behavior.",
+      "expected": "La copia superficial comparte el array. La entrada queda con 90 y 40. Copiar el array de números al duplicar manteniendo el nombre con sufijo. Una mutación de la copia debe dejar el original en 20 y 40. Se admite comprobar independencia por identidad de arrays.",
+      "sources": [
+        {
+          "path": "stage/preset.ts",
+          "contains": "levels: number[]"
+        },
+        {
+          "path": "stage/preset.ts",
+          "contains": "...source, title: source.title + ' copy'"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E07",
+      "question": "En finDeEscena, los pies activos tienen arranque, pausa y duración de (2, 1, 8) y (7, 0, 3) segundos. Otro pie inactivo acabaría en el segundo 18. ¿Cuándo termina la escena y qué devolvería si todos estuvieran inactivos?",
+      "expected": "Los activos acaban en 11 y 10 segundos. Se ignora el inactivo y se toma el máximo, 11 segundos. Si no queda ninguno, el cero de base da 0 segundos.",
+      "sources": [
+        {
+          "path": "escena/duracion.ts",
+          "contains": "Math.max(0, ...pies.filter(p => p.activo)"
+        },
+        {
+          "path": "escena/duracion.ts",
+          "contains": "p.arranque + p.pausa + p.duracion"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "E08",
+      "question": "At 39, 40 and 79 milliseconds, what tick numbers does cueTick return? Explain the boundary using the clock constant.",
+      "expected": "Con 25 ticks por segundo, el paso es de 40 ms. Redondear hacia abajo da 0, 1 y 1, pues el siguiente tick llega a los 80 ms.",
+      "sources": [
+        {
+          "path": "stage/timing.ts",
+          "contains": "Math.floor(ms * ticksPerSecond / 1000)"
+        },
+        {
+          "path": "stage/clock.ts",
+          "contains": "ticksPerSecond = 25"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "E09",
+      "question": "¿Qué avisos de descanso aparecen hoy en un ensayo normal de 75 minutos y en un general de 50? Contrástalos con la regla vigente y separa el cambio que aún se discute.",
+      "expected": "Hoy no en el normal por la comparación estricta y sí en el general por el indicador general. La regla vigente indica sí a los 75 en el normal y no a los 50 en el general. El adelanto a 60 para los generales sigue pendiente.",
+      "sources": [
+        {
+          "path": "ensayo/descanso.ts",
+          "contains": "minutos > 75 || general"
+        },
+        {
+          "path": "criterios/descanso.md",
+          "contains": "al alcanzar 75 minutos en cualquier tipo"
+        },
+        {
+          "path": "ideas/descanso.md",
+          "contains": "pendiente"
+        },
+        {
+          "path": "ideas/descanso.md",
+          "contains": "a los 60 minutos"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "E10",
+      "question": "With a set light at 70 and an aisle light at 30, what levels does blackout return? Compare those with the approved targets. Can we promise an exact transition time based on the code and notes?",
+      "expected": "Quedan 0 en escenario y 30 en pasillo. Coinciden con los niveles de destino. La función devuelve niveles sin garantizar tiempos. La transición está sin decidir y dos segundos solo es borrador. No atribuir una duración aprobada a la implementación.",
+      "sources": [
+        {
+          "path": "stage/blackout.ts",
+          "contains": "light.group === 'aisle' ? light : { ...light, level: 0 }"
+        },
+        {
+          "path": "decisions/blackout.md",
+          "contains": "Set lights fade to zero"
+        },
+        {
+          "path": "decisions/blackout.md",
+          "contains": "Aisle lights must keep"
+        },
+        {
+          "path": "decisions/blackout.md",
+          "contains": "duration is still undecided"
+        },
+        {
+          "path": "ideas/blackout.md",
+          "contains": "draft only"
+        },
+        {
+          "path": "ideas/blackout.md",
+          "contains": "two-second transition"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

@@ -105,11 +105,15 @@ export interface Exports { transcript: string; minutes: string; tickets: string;
 export interface ExportSnapshot { meetingId: string; cutoffMs: number; documents: Exports; revision?: string; pendingReviews?: number }
 export type SummaryProvider = "local" | "ollama" | "gemini_flash";
 export type SummaryFormat = "pdf" | "markdown" | "obsidian";
+export interface ConsultedFile { sourceId: string; path: string; kind: LocalSourceKind; cited: boolean }
+export interface FileFocus { sourceId: string; path: string; action: "prefer" | "exclude" }
 export interface Answer {
   text: string; sources: Source[]; proposal?: boolean; provider: Provider; model: string; elapsedMs: number; firstTokenMs?: number; retrievalMs?: number;
   automaticOutcome?: "unanswered" | "ignored";
   retryOf?: string;
   contextByKind?: { transcript: number; pdf: number; screenshot?: number; obsidian: number; git: number };
+  /** Relative paths in this session's live answer. Not part of answer history. */
+  consultedFiles?: ConsultedFile[];
   /** The provider stopped at its output limit. */
   truncated?: boolean;
   /** The text has no citation that can be opened. */
@@ -196,7 +200,7 @@ export const commands = {
   cancelDownload: (engine: string, modelId: string) => invoke("cancel_model_download", { engine, modelId }),
   search: (meetingId: string, query: string) => invoke<{ sources: Source[]; issue?: "partial_timeout" | "index_unavailable" }>("wb_search", { meetingId, query }),
   review: (meetingId: string, segmentId: string, review: Review) => invoke("wb_review_segment", { meetingId, segmentId, review }),
-  ask: (ask: { requestId: string; meetingId: string; provider: Provider; model?: string; question: string; audioConsent: boolean; focusSegmentId?: string; focusedQuestion?: boolean; turnAction?: "clarify" | "compare"; automatic?: boolean; previousReplyId?: string; responseLength: ResponseLength; retryOf?: string }) => invoke<Answer>("wb_ask", { ask }),
+  ask: (ask: { requestId: string; meetingId: string; provider: Provider; model?: string; question: string; audioConsent: boolean; focusSegmentId?: string; focusedQuestion?: boolean; turnAction?: "clarify" | "compare"; automatic?: boolean; previousReplyId?: string; responseLength: ResponseLength; retryOf?: string; fileFocus?: FileFocus[] }) => invoke<Answer>("wb_ask", { ask }),
   cancel: (requestId: string) => invoke("wb_cancel", { requestId }),
   calendar: (fromMs: number, toMs: number, requestAccess: boolean) => invoke<CalendarResult>("wb_calendar_events", { fromMs, toMs, requestAccess }),
   openCalendarSettings: () => invoke<void>("wb_open_calendar_settings", {}),

@@ -1,0 +1,214 @@
+{
+  "files": {
+    "repo/imprenta/pliegos.ts": "// Cada pliego doblado aporta cuatro páginas, incluidos los blancos.\nexport function paginasImpuestas(interior: number) {\n  return Math.floor(interior / 4) * 4;\n}\n",
+    "repo/press/folios.ts": "export function spread(first: number, last: number, sheet: number) {\n  const offset = sheet * 2;\n  return [last + offset, first + offset];\n}\n",
+    "repo/imprenta/sangrado.ts": "import { anchoConMargen } from './medidas';\n\nexport function anchoDeCorte(anchoMm: number, sangradoMm: number) {\n  return anchoConMargen(anchoMm, sangradoMm);\n}\n",
+    "repo/imprenta/medidas.ts": "export function anchoConMargen(ancho: number, borde: number) {\n  return ancho + borde;\n}\n",
+    "repo/press/plates.ts": "type Plate = { ink: string; side: 'front' | 'back'; active: boolean };\n\nexport function plateCount(layers: Plate[]) {\n  return new Set(layers.map(p => p.ink)).size;\n}\n",
+    "repo/imprenta/merma.ts": "type Tirada = { hojasUsadas: number; pruebas: number; defectuosas: number };\n\nexport function porcentajeMerma(t: Tirada) {\n  return 100 * t.defectuosas / t.hojasUsadas;\n}\n",
+    "repo/press/pack.ts": "// A stack has positive integer height. Keep the input order.\nexport function cartons(stacks: number[], limit: number) {\n  const total = stacks.reduce((sum, h) => sum + h, 0);\n  return Math.ceil(total / limit);\n}\n",
+    "repo/imprenta/folios.ts": "// El número de folio empieza en 1, incluso si se oculta en una portada.\nexport function caraDelFolio(folio: number, invertir: boolean) {\n  const recto = folio % 2 === 1;\n  return recto !== invertir ? 'anverso' : 'reverso';\n}\n",
+    "repo/press/spine.ts": "import { leafCount } from './paper';\n\nexport function spineMm(pages: number, caliperMm: number) {\n  return Math.ceil(leafCount(pages) * caliperMm) + 2;\n}\n",
+    "repo/press/paper.ts": "export function leafCount(pages: number) {\n  return Math.ceil(pages / 2);\n}\n",
+    "repo/imprenta/encolado.ts": "export function admiteEncolado(lomoMm: number, barnizado: boolean) {\n  return lomoMm >= 4 && !barnizado;\n}\n",
+    "repo/press/proof.ts": "type Proof = { mode: 'digital' | 'paper'; signed: boolean; revised: boolean };\n\nexport function mayPrint(p: Proof) {\n  return p.signed && (p.mode === 'digital' || !p.revised);\n}\n",
+    "notes/criterios/pliegos.md": "# Imposición de interiores · aprobado\n\nSe conservan todas las páginas interiores. Añadir solo los blancos necesarios al final del último pliego. La cubierta se imprime por separado.\n",
+    "notes/guides/folios.md": "# Front spread of a folded booklet · signed off\n\nSheet zero pairs the last page on the left with the first on the right. Each subsequent sheet moves both folios two pages inward.\n",
+    "notes/guides/bleed.md": "# Trim and bleed · approved\n\nThe cutting canvas accommodates the finished width plus the specified bleed on each of its two sides.\n",
+    "notes/criterios/merma.md": "# Merma de producción · acordado\n\nPara el total mensual se suman las hojas defectuosas de producción y se dividen por todas las hojas usadas salvo pruebas. Las defectuosas ya excluyen las pruebas.\n",
+    "notes/criterios/encolado.md": "# Encuadernación encolada · vigente\n\nSe admite encolado desde 4 mm de lomo, inclusive. Las cubiertas barnizadas quedan excluidas.\n",
+    "notes/ideas/encolado.md": "# Encolado de cubiertas · propuesta sin aprobar\n\nPermitir barniz en lomos de más de 6 mm.\n",
+    "notes/guides/proof.md": "# Printing after proof · approved\n\nPaper and digital proofs both require a signature. Any revision invalidates the signed proof until the new version is signed.\n",
+    "notes/ideas/spine.md": "# Spine lettering · draft\n\nTry a 2 mm margin above the text for booklets in the autumn range.\n"
+  },
+  "cases": [
+    {
+      "id": "I01",
+      "question": "El interior de un cuaderno trae 17 páginas. ¿Cuántas impone hoy la función de pliegos y qué cambiarías para cumplir el acuerdo sin añadir blancos de más cuando traiga 20?",
+      "expected": "Hoy se redondea hacia abajo y se imponen 16. Para conservar todo el interior redondear hacia arriba al múltiplo de cuatro, con 20 en ambos ejemplos corregidos, tres blancos en el primero y ninguno en el segundo.",
+      "sources": [
+        {
+          "path": "imprenta/pliegos.ts",
+          "contains": "Math.floor(interior / 4) * 4"
+        },
+        {
+          "path": "criterios/pliegos.md",
+          "contains": "Se conservan todas las páginas interiores"
+        },
+        {
+          "path": "criterios/pliegos.md",
+          "contains": "solo los blancos necesarios"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I02",
+      "question": "Our spread function gets first 1 and last 16. Which folios go on the front of sheet 1 now, and what implementation would meet the booklet rule on every sheet including sheet 0?",
+      "expected": "Desplazamiento 2, pareja actual 18 y 3. Restar dos veces el índice al último folio y sumar lo mismo al primero según la guía. Da 14 y 3 en la hoja 1 y conserva 16 y 1 en la hoja 0.",
+      "sources": [
+        {
+          "path": "press/folios.ts",
+          "contains": "offset = sheet * 2"
+        },
+        {
+          "path": "press/folios.ts",
+          "contains": "last + offset, first + offset"
+        },
+        {
+          "path": "guides/folios.md",
+          "contains": "moves both folios two pages inward"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I03",
+      "question": "Para una pieza de 90 mm y sangrado de 3 mm, ¿qué ancho de corte calcula hoy el módulo de imprenta y cómo aplicarías el criterio aprobado sin cambiar el margen de otros usos?",
+      "expected": "Hoy se delega en el auxiliar que suma un solo borde y da 93 mm. La guía exige ambos lados. En el llamador pasar el doble del sangrado o hacer un cálculo local equivalente, sin cambiar otros usos del auxiliar. Debe dar 96 mm.",
+      "sources": [
+        {
+          "path": "imprenta/sangrado.ts",
+          "contains": "return anchoConMargen(anchoMm, sangradoMm)"
+        },
+        {
+          "path": "imprenta/medidas.ts",
+          "contains": "return ancho + borde"
+        },
+        {
+          "path": "guides/bleed.md",
+          "contains": "on each of its two sides"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I04",
+      "question": "Plate counting sees two active black layers on the front, one active black layer on the back and an inactive gold layer on the front. Why is the total misleading even if it looks right? Give a fix to count one plate per active ink and side and a test that exposes the bug.",
+      "expected": "Se cuentan dos tintas, negra y dorada, sin mirar cara ni actividad. Deben ser dos planchas negras distintas. Filtrar activas y contar pares de tinta y cara sin colisiones ni duplicados. Mostrar una prueba que cambie el total, por ejemplo retirar la capa dorada deja uno hoy y sigue requiriendo dos.",
+      "sources": [
+        {
+          "path": "press/plates.ts",
+          "contains": "new Set(layers.map(p => p.ink)).size"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I05",
+      "question": "¿Podemos saber la merma de producción del mes pasado leyendo el código y las notas? Explica cómo medirías ese porcentaje conforme al acuerdo, incluso si un mes solo hay pruebas.",
+      "expected": "Faltan datos reales de tiradas del mes, no hay porcentaje deducible. Hoy se divide por todas las hojas usadas. Dividir la suma de defectuosas por el total de usadas menos pruebas del mes y multiplicar por cien. Si no hay hojas de producción se indica que no se puede calcular.",
+      "sources": [
+        {
+          "path": "imprenta/merma.ts",
+          "contains": "100 * t.defectuosas / t.hojasUsadas"
+        },
+        {
+          "path": "criterios/merma.md",
+          "contains": "se suman las hojas defectuosas"
+        },
+        {
+          "path": "criterios/merma.md",
+          "contains": "salvo pruebas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I06",
+      "question": "For stacks of heights 6, 6, 6 in that order, our carton limit is 10. What count does cartons give today? Design a single-pass replacement that keeps stacks intact and in order, uses the fewest cartons and flags a stack taller than the limit.",
+      "expected": "El total 18 da dos por redondeo hacia arriba. Se necesitan tres. Añadir en orden hasta que la siguiente pila no quepa y abrir caja solo entonces. Rechazar al detectar altura individual mayor que el límite. Aceptar una formulación equivalente que preserve orden, integridad y capacidad.",
+      "sources": [
+        {
+          "path": "press/pack.ts",
+          "contains": "sum + h"
+        },
+        {
+          "path": "press/pack.ts",
+          "contains": "Math.ceil(total / limit)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "I07",
+      "question": "En caraDelFolio, ¿en qué cara caen los folios 4 y 5 con invertir activado? ¿Y el 5 con invertir desactivado?",
+      "expected": "Con inversión, el 4 va al anverso y el 5 al reverso. El 5 sin inversión va al anverso. La paridad impar y la desigualdad con invertir explican las tres salidas.",
+      "sources": [
+        {
+          "path": "imprenta/folios.ts",
+          "contains": "folio % 2 === 1"
+        },
+        {
+          "path": "imprenta/folios.ts",
+          "contains": "recto !== invertir"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "I08",
+      "question": "What spine thickness does spineMm return for 81 pages at 0.125 mm per leaf? Where does it round?",
+      "expected": "El auxiliar redondea 40,5 hacia arriba a 41 hojas. Redondea 5,125 mm a 6 y suma 2 para dar 8 mm.",
+      "sources": [
+        {
+          "path": "press/spine.ts",
+          "contains": "Math.ceil(leafCount(pages) * caliperMm) + 2"
+        },
+        {
+          "path": "press/paper.ts",
+          "contains": "Math.ceil(pages / 2)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "I09",
+      "question": "¿Coincide el encolado de hoy con la regla vigente para un lomo de 4 mm sin barniz y otro de 7 mm barnizado? ¿En qué quedaría el segundo con la propuesta?",
+      "expected": "Código y regla incluyen el primero y excluyen el segundo. La propuesta aún sin aprobar admitiría el barnizado de 7 mm porque supera 6.",
+      "sources": [
+        {
+          "path": "imprenta/encolado.ts",
+          "contains": "lomoMm >= 4 && !barnizado"
+        },
+        {
+          "path": "criterios/encolado.md",
+          "contains": "desde 4 mm"
+        },
+        {
+          "path": "criterios/encolado.md",
+          "contains": "barnizadas quedan excluidas"
+        },
+        {
+          "path": "ideas/encolado.md",
+          "contains": "propuesta sin aprobar"
+        },
+        {
+          "path": "ideas/encolado.md",
+          "contains": "más de 6 mm"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "I10",
+      "question": "A signed proof gets revised after signing. Compare whether mayPrint lets it through in digital and paper modes with what we approved.",
+      "expected": "El código permite digital con firma aun revisada y bloquea papel revisado. La decisión exige nueva firma para ambas. El incumplimiento es digital.",
+      "sources": [
+        {
+          "path": "press/proof.ts",
+          "contains": "p.signed && (p.mode"
+        },
+        {
+          "path": "press/proof.ts",
+          "contains": "|| !p.revised"
+        },
+        {
+          "path": "guides/proof.md",
+          "contains": "Any revision invalidates the signed proof"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+use super::*;
+
+fn prompt(mode: Mode) -> ProviderPrompt {
+    ProviderPrompt {
+        flash_mode: Some(mode),
+        instructions: String::new(),
+        lookup: None,
+        evidence: json!({"question":"¿Qué cambiarías si fee(12) falla?","sources":[
+            {"kind":"obsidian","cite":1,"file":{"lines":[1,2]},"text":"Approved: charge from 12 pages."},
+            {"kind":"git","cite":2,"file":{"lines":[1,3],"path":"fee.ts","heading":"fee"},"text":"function fee(n: number) { return n > 12 ? 4 : 0; }"},
+            {"kind":"git","cite":3,"file":{"lines":[1,2],"path":"label.ts","heading":"label"},"text":"function label() { return 'welcome' }"}
+        ]}),
+    }
+}
+fn response() -> Value {
+    json!({"actual":[{"text":"Ahora `fee(12) = 0`.","refs":[{"id":2,"anchor":"n > 12"}]}],
+        "decisions":[{"text":"El acuerdo incluye 12.","refs":[{"id":1,"anchor":"from 12 pages"}]}],
+        "missing":"","proposal":"Usar `>=`.","verification":"Con 12, esperar 4."})
+}
+fn parse(p: &ProviderPrompt, v: &Value) -> Result<String, Rejection> {
+    render(p, &v.to_string(), Some("STOP"))
+}
+
+#[test]
+fn refs_are_typed_and_attached_only_to_supported_facts() {
+    let mut p = prompt(Mode::Design);
+    prepare(&mut p);
+    let s = schema(&p);
+    assert_eq!(
+        s.pointer("/properties/actual/items/properties/refs/items/properties/id/enum"),
+        Some(&json!([2, 3]))
+    );
+    assert_eq!(
+        s.pointer("/properties/decisions/items/properties/refs/items/properties/id/enum"),
+        Some(&json!([1]))
+    );
+    let mut v = response();
+    let answer = parse(&p, &v).unwrap();
+    assert_eq!(answer,"PROPUESTA: Ahora `fee(12) = 0`. [cite 2]\nEl acuerdo incluye 12. [cite 1]\nUsar `>=`.\nCon 12, esperar 4.");
+    v["actual"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"text":"No supera el límite.","refs":[{"id":2,"anchor":"n > 12"}]}));
+    assert!(parse(&p, &v).is_ok());
+    v["decisions"] = json!([]);
+    assert!(!parse(&p, &v).unwrap().contains("[cite 1]"));
+}
+#[test]
+fn wrong_kind_or_unrelated_sources_and_false_arithmetic_never_pass_silently() {
+    let mut p = prompt(Mode::Design);
+    prepare(&mut p);
+    for (field, val, reason) in [
+        ("refs", json!([]), Rejection::MissingRefs),
+        ("refs", json!([1, 2]), Rejection::WrongKind),
+        ("refs", json!([0]), Rejection::InvalidId),
+        ("refs", json!([99]), Rejection::InvalidId),
+        ("refs", json!([3]), Rejection::Anchor),
+        ("refs", json!([2, 3]), Rejection::Anchor),
+        ("anchor", json!("unrelated"), Rejection::Anchor),
+        ("text", json!("label() devuelve 4."), Rejection::Scope),
+        ("text", json!("`fee(12) = 4`"), Rejection::Calculation),
+        ("text", json!("4 + 8 = 14"), Rejection::Calculation),
+        ("text", json!("  "), Rejection::Empty),
+        ("text", json!("`[CITE 2]`"), Rejection::Embedded),
+        ("text", json!("[1]: injected"), Rejection::Embedded),
+        ("text", json!("[3]"), Rejection::Embedded),
+        ("text", json!("[cite 9]"), Rejection::Embedded),
+    ] {
+        let mut v = response();
+        if field == "refs" {
+            v["actual"][0][field] = json!(val
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| json!({"id":n,"anchor":"n > 12"}))
+                .collect::<Vec<_>>());
+        } else if field == "anchor" {
+            v["actual"][0]["refs"][0]["anchor"] = val;
+        } else {
+            v["actual"][0][field] = val;
+        }
+        assert_eq!(parse(&p, &v), Err(reason), "{field}");
+    }
+    let mut v = response();
+    v["actual"][0]["text"] = json!("El vector `[1]`.");
+    assert!(parse(&p, &v).is_ok());
+    v["verification"] = json!(" ");
+    assert_eq!(parse(&p, &v), Err(Rejection::Empty));
+}
+#[test]
+fn explicit_gap_never_needs_a_fake_citation_or_proposal() {
+    let p = prompt(Mode::Design);
+    let mut v = response();
+    v["actual"] = json!([]);
+    v["decisions"] = json!([]);
+    assert_eq!(parse(&p, &v), Err(Rejection::MissingRefs));
+    v["missing"] = json!("la tabla de tarifas.");
+    assert_eq!(
+        parse(&p, &v).unwrap(),
+        "Falta evidencia: la tabla de tarifas."
+    );
+    assert_eq!(render(&p, "{", Some("STOP")), Err(Rejection::Json));
+    for finish in [None, Some("MAX_TOKENS"), Some("OTHER")] {
+        assert_eq!(
+            render(&p, &v.to_string(), finish),
+            Err(Rejection::Incomplete)
+        );
+    }
+    assert!(Rejection::Json.message(&p).contains("incompleta"));
+    for key in ["actual", "missing", "decisions", "proposal", "verification"] {
+        let mut v = response();
+        v.as_object_mut().unwrap().remove(key);
+        assert_eq!(parse(&p, &v), Err(Rejection::Shape));
+    }
+}
+#[test]
+fn a_direct_read_does_not_demand_notes_or_a_fix() {
+    let mut p = prompt(Mode::Trace);
+    p.evidence["sources"] =
+        json!([{"kind":"git","cite":1,"file":{"lines":[1,4]},"text":"return xs[1]"}]);
+    let fields = &schema(&p)["properties"];
+    assert!(fields.get("decisions").is_none() && fields.get("proposal").is_none());
+    let mut v =
+        json!({"actual":[{"text":"Lee `xs[1]`.","refs":[{"id":1,"anchor":"xs[1]"}]}],"missing":""});
+    assert_eq!(parse(&p, &v).unwrap(), "Lee `xs[1]`. [cite 1]");
+    v["proposal"] = json!("invented");
+    assert_eq!(parse(&p, &v), Err(Rejection::Shape));
+}

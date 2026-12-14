@@ -32,7 +32,7 @@ pub use exports::Exports;
 pub use lifecycle::resume_pending_deletions;
 pub(super) use review_state::conflicting_figures;
 pub(super) use screenshots::capture_context;
-pub(super) use technical::technical_context;
+pub(super) use technical::{select_technical_sources, technical_context};
 pub(super) use lifecycle::{authorized_previous_meeting, with_meeting_write};
 use exports::{render, save_snapshot};
 
@@ -2392,22 +2392,41 @@ pub(super) async fn local_search(
         return LocalSearch { failed: true, ..Default::default() };
     };
     let index = index.inner().clone();
+    let (hits, issues) = local_hits(&index, local_scope(meeting), query, cloud, limit).await;
+    LocalSearch {
+        sources: hits.into_iter().map(Source::from).collect(),
+        timed_out: issues.contains(&Some(LocalSearchIssue::PartialTimeout)),
+        failed: issues.contains(&Some(LocalSearchIssue::IndexUnavailable)),
+    }
+}
+
+// One path for live searches and replay. Each worker verifies its own grants
+// and revisions before the candidates can be combined.
+async fn local_hits(
+    index: &local_context::Index,
+    scope: SearchScope<'_>,
+    query: &str,
+    cloud: bool,
+    limit: usize,
+) -> (Vec<ContextHit>, [Option<LocalSearchIssue>; 2]) {
+    let profile = Profile::from_db(scope.profile).as_str();
     let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
     let limit = if limit == 8 && !local_context::manual_enabled(query) { 5 } else { limit };
-    let search = |kind| search_local_kind(index.clone(), meeting.id.clone(), meeting.profile.as_str(), query.to_owned(), cloud, kind, limit, deadline);
-    let ((mut notes, notes_issue), (code, code_issue)) = tokio::join!(search(Kind::Obsidian), search(Kind::Git));
+    let search = |kind| {
+        search_local_kind(
+            index.clone(), scope.meeting_id.to_owned(), profile, query.to_owned(),
+            cloud, kind, limit, deadline,
+        )
+    };
+    let ((mut notes, notes_issue), (code, code_issue)) =
+        tokio::join!(search(Kind::Obsidian), search(Kind::Git));
     notes.extend(code);
     let hits = if limit == 8 {
         local_context::manual_hits(query, notes)
     } else {
         local_context::merge_verified_hits(query, notes, limit)
     };
-    let issues = [notes_issue, code_issue];
-    LocalSearch {
-        sources: hits.into_iter().map(Source::from).collect(),
-        timed_out: issues.contains(&Some(LocalSearchIssue::PartialTimeout)),
-        failed: issues.contains(&Some(LocalSearchIssue::IndexUnavailable)),
-    }
+    (hits, [notes_issue, code_issue])
 }
 
 /// Exercise the meeting workers without creating a meeting or sending data to a provider.
@@ -2419,21 +2438,11 @@ pub(super) async fn pilot_meeting_hits(
     cloud: bool,
     limit: usize,
 ) -> Vec<ContextHit> {
-    let profile = Profile::from_db(scope.profile).as_str();
-    assert_eq!(profile, scope.profile);
+    assert_eq!(Profile::from_db(scope.profile).as_str(), scope.profile);
     assert!(scope.project.is_none());
-    let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
-    let search = |kind| {
-        search_local_kind(
-            index.clone(), scope.meeting_id.to_owned(), profile, query.to_owned(),
-            cloud, kind, limit, deadline,
-        )
-    };
-    let ((mut notes, notes_issue), (code, code_issue)) =
-        tokio::join!(search(Kind::Obsidian), search(Kind::Git));
-    assert!(notes_issue.is_none() && code_issue.is_none(), "incomplete meeting search");
-    notes.extend(code);
-    local_context::merge_verified_hits(query, notes, limit)
+    let (hits, issues) = local_hits(index, scope, query, cloud, limit).await;
+    assert!(issues.iter().all(Option::is_none), "incomplete meeting search");
+    hits
 }
 
 async fn search_local_kind(

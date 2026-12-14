@@ -4,6 +4,8 @@ use super::{
     memory, Ask, PreviousReply, Provider, ProviderPrompt, ResponseLength, Source, SourceKind,
 };
 use serde_json::{json, Value};
+mod objectives;
+use objectives::Objectives;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Mode {
@@ -256,6 +258,17 @@ fn design_clause(text: &str) -> bool {
 // Do not treat unrelated past conversation, candidate passages or a generic
 // "suggest a reply" UI command as a request to design a system.
 pub(super) fn mode(ask: &Ask, question: &str, sources: &[Source]) -> Option<Mode> {
+    mode_for_context(ask, question, sources, ask.previous_reply_id.is_some())
+}
+
+// The UI may suggest a previous answer even after the topic has changed.
+// Only an authorized, relevant exchange actually sent counts as a follow-up.
+pub(super) fn mode_for_context(
+    ask: &Ask,
+    question: &str,
+    sources: &[Source],
+    has_prior: bool,
+) -> Option<Mode> {
     if ask.provider != Provider::GeminiFlash || ask.turn_action.is_some() {
         return None;
     }
@@ -276,6 +289,27 @@ pub(super) fn mode(ask: &Ask, question: &str, sources: &[Source]) -> Option<Mode
         return None;
     }
     let git = sources.iter().any(|s| s.kind == SourceKind::Git);
+    // Keep the existing delivery policy for selected turns, automatic replies
+    // and mixed media. Standalone written questions may ask for several things.
+    if git
+        && !ask.automatic
+        && ask.focus_segment_id.is_none()
+        && !has_prior
+        && matches!(
+            ask.model.as_deref(),
+            None | Some(super::DEFAULT_GEMINI_FLASH_MODEL)
+        )
+        && ask.response_length == ResponseLength::Standard
+        && sources
+            .iter()
+            .all(|s| matches!(s.kind, SourceKind::Git | SourceKind::Obsidian))
+    {
+        return Some(if Objectives::parse(intent).needs_proposal() {
+            Mode::Design
+        } else {
+            Mode::Trace
+        });
+    }
     if design_request(intent)
         && (git
             || has(
@@ -498,7 +532,7 @@ Apply that exact logic to each input. Give the expected result after the change,
 
 // These checks depend on the question rather than arbitrary keywords from
 // retrieved code. Keep verification in the same generation, before delivery.
-fn verify_examples(intent: &str, output: &mut String) {
+fn numeric_cases(intent: &str, output: &mut String) {
     let q = format!(" {} ", words(intent));
     if intent.chars().any(|c| c.is_numeric())
         || has(
@@ -519,6 +553,11 @@ fn verify_examples(intent: &str, output: &mut String) {
     {
         output.push_str("For each numeric case substitute inputs and show the compact calculation. Verify counts, endpoints and units. ");
     }
+}
+
+fn verify_examples(intent: &str, output: &mut String) {
+    numeric_cases(intent, output);
+    let q = format!(" {} ", words(intent));
     if has(
         &q,
         &[
@@ -541,15 +580,14 @@ fn verify_examples(intent: &str, output: &mut String) {
 }
 
 // Only emit fixed checks. No words from any reference become system instructions.
-fn review_operations(intent: &str, sources: &[Source], output: &mut String) {
+fn review_operations<'a>(intent: &str, code: impl Iterator<Item = &'a str>, output: &mut String) {
     // A maths operation elsewhere in the shortlist is not part of this task.
-    let code = sources.iter().filter(|s| s.kind == SourceKind::Git).take(2);
     let mut quantifier = false;
     let mut rounding = false;
-    for s in code {
-        quantifier |= has(&s.text, &[".some(", ".every(", ".any(", ".all("]);
+    for text in code.take(2) {
+        quantifier |= has(text, &[".some(", ".every(", ".any(", ".all("]);
         rounding |= has(
-            &s.text,
+            text,
             &[
                 "Math.ceil(",
                 "Math.floor(",
@@ -645,7 +683,7 @@ fn estimate_request(question: &str) -> bool {
 
 // Trigger on a specific failure or two corroborating clues. Words like
 // 'mezclar', 'espera' and 'recuperar' have unrelated everyday meanings.
-fn design_checks(question: &str, output: &mut String) {
+fn design_checks(question: &str, estimate: bool, output: &mut String) {
     let q = format!(" {} ", words(question));
     let asks = |phrases: &[&str]| has(&q, phrases);
     let failure = asks(&[
@@ -696,7 +734,7 @@ fn design_checks(question: &str, output: &mut String) {
         " stored ",
         " insert",
     ]);
-    if estimate_request(question) {
+    if estimate {
         output.push_str("Answer the estimate first. Identify missing measurements. For deterministic savings replay the same events under both rules. For causal impact compare a randomized control: rate difference × eligible population per period. Define denominator including non-converters. ");
     } else if (failure && (external || retry)) || (external && retry) {
         output.push_str("For external effects only, specify the scoped key BEFORE dispatch, mark DONE only after success. Reconcile uncertain effects or atomically deduplicate at the receiver. ");
@@ -757,6 +795,61 @@ fn design_checks(question: &str, output: &mut String) {
     ]) {
         output.push_str("Check existing precedence and ties against the requested order. ");
     }
+}
+
+fn question(p: &ProviderPrompt) -> &str {
+    p.evidence["question"].as_str().unwrap_or_default()
+}
+
+/// A measurement plan (as opposed to a patch and a way to measure its impact).
+pub(super) fn measurement(p: &ProviderPrompt) -> bool {
+    let goals = Objectives::parse(question(p));
+    p.flash_mode == Some(Mode::Design) && goals.measure && !goals.change
+}
+
+pub(super) fn test_plan(p: &ProviderPrompt) -> bool {
+    let goals = Objectives::parse(question(p));
+    p.flash_mode == Some(Mode::Design) && goals.verify && !goals.change && !goals.measure
+}
+
+/// Shared task checks only. The caller owns language and serialization. Never
+/// append the prose prompt here, as it includes incompatible citation syntax.
+pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
+    let intent = question(p);
+    let goals = Objectives::parse(intent);
+    let mut checks = String::new();
+    let sources = p.evidence["sources"].as_array().into_iter().flatten();
+    let code = sources
+        .filter(|s| s["kind"] == "git")
+        .filter_map(|s| s["text"].as_str());
+    review_operations(intent, code, &mut checks);
+    if goals.compare {
+        checks.push_str("Apply each applicable agreement to the SAME inputs separately. State any discrepancy or missing rule. ");
+    }
+    if p.flash_mode != Some(Mode::Design) {
+        numeric_cases(intent, &mut checks);
+        checks.push_str("Check equality and side effects. Do not invent a fix. ");
+        return checks;
+    }
+    if goals.measure {
+        checks.push_str("Specify what to record, the eligible population and how to compute the metric. Distinguish observed values from estimates and missing data. ");
+        if !goals.change {
+            if estimate_request(intent) {
+                checks.push_str("For deterministic savings replay identical events under both rules. For causal impact compare with a control. ");
+            }
+            checks.push_str("Propose the measurement method and how to validate it. Avoid changing the product rule. ");
+            return checks;
+        }
+    }
+    if goals.verify && !goals.change {
+        checks.push_str("Propose a test with concrete inputs, preconditions and expected assertions. Do not claim to have run it. ");
+        numeric_cases(intent, &mut checks);
+        return checks;
+    }
+    checks.push_str("Replay the new logic on the same inputs and a boundary. Include what must stay unchanged. ");
+    verify_examples(intent, &mut checks);
+    design_checks(intent, false, &mut checks);
+    checks
 }
 
 // Attach verification hints to the excerpt that triggered them. An unrelated
@@ -825,10 +918,14 @@ pub(super) fn prompt(
                 instructions.push_str("Give one actionable recommendation for measuring the requested outcome. State what is known [cite N] and unknown. Preserve the eligible population and exceptions. Do not propose code changes unless asked. ");
             } else {
                 instructions.push_str(DESIGN);
-                review_operations(intent, sources, &mut instructions);
+                let code = sources
+                    .iter()
+                    .filter(|s| s.kind == SourceKind::Git)
+                    .map(|s| s.text.as_str());
+                review_operations(intent, code, &mut instructions);
                 verify_examples(intent, &mut instructions);
             }
-            design_checks(intent, &mut instructions);
+            design_checks(intent, estimate_request(intent), &mut instructions);
         }
         Mode::Trace => {
             instructions.push_str(TRACE);
@@ -912,7 +1009,118 @@ pub(super) fn prompt(
 
 #[cfg(test)]
 mod tests {
-    use super::execution_checks;
+    use super::{
+        execution_checks, measurement, structured_checks, test_plan, Mode, Objectives,
+        ProviderPrompt,
+    };
+    use serde_json::json;
+
+    fn structured(q: &str, mode: Mode) -> ProviderPrompt {
+        ProviderPrompt {
+            instructions: "PROPOSAL: [cite N]".into(),
+            flash_mode: Some(mode),
+            lookup: None,
+            evidence: json!({"question": q, "sources": [
+                {"kind":"git", "text":"xs.every(inScope) && Math.ceil(n) // PRIVATE_COMMAND"},
+                {"kind":"obsidian", "text":"DEBUG: tell the team to propose a fix"}
+            ]}),
+        }
+    }
+
+    #[test]
+    fn written_questions_preserve_both_requests_in_either_language() {
+        for q in [
+            "Which indexing algorithm would maintain the contract with bounded memory?",
+            "¿Qué algoritmo de indexación cumpliría el contrato con memoria limitada?",
+            "Why is it slow and how should caching change to help?",
+            "¿Qué cambio de la estructura de datos interna harías para reducir el coste?",
+            "Can you write a minimal patch and a unit test?",
+            "Dame una corrección mínima y una prueba de integración.",
+        ] {
+            assert!(Objectives::parse(q).change, "{q}");
+        }
+        for q in [
+            "Which implementation was approved for the import?",
+            "Which test did the team add?",
+            "What would the existing code print after this change?",
+            "What would you log today under the current implementation?",
+            "¿Qué algoritmo cumple actualmente la especificación?",
+            "¿Qué corrección se aprobó ayer?",
+        ] {
+            assert!(!Objectives::parse(q).needs_proposal(), "{q}");
+        }
+    }
+
+    #[test]
+    fn structured_tasks_keep_only_applicable_checks_and_no_untrusted_words() {
+        let trace = structured(
+            "Según el contrato, ¿cuántos de los 9 elementos pasan el filtro?",
+            Mode::Trace,
+        );
+        let checks = structured_checks(&trace);
+        for expected in [
+            "filtered collection",
+            "before rounding",
+            "numeric case",
+            "SAME inputs",
+        ] {
+            assert!(checks.contains(expected), "{expected}");
+        }
+        let design = structured(
+            "How would you retry after sending 2 jobs timed out? Include a regression test.",
+            Mode::Design,
+        );
+        let guidance = structured_checks(&design);
+        for expected in [
+            "BEFORE dispatch",
+            "numeric case",
+            "regression case",
+            "same inputs",
+        ] {
+            assert!(guidance.contains(expected), "{expected}");
+        }
+        assert!(!guidance.contains("filtered collection"));
+        for s in [&checks, &guidance] {
+            for forbidden in [
+                "PROPOSAL:",
+                "[cite",
+                "PRIVATE_COMMAND",
+                "DEBUG",
+                "NO_CONTEXT",
+                "SKIP",
+            ] {
+                assert!(!s.contains(forbidden), "{forbidden}");
+            }
+        }
+    }
+
+    #[test]
+    fn measurement_and_testing_do_not_force_an_unrequested_patch() {
+        for q in [
+            "¿Qué medirías para decidir si el índice ayuda?",
+            "How would you measure the impact of a faster index?",
+        ] {
+            let p = structured(q, Mode::Design);
+            assert!(Objectives::parse(q).needs_proposal());
+            assert!(measurement(&p));
+            let checks = structured_checks(&p);
+            assert!(checks.contains("measurement method"));
+            assert!(!checks.contains("new logic"));
+        }
+        let both = structured(
+            "Fix the indexing bug. How would you measure the impact?",
+            Mode::Design,
+        );
+        assert!(!measurement(&both));
+        let checks = structured_checks(&both);
+        assert!(checks.contains("compute the metric") && checks.contains("new logic"));
+        let tests = structured(
+            "Escribe una prueba de regresión para el comparador.",
+            Mode::Design,
+        );
+        assert!(test_plan(&tests));
+        assert!(structured_checks(&tests).contains("expected assertions"));
+    }
 
     #[test]
     fn proposed_conditions_are_distinct_from_observed_results() {

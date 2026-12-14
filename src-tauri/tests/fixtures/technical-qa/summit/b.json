@@ -1,0 +1,243 @@
+{
+  "files": {
+    "repo/idiomas/resolucion.ts": "export function candidatos(etiqueta: string) {\n  const idioma = etiqueta.split('-')[0];\n  return [etiqueta, idioma, 'en'];\n}\n",
+    "repo/catalog/merge.ts": "type Entry = { key: string; scope: string; value: string };\n\nexport function merge(base: Entry[], incoming: Entry[]) {\n  const index = new Map<string, Entry>();\n  for (const entry of [...base, ...incoming]) index.set(entry.key, entry);\n  return [...index.values()];\n}\n",
+    "repo/catalogo/variables.ts": "// El formato admite nombres ASCII sin espacios entre llaves simples.\nexport function mismasVariables(original: string[], traduccion: string[]) {\n  const usadas = new Set(traduccion);\n  return original.every(nombre => usadas.has(nombre));\n}\n",
+    "repo/catalog/summary.ts": "import { ready } from './status';\ntype Row = { locale: string; retired: boolean; state: 'draft' | 'approved' };\n\nexport function readyCount(rows: Row[], locale: string) {\n  return rows.filter(r => r.locale === locale && ready(r)).length;\n}\n",
+    "repo/catalog/status.ts": "export function ready(row: { state: string }) {\n  return row.state === 'approved';\n}\n",
+    "repo/catalogo/lotes.ts": "type Texto = { clave: string; caracteres: number };\n\nexport function primerLote(pendientes: Texto[], maximo: number) {\n  return pendientes.filter(t => t.caracteres <= maximo).map(t => t.clave);\n}\n",
+    "repo/quality/review.ts": "type Event = { key: string; locale: string; kind: 'open' | 'approve'; timestamp: number };\n\nexport function reviews(events: Event[]) {\n  return events.filter(e => e.kind === 'approve').length;\n}\n",
+    "repo/idiomas/orden.ts": "type Opcion = { nombre: string; favorita: boolean; disponible: boolean };\n\nexport function idiomasVisibles(opciones: Opcion[]) {\n  return opciones.filter(o => o.disponible)\n    .sort((a, b) => Number(b.favorita) - Number(a.favorita))\n    .map(o => o.nombre);\n}\n",
+    "repo/catalog/terms.ts": "export function termHits(line: string, term: string) {\n  return line.toLowerCase().split(/\\s+/).filter(w => w === term.toLowerCase()).length;\n}\n",
+    "repo/catalogo/firma.ts": "type Ficha = { propia: boolean; firmantes: string[] };\n\nexport function publicarFicha(ficha: Ficha) {\n  return ficha.propia || ficha.firmantes.length >= 2;\n}\n",
+    "repo/quality/stale.ts": "export function needsReview(sourceRevision: number, reviewed: number, locked: boolean) {\n  if (locked) return false;\n  return sourceRevision !== reviewed;\n}\n",
+    "notes/decisiones/resolucion.md": "# Resolución de idiomas · acordado\n\nProbar la etiqueta completa y quitar el último segmento de uno en uno. El inglés genérico es el último recurso si no se ha probado antes. Cada candidato se intenta una sola vez.\n",
+    "notes/decisions/merge.md": "# Catalog merge · approved\n\nThe pair of scope and key identifies a translation. The latest incoming value wins within a pair. Keep the order of the first occurrence of each pair.\n",
+    "notes/decisions/status.md": "# Ready count by locale · approved\n\nThe release dashboard must include only approved, non-retired rows in the selected locale. Retired entries remain available in the archive.\n",
+    "notes/decisiones/lotes.md": "# Lotes de traducción · aprobado\n\nSe extrae el prefijo más largo que entre en el presupuesto total de caracteres. Queda prohibido saltar una clave para hacer sitio a otra.\n",
+    "notes/decisions/review.md": "# Review duration · approved\n\nMeasure the time from the first open to the first later approval for each key and locale. Exclude unfinished pairs. Timestamps are in minutes.\n",
+    "notes/decisiones/firma.md": "# Publicación de fichas · aprobado\n\nToda ficha, incluso la propia, exige la firma de al menos dos personas distintas.\n",
+    "notes/ideas/firma.md": "# Firmas de fichas propias · borrador\n\nSe estudia permitir la publicación de fichas propias sin firmas adicionales.\n",
+    "notes/decisiones/revision.md": "# Cambios de versión de origen · en vigor\n\nUna traducción se marca para revisión cuando la versión del original supera la revisada. Un bloqueo impide editar, pero no suprime el aviso.\n",
+    "notes/ideas/stale.md": "# Stale translation reminders · proposal only\n\nSuppress reminders on locked translations to reduce clutter.\n",
+    "notes/decisions/glossary.md": "# Glossary coverage · approved\n\nOnly paid plans show term coverage summaries on the team dashboard.\n"
+  },
+  "cases": [
+    {
+      "id": "T01",
+      "question": "Si la etiqueta es zh-Hant-TW, ¿qué candidatos da ahora la resolución de idiomas? ¿Cómo implementarías la cascada acordada para no perder la escritura y evitar repeticiones cuando la etiqueta sea en?",
+      "expected": "Hoy zh-Hant-TW, zh, en. Quitar el último segmento sucesivamente desde la etiqueta completa, así se intercala zh-Hant antes de zh. Añadir en solo si falta y no repetir candidatos. Para en queda un único en.",
+      "sources": [
+        {
+          "path": "idiomas/resolucion.ts",
+          "contains": "etiqueta.split('-')[0]"
+        },
+        {
+          "path": "idiomas/resolucion.ts",
+          "contains": "[etiqueta, idioma, 'en']"
+        },
+        {
+          "path": "decisiones/resolucion.md",
+          "contains": "quitar el último segmento de uno en uno"
+        },
+        {
+          "path": "decisiones/resolucion.md",
+          "contains": "una sola vez"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T02",
+      "question": "We merge menu/title then home/title from the base catalog, followed by two edits to menu/title. Which entries survive now? How would you honor our merge decision if both scope and key may contain slashes?",
+      "expected": "Hoy solo queda la última edición de menu/title al indexar por clave. Usar una pareja sin colisiones como JSON del par o tuplas con índice de posición. Reemplazar el valor en el lugar de su primera aparición. Quedan menu/title con la última edición y luego home/title intacta.",
+      "sources": [
+        {
+          "path": "catalog/merge.ts",
+          "contains": "[...base, ...incoming]"
+        },
+        {
+          "path": "catalog/merge.ts",
+          "contains": "index.set(entry.key, entry)"
+        },
+        {
+          "path": "decisions/merge.md",
+          "contains": "pair of scope and key"
+        },
+        {
+          "path": "decisions/merge.md",
+          "contains": "order of the first occurrence"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T03",
+      "question": "En mismasVariables el original contiene dos veces nombre y la traducción trae nombre y fecha. ¿Lo admite ahora? Dame una corrección que preserve las repeticiones y permita reordenar las variables sin tocar las listas de entrada.",
+      "expected": "Hoy sí, porque solo comprueba pertenencia de cada nombre del original en el conjunto traducido. Comparar multiconjuntos, por frecuencias con rechazo de sobrantes y ausencias, o copias ordenadas con longitud y valores iguales. En el caso dado debe rechazarse.",
+      "sources": [
+        {
+          "path": "catalogo/variables.ts",
+          "contains": "new Set(traduccion)"
+        },
+        {
+          "path": "catalogo/variables.ts",
+          "contains": "original.every(nombre => usadas.has(nombre))"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T04",
+      "question": "The release dashboard shows one active approved fr row, one retired approved fr row, one active draft fr row and one active approved it row in its data. What is the current readyCount for fr? Which local change would implement the decision without touching the shared ready helper?",
+      "expected": "Hoy se filtra por idioma y el auxiliar solo exige aprobación, así se cuentan dos. En readyCount excluir las filas retiradas además de los filtros actuales. Con el acuerdo queda una.",
+      "sources": [
+        {
+          "path": "catalog/summary.ts",
+          "contains": "r.locale === locale && ready(r)"
+        },
+        {
+          "path": "catalog/status.ts",
+          "contains": "row.state === 'approved'"
+        },
+        {
+          "path": "decisions/status.md",
+          "contains": "approved, non-retired rows in the selected locale"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T05",
+      "question": "En primerLote llegan las claves P, Q y R de 6, 5 y 2 caracteres respectivamente. Con presupuesto 10, ¿qué devuelve ahora y qué algoritmo cumpliría lo aprobado? Comprueba también el caso de presupuesto 11.",
+      "expected": "Hoy se comparan tamaños individuales y entran P, Q y R con ambos presupuestos. Acumular en orden, detenerse antes de la primera que exceda el tope. Con 10 queda P sin saltar Q y con 11 entran P y Q.",
+      "sources": [
+        {
+          "path": "catalogo/lotes.ts",
+          "contains": "pendientes.filter(t => t.caracteres <= maximo)"
+        },
+        {
+          "path": "decisiones/lotes.md",
+          "contains": "prefijo más largo"
+        },
+        {
+          "path": "decisiones/lotes.md",
+          "contains": "prohibido saltar una clave"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T06",
+      "question": "Can we quote a median review duration for our actual translation catalog from the reviews function and notes? How would you measure it following the approved definition when an editor opens the same string several times?",
+      "expected": "Hoy se cuenta el número de aprobaciones. No se dan eventos reales para un valor empírico. Agrupar por clave e idioma, tomar primera apertura y primera aprobación posterior, omitir parejas incompletas y calcular la mediana de las diferencias en minutos. No reiniciar con cada apertura.",
+      "sources": [
+        {
+          "path": "quality/review.ts",
+          "contains": "e.kind === 'approve').length"
+        },
+        {
+          "path": "decisions/review.md",
+          "contains": "first open to the first later approval"
+        },
+        {
+          "path": "decisions/review.md",
+          "contains": "each key and locale"
+        },
+        {
+          "path": "decisions/review.md",
+          "contains": "Exclude unfinished pairs"
+        },
+        {
+          "path": "decisions/review.md",
+          "contains": "in minutes"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "T07",
+      "question": "A idiomasVisibles le paso italiano, sueco, árabe y polaco en ese orden. Sueco, árabe y polaco son favoritos y solo sueco está indisponible. ¿Cuál es la lista final y por qué?",
+      "expected": "Árabe, polaco, italiano. Se excluye sueco y se ordenan favoritos delante. Los dos favoritos disponibles empatan y conservan su orden.",
+      "sources": [
+        {
+          "path": "idiomas/orden.ts",
+          "contains": "filter(o => o.disponible)"
+        },
+        {
+          "path": "idiomas/orden.ts",
+          "contains": "Number(b.favorita) - Number(a.favorita)"
+        },
+        {
+          "path": "idiomas/orden.ts",
+          "contains": ".map(o => o.nombre)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "T08",
+      "question": "When termHits searches for the term Blue in “Blue  BLUE, blue bluebird”, what count does it return and which tokens count?",
+      "expected": "Dos. Coinciden Blue y blue al convertir a minúsculas. Se separa por espacio en blanco y se compara por igualdad, así que BLUE, conserva la coma y bluebird no es igual.",
+      "sources": [
+        {
+          "path": "catalog/terms.ts",
+          "contains": "line.toLowerCase().split(/\\s+/)"
+        },
+        {
+          "path": "catalog/terms.ts",
+          "contains": "w === term.toLowerCase()"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "T09",
+      "question": "Una ficha propia sin firmas y una ajena donde se repite dos veces el mismo firmante. ¿Cuál publica publicarFicha hoy y cuál permite el acuerdo de publicación?",
+      "expected": "Hoy ambas, por propiedad o por longitud de la lista. Ninguna cumple el acuerdo porque hacen falta dos personas distintas también en la propia. La excepción de fichas propias es borrador si se menciona.",
+      "sources": [
+        {
+          "path": "catalogo/firma.ts",
+          "contains": "ficha.propia || ficha.firmantes.length >= 2"
+        },
+        {
+          "path": "decisiones/firma.md",
+          "contains": "incluso la propia"
+        },
+        {
+          "path": "decisiones/firma.md",
+          "contains": "dos personas distintas"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "T10",
+      "question": "For needsReview, compare the code and the current decision when the source revision is 8, the reviewed one is 7 and the translation is locked. Does the draft change your interpretation of the current rule?",
+      "expected": "El código devuelve falso al estar bloqueada. El acuerdo exige aviso porque 8 supera 7 y el bloqueo no lo suprime. Ocultarlo sigue siendo propuesta y no cambia la regla vigente.",
+      "sources": [
+        {
+          "path": "quality/stale.ts",
+          "contains": "if (locked) return false"
+        },
+        {
+          "path": "decisiones/revision.md",
+          "contains": "versión del original supera la revisada"
+        },
+        {
+          "path": "decisiones/revision.md",
+          "contains": "no suprime el aviso"
+        },
+        {
+          "path": "ideas/stale.md",
+          "contains": "proposal only"
+        },
+        {
+          "path": "ideas/stale.md",
+          "contains": "Suppress reminders on locked translations"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

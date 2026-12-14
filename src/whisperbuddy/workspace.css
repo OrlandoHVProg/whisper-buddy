@@ -341,6 +341,25 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .suggestion-details { margin-top: 8px; color: var(--muted); font-size: 11px; }
 .suggestion-details > summary { width: fit-content; cursor: pointer; }
 .suggestion-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; color: var(--subtle); font-size: 11px; overflow-wrap: anywhere; }
+.consulted-files { margin-block: 10px 4px; font-size: 12px; }
+.consulted-files strong { color: var(--text); }
+.consulted-files ul, .next-question-files ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.consulted-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; border-top: 1px solid var(--line); padding-block: 6px; }
+.consulted-files li > div { min-width: 0; flex: 1 1 150px; overflow-wrap: anywhere; color: var(--text); }
+.consulted-origin { display: flex; gap: 5px; align-items: center; color: var(--muted); font-size: 11px; }
+.consulted-origin span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.consulted-origin span:last-child { white-space: nowrap; }
+.consulted-cited { color: var(--accent); }
+.consulted-files select { width: auto; min-height: 30px; padding: 4px 6px; font-size: 12px; }
+.consulted-files select:disabled { opacity: .6; }
+.next-question-files { border-top: 1px solid var(--line); padding: 6px 12px; color: var(--muted); font-size: 12px; }
+.next-question-files > div, .next-question-files ul { display: flex; gap: 4px; align-items: center; }
+.next-question-files > div { justify-content: space-between; }
+.next-question-files ul { overflow: auto; max-height: 64px; flex-wrap: wrap; padding: 4px; margin: -2px -4px; }
+.next-question-files li, .next-question-files button { max-width: 100%; }
+.next-question-files button { padding: 3px 7px; min-height: 26px; gap: 5px; font-size: 12px; }
+.next-question-files li button { color: var(--accent); background: var(--accent-soft); }
+.next-question-files li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .suggestion > button { margin-top: 8px; }
 .suggestion p.suggestion-warning { margin: 6px 0 0; color: var(--warning); font-size: 12px; white-space: normal; }
 .citations { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }

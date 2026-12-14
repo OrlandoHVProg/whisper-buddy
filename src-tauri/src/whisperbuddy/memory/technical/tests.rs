@@ -271,3 +271,143 @@ fn selected_turn_can_follow_one_local_call_without_broadening_scope() {
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].id, "main");
 }
+
+#[test]
+fn manual_selection_prioritizes_the_named_operation_and_its_dependency() {
+    let extra = source(
+        Kind::Git,
+        "timer",
+        "src/timer.ts",
+        "timer",
+        "export function timer(wait: number) { return wait; }",
+    );
+    let noise = source(
+        Kind::Obsidian,
+        "calendar",
+        "calendar.md",
+        "Approved",
+        "Store calendar reminders in local time.",
+    );
+    let mut list = vec![extra, noise, helper(), caller()];
+    let question = "Which call does publish.ts make when publishing a notice?";
+    super::select_technical_sources(question, &mut list);
+    let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["main", "helper", "timer"]);
+    assert_eq!(
+        technical_context(question, &list).unwrap()["check_calls"],
+        json!([[1, 2]])
+    );
+}
+
+#[test]
+fn draft_in_decisions_directory_does_not_count_as_approved() {
+    let draft = source(
+        Kind::Obsidian,
+        "draft",
+        "decisions/plans.md",
+        "Borrador",
+        "Se propone integrar sendNotice con el calendario.",
+    );
+    let unknown = source(
+        Kind::Obsidian,
+        "unknown",
+        "faq.md",
+        "API",
+        "El método sendNotice publica un aviso.",
+    );
+    let mut list = vec![caller(), unknown, helper(), draft, policy()];
+    let question = "¿Qué se aprobó sobre sendNotice y qué propone el borrador?";
+    super::select_technical_sources(question, &mut list);
+    let guide = technical_context(question, &list).unwrap();
+    assert_eq!(list[0].id, "helper");
+    for (key, id) in [
+        ("check_policy", "policy"),
+        ("check_proposals", "draft"),
+        ("check_related", "unknown"),
+    ] {
+        assert_eq!(guide[key].as_array().unwrap().len(), 1);
+        let ordinal = guide[key][0].as_u64().unwrap() as usize;
+        assert_eq!(list[ordinal - 1].id, id);
+    }
+}
+
+#[test]
+fn cross_language_operation_selects_code_before_a_matching_project_name() {
+    let queue = source(
+        Kind::Git,
+        "queue",
+        "queue.ts",
+        "mergeQueues",
+        "export function mergeQueues(a: Row[], b: Row[]) { return a.concat(b); }",
+    );
+    let other = source(
+        Kind::Git,
+        "area",
+        "region.ts",
+        "project",
+        "export function project() { return 'central'; }",
+    );
+    let agreement = source(
+        Kind::Obsidian,
+        "order",
+        "decisions/queue.md",
+        "Approved",
+        "Preserve the relative order on merge.",
+    );
+    let mut list = vec![other, agreement, queue];
+    let question = "¿Qué hacemos al fusionar las colas del proyecto?";
+    super::select_technical_sources(question, &mut list);
+    assert_eq!(list[0].id, "queue");
+    assert_eq!(
+        technical_context(question, &list).unwrap()["check_policy"],
+        json!([2])
+    );
+}
+
+#[test]
+fn manual_selection_does_not_reorder_mixed_old_or_numbered_context() {
+    let mut numbered = caller();
+    numbered.citation_number = Some(3);
+    let mut old = caller();
+    old.meeting_id = Some("old".into());
+    for first in [old, numbered, turn()] {
+        let mut list = vec![first, helper()];
+        super::select_technical_sources("What does sendNotice return?", &mut list);
+        assert_eq!(list[1].id, "helper");
+    }
+}
+
+#[test]
+fn same_range_different_text_or_grant_stays_citable() {
+    let a = caller();
+    let mut b = a.clone();
+    b.text = "return 10;".into();
+    let mut c = a.clone();
+    c.local.as_mut().unwrap().source_id = "another".into();
+    let mut list = vec![a.clone(), b, c, a];
+    super::select_technical_sources("What does publish() do?", &mut list);
+    assert_eq!(list.len(), 3);
+}
+
+#[test]
+fn explicit_execution_and_rule_requests_keep_distinct_evidence() {
+    for (q, notes) in [
+        ("What does sendNotice return today?", false),
+        ("¿Qué devuelve sendNotice ahora?", false),
+        ("¿Qué devuelve sendNotice según la regla definida?", true),
+        (
+            "What does sendNotice return today and how would you change it?",
+            true,
+        ),
+        ("What does sendNotice return according to the policy?", true),
+    ] {
+        let mut sources = vec![helper(), policy()];
+        super::select_technical_sources(q, &mut sources);
+        assert!(sources.iter().any(|s| s.kind == SourceKind::Git));
+        assert_eq!(
+            sources.iter().any(|s| s.kind == SourceKind::Obsidian),
+            notes,
+            "{q}"
+        );
+    }
+}

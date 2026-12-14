@@ -8,7 +8,7 @@ mod graphify;
 mod graphify_evidence;
 mod implementation;
 mod manual;
-pub(super) use manual::{manual_enabled, manual_hits};
+pub(super) use manual::{manual_enabled, manual_hits, operations as technical_operations};
 mod routine_passage;
 mod semantic;
 #[cfg(test)]

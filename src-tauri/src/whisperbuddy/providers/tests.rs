@@ -36,6 +36,7 @@ fn prompt_test_meeting() -> memory::Meeting {
 
 fn policy_test_ask(provider: Provider, automatic: bool) -> Ask {
     Ask {
+        file_focus: vec![],
         request_id: "request".into(), meeting_id: "meeting".into(), question: "What changed?".into(), provider,
         model: None, audio_consent: true, focus_segment_id: None, focused_question: false, turn_action: None, previous_reply_id: None,
         retry_of: None, response_length: ResponseLength::Standard, automatic,
@@ -1168,6 +1169,7 @@ fn automatic_missing_context_is_distinct_from_filtered_speech() {
     }
 
     let mut answer = Answer {
+        consulted_files: vec![],
         text: String::new(),
         sources: Vec::new(),
         proposal: false,
@@ -3011,4 +3013,53 @@ async fn gemini_live_keeps_only_recognized_modality_counts() {
     assert_eq!(answer.usage, Some(json!({
         "responseTokenCount": 4, "promptTokensDetails": [{"modality": "AUDIO", "tokenCount": 20}]
     })));
+}
+
+#[test]
+fn standard_technical_body_preserves_instructions_and_separates_evidence() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.question = "¿Cómo repararías fee(10) y fee(11) sin alterar otros casos?".into();
+    let mut p = ProviderPrompt {
+        flash_mode: Some(flash_code::Mode::Design),
+        lookup: None,
+        instructions: "PROPOSAL: [cite N]".into(),
+        evidence: json!({"question":ask.question,"sources":[
+            {"kind":"git","cite":1,"text":"function fee(n) { return n > 10 ? 2 : 1; }","file":{"path":"fee.js","lines":[1,1]}},
+            {"kind":"obsidian","cite":2,"text":"PRIVATE_FIXTURE: approved","file":{"path":"fees.md","lines":[1,1]}}
+        ]}),
+    };
+    let model = DEFAULT_GEMINI_FLASH_MODEL;
+    assert!(code_answer::enabled(model, &p, &ask));
+    code_answer::prepare(&mut p);
+    let config = flash_answer_config(model, &p, &ask, false);
+    let body = gemini_text_body(&p, config);
+    let system = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+    assert!(system.contains("español") && system.contains("substitute inputs") && system.contains("Replay"));
+    assert!(!system.contains("[cite") && !system.contains("PROPOSAL:") && !system.contains("PRIVATE_FIXTURE"));
+    let parts = &body["contents"][0]["parts"];
+    let context: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
+    assert!(context.get("question").is_none());
+    assert_eq!(context["sources"][0]["checked_examples"][0]["result"], "1");
+    assert_eq!(context["sources"][0]["checked_examples"][1]["result"], "2");
+    assert!(parts[1]["text"].as_str().unwrap().ends_with(&ask.question));
+    let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
+    assert_eq!(fields["actual"]["items"]["properties"]["refs"]["items"]["properties"]["id"]["enum"], json!([1]));
+    assert_eq!(fields["decisions"]["items"]["properties"]["refs"]["items"]["properties"]["id"]["enum"], json!([2]));
+    assert!(fields.get("verification").is_some());
+}
+
+#[test]
+fn source_choices_are_ephemeral_and_scoped_to_independent_technical_questions() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.file_focus = serde_json::from_value(json!([{"sourceId":"s","path":"lib/price.ts","action":"prefer"}])).unwrap();
+    assert!(file_focus::allowed(&ask, DEFAULT_GEMINI_FLASH_MODEL));
+    assert!(!file_focus::allowed(&ask, "other"));
+    ask.automatic = true;
+    assert!(!file_focus::allowed(&ask, DEFAULT_GEMINI_FLASH_MODEL));
+    ask.automatic = false;
+    ask.previous_reply_id = Some("old".into());
+    assert!(!file_focus::allowed(&ask, DEFAULT_GEMINI_FLASH_MODEL));
+    ask.previous_reply_id = None;
+    ask.file_focus = serde_json::from_value(json!([{"sourceId":"s","path":"../price.ts","action":"exclude"}])).unwrap();
+    assert!(!file_focus::allowed(&ask, DEFAULT_GEMINI_FLASH_MODEL));
 }

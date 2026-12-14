@@ -22,6 +22,7 @@ use crate::credentials::local_gemini::{LocalGemini, LocalGeminiStatus};
 mod technical;
 mod flash_code;
 mod code_answer;
+mod file_focus;
 
 #[derive(Default)]
 pub struct Requests {
@@ -382,6 +383,8 @@ enum TurnAction {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ask {
+    #[serde(default)]
+    file_focus: Vec<file_focus::Choice>,
     request_id: String,
     meeting_id: String,
     question: String,
@@ -469,6 +472,10 @@ impl PreviousReply {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
+    // Set on the live IPC return only, after saving the answer. Never persist
+    // the names of files that were consulted but not cited.
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    consulted_files: Vec<file_focus::Consulted>,
     text: String,
     pub(super) sources: Vec<Source>,
     proposal: bool,
@@ -561,6 +568,8 @@ struct LiveTiming {
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TextTiming {
+    #[serde(skip)]
+    quick_code: bool,
     preparation_ms: Option<u64>,
     attempts: Vec<TextAttempt>,
 }
@@ -2054,6 +2063,7 @@ async fn stream_text(
             .post(OLLAMA_ENDPOINT)
             .json(&ollama_request(model, prompt, output_tokens))
     };
+    timing.quick_code = code_answer::enabled(model, prompt, ask);
     send_text_answer(
         request,
         ask.provider,
@@ -2147,6 +2157,13 @@ fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
     Some(remaining.to_std().unwrap_or_default())
 }
 
+// Observed p90 HTTP-to-complete was 3942 ms. Reserve 150 ms for saving
+// and delivery. A slow initial response remains useful, but a new request
+// must still have a realistic chance of meeting the original 5 s target.
+fn code_retry_fits(elapsed: Duration, wait: Duration) -> bool {
+    elapsed + wait + Duration::from_millis(3942 + 150) < Duration::from_secs(5)
+}
+
 fn flash_retry_delay(status: u16, retry_after: Option<Duration>, retries: usize, start: Instant) -> Option<Duration> {
     let backoff = *FLASH_RETRY_DELAYS.get(retries)?;
     match status {
@@ -2189,8 +2206,10 @@ where
     SendRequest: Future<Output = Result<reqwest::Response, reqwest::Error>>,
 {
     let mut retries = 0;
+    let quick = timing.quick_code;
+    let limit = if quick { 1 } else { FLASH_RETRY_DELAYS.len() };
     loop {
-        let replay = (provider == Provider::GeminiFlash && retries < FLASH_RETRY_DELAYS.len())
+        let replay = (provider == Provider::GeminiFlash && retries < limit)
             .then(|| request.try_clone()).flatten();
         let request_started_ms = start.elapsed().as_millis() as u64;
         timing.preparation_ms.get_or_insert(request_started_ms);
@@ -2231,7 +2250,10 @@ where
         }
         let Some((next, delay)) = replay.and_then(|next| {
             let status = failure.provider_status.or(failure.http_status)?;
-            flash_retry_delay(status, wait_hint, retries, start).map(|delay| (next, delay))
+            if quick && status == 429 { return None; }
+            flash_retry_delay(status, wait_hint, retries, start)
+                .filter(|&delay| !quick || code_retry_fits(start.elapsed(), delay))
+                .map(|delay| (next, delay))
         }) else {
             return Err(failure);
         };
@@ -2239,6 +2261,9 @@ where
         if !may_retry() {
             return Err(TextFailure::new(tr("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.", "Settings or source access changed. Ask again."),
                 "authorization", retries));
+        }
+        if quick && !code_retry_fits(start.elapsed(), Duration::ZERO) {
+            return Err(failure);
         }
         // Progress carries the whole draft. Clear any partial text before replaying.
         if attempt.first_text_ms.is_some() {
@@ -2562,6 +2587,9 @@ pub async fn wb_ask(
         }
         let record = memory::meeting_for(&app, &ask.meeting_id)?;
         let model = authorized_response_model(&record.options, &ask)?;
+        if !file_focus::allowed(&ask, &model) || (!ask.file_focus.is_empty() && record.brief.is_some()) {
+            return Err(tr("Revisa la selección de archivos antes de enviar.", "Review the file selection before sending.").into());
+        }
         let audio = if ask.provider == Provider::GeminiLive && record.ended_at.is_none()
             && (ask.automatic || ask.focus_segment_id.is_none()) {
             app.state::<capture::Capture>().recent_pcm(&ask.meeting_id)
@@ -2691,6 +2719,15 @@ pub async fn wb_ask(
         let capture = memory::capture_context(&app, &ask.meeting_id, precise_text, ask.provider.cloud())?;
         let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused);
         sources.extend(capture);
+        if ask.provider == Provider::GeminiFlash && model == DEFAULT_GEMINI_FLASH_MODEL
+            && !ask.automatic && !focused && previous.is_none() && record.brief.is_none()
+            && ask.response_length == ResponseLength::Standard
+        {
+            file_focus::select(question, &ask.file_focus, &mut sources);
+            if !ask.file_focus.is_empty() && sources.is_empty() {
+                return Err(tr("No quedan fuentes para esta consulta. Revisa la selección.", "No sources remain for this question. Review the selection.").into());
+            }
+        }
         if let Some((question, turn_id)) = technical_question.as_deref().zip(
             previous.as_ref().and_then(|reply| reply.sql_turn_id.as_deref()),
         ) {
@@ -2741,7 +2778,7 @@ pub async fn wb_ask(
             None
         };
         let interview = interview_pdf_prompt(&ask, question, &record, &sources);
-        let flash_mode = if interview.is_some() { None } else { flash_code::mode(&ask, question, &sources) };
+        let flash_mode = if interview.is_some() { None } else { flash_code::mode_for_context(&ask, question, &sources, previous.is_some()) };
         let design = flash_mode == Some(flash_code::Mode::Design);
         let spoken_fact = if !design && ask.automatic && previous.is_none()
             && !matches!(ask.response_length, ResponseLength::Detailed)
@@ -2804,13 +2841,13 @@ pub async fn wb_ask(
         }
         let structured_code = code_answer::enabled(&model, &prompt, &ask);
         if structured_code {
-            prompt.instructions = code_answer::instructions(&prompt);
+            code_answer::prepare(&mut prompt);
         }
         // Metadata only. Never audit the actual request body, names or paths.
-        let request_stats = prompt.flash_mode.map(|mode| {
+        let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":11,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":12,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -2910,9 +2947,26 @@ pub async fn wb_ask(
         } else if structured_code {
             // Validate only after checking revisions and cloud consent. Never
             // expose JSON chunks, malformed output, or partial source arrays.
-            generated.text = code_answer::render(&prompt, &generated.text).unwrap_or_else(||
-                tr("No se pudo verificar la respuesta. Revisa las fuentes o pide una respuesta detallada.",
-                   "The response could not be verified. Review the sources or request a detailed answer.").to_owned());
+            let ids = dependencies.iter().map(|(_, id)| id.clone()).collect::<Vec<_>>();
+            let current = index.as_ref().map(|v| v.inner().clone());
+            let meeting_id = record.id.clone();
+            let profile = record.profile.as_str();
+            let check = tokio::task::spawn_blocking(move || {
+                let scope = local_context::SearchScope { meeting_id: &meeting_id, profile, project: None };
+                !ids.is_empty() && current.is_some_and(|db| db.revisions_current(scope, &ids).unwrap_or(false))
+            });
+            if !matches!(tokio::time::timeout(Duration::from_millis(400), check).await, Ok(Ok(true)))
+                || !sources_authorized() || check_response_policy(&app, &ask, &model).is_err()
+            {
+                let _ = audit_result(&app, &ask.meeting_id, json!({"provider":ask.provider,
+                    "outcome":"source_changed","failure":"revalidation","textTiming":&text_timing}));
+                return Err(tr("Cambió una fuente o no se pudo comprobar. Vuelve a preguntar.", "A source changed or could not be verified. Ask again.").into());
+            }
+            let parsed = code_answer::render(&prompt, &generated.text, generated.finish.as_deref());
+            if let Some(stats) = request_stats.as_mut() {
+                stats["verification"] = json!(parsed.as_ref().err().map(|e| e.code()).unwrap_or("accepted"));
+            }
+            generated.text = parsed.unwrap_or_else(|e|e.message(&prompt));
         }
         let context_by_kind = if generated.local_method.is_some() {
             SourceCounts::default()
@@ -2952,8 +3006,10 @@ pub async fn wb_ask(
     let (mut generated, sources, prompt_bytes, dependencies, retrieval_ms, previous_meeting_id,
         attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design) = result?;
     let missing_text = generated.text.trim().is_empty() && !ask.automatic;
-    let filtered_len = strip_action_offer(&generated.text).len();
-    generated.text.truncate(filtered_len);
+    if !request_stats.as_ref().is_some_and(|s| s["structuredCode"] == true) {
+        let filtered_len = strip_action_offer(&generated.text).len();
+        generated.text.truncate(filtered_len);
+    }
     if ask.provider == Provider::GeminiLive {
         generated.text = spoken_citations(&generated.text, sources.len());
     }
@@ -3045,6 +3101,7 @@ pub async fn wb_ask(
         "contextByKind":&context_by_kind,"citedByKind":SourceCounts::count(&cited),
         "factualLookup":factual_lookup,
         "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
+    let display_files = request_stats.as_ref().is_some_and(|s| s["structuredCode"] == true) && generated.local_method.is_none();
     if let Some(mut stats) = request_stats {
         stats["modelVersion"] = json!(generated.model_version);
         stats["finishReason"] = json!(generated.finish.as_deref().filter(|s| s.len() <= 40
@@ -3070,7 +3127,8 @@ pub async fn wb_ask(
     } else {
         None
     };
-    let answer = Answer {
+    let mut answer = Answer {
+        consulted_files: Vec::new(),
         text,
         sources: cited,
         proposal: is_proposal,
@@ -3109,10 +3167,18 @@ pub async fn wb_ask(
             focus_segment_id: ask.focus_segment_id,
             answer: answer.clone(),
         };
-        tauri::async_runtime::spawn_blocking(move || memory::save_answer(&app, &ask.meeting_id, &saved))
-            .await
-            .map_err(|_| "No se pudo guardar la respuesta")?
+        let save_app = app.clone();
+        let meeting_id = ask.meeting_id.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || memory::save_answer(&save_app, &meeting_id, &saved)).await;
+        if !matches!(result, Ok(Ok(_))) {
+            let _ = audit_result(&app, &ask.meeting_id, json!({"provider":ask.provider,
+                "outcome":"save_failed","failure":"persistence"}));
+        }
+        result.map_err(|_| "No se pudo guardar la respuesta")?
             .map_err(|error| format!("No se pudo guardar la respuesta. {error}"))?;
+    }
+    if display_files {
+        answer.consulted_files = file_focus::consulted(&sources, &answer.sources);
     }
     Ok(answer)
 }

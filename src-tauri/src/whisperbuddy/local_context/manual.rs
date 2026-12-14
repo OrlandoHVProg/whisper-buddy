@@ -56,7 +56,7 @@ fn link(anchor: &ContextHit, names: &HashSet<&str>, hit: &ContextHit) -> bool {
 
 // Operation stems supplement the existing search concepts for mixed-language
 // questions. Distinct operations count once, including repeated identifiers.
-fn operations(text: &str) -> u32 {
+pub(in crate::whisperbuddy) fn operations(text: &str) -> u32 {
     const GROUPS: &[&[&str]] = &[
         &["adapt", "ajust", "fit"],
         &["rang", "interval", "registro"],

@@ -23,6 +23,8 @@ fn note_topics(file: &LocalCitation, text: &str) -> (bool, bool) {
                 | "decision"
                 | "decisiones"
                 | "acordamos"
+                | "acordado"
+                | "acordada"
                 | "aprobado"
                 | "aprobada"
                 | "aprueba"
@@ -51,43 +53,11 @@ fn note_topics(file: &LocalCitation, text: &str) -> (bool, bool) {
                 | "borrador"
         );
     }
-    (policy && !denial(&topic), proposal)
+    (policy && !proposal && !denial(&topic), proposal)
 }
 
-/// Restrict the bilingual turn vocabulary to concepts actually present in
-/// the leading code passage. Ignore directories and generic status labels.
-/// Keep both the full identifier and its parts (e.g. "invoiceDue", "due").
-fn shared_topic(question: &str, code: &str) -> Option<FocusTopic> {
-    let mut topic = FocusTopic::from_turn(question)?;
-    let mut words = String::from(code);
-    words.push(' ');
-    let mut lower = false;
-    for ch in code.chars() {
-        if lower && ch.is_uppercase() {
-            words.push(' ');
-        }
-        words.push(ch);
-        lower = ch.is_lowercase();
-    }
-    let text = fold(&words);
-    let words: Vec<_> = text
-        .split(|ch: char| !ch.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    topic.0.terms.retain(|(terms, _)| {
-        terms.iter().any(|term| {
-            term.chars().count() >= 4
-                && ![
-                    "code", "codigo", "func", "prog", "aplic", "appr", "poli", "regl", "rule",
-                    "norm", "decis", "prop", "pend", "proy", "proj", "team", "equip",
-                ]
-                .iter()
-                .any(|prefix| term.starts_with(prefix))
-                && words.iter().any(|word| term_matches(word, term))
-        })
-    });
-    (!topic.0.terms.is_empty()).then_some(topic)
-}
+mod selection;
+pub(in crate::whisperbuddy) use selection::select_technical_sources;
 
 type Excerpt<'a> = (usize, &'a Source, &'a LocalCitation);
 
@@ -187,7 +157,8 @@ pub(in crate::whisperbuddy) fn technical_context(
     }
 
     let links = call_hints(&code);
-    let topic = shared_topic(question, &code[0].1.text);
+    let subject = selection::Subject::new(question);
+    let lead = subject.lead(&code);
     let question = fold(question);
     let named = |name: &str| {
         let name = fold(name);
@@ -212,16 +183,9 @@ pub(in crate::whisperbuddy) fn technical_context(
 
     let mut policies = Vec::new();
     let mut proposals = Vec::new();
-    for (number, source, file) in local {
-        if source.kind != SourceKind::Obsidian
-            || !topic.as_ref().is_some_and(|topic| {
-                topic.0.score_text(&source.text).0 > 0
-                    || file
-                        .heading
-                        .as_deref()
-                        .is_some_and(|heading| topic.0.score_text(heading).0 > 0)
-            })
-        {
+    let mut related = Vec::new();
+    for item @ (number, source, file) in local {
+        if source.kind != SourceKind::Obsidian || !subject.related(lead, item) {
             continue;
         }
         let (policy, proposal) = note_topics(file, &source.text);
@@ -230,6 +194,9 @@ pub(in crate::whisperbuddy) fn technical_context(
         }
         if proposal {
             proposals.push(number);
+        }
+        if !proposal && !policy {
+            related.push(number);
         }
     }
     let mut guide = Map::new();
@@ -244,6 +211,9 @@ pub(in crate::whisperbuddy) fn technical_context(
     }
     if !proposals.is_empty() {
         guide.insert("check_proposals".into(), json!(proposals));
+    }
+    if !related.is_empty() {
+        guide.insert("check_related".into(), json!(related));
     }
     (!guide.is_empty()).then_some(Value::Object(guide))
 }

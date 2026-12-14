@@ -6,6 +6,8 @@ use std::time::Instant;
 
 #[path = "graphify_benchmark.rs"]
 mod graphify_benchmark;
+#[path = "technical_coverage.rs"]
+mod technical_coverage;
 
 struct Fixture(PathBuf);
 

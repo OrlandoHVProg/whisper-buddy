@@ -45,6 +45,18 @@ Cuando una declaración local corta una rama de código, una cita `:body1` puede
 
 Gemini Flash recibe las referencias numeradas como datos y la pregunta en una parte final independiente. Para describir código, la instrucción pide seguir las ramas, los límites y las unidades. Para proponer una solución, pide identificar el comportamiento observado con citas, recomendar un mecanismo y ponerlo a prueba. El registro local conserva la ruta de respuesta, el tamaño de las instrucciones, el nivel solicitado, el límite de salida y si se usó un intercambio anterior. Estos campos no incluyen preguntas, fragmentos ni rutas del Mac.
 
+## Preguntas de código en Gemini 3.5 Flash Lite
+
+En una pregunta escrita independiente de longitud Estándar con código y, en su caso, notas Markdown, se recuperan hasta ocho fragmentos. El Mac prioriza símbolos nombrados, operaciones equivalentes en español e inglés, partes de la misma función y dependencias directas. Una nota relacionada, una posible política y un borrador son pistas distintas. Si la pregunta pide un contraste, se mantienen candidatos inciertos para no perder excepciones.
+
+En **Detalles** puedes ver los archivos consultados en una respuesta nueva y distinguir los citados. **Priorizar** adelanta un archivo si vuelve a aparecer en la búsqueda. **Excluir** aparta sus fragmentos para la siguiente pregunta escrita. La selección de hasta ocho archivos se consume al enviar y la pregunta se trata por separado de la propuesta anterior. Los nombres de los archivos consultados sin cita no se guardan en la respuesta. Los permisos permanentes se gestionan en **Fuentes y adjuntos**.
+
+La app pide a Gemini que separe lo que ejecuta el programa, los acuerdos aplicables, la información ausente y, si procede, el diseño, la medición o la prueba solicitada. Para cada afirmación comprueba el tipo de fuente y la presencia de una expresión literal en cada referencia. Vuelve a verificar permisos y revisiones antes de mostrar el resultado. Una coincidencia de texto por sí sola no demuestra la conclusión. Revisa las citas antes de aplicar una propuesta.
+
+Un evaluador local comprueba ecuaciones enteras explícitas y algunos ejemplos de funciones JavaScript y TypeScript con un parámetro numérico y una expresión de retorno. Omite operaciones ambiguas, números fuera del intervalo seguro y llamadas externas. Nunca ejecuta scripts del repositorio. La app registra el motivo de un rechazo mediante un código, sin guardar la respuesta rechazada en el historial.
+
+En esta modalidad, un 429 detiene el envío. Un error transitorio admite un solo reintento si la espera y la estimación de respuesta caben en los cinco segundos desde el comienzo de la consulta. La respuesta en curso puede terminar más tarde. Comprueba el tiempo en **Detalles**.
+
 ## Graphify y comprobación de citas
 
 En un repo que ya tenga un artefacto Graphify compatible, WhisperBuddy puede seguir relaciones para consultas de arquitectura. La fuente debe seguir en la revisión que describe el grafo. Cuando falta el grafo o está desactualizado, la búsqueda sigue con FTS5. La cita se verifica contra el archivo actual antes de incorporar el pasaje.
