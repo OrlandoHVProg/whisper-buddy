@@ -3042,12 +3042,16 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     let parts = &body["contents"][0]["parts"];
     let context: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
     assert!(context.get("question").is_none());
+    assert!(context["sources"][0].get("text").is_none());
+    assert_eq!(context["sources"][0]["passages"][0]["text"], p.evidence["sources"][0]["text"]);
+    assert_eq!(context["sources"][1]["passages"][0]["key"], "S2.1");
+    assert!(!body["generationConfig"]["responseJsonSchema"].to_string().contains("PRIVATE_FIXTURE"));
     assert_eq!(context["sources"][0]["checked_examples"][0]["result"], "1");
     assert_eq!(context["sources"][0]["checked_examples"][1]["result"], "2");
     assert!(parts[1]["text"].as_str().unwrap().ends_with(&ask.question));
     let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
-    assert_eq!(fields["actual"]["items"]["properties"]["refs"]["items"]["properties"]["id"]["enum"], json!([1]));
-    assert_eq!(fields["decisions"]["items"]["properties"]["refs"]["items"]["properties"]["id"]["enum"], json!([2]));
+    assert_eq!(fields["actual"]["items"]["properties"]["refs"]["items"]["enum"], json!(["S1.1"]));
+    assert_eq!(fields["decisions"]["items"]["properties"]["refs"]["items"]["enum"], json!(["S2.1"]));
     assert!(fields.get("verification").is_some());
 }
 

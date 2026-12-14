@@ -39,6 +39,54 @@ fn design_request(text: &str) -> bool {
         .any(design_clause)
 }
 
+// Asking where to change an operation is different from asking where it
+// currently runs. Require an intentional edit, not just a modal or a place.
+fn targeted_change(tokens: &[&str]) -> bool {
+    match tokens {
+        ["donde" | "cuando" | "como" | "que", tail @ ..] => {
+            let mut words = tail
+                .iter()
+                .copied()
+                .skip_while(|word| matches!(*word, "lo" | "la" | "los" | "las" | "se" | "tu"));
+            let verb = words.next().unwrap_or_default();
+            matches!(
+                verb,
+                "corregirias"
+                    | "arreglarias"
+                    | "modificarias"
+                    | "cambiarias"
+                    | "ajustarias"
+                    | "moverias"
+                    | "anadirias"
+                    | "implementarias"
+                    | "sustituirias"
+            ) || (tokens[0] == "como"
+                && matches!(verb, "conseguir" | "hacer" | "lograr")
+                && words.next() == Some("que"))
+        }
+        ["where" | "when" | "how", "would" | "could" | "should" | "can", "you" | "we" | "i", verb, ..] => {
+            matches!(
+                *verb,
+                "change"
+                    | "fix"
+                    | "correct"
+                    | "move"
+                    | "replace"
+                    | "modify"
+                    | "add"
+                    | "implement"
+                    | "enforce"
+                    | "prevent"
+                    | "avoid"
+                    | "adjust"
+                    | "ensure"
+                    | "make"
+            )
+        }
+        _ => false,
+    }
+}
+
 fn design_clause(text: &str) -> bool {
     let normalized = words(text);
     let tokens: Vec<_> = normalized.split_whitespace().collect();
@@ -131,6 +179,9 @@ fn design_clause(text: &str) -> bool {
     }
     tokens.iter().enumerate().any(|(i, token)| {
         let clause = &tokens[i..];
+        if targeted_change(clause) {
+            return true;
+        }
         match *token {
             "como" => {
                 let v = clause[1..]
@@ -864,7 +915,10 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         if code.contains("||") || code.contains("&&") {
             hints.push("Evaluate each branch with the original grouping. Negation binds before &&, then ||. A false operand does not settle a disjunction.");
         }
-        if code.contains("new Set") || code.contains("new Map") || code.contains("Object.fromEntries(") {
+        if code.contains("new Set")
+            || code.contains("new Map")
+            || code.contains("Object.fromEntries(")
+        {
             hints.push("Trace the actual keys in order, overwrites and surviving entries. If proposing a composite key, ensure distinct tuples cannot collide.");
         }
         if code.contains(".sort(") {
@@ -1052,6 +1106,34 @@ mod tests {
             "What would you log today under the current implementation?",
             "¿Qué algoritmo cumple actualmente la especificación?",
             "¿Qué corrección se aprobó ayer?",
+        ] {
+            assert!(!Objectives::parse(q).needs_proposal(), "{q}");
+        }
+    }
+
+    #[test]
+    fn a_later_design_request_survives_an_initial_read_or_prediction() {
+        for q in [
+            "¿Qué claves conserva hoy y cómo conseguirías que se mantuvieran los alias?",
+            "¿Cuándo escribe el índice? ¿Qué harías para impedir escrituras duplicadas?",
+            "¿Qué devuelve al borrar? ¿Dónde lo corregirías para conservar los adjuntos?",
+            "La caché crece al leer. ¿Cómo conseguir que deje de crecer?",
+            "¿Qué línea falla? Corrígela sin cambiar la firma.",
+            "What would you see today, BUT what would it take to preserve row identity?",
+            "What would you return now AND where should we move the cleanup?",
+            "Why does this skip rows? How can you make the search deterministic?",
+        ] {
+            let goals = Objectives::parse(q);
+            assert!(goals.change && goals.needs_proposal(), "{q}");
+        }
+        for q in [
+            "¿Cuándo se corrige el desfase y dónde se modifica el estado?",
+            "¿Dónde cambiaría el resultado si solo varía la entrada?",
+            "¿Cómo se consiguió que se mantuvieran los alias?",
+            "What would you return now and where would you see the result?",
+            "Where does the cleanup run and when does the reader see the change?",
+            "When should the existing method return an empty list?",
+            "Where would we find the proposed fix in the notes?",
         ] {
             assert!(!Objectives::parse(q).needs_proposal(), "{q}");
         }

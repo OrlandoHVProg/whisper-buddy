@@ -1878,6 +1878,9 @@ pub async fn wb_prepare_provider(
 fn gemini_text_body(prompt: &ProviderPrompt, config: Value) -> Value {
     let parts = if prompt.flash_mode.is_some() {
         let mut context = prompt.evidence.clone();
+        if config.pointer("/responseJsonSchema/properties/actual").is_some() {
+            code_answer::bind_passages(&mut context);
+        }
         let question = context["question"].take();
         if let Some(fields) = context.as_object_mut() {
             fields.remove("question");
@@ -2900,7 +2903,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":13,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":14,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

@@ -13,8 +13,8 @@ fn prompt(mode: Mode) -> ProviderPrompt {
     }
 }
 fn response() -> Value {
-    json!({"actual":[{"text":"Ahora `fee(12) = 0`.","refs":[{"id":2,"anchor":"n > 12"}]}],
-        "decisions":[{"text":"El acuerdo incluye 12.","refs":[{"id":1,"anchor":"from 12 pages"}]}],
+    json!({"actual":[{"text":"Ahora `fee(12) = 0`.","refs":["S2.1"]}],
+        "decisions":[{"text":"El acuerdo incluye 12.","refs":["S1.1"]}],
         "missing":"","proposal":"Usar `>=`.","verification":"Con 12, esperar 4."})
 }
 fn parse(p: &ProviderPrompt, v: &Value) -> Result<String, Rejection> {
@@ -27,12 +27,12 @@ fn refs_are_typed_and_attached_only_to_supported_facts() {
     prepare(&mut p);
     let s = schema(&p);
     assert_eq!(
-        s.pointer("/properties/actual/items/properties/refs/items/properties/id/enum"),
-        Some(&json!([2, 3]))
+        s.pointer("/properties/actual/items/properties/refs/items/enum"),
+        Some(&json!(["S2.1", "S3.1"]))
     );
     assert_eq!(
-        s.pointer("/properties/decisions/items/properties/refs/items/properties/id/enum"),
-        Some(&json!([1]))
+        s.pointer("/properties/decisions/items/properties/refs/items/enum"),
+        Some(&json!(["S1.1"]))
     );
     let mut v = response();
     let answer = parse(&p, &v).unwrap();
@@ -40,7 +40,7 @@ fn refs_are_typed_and_attached_only_to_supported_facts() {
     v["actual"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"text":"No supera el límite.","refs":[{"id":2,"anchor":"n > 12"}]}));
+        .push(json!({"text":"No supera el límite.","refs":["S2.1"]}));
     assert!(parse(&p, &v).is_ok());
     v["decisions"] = json!([]);
     assert!(!parse(&p, &v).unwrap().contains("[cite 1]"));
@@ -51,12 +51,12 @@ fn wrong_kind_or_unrelated_sources_and_false_arithmetic_never_pass_silently() {
     prepare(&mut p);
     for (field, val, reason) in [
         ("refs", json!([]), Rejection::MissingRefs),
-        ("refs", json!([1, 2]), Rejection::WrongKind),
-        ("refs", json!([0]), Rejection::InvalidId),
-        ("refs", json!([99]), Rejection::InvalidId),
-        ("refs", json!([3]), Rejection::Anchor),
-        ("refs", json!([2, 3]), Rejection::Anchor),
-        ("anchor", json!("unrelated"), Rejection::Anchor),
+        ("refs", json!(["S1.1", "S2.1"]), Rejection::WrongKind),
+        ("refs", json!(["S0.1"]), Rejection::InvalidId),
+        ("refs", json!(["S99.1"]), Rejection::InvalidId),
+        ("refs", json!(["S2.2"]), Rejection::Anchor),
+        ("refs", json!(["S2.1", "S3.99"]), Rejection::Anchor),
+        ("refs", json!(["S2.1 bogus"]), Rejection::Anchor),
         ("text", json!("label() devuelve 4."), Rejection::Scope),
         ("text", json!("`fee(12) = 4`"), Rejection::Calculation),
         ("text", json!("4 + 8 = 14"), Rejection::Calculation),
@@ -67,18 +67,7 @@ fn wrong_kind_or_unrelated_sources_and_false_arithmetic_never_pass_silently() {
         ("text", json!("[cite 9]"), Rejection::Embedded),
     ] {
         let mut v = response();
-        if field == "refs" {
-            v["actual"][0][field] = json!(val
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|n| json!({"id":n,"anchor":"n > 12"}))
-                .collect::<Vec<_>>());
-        } else if field == "anchor" {
-            v["actual"][0]["refs"][0]["anchor"] = val;
-        } else {
-            v["actual"][0][field] = val;
-        }
+        v["actual"][0][field] = val;
         assert_eq!(parse(&p, &v), Err(reason), "{field}");
     }
     let mut v = response();
@@ -120,8 +109,7 @@ fn a_direct_read_does_not_demand_notes_or_a_fix() {
         json!([{"kind":"git","cite":1,"file":{"lines":[1,4]},"text":"return xs[1]"}]);
     let fields = &schema(&p)["properties"];
     assert!(fields.get("decisions").is_none() && fields.get("proposal").is_none());
-    let mut v =
-        json!({"actual":[{"text":"Lee `xs[1]`.","refs":[{"id":1,"anchor":"xs[1]"}]}],"missing":""});
+    let mut v = json!({"actual":[{"text":"Lee `xs[1]`.","refs":["S1.1"]}],"missing":""});
     assert_eq!(parse(&p, &v).unwrap(), "Lee `xs[1]`. [cite 1]");
     v["proposal"] = json!("invented");
     assert_eq!(parse(&p, &v), Err(Rejection::Shape));
@@ -162,7 +150,7 @@ fn a_repeated_label_or_tag_cannot_override_the_bound_sources() {
         assert_eq!(parse(&p, &v), Err(Rejection::Embedded), "{marker}");
     }
     v["actual"][0]["text"] = json!("Un hecho. [cite 2]");
-    v["actual"][0]["refs"][0]["anchor"] = json!(";");
+    v["actual"][0]["refs"][0] = json!("S2.0");
     assert_eq!(parse(&p, &v), Err(Rejection::Anchor));
 }
 
@@ -174,4 +162,22 @@ fn citations_follow_a_closed_code_block_and_remain_visible_to_the_reader() {
     assert!(parse(&p, &v).unwrap().contains("```\n[cite 2]"));
     v["actual"][0]["text"] = json!("```ts\nfee(12)");
     assert_eq!(parse(&p, &v), Err(Rejection::Layout));
+}
+
+#[test]
+fn span_choices_are_bounded_exact_local_slices_even_with_unicode_and_embedded_labels() {
+    let mut p = prompt(Mode::Design);
+    let raw = "  título λ\r\nS9.1 \n  🟢\n\nlet ok = true;\n".repeat(12);
+    p.evidence["sources"][1]["text"] = json!(raw);
+    let spans = passages(2, &p.evidence["sources"][1]);
+    assert_eq!(spans.len(), 4);
+    assert_eq!(spans.iter().map(|(_, s)| *s).collect::<String>(), raw);
+    let mut v = response();
+    v["actual"][0]["refs"] = json!(["S2.1", "S2.4"]);
+    assert_eq!(parse(&p, &v).unwrap().matches("[cite 2]").count(), 1);
+    v["actual"][0]["refs"] = json!(["S9.1"]);
+    assert_eq!(parse(&p, &v), Err(Rejection::InvalidId));
+    v["actual"][0]["refs"] = json!(["S2.1"]);
+    p.evidence["sources"][1]["text"] = json!(";\n}");
+    assert_eq!(parse(&p, &v), Err(Rejection::Anchor));
 }

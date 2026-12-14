@@ -13,10 +13,15 @@ pub(super) struct Objectives {
 impl Objectives {
     pub fn parse(question: &str) -> Self {
         let mut goals = Self::default();
-        let clauses = question
-            .split(['.', '?', '!', ';', ':', '\n'])
+        // A prediction qualifier belongs to its own clause. Keep an initial
+        // "what would you see today" from masking a subsequent design request.
+        let folded = question.to_lowercase();
+        let clauses = folded
+            .split(['.', '?', '!', ';', ':', ',', '\n', '¿', '¡'])
             .flat_map(|clause| clause.split(" and "))
-            .flat_map(|clause| clause.split(" y "));
+            .flat_map(|clause| clause.split(" y "))
+            .flat_map(|clause| clause.split(" but "))
+            .flat_map(|clause| clause.split(" pero "));
         for clause in clauses {
             let q = format!(" {} ", words(clause));
             let tokens: Vec<_> = q.split_whitespace().collect();
@@ -46,6 +51,7 @@ impl Objectives {
                 &q,
                 &[
                     " today ",
+                    " now ",
                     " current",
                     " existing ",
                     " unchanged ",
@@ -116,7 +122,11 @@ impl Objectives {
                 | "correct"
                 | "refactor"
                 | "corrige"
+                | "corrigelo"
+                | "corrigela"
                 | "arregla"
+                | "arreglalo"
+                | "arreglala"
                 | "modifica"
                 | "implementa"
         );
