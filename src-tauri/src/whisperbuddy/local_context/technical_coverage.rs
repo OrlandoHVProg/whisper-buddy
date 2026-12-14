@@ -198,6 +198,37 @@ async fn summit_replay(root: &Path, pairs: &Path) {
     }
 }
 
+async fn crosscheck_replay(root: &Path, pairs: &Path) {
+    let mut coverage = Coverage::default();
+    let mut total = 0;
+    let mut missing = Vec::new();
+    for domain in ["a", "b", "c"] {
+        let fixture = Fixture::new();
+        let index = index_pair(&fixture, &pairs.join("crosscheck").join(domain));
+        let bank: Bank = serde_json::from_slice(
+            &fs::read(root.join("crosscheck").join(format!("{domain}.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(bank.cases.len(), 10);
+        for case in bank.cases {
+            let sources = retrieve(&index, &case).await;
+            coverage.record(&case, &sources);
+            total += case.sources.len();
+            for (i, anchor) in case.sources.iter().enumerate() {
+                if !sources.iter().any(|s| contains(s, anchor)) {
+                    missing.push(format!("{}#{}", case.id, i + 1));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "crosscheck anchors={}/{total} missing={missing:?} {coverage:?}",
+        coverage.anchors
+    );
+    assert_eq!(coverage.cases, 30);
+    assert_eq!(coverage.anchors + missing.len(), total);
+}
+
 #[tokio::test]
 #[ignore = "requires Git, Python 3 and local FTS indexes for synthetic pairs"]
 async fn offline_technical_coverage() {
@@ -262,6 +293,7 @@ async fn offline_technical_coverage() {
     }
     eprintln!("field {field:?}\ncontrols {controls:?}");
     summit_replay(&root, &pairs).await;
+    crosscheck_replay(&root, &pairs).await;
     assert_eq!((field.cases, controls.cases), (29, 210));
     assert!(losses.is_empty(), "regressions: {losses:?}");
     assert!(field.complete == 29 && controls.complete >= 192);

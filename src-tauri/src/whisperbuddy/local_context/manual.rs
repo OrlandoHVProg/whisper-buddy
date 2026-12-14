@@ -8,7 +8,115 @@ use std::{collections::HashSet, time::Instant};
 
 pub(in crate::whisperbuddy) fn manual_enabled(query: &str) -> bool {
     graph_direction(query).is_none()
-        && SearchTerms::new(query).is_some_and(|terms| terms.descriptive && !terms.prefers_tests())
+        && SearchTerms::new(query).is_some_and(|terms| allow_expansion(query, &terms))
+}
+
+pub(super) fn allow_expansion(query: &str, terms: &SearchTerms) -> bool {
+    (terms.descriptive && !terms.prefers_tests()) || asks_policy(query)
+}
+
+const CUES: &[&str] = &[
+    "note",
+    "notes",
+    "nota",
+    "notas",
+    "policy",
+    "policies",
+    "politica",
+    "regla",
+    "reglamento",
+    "rules",
+    "rule",
+    "decision",
+    "acuerdo",
+    "agreement",
+    "borrador",
+    "draft",
+    "vigente",
+    "approved",
+    "aprobado",
+    "aprobada",
+    "criterio",
+    "criteria",
+    "propuesta",
+    "proposal",
+];
+fn asks_policy(query: &str) -> bool {
+    query.split_whitespace().count() >= 4
+        && super::memory::fold(query)
+            .split(|c: char| !c.is_alphabetic())
+            .any(|w| CUES.contains(&w))
+}
+
+// Keep the subject separate from the status. A draft and an approved rule
+// can both matter, but a status alone cannot link a note to a query.
+type PolicyTerms = (HashSet<String>, u32);
+fn policy_terms(text: &str) -> PolicyTerms {
+    let mut expanded = String::new();
+    let mut lower = false;
+    for c in text.chars() {
+        if lower && c.is_uppercase() {
+            expanded.push(' ');
+        }
+        expanded.push(c);
+        lower = c.is_lowercase();
+    }
+    let text = super::memory::fold(&expanded);
+    let mut status = 0;
+    if text.contains("in force") || text.contains("en vigor") {
+        status |= 1;
+    }
+    let mut subject = HashSet::new();
+    for word in text.split(|c: char| !c.is_alphabetic()) {
+        let role = match word {
+            "current" | "vigente" | "effective" => 1,
+            "acuerdo" | "agreement" | "agreed" | "ratificado" | "ratified" => 2,
+            "approved" | "aprobado" | "aprobada" | "decision" => 4,
+            "draft" | "proposal" | "borrador" | "propuesta" | "idea" => 8,
+            _ => 0,
+        };
+        if role != 0 {
+            status |= role;
+            continue;
+        }
+        // A shared root may survive changes of language, inflection and
+        // identifier casing. Suppress the status words themselves.
+        if word.len() >= 5 && word.is_ascii() && !CUES.contains(&word) {
+            subject.insert(word[..5].to_owned());
+            let stem: String = word
+                .trim_end_matches('s')
+                .chars()
+                .filter(|c| !"aeiou".contains(*c))
+                .collect();
+            if stem.len() >= 3 {
+                subject.insert(stem);
+            }
+        }
+    }
+    (subject, status)
+}
+
+fn policy_score(query: Option<&PolicyTerms>, hit: &ContextHit) -> u32 {
+    let Some((subject, status)) = query.filter(|_| hit.kind == Kind::Obsidian) else {
+        return 0;
+    };
+    let label = format!(
+        "{} {}",
+        hit.relative_path.display(),
+        hit.heading.as_deref().unwrap_or_default()
+    );
+    let (title, state) = policy_terms(&label);
+    let (body, body_state) = policy_terms(&hit.text);
+    let overlap = subject
+        .iter()
+        .filter(|s| title.contains(*s) || body.contains(*s))
+        .count() as u32;
+    if overlap == 0 {
+        return 0;
+    }
+    overlap
+        + u32::from(!subject.is_disjoint(&title))
+        + u32::from(status & (state | body_state) != 0)
 }
 
 // Compound identifiers survive translation. Require a whole token, so a
@@ -49,6 +157,23 @@ fn link(anchor: &ContextHit, names: &HashSet<&str>, hit: &ContextHit) -> bool {
             })
         {
             return true;
+        }
+    }
+    if anchor.kind == Kind::Git
+        && hit.kind == Kind::Git
+        && anchor.relative_path.parent() == hit.relative_path.parent()
+    {
+        if let Some(stem) = hit.relative_path.file_stem().and_then(|v| v.to_str()) {
+            if anchor.text.lines().any(|line| {
+                line.trim_start().starts_with("import ")
+                    && line
+                        .split(['\'', '"'])
+                        .nth(1)
+                        .and_then(|s| s.strip_prefix("./"))
+                        == Some(stem)
+            }) {
+                return true;
+            }
         }
     }
     !names.is_empty() && !names.is_disjoint(&symbols(hit))
@@ -150,6 +275,7 @@ pub(super) fn expand(
     let anchor = &first.hit;
     let names = symbols(anchor);
     let signals = operations(query);
+    let policy = asks_policy(query).then(|| policy_terms(query));
     let peers: Vec<_> = passages
         .iter()
         .filter(|p| p.hit.path == anchor.path && p.hit.source_id == anchor.source_id)
@@ -173,8 +299,10 @@ pub(super) fn expand(
         {
             continue;
         }
-        let linked = (compact && h.path == anchor.path) || link(anchor, &names, h);
-        let score = support(terms, signals, h);
+        let linked = (compact
+            && (h.path == anchor.path || peers.iter().any(|p| link(&p.hit, &names, h))))
+            || link(anchor, &names, h);
+        let score = support(terms, signals, h).max(policy_score(policy.as_ref(), h));
         if linked || score >= 2 {
             extra.push(((linked, score), candidate));
         }
@@ -224,6 +352,7 @@ pub(in crate::whisperbuddy) fn manual_hits(query: &str, hits: Vec<ContextHit>) -
         .map(|h| (h, symbols(h)))
         .collect();
     let signals = operations(query);
+    let policy = asks_policy(query).then(|| policy_terms(query));
     let mut remaining = Vec::new();
     for h in &hits {
         if selected.iter().any(|s| s.id == h.id)
@@ -231,14 +360,19 @@ pub(in crate::whisperbuddy) fn manual_hits(query: &str, hits: Vec<ContextHit>) -
         {
             continue;
         }
-        let linked = anchors.iter().any(|(s, n)| link(s, n, h))
-            || (h.kind == Kind::Git
-                && selected.iter().any(|s| {
-                    s.source_id == h.source_id
-                        && s.path == h.path
-                        && s.text.len() + h.text.len() <= files::MAX_FRAGMENT_CHARS
-                }));
-        let score = support(&terms, signals, h);
+        let linked = anchors.iter().any(|(s, n)| {
+            link(s, n, h)
+                || (s.kind == Kind::Git
+                    && hits
+                        .iter()
+                        .any(|p| p.path == s.path && p.source_id == s.source_id && link(p, n, h)))
+        }) || (h.kind == Kind::Git
+            && selected.iter().any(|s| {
+                s.source_id == h.source_id
+                    && s.path == h.path
+                    && s.text.len() + h.text.len() <= files::MAX_FRAGMENT_CHARS
+            }));
+        let score = support(&terms, signals, h).max(policy_score(policy.as_ref(), h));
         let same_source = anchors.iter().any(|(s, _)| s.source_id == h.source_id);
         if linked || (same_source && score >= 2) {
             remaining.push(((linked, score), h.clone()));

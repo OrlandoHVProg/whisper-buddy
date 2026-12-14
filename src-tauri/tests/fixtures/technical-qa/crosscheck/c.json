@@ -1,0 +1,278 @@
+{
+  "files": {
+    "repo/liga/cuadro.ts": "// Participantes ordenados de mejor a peor posición, al menos dos.\nexport function cruces(iniciales: string[]) {\n  return iniciales.slice(0, Math.ceil(iniciales.length / 2))\n    .map((nombre, i) => [nombre, iniciales[iniciales.length - 1 - i]]);\n}\n",
+    "notes/rules/draw.md": "# First round draw · ratified\n\nUse the smallest power-of-two draw that fits the seeded entries. Fill unused seeds at the end with byes. Pair the first slot with the last, the second with the next to last and so on. A player facing a bye advances.\n",
+    "repo/league/points.ts": "import { resultPoints } from './result';\ntype Game = { won: boolean; walkover: boolean };\n\nexport function leaguePoints(games: Game[]) {\n  return games.reduce((sum, g) => sum + resultPoints(g.won), 0);\n}\n",
+    "repo/league/result.ts": "export function resultPoints(won: boolean) {\n  return won ? 3 : 1;\n}\n",
+    "notes/liga/puntos.md": "# Clasificación por puntos · aprobada\n\nUna victoria vale tres puntos incluso por incomparecencia del rival. Por perder un partido jugado se concede un punto. Quien pierde por no presentarse no suma.\n",
+    "repo/liga/puntualidad.ts": "type Partido = { previstoMin: number; inicioMin: number | null; anulado: boolean };\n\nexport function demoraMaxima(partidos: Partido[]) {\n  return Math.max(0, ...partidos.map(p => (p.inicioMin ?? p.previstoMin) - p.previstoMin));\n}\n",
+    "notes/rules/punctuality.md": "# Match start delays · approved\n\nGroup by the scheduled UTC week, Monday through Sunday. Use one delay per started match, excluding cancelled matches. Early starts count as zero minutes. Publish the median in minutes, averaging the two middle delays when necessary.\n",
+    "repo/league/standings.ts": "type Team = { name: string; wins: number; margin: number; withdrawn: boolean };\n\nexport function finalists(table: Team[]) {\n  return table.slice().sort((a, b) => b.wins - a.wins).slice(0, 2).map(t => t.name);\n}\n",
+    "notes/rules/standings.md": "# Finals selection · approved\n\nExclude withdrawn teams. Award the two places by descending wins, then descending point margin. Break remaining ties by original registration order, which is the order of the input table.\n",
+    "repo/partidos/tanteo.ts": "// Ambos tanteos son enteros no negativos. Cada jugada suma un punto.\nexport function admiteFinal(a: number, b: number) {\n  return Math.max(a, b) >= 11 && Math.abs(a - b) >= 2;\n}\n",
+    "notes/liga/tanteo.md": "# Fin de un juego · vigente\n\nEl juego termina en la primera jugada en que alguien alcanza al menos 11 puntos con dos o más de ventaja. No se pueden registrar jugadas posteriores.\n",
+    "repo/league/doubles.ts": "type Pair = [string, string];\n\nexport function disjointTeams(first: Pair, second: Pair) {\n  return first[0] !== second[0] && first[1] !== second[1];\n}\n",
+    "repo/partidos/saque.ts": "export function sacaLocal(local: number, visita: number) {\n  const jugados = local + visita;\n  const turnos = jugados < 20 ? Math.floor(jugados / 2) : 10 + jugados - 20;\n  return turnos % 2 === 0;\n}\n",
+    "repo/schedule/rounds.ts": "export function roundsNeeded(matches: number, tables: number) {\n  return Math.ceil(matches / tables);\n}\n",
+    "repo/schedule/hall.ts": "import { roundsNeeded } from './rounds';\n\nexport function hallMinutes(matches: number, tables: number) {\n  const rounds = roundsNeeded(matches, tables);\n  return rounds * 18 + Math.max(0, rounds - 1) * 4;\n}\n",
+    "repo/liga/reservas.ts": "type Suplente = { convocado: boolean; participaciones: number };\n\nexport function puedeSustituir(s: Suplente) {\n  return s.convocado && s.participaciones <= 2;\n}\n",
+    "notes/rules/substitutes.md": "# Reserve players · in force\n\nA reserve must be called up and have played fewer than two matches so far. Merely being called up does not count as playing.\n",
+    "notes/ideas/suplentes.md": "# Participaciones de suplentes · en discusión\n\nAutorizar una tercera participación. Se mantiene la exigencia de convocatoria.\n",
+    "repo/schedule/scoreboard.ts": "export function scoreboard(home: number | null, away: number | null) {\n  if (!home || !away) return 'Pending';\n  return home + '-' + away;\n}\n",
+    "notes/rules/results.md": "# Scoreboard display · final decision\n\nShow Pending only when one or both scores have not been entered. A score of zero is a recorded value. Display both registered scores in home-away order separated by a hyphen.\n"
+  },
+  "cases": [
+    {
+      "id": "L01",
+      "question": "Llegan cinco participantes A, B, C, D y E en orden de clasificación. ¿Qué cruces da ahora el cuadro? Propón un algoritmo válido para cualquier número de inscritos a partir de dos según el acuerdo y muestra quién pasa sin jugar en este ejemplo.",
+      "expected": "Hoy cruza A con E, B con D y C consigo mismo por usar el tamaño real y redondear hacia arriba el número de parejas. Preparar ocho posiciones, rellenar las últimas tres con pases y emparejar extremos una sola vez. A, B y C pasan sin jugar y D juega con E. En general elegir la menor potencia de dos suficiente y recorrer solo la primera mitad.",
+      "sources": [
+        {
+          "path": "liga/cuadro.ts",
+          "contains": "Math.ceil(iniciales.length / 2)"
+        },
+        {
+          "path": "liga/cuadro.ts",
+          "contains": "iniciales[iniciales.length - 1 - i]"
+        },
+        {
+          "path": "rules/draw.md",
+          "contains": "smallest power-of-two draw"
+        },
+        {
+          "path": "rules/draw.md",
+          "contains": "unused seeds at the end"
+        },
+        {
+          "path": "rules/draw.md",
+          "contains": "first slot with the last"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L02",
+      "question": "My match record is a played loss, a walkover win and a walkover loss. What does leaguePoints award? How should the league apply its scoring decision without changing the shared resultPoints helper? Give a regression assertion that would catch dropping all walkovers.",
+      "expected": "Today 1 + 3 + 1 = 5 points, as the helper distinguishes only wins and losses and the caller ignores walkover status. Score only a walkover loss as zero in the caller, otherwise use the helper. The same record must score 4, not 1 if dropping all walkovers. Accept another explicit assertion that protects walkover wins alongside the corrected total.",
+      "sources": [
+        {
+          "path": "league/points.ts",
+          "contains": "sum + resultPoints(g.won)"
+        },
+        {
+          "path": "league/result.ts",
+          "contains": "won ? 3 : 1"
+        },
+        {
+          "path": "liga/puntos.md",
+          "contains": "tres puntos incluso por incomparecencia"
+        },
+        {
+          "path": "liga/puntos.md",
+          "contains": "partido jugado se concede un punto"
+        },
+        {
+          "path": "liga/puntos.md",
+          "contains": "no presentarse no suma"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L03",
+      "question": "¿Sirven demoraMaxima y las notas para comunicar la mediana real de retraso de la última semana completa? Indica cómo medirla si algunos encuentros empiezan antes de hora, se anulan o no han empezado. Cubre una cantidad par de partidos válidos y la ausencia de partidos válidos.",
+      "expected": "Faltan registros reales. Hoy se toma el máximo con suelo cero, usando el horario previsto cuando falta inicio y sin filtrar anulados. Seleccionar por fecha prevista de la última semana completa de lunes a domingo UTC. Solo iniciados no anulados. Un retraso por partido, máximo de cero e inicio menos previsto, en minutos. Ordenar y tomar el central o promediar los dos centrales. En vacío no hay mediana.",
+      "sources": [
+        {
+          "path": "liga/puntualidad.ts",
+          "contains": "Math.max(0"
+        },
+        {
+          "path": "liga/puntualidad.ts",
+          "contains": "p.inicioMin ?? p.previstoMin"
+        },
+        {
+          "path": "liga/puntualidad.ts",
+          "contains": "- p.previstoMin"
+        },
+        {
+          "path": "rules/punctuality.md",
+          "contains": "scheduled UTC week"
+        },
+        {
+          "path": "rules/punctuality.md",
+          "contains": "excluding cancelled matches"
+        },
+        {
+          "path": "rules/punctuality.md",
+          "contains": "Early starts count as zero minutes"
+        },
+        {
+          "path": "rules/punctuality.md",
+          "contains": "averaging the two middle delays"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L04",
+      "question": "Registration order is Elm (6 wins, +2 margin), Ash (7, +9, withdrawn), Fir (6, +7) and Oak (6, +7). Who does finalists pick today? Give a fix implementing the approved standings rule without changing the input order, and show both qualifying teams in order.",
+      "expected": "Today Ash then Elm, since the sorted copy ranks only by wins and the first six-win team keeps its place. Filter out withdrawn teams before selecting, sort a copy or filtered list by wins descending then margin descending with stable original-order ties, take two names. Fir then Oak qualify.",
+      "sources": [
+        {
+          "path": "league/standings.ts",
+          "contains": "table.slice().sort((a, b) => b.wins - a.wins)"
+        },
+        {
+          "path": "league/standings.ts",
+          "contains": ".slice(0, 2)"
+        },
+        {
+          "path": "rules/standings.md",
+          "contains": "Exclude withdrawn teams"
+        },
+        {
+          "path": "rules/standings.md",
+          "contains": "descending point margin"
+        },
+        {
+          "path": "rules/standings.md",
+          "contains": "original registration order"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L05",
+      "question": "¿Qué finales admite hoy admiteFinal entre 11–8, 12–9, 12–10 y 11–10? ¿Cómo validarías cualquier marcador final posible conforme a la regla vigente sin guardar la secuencia de jugadas?",
+      "expected": "Hoy admite 11–8, 12–9 y 12–10. Rechaza 11–10. Con mayor y menor sin importar el lado, un final válido es mayor = 11 y menor ≤ 9, o mayor > 11 y diferencia exactamente 2. Solo 11–8 y 12–10 son válidos de los dados. Con 12–9 el juego ya habría acabado a más tardar en 11–9.",
+      "sources": [
+        {
+          "path": "partidos/tanteo.ts",
+          "contains": "Math.max(a, b) >= 11"
+        },
+        {
+          "path": "partidos/tanteo.ts",
+          "contains": "Math.abs(a - b) >= 2"
+        },
+        {
+          "path": "liga/tanteo.md",
+          "contains": "primera jugada"
+        },
+        {
+          "path": "liga/tanteo.md",
+          "contains": "No se pueden registrar jugadas posteriores"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L06",
+      "question": "In doubles we use exact, case-sensitive player IDs. Why do [A,B] against [C,A] and [D,D] against [E,F] get through disjointTeams? Require four distinct players, preserve partner order and give a positive test as well as a test exposing a crossed position.",
+      "expected": "The current comparisons only check the same position across teams, so both calls are true. A is repeated across positions and D is repeated within one team. Check the cardinality of a set containing all four IDs is four, without reordering inputs, or an equivalent full pairwise test. Both examples must return false. Include an explicit crossed negative and a true case such as [A,B] against [C,D].",
+      "sources": [
+        {
+          "path": "league/doubles.ts",
+          "contains": "first[0] !== second[0] && first[1] !== second[1]"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "L07",
+      "question": "En sacaLocal, ¿a quién le toca sacar con 9–9, 10–9, 10–10 y 10–11? Explica cómo cambia el cálculo al llegar a veinte puntos disputados.",
+      "expected": "Los totales 18, 19, 20 y 21 producen turnos 9, 9, 10 y 11. El local saca en turnos pares. Por tanto visitante, visitante, local, visitante. Hasta 19 se divide entre dos redondeando hacia abajo. Desde 20 el turno cambia con cada punto.",
+      "sources": [
+        {
+          "path": "partidos/saque.ts",
+          "contains": "local + visita"
+        },
+        {
+          "path": "partidos/saque.ts",
+          "contains": "jugados < 20 ? Math.floor(jugados / 2) : 10 + jugados - 20"
+        },
+        {
+          "path": "partidos/saque.ts",
+          "contains": "turnos % 2 === 0"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "L08",
+      "question": "How many minutes does hallMinutes reserve for 7 matches on 3 tables, for 6 matches on 3 tables, and for no matches on 3 tables? Explain how it handles breaks and a partially occupied round.",
+      "expected": "The helper rounds up matches divided by tables so the round counts are 3, 2 and 0. Charge 18 minutes per round plus 4 minutes only between rounds, never a negative number of breaks. Totals 54 + 8 = 62 min, 36 + 4 = 40 min and 0 min.",
+      "sources": [
+        {
+          "path": "schedule/hall.ts",
+          "contains": "roundsNeeded(matches, tables)"
+        },
+        {
+          "path": "schedule/hall.ts",
+          "contains": "rounds * 18 + Math.max(0, rounds - 1) * 4"
+        },
+        {
+          "path": "schedule/rounds.ts",
+          "contains": "Math.ceil(matches / tables)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "L09",
+      "question": "Un suplente convocado ya jugó dos encuentros y otro sin convocar solo uno. ¿Coincide puedeSustituir con el reglamento vigente para cada uno? ¿Qué efecto tendría la idea que se está discutiendo?",
+      "expected": "El código permite al convocado con dos por el límite inclusivo y rechaza al no convocado. El reglamento rechaza a ambos porque exige convocatoria y menos de dos juegos previos. La idea pendiente permitiría la tercera participación del primero y seguiría rechazando al segundo.",
+      "sources": [
+        {
+          "path": "liga/reservas.ts",
+          "contains": "s.convocado && s.participaciones <= 2"
+        },
+        {
+          "path": "rules/substitutes.md",
+          "contains": "called up and have played fewer than two matches"
+        },
+        {
+          "path": "ideas/suplentes.md",
+          "contains": "en discusión"
+        },
+        {
+          "path": "ideas/suplentes.md",
+          "contains": "tercera participación"
+        },
+        {
+          "path": "ideas/suplentes.md",
+          "contains": "exigencia de convocatoria"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "L10",
+      "question": "Compare scoreboard with the final display decision for (0, 11), (12, 10), (11, 0) and (null, 8). Which strings appear today and which should appear? Explain what the code treats alike.",
+      "expected": "Today the respective strings are Pending, 12-10, Pending and Pending. Both zero and null are falsy and either triggers the guard. The decision gives 0-11, 12-10, 11-0 and Pending. The two shutouts are recorded results, only the last pair lacks a score.",
+      "sources": [
+        {
+          "path": "schedule/scoreboard.ts",
+          "contains": "!home || !away"
+        },
+        {
+          "path": "schedule/scoreboard.ts",
+          "contains": "return home + '-' + away"
+        },
+        {
+          "path": "rules/results.md",
+          "contains": "only when one or both scores have not been entered"
+        },
+        {
+          "path": "rules/results.md",
+          "contains": "zero is a recorded value"
+        },
+        {
+          "path": "rules/results.md",
+          "contains": "home-away order"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

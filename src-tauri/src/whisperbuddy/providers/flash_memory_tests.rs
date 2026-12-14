@@ -282,6 +282,34 @@ async fn quick_code_never_spends_an_attempt_on_a_late_retry_or_a_rate_limit() {
 }
 
 #[tokio::test]
+async fn expired_http_503_backoff_is_not_applied_again_when_retry_budget_runs_out() {
+    let mut timing = TextTiming { quick_code: true, ..Default::default() };
+    let mut response = status(503);
+    response.headers_mut().insert(reqwest::header::RETRY_AFTER, "1".parse().unwrap());
+    let mut response = Some(response);
+    let failure = {
+        let pending = send_text_with_transport(
+            request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true,
+            |_| std::future::ready(Ok(response.take().expect("unexpected second request"))),
+        );
+        tokio::pin!(pending);
+        // Poll once to consume the HTTP 503 and start its one-second wait.
+        tokio::select! {
+            biased;
+            _ = &mut pending => panic!("the initial retry should fit"),
+            _ = std::future::ready(()) => {}
+        }
+        // Resume after the 2150 ms retry cutoff, as after a scheduler stall.
+        tokio::time::sleep(Duration::from_millis(2200)).await;
+        pending.await.err().unwrap()
+    };
+    assert_eq!(timing.attempts.len(), 1);
+    assert_eq!(failure.http_status, Some(503));
+    assert_eq!(failure.retry_after, Some(Duration::ZERO));
+    assert_eq!(failure.retries, 0);
+}
+
+#[tokio::test]
 async fn quick_code_handles_sse_unavailable_after_first_text_with_one_shared_clock() {
     // Split a multi-line error across HTTP chunks, including a split CRLF.
     // The failed draft must be cleared before the permission check or exit.

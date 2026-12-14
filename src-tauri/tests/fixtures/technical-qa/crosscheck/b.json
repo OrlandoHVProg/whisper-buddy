@@ -1,0 +1,263 @@
+{
+  "files": {
+    "repo/barro/molde.ts": "import { fraccion } from './porcentaje';\n\nexport function diametroMolde(finalMm: number, mermaPct: number) {\n  return Math.ceil(finalMm * (1 + fraccion(mermaPct)));\n}\n",
+    "repo/barro/porcentaje.ts": "export function fraccion(porcentaje: number) {\n  return porcentaje / 100;\n}\n",
+    "notes/taller/molde.md": "# Compensación de secado · aprobada\n\nLa contracción se expresa como porcentaje del diámetro en húmedo. Elegir el menor diámetro entero en milímetros cuyo resultado seco alcance la medida encargada.\n",
+    "repo/kiln/soak.ts": "// Samples are taken at equal intervals and arrive in time order.\nexport function soaked(readings: number[], target: number, required: number) {\n  return readings.filter(t => t >= target).length >= required;\n}\n",
+    "notes/taller/meseta.md": "# Meseta de cocción · acuerdo\n\nPara confirmar la meseta hacen falta tantas lecturas consecutivas como indique la receta, todas a la temperatura objetivo o por encima. Una meseta confirmada sigue siendo válida aunque el horno se enfríe después.\n",
+    "repo/series/marcas.ts": "// Las marcas tienen un prefijo de colección, un guion y un entero positivo.\nexport function ultimaMarca(marcas: string[]) {\n  return marcas.sort().at(-1);\n}\n",
+    "repo/studio/supplies.ts": "import { shortage } from './stock';\ntype Line = { powder: string; grams: number };\n\nexport function gramsToOrder(lines: Line[], stock: Map<string, number>) {\n  return lines.reduce((g, line) => g + shortage(line.grams, stock.get(line.powder) ?? 0), 0);\n}\n",
+    "repo/studio/stock.ts": "export function shortage(need: number, have: number) {\n  return Math.max(0, need - have);\n}\n",
+    "notes/policies/supplies.md": "# Glaze powder purchases · signed off\n\nPool demand by powder across all recipes. Apply the stock of each powder once. Surplus of one powder cannot replace another.\n",
+    "repo/taller/torno.ts": "type Turno = { persona: string; liberado: boolean; minutos: number };\n\nexport function siguienteTorno(cola: Turno[], disponibles: number) {\n  return cola.find(turno => turno.minutos <= disponibles)?.persona;\n}\n",
+    "notes/policies/wheel.md": "# Pottery wheel queue · approved\n\nA released booking no longer holds a place. Never bypass the first remaining booking to fit a shorter session. Leave the wheel unassigned if that first booking does not fit.\n",
+    "repo/kiln/calibration.ts": "type Sample = { at: number; kiln: string; referenceC: number; probeC: number; accepted: boolean };\n\nexport function calibrationError(samples: Sample[]) {\n  return samples.reduce((sum, s) => sum + s.probeC - s.referenceC, 0) / samples.length;\n}\n",
+    "notes/policies/calibration.md": "# Probe calibration · effective\n\nReport root mean square error in degrees Celsius over all accepted paired readings in each UTC quarter. Each accepted reading has equal weight regardless of the kiln. Rejected readings must not affect the result.\n",
+    "repo/muestras/ficha.ts": "export function fichaDeMuestra(codigo: string) {\n  const [serie, tono = 'crudo', acabado] = codigo.trim().split('/');\n  return [serie.toUpperCase(), tono, acabado ?? 'natural'].join('|');\n}\n",
+    "repo/studio/packing.ts": "import { pads } from './protection';\n\nexport function packingHeight(heightsMm: number[], padMm: number) {\n  const pieces = heightsMm.reduce((sum, h) => sum + h, 0);\n  return pieces + pads(heightsMm.length) * padMm;\n}\n",
+    "repo/studio/protection.ts": "export function pads(count: number) {\n  return count === 0 ? 0 : count + 1;\n}\n",
+    "repo/taller/embalaje.ts": "type Pieza = { fragil: boolean; asa: boolean; altoCm: number };\n\nexport function cajaIndividual(p: Pieza) {\n  return p.fragil || p.asa && p.altoCm > 20;\n}\n",
+    "notes/taller/embalaje.md": "# Cajas individuales · en vigor\n\nToda pieza frágil o con asa se embala por separado, sin importar la altura. Una pieza que no cumpla ninguna de esas dos condiciones puede compartir caja.\n",
+    "repo/studio/display.ts": "type Pot = { signed: boolean; inspected: boolean; study: boolean };\n\nexport function mayDisplay(p: Pot) {\n  return p.inspected && (p.signed || p.study);\n}\n",
+    "notes/policies/display.md": "# Public display · approved\n\nOnly inspected and signed pieces go on public display. Study pieces have the same requirements as other pieces.\n",
+    "notes/ideas/display.md": "# Exhibition ideas · not approved\n\nWaive the signature for inspected study pieces. Inspection would still be mandatory.\n"
+  },
+  "cases": [
+    {
+      "id": "K01",
+      "question": "Al encargar una pieza seca de 80 mm con una contracción del 20 %, ¿qué diámetro de molde propone hoy el taller? ¿Qué cálculo respetaría el criterio aprobado para diámetros positivos y contracciones entre 0 y menos de 100 %? Comprueba también un encargo de 81 mm con la misma contracción.",
+      "expected": "Se convierte el porcentaje a 0,2 y se multiplica por 1,2 antes de redondear hacia arriba. Hoy se obtienen 96 mm para 80 y 98 mm para 81. Dividir la medida final entre 1 menos la fracción y redondear hacia arriba. Para los ejemplos 100 y 102 mm. Se acepta cálculo entero equivalente para porcentajes enteros.",
+      "sources": [
+        {
+          "path": "barro/molde.ts",
+          "contains": "Math.ceil(finalMm * (1 + fraccion(mermaPct)))"
+        },
+        {
+          "path": "barro/porcentaje.ts",
+          "contains": "porcentaje / 100"
+        },
+        {
+          "path": "taller/molde.md",
+          "contains": "porcentaje del diámetro en húmedo"
+        },
+        {
+          "path": "taller/molde.md",
+          "contains": "menor diámetro entero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K02",
+      "question": "The kiln reports 980, 985, 978, 983 °C. With target 980 and three required readings, what does soaked decide? Give a constant-space fix for the agreed rule for any positive requirement and a test protecting a completed soak followed by cooling.",
+      "expected": "The current filter counts three qualifying samples and returns true. The longest run has length two, so the correct answer is false. Increment a streak for readings at least target, reset on lower readings, succeed immediately on reaching the required run or remember that success. Otherwise return false. A test like [980,980,980,970] with the same settings must stay true.",
+      "sources": [
+        {
+          "path": "kiln/soak.ts",
+          "contains": "readings.filter(t => t >= target).length >= required"
+        },
+        {
+          "path": "taller/meseta.md",
+          "contains": "lecturas consecutivas"
+        },
+        {
+          "path": "taller/meseta.md",
+          "contains": "aunque el horno se enfríe después"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K03",
+      "question": "El registro de marcas de una misma colección contiene AZ-9, AZ-2 y AZ-10 en ese orden. ¿Qué devuelve ultimaMarca y cómo queda el registro? Necesitamos la marca de mayor número sin alterar la entrada. Si empatan debe prevalecer la primera y con lista vacía se espera undefined. Propón el cambio y demuestra el empate con dos grafías distintas.",
+      "expected": "El orden de cadenas in situ queda AZ-10, AZ-2, AZ-9 y se devuelve AZ-9. Buscar el máximo del sufijo numérico y conservar la marca original del primer máximo, sin modificar la entrada. Se obtiene AZ-10 y en vacío undefined. Por ejemplo AZ-02 seguido de AZ-2 debe devolver AZ-02.",
+      "sources": [
+        {
+          "path": "series/marcas.ts",
+          "contains": "un guion y un entero positivo"
+        },
+        {
+          "path": "series/marcas.ts",
+          "contains": "marcas.sort().at(-1)"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K04",
+      "question": "For the glaze order we need 40 g of chalk, 30 g of silica and another 50 g of chalk. Stock is 60 g of chalk and 55 g of silica. What total does gramsToOrder report? How should we implement the purchasing decision without modifying the stock or the shared shortage function?",
+      "expected": "Today each line independently subtracts the full stock and floors at zero, so all three deficits and the total are 0 g. Sum demand per powder, then apply shortage once per total using stock or zero. Chalk 90 minus 60 gives 30 g. Silica needs no purchase. Total 30 g. Do not offset the chalk deficit with surplus silica or mutate stock.",
+      "sources": [
+        {
+          "path": "studio/supplies.ts",
+          "contains": "shortage(line.grams, stock.get(line.powder) ?? 0)"
+        },
+        {
+          "path": "studio/stock.ts",
+          "contains": "Math.max(0, need - have)"
+        },
+        {
+          "path": "policies/supplies.md",
+          "contains": "Pool demand by powder"
+        },
+        {
+          "path": "policies/supplies.md",
+          "contains": "stock of each powder once"
+        },
+        {
+          "path": "policies/supplies.md",
+          "contains": "Surplus of one powder"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K05",
+      "question": "La cola del torno empieza con Ana, que liberó sus 10 minutos. Siguen Beto con 35 y Cora con 15, ambos sin liberar. ¿A quién asigna el torno hoy con 30 minutos disponibles? ¿Qué ajuste respetaría el acuerdo? Comprueba tu solución con 30 y con 35 minutos y explica por qué no basta con descartar turnos liberados.",
+      "expected": "Hoy gana Ana porque se busca el primer turno que cabe sin mirar liberado. Localizar el primer turno no liberado, devolver su persona solo si existe y cabe, en otro caso undefined. Con 30 nadie, porque Beto no cabe y no puede adelantarse Cora. Con 35 Beto. Añadir ambas condiciones a find todavía permitiría saltar a Beto.",
+      "sources": [
+        {
+          "path": "taller/torno.ts",
+          "contains": "find(turno => turno.minutos <= disponibles)"
+        },
+        {
+          "path": "policies/wheel.md",
+          "contains": "released booking"
+        },
+        {
+          "path": "policies/wheel.md",
+          "contains": "Never bypass the first remaining booking"
+        },
+        {
+          "path": "policies/wheel.md",
+          "contains": "unassigned"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K06",
+      "question": "Can we quote a real calibration error for the studio's last complete quarter from calibrationError and the notes? Explain how to measure it under the current agreement when kilns have different sample counts, including the case of no accepted readings.",
+      "expected": "No readings for the period are supplied, so no empirical value can be quoted. The function averages signed probe minus reference differences across the supplied samples with no acceptance filter. Select accepted paired readings in the previous complete UTC quarter, sum the squared differences, divide by the number of such readings across kilns and take the square root in °C. No accepted pairs means unavailable, not zero.",
+      "sources": [
+        {
+          "path": "kiln/calibration.ts",
+          "contains": "sum + s.probeC - s.referenceC"
+        },
+        {
+          "path": "kiln/calibration.ts",
+          "contains": "/ samples.length"
+        },
+        {
+          "path": "policies/calibration.md",
+          "contains": "root mean square error"
+        },
+        {
+          "path": "policies/calibration.md",
+          "contains": "accepted paired readings in each UTC quarter"
+        },
+        {
+          "path": "policies/calibration.md",
+          "contains": "equal weight regardless of the kiln"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "K07",
+      "question": "¿Qué cadenas produce fichaDeMuestra para los códigos « ab », «ab//mate» y «ab/rojo/»? Explica cuándo aplica los valores por defecto.",
+      "expected": "Tras recortar espacios y separar por barras, la serie se convierte en AB. Se obtiene AB|crudo|natural, AB||mate y AB|rojo|. El valor por defecto de tono se usa con undefined y el de acabado con null o undefined. Ninguno sustituye la cadena vacía.",
+      "sources": [
+        {
+          "path": "muestras/ficha.ts",
+          "contains": "tono = 'crudo'"
+        },
+        {
+          "path": "muestras/ficha.ts",
+          "contains": "codigo.trim().split('/')"
+        },
+        {
+          "path": "muestras/ficha.ts",
+          "contains": "serie.toUpperCase()"
+        },
+        {
+          "path": "muestras/ficha.ts",
+          "contains": "acabado ?? 'natural'"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "K08",
+      "question": "What heights does packingHeight return for pieces of 22, 18 and 25 mm together, for the 22 mm piece alone, and for an empty order? Pads are 4 mm thick. Explain where the pad counts come from.",
+      "expected": "The helper gives one more pad than pieces except that zero pieces take no pads. The caller adds 4 mm per pad to the summed heights. For three pieces 65 + 4 × 4 = 81 mm. For one piece 22 + 2 × 4 = 30 mm. For none 0 mm.",
+      "sources": [
+        {
+          "path": "studio/packing.ts",
+          "contains": "sum + h, 0"
+        },
+        {
+          "path": "studio/packing.ts",
+          "contains": "pads(heightsMm.length) * padMm"
+        },
+        {
+          "path": "studio/protection.ts",
+          "contains": "count === 0 ? 0 : count + 1"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "K09",
+      "question": "Compara cajaIndividual con el acuerdo de embalaje para una taza de 20 cm con asa y no frágil, una figura frágil de 12 cm sin asa y un jarrón de 32 cm sin asa ni fragilidad. ¿Dónde difieren y por qué?",
+      "expected": "Hoy falso, verdadero, falso. La condición de altura estrictamente mayor de 20 se aplica solo a las asas porque && agrupa antes que ||. El acuerdo daría verdadero, verdadero, falso. Solo difiere la taza con asa.",
+      "sources": [
+        {
+          "path": "taller/embalaje.ts",
+          "contains": "p.fragil || p.asa && p.altoCm > 20"
+        },
+        {
+          "path": "taller/embalaje.md",
+          "contains": "frágil o con asa"
+        },
+        {
+          "path": "taller/embalaje.md",
+          "contains": "sin importar la altura"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "K10",
+      "question": "An inspected unsigned study pot and a signed but uninspected study pot are up for display. Compare mayDisplay with the approved exhibition policy. Would adopting the pending idea change either policy outcome?",
+      "expected": "Today true then false, since inspection is mandatory and study waives the signature. The approved rule admits neither because both inspection and signature are required. The unapproved idea would admit the first only and thus match code on these examples.",
+      "sources": [
+        {
+          "path": "studio/display.ts",
+          "contains": "p.inspected && (p.signed || p.study)"
+        },
+        {
+          "path": "policies/display.md",
+          "contains": "Only inspected and signed"
+        },
+        {
+          "path": "policies/display.md",
+          "contains": "same requirements"
+        },
+        {
+          "path": "ideas/display.md",
+          "contains": "not approved"
+        },
+        {
+          "path": "ideas/display.md",
+          "contains": "Waive the signature"
+        },
+        {
+          "path": "ideas/display.md",
+          "contains": "Inspection would still be mandatory"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

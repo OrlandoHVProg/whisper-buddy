@@ -1139,6 +1139,43 @@ mod tests {
     }
 
     #[test]
+    fn conditional_alternatives_and_metric_methods_are_not_traces() {
+        for request in [
+            "What does this cache evict? Which replacement would keep the memory bound?",
+            "Which minimal rewrite would preserve stable sorting?",
+            "¿Qué cálculo reduciría el error de redondeo sin cambiar la interfaz?",
+            "¿Qué modificación garantizaría el orden? Comprueba también un empate.",
+        ] {
+            let goals = Objectives::parse(request);
+            assert!(goals.change && !goals.measure, "{request}");
+            let prompt = structured(request, Mode::Design);
+            assert!(!test_plan(&prompt) && !measurement(&prompt), "{request}");
+        }
+        for request in [
+            "¿Cómo obtendrías la precisión del clasificador?",
+            "¿Cómo calcularías la deriva a partir de las lecturas del reloj?",
+            "How would you derive stability from the sensor readings?",
+            "Explain how to compute the reliability of the encoder.",
+        ] {
+            let prompt = structured(request, Mode::Design);
+            assert!(measurement(&prompt), "{request}");
+            assert!(Objectives::parse(request).needs_proposal(), "{request}");
+        }
+        for request in [
+            "What replacement would the current formatter use for an empty token?",
+            "Which formula did the team approve?",
+            "How does the encoder calculate reliability from its observations?",
+            "¿Qué cálculo aplicaría el conversor a estos valores?",
+            "¿Qué precisión devuelve el clasificador actual?",
+            "¿Cómo obtiene la función la deriva de las lecturas?",
+            "Dame el cálculo del índice con estas entradas.",
+            "Give the calculation for the current batch.",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
+
+    #[test]
     fn written_questions_preserve_both_requests_in_either_language() {
         for q in [
             "Which indexing algorithm would maintain the contract with bounded memory?",

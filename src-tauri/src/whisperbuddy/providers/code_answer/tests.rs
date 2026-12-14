@@ -301,3 +301,32 @@ fn comparison_cites_the_rule_and_its_application_together() {
     reply["actual"][0]["outcomes"] = json!("No cabe.");
     assert_eq!(parse(&p, &reply), Err(Rejection::Shape));
 }
+
+#[test]
+fn outgoing_dependency_hints_only_target_visible_code_passages() {
+    let mut p = prompt(Mode::Design);
+    p.evidence["sources"][1]["text"] = json!("function title() { return label().trim() }");
+    p.evidence["sources"][2]["text"] = json!("// Heading\n// Public\n// docs\nfunction label() { return 'welcome' }");
+    p.evidence["sources"].as_array_mut().unwrap().push(json!({
+        "kind":"git", "cite":4, "text":"import { label } from './label';\n",
+        "file":{"path":"title.ts","lines":[1,1]}
+    }));
+    p.evidence["guide"] = json!({"check_calls":[[2,3],[2,3],[2,1],[2,0],[2,2],[9,3],[2,8],[3,2],["2",3]]});
+    let mut outgoing = p.evidence.clone();
+    bind_passages(&mut outgoing);
+    let sources = &outgoing["sources"];
+    assert_eq!(sources[1]["check_helper_definitions"], json!(["S3.2"]));
+    assert_eq!(sources[2]["passages"][1]["key"], "S3.2");
+    assert_eq!(sources[3]["imports_only"], true);
+    assert!(sources[2].get("check_helper_definitions").is_none());
+    assert!(sources[0].get("check_helper_definitions").is_none());
+    assert!(sources[1].get("imports_only").is_none());
+    assert!(outgoing.get("guide").is_none());
+    assert!(p.evidence["sources"][1].get("check_helper_definitions").is_none());
+    assert!(imports_only("from .ui import format_label\nimport re"));
+    assert!(!imports_only("import x; run()"));
+    assert!(!imports_only("import x\nrun()"));
+    assert!(!imports_only(" "));
+    p.evidence["sources"][2]["cite"] = json!(2);
+    assert!(helper_candidates(&p.evidence).is_empty());
+}

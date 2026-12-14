@@ -1,0 +1,223 @@
+{
+  "files": {
+    "repo/audio/pico.ts": "export function indiceDePico(muestras: number[]) {\n  let elegido = 0;\n  for (let i = 1; i < muestras.length; i++) {\n    if (Math.abs(muestras[i]) >= Math.abs(muestras[elegido])) elegido = i;\n  }\n  return elegido;\n}\n",
+    "repo/tracks/mix.ts": "export function mixSample(values: number[]) {\n  let out = 0;\n  for (const v of values) out = Math.max(-1, Math.min(1, out + v));\n  return out;\n}\n",
+    "repo/audio/recorte.ts": "import { posicion } from './formato';\n\nexport function recortarInicio(datos: number[], fotogramas: number, canales: number) {\n  return datos.slice(posicion(fotogramas, canales));\n}\n",
+    "repo/audio/formato.ts": "// Las muestras de los canales van intercaladas en cada fotograma.\nexport function posicion(fotogramas: number, canales: number) {\n  return fotogramas + canales;\n}\n",
+    "repo/tracks/mono.ts": "export function mono(left: number, right: number, invertRight: boolean) {\n  return invertRight ? (left - right) / 2 : left + right;\n}\n",
+    "repo/audio/ruido.ts": "export function ruidoInicial(muestras: number[], umbral: number) {\n  return muestras.filter(m => Math.abs(m) < umbral).length;\n}\n",
+    "repo/tracks/buckets.ts": "export function waveform(samples: number[], width: number) {\n  const values: number[] = [];\n  for (let i = 0; i < samples.length; i += width) {\n    values.push(Math.max(...samples.slice(i, i + width)));\n  }\n  return values;\n}\n",
+    "repo/audio/salida.ts": "export function exportarPista(muda: boolean, solo: boolean, haySolos: boolean) {\n  return solo || (!muda && !haySolos);\n}\n",
+    "repo/tracks/reverse.ts": "export function reverseAudio(interleaved: number[]) {\n  return [...interleaved].reverse();\n}\n",
+    "repo/audio/rendimiento.ts": "type Render = { pista: string; segundosAudio: number; segundosTrabajo: number; completo: boolean };\n\nexport function velocidad(r: Render) {\n  return r.segundosAudio / r.segundosTrabajo;\n}\n",
+    "repo/tracks/marker.ts": "type Marker = { key: string; sample: number };\n\n// start and end are sample indices, with start < end.\nexport function cutMarkers(labels: Marker[], start: number, end: number) {\n  return labels.filter(m => m.sample < start || m.sample > end);\n}\n",
+    "notes/rules/mix.md": "# Master mix · approved\n\nCombine the contributions of all tracks at each sample before limiting the final value to the range from -1 to 1. The order of tracks must not affect clipping.\n",
+    "notes/criterios/recorte.md": "# Recorte de fotogramas · aprobado\n\nQuitar todos los canales de cada fotograma descartado. El primer fotograma conservado debe empezar en su primer canal.\n",
+    "notes/rules/mono.md": "# Mono fold-down · approved\n\nUse half the sum of the two channels. With phase inversion, negate the right channel before applying the same averaging rule.\n",
+    "notes/ideas/mono.md": "# Mono fold-down · proposed\n\nUse the full sum when phase inversion is off.\n",
+    "notes/criterios/ruido.md": "# Ruido al principio de la pista · acordado\n\nSolo cuentan las muestras consecutivas desde el inicio cuya magnitud queda estrictamente por debajo del umbral. La igualdad termina el tramo.\n",
+    "notes/criterios/salida.md": "# Exportación de pistas · en vigor\n\nUna pista muda siempre se excluye. Si existe alguna pista en solo, incluir únicamente las pistas en solo que no estén mudas. En otro caso exportar todas las no mudas.\n",
+    "notes/rules/performance.md": "# Audio rendering speed · approved\n\nFor a project divide total audio seconds by total work seconds across completed renders. Skip failed renders entirely. Do not report a speed when the combined work time is zero.\n",
+    "notes/rules/markers.md": "# Markers after an audio cut · approved\n\nRemove markers from the first cut sample up to but excluding the end boundary. All markers at or beyond that boundary move left by the duration of the cut. Keys and relative order stay unchanged.\n",
+    "notes/ideas/markers.md": "# Exported track metadata · discussion\n\nStore marker positions in seconds rather than samples for future interchange.\n",
+    "notes/criterios/visual.md": "# Miniaturas de forma de onda · aprobado\n\nUna miniatura ocupa el ancho disponible. Las muestras del original no se modifican.\n"
+  },
+  "cases": [
+    {
+      "id": "O01",
+      "question": "Si las muestras de entrada son 0, −4, 4 y −3, ¿qué índice devuelve indiceDePico contando desde cero y por qué no se queda con el otro extremo de igual magnitud?",
+      "expected": "El índice es 2. El valor absoluto hace que ambas magnitudes sean 4. La comparación inclusiva vuelve a asignar al empatar y gana la posición posterior.",
+      "sources": [
+        {
+          "path": "audio/pico.ts",
+          "contains": "Math.abs(muestras[i]) >= Math.abs(muestras[elegido])"
+        },
+        {
+          "path": "audio/pico.ts",
+          "contains": "elegido = i"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "O02",
+      "question": "At one sample the tracks contribute 0.75, 0.75 and −0.5 in order. What does mixSample return? How should the implementation change to follow the approved mix rule, and which result would that produce?",
+      "expected": "Hoy se recorta tras cada adición. Sigue 0,75, 1 y 0,5. Sumar todas las contribuciones sin limitar valores intermedios y saturar una vez al final entre −1 y 1. La suma final es 1, que se conserva.",
+      "sources": [
+        {
+          "path": "tracks/mix.ts",
+          "contains": "for (const v of values) out = Math.max(-1, Math.min(1, out + v))"
+        },
+        {
+          "path": "rules/mix.md",
+          "contains": "all tracks at each sample before limiting the final value"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O03",
+      "question": "Recortamos un fotograma al principio de un audio estéreo. Los datos son 10, 11, 20, 21, 30, 31. ¿Qué deja hoy recortarInicio y cómo corregirías el cálculo de posición para un número arbitrario de canales de acuerdo con la nota?",
+      "expected": "Hoy el auxiliar suma un fotograma y dos canales. Se eliminan tres muestras y quedan 21, 30, 31. Multiplicar fotogramas por canales para saltar fotogramas completos y conservar el primer canal del siguiente. Con dos canales quedan 20, 21, 30, 31.",
+      "sources": [
+        {
+          "path": "audio/recorte.ts",
+          "contains": "datos.slice(posicion(fotogramas, canales))"
+        },
+        {
+          "path": "audio/formato.ts",
+          "contains": "return fotogramas + canales"
+        },
+        {
+          "path": "criterios/recorte.md",
+          "contains": "todos los canales"
+        },
+        {
+          "path": "criterios/recorte.md",
+          "contains": "empezar en su primer canal"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O04",
+      "question": "For mono with left 0.5 and right 0.25, compare the code and the approved rule with phase inversion off and on. Which behavior appears only as a proposal in the notes?",
+      "expected": "Sin inversión el código suma y da 0,75, frente a la media aprobada 0,375. Usar la suma completa sin inversión está propuesto. Con inversión ambos dan (0,5 − 0,25) / 2 = 0,125.",
+      "sources": [
+        {
+          "path": "tracks/mono.ts",
+          "contains": "invertRight ? (left - right) / 2 : left + right"
+        },
+        {
+          "path": "rules/mono.md",
+          "contains": "half the sum"
+        },
+        {
+          "path": "rules/mono.md",
+          "contains": "negate the right channel"
+        },
+        {
+          "path": "ideas/mono.md",
+          "contains": "proposed"
+        },
+        {
+          "path": "ideas/mono.md",
+          "contains": "full sum when phase inversion is off"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "O05",
+      "question": "Para ruidoInicial llegan las muestras −1, 0, 2, −1, 4 con umbral 2. ¿Cuánto ruido inicial cuenta ahora y cómo harías que siga el criterio sin construir un array adicional? Incluye qué devolverías si toda la pista está por debajo del umbral.",
+      "expected": "Cuenta tres muestras al filtrar toda la pista. Avanzar desde el principio mientras la magnitud sea menor que 2, sin almacenar una copia. En el empate parar y devolver dos. Si todas están por debajo devolver la longitud de la pista.",
+      "sources": [
+        {
+          "path": "audio/ruido.ts",
+          "contains": "muestras.filter(m => Math.abs(m) < umbral).length"
+        },
+        {
+          "path": "criterios/ruido.md",
+          "contains": "consecutivas desde el inicio"
+        },
+        {
+          "path": "criterios/ruido.md",
+          "contains": "La igualdad termina el tramo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O06",
+      "question": "What array does waveform produce from the samples −8, −2, −5, 1, −3 if width is 2? Explain which value wins the first group and what happens to the last sample.",
+      "expected": "Da −2, 1, −3. Se toma el máximo numérico y no la mayor magnitud. La primera pareja da −2 y el grupo final contiene solo −3 y se conserva.",
+      "sources": [
+        {
+          "path": "tracks/buckets.ts",
+          "contains": "i < samples.length; i += width"
+        },
+        {
+          "path": "tracks/buckets.ts",
+          "contains": "Math.max(...samples.slice(i, i + width))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "O07",
+      "question": "Cuando hay pistas en solo, una pista está muda y en solo a la vez. Otra no está muda ni en solo. ¿Cuáles deja pasar exportarPista y cuáles deberían salir según el criterio vigente?",
+      "expected": "El código deja pasar la primera por la rama solo y excluye la segunda al haber solos. El acuerdo excluye a ambas, una por muda y la otra por no estar en solo.",
+      "sources": [
+        {
+          "path": "audio/salida.ts",
+          "contains": "solo || (!muda && !haySolos)"
+        },
+        {
+          "path": "criterios/salida.md",
+          "contains": "Una pista muda siempre se excluye"
+        },
+        {
+          "path": "criterios/salida.md",
+          "contains": "únicamente las pistas en solo"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "O08",
+      "question": "reverseAudio gets an interleaved stereo buffer L1, R1, L2, R2, L3, R3. What order comes back? Give an algorithm to reverse playback without swapping channels or modifying the input, for any fixed channel count and complete frames.",
+      "expected": "Se invierten todas las muestras de la copia y vuelve R3, L3, R2, L2, R1, L1. Crear otra salida y recorrer bloques del número de canales en orden inverso copiando cada bloque en su orden interno. Queda L3, R3, L2, R2, L1, R1.",
+      "sources": [
+        {
+          "path": "tracks/reverse.ts",
+          "contains": "[...interleaved].reverse()"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O09",
+      "question": "¿Qué velocidad de render alcanzó realmente el último proyecto? Si los renders duraron tiempos diferentes, ¿cómo obtendrías la velocidad global acordada a partir de los datos que usa velocidad y cuándo la dejarías sin valor?",
+      "expected": "No se dan registros reales del proyecto. Hoy velocidad divide segundos de audio entre trabajo para un render. Sumar audio y trabajo por separado para los renders completados del proyecto y dividir los totales, sin promediar cocientes individuales. Sin tiempo de trabajo agregado no informar velocidad.",
+      "sources": [
+        {
+          "path": "audio/rendimiento.ts",
+          "contains": "r.segundosAudio / r.segundosTrabajo"
+        },
+        {
+          "path": "rules/performance.md",
+          "contains": "total audio seconds by total work seconds across completed renders"
+        },
+        {
+          "path": "rules/performance.md",
+          "contains": "combined work time is zero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "O10",
+      "question": "Markers A, B, C and D are at samples 3, 4, 7 and 9. We call cutMarkers with start 4 and end 7. Which markers and positions survive now, and what replacement would satisfy our decision without changing their identities?",
+      "expected": "Hoy quedan A en 3 y D en 9. Se excluye el límite derecho y no se desplazan las supervivientes. Descartar en el intervalo desde 4 incluido hasta 7 excluido y restar 3 a las posiciones mayores o iguales a 7. Mantener clave y orden. Quedan A en 3, C en 4 y D en 6.",
+      "sources": [
+        {
+          "path": "tracks/marker.ts",
+          "contains": "m.sample < start || m.sample > end"
+        },
+        {
+          "path": "rules/markers.md",
+          "contains": "excluding the end boundary"
+        },
+        {
+          "path": "rules/markers.md",
+          "contains": "move left by the duration"
+        },
+        {
+          "path": "rules/markers.md",
+          "contains": "Keys and relative order stay unchanged"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

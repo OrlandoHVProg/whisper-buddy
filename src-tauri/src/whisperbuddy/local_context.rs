@@ -1127,7 +1127,7 @@ impl Index {
         let mut file_counts = HashMap::new();
         let mut hits: Vec<ContextHit> = Vec::new();
         let manual = limit == 8 && kind.is_some() && graph_query.is_none()
-            && terms.descriptive && !terms.prefers_tests();
+            && manual::allow_expansion(query, &terms);
         let limit = limit.min(8);
         let large_index = scoped.is_none();
         let mut scoped = scoped;

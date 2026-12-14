@@ -261,9 +261,16 @@ impl Objectives {
         };
         let subject = &tail[..idx];
         let predicate = &tail[idx + 1..];
-        if !subject
-            .iter()
-            .any(|w| matches!(*w, "current" | "existing" | "actual" | "approved"))
+        // A modal can introduce a proposed solution ("which rewrite would
+        // preserve order?") or predict an existing actor's choice ("which
+        // rewrite would the current optimizer use?").
+        let existing_choice = matches!(predicate,
+            ["the" | "our" | "this" | "that", ..] if predicate.iter().any(|w|
+                matches!(*w, "use" | "select" | "apply" | "choose" | "pick" | "produce")));
+        if !existing_choice
+            && !subject
+                .iter()
+                .any(|w| matches!(*w, "current" | "existing" | "actual" | "approved"))
             && !matches!(
                 predicate,
                 [] | [
@@ -272,7 +279,7 @@ impl Objectives {
                 ]
             )
         {
-            self.change |= subject.iter().any(|w| design_noun(w));
+            self.change |= subject.iter().any(|w| design_subject(w));
             self.verify |= subject.iter().any(|w| test_noun(w));
         }
         if subject.is_empty() {
@@ -297,36 +304,62 @@ impl Objectives {
 // A metric name by itself often belongs to an ordinary code trace. Require
 // a request for a procedure or for the observations needed to obtain it.
 fn metric_plan(tokens: &[&str]) -> bool {
-    if !tokens.iter().any(|&word| {
+    // Let an explicit source of observations establish a measurement task
+    // even when the requested quantity has a domain-specific name. A data
+    // source alone must not trigger the route without a method request.
+    let observations = tokens.iter().enumerate().any(|(i, word)| {
         matches!(
-            word.strip_suffix('s').unwrap_or(word),
-            "metric"
-                | "metrica"
-                | "kpi"
-                | "tasa"
-                | "rate"
-                | "ratio"
-                | "proporcion"
-                | "porcentaje"
-                | "percentage"
-                | "promedio"
-                | "average"
-                | "media"
-                | "mean"
-                | "mediana"
-                | "median"
-                | "percentil"
-                | "percentile"
-                | "frecuencia"
-                | "frequency"
-                | "latencia"
-                | "latency"
-                | "rendimiento"
-                | "throughput"
-                | "duracion"
-                | "duration"
-        )
-    }) {
+            *word,
+            "observations"
+                | "measurements"
+                | "samples"
+                | "readings"
+                | "observaciones"
+                | "mediciones"
+                | "muestras"
+                | "lecturas"
+        ) && tokens[..i]
+            .iter()
+            .any(|t| matches!(*t, "from" | "using" | "con" | "usando" | "de"))
+    });
+    if !observations
+        && !tokens.iter().any(|&word| {
+            matches!(
+                word.strip_suffix('s').unwrap_or(word),
+                "metric"
+                    | "metrica"
+                    | "kpi"
+                    | "tasa"
+                    | "rate"
+                    | "ratio"
+                    | "proporcion"
+                    | "porcentaje"
+                    | "percentage"
+                    | "promedio"
+                    | "average"
+                    | "media"
+                    | "mean"
+                    | "mediana"
+                    | "median"
+                    | "percentil"
+                    | "percentile"
+                    | "frecuencia"
+                    | "frequency"
+                    | "latencia"
+                    | "latency"
+                    | "rendimiento"
+                    | "throughput"
+                    | "duracion"
+                    | "duration"
+                    | "velocidad"
+                    | "speed"
+                    | "precision"
+                    | "accuracy"
+                    | "fiabilidad"
+                    | "reliability"
+            )
+        })
+    {
         return false;
     }
     tokens.iter().enumerate().any(|(i, &verb)| {
@@ -347,6 +380,7 @@ fn metric_plan(tokens: &[&str]) -> bool {
             | [.., "how", "can" | "could" | "should" | "would", "we" | "you" | "i"]
             | [.., "what", "should" | "would", "we" | "you" | "i"]
             | [.., "como"]
+            | [.., "como", "la" | "lo" | "las" | "los"]
             | [.., "como", "podemos" | "podriamos" | "deberiamos" | "puedo" | "podria"]
             | [.., "como", "se", "puede" | "debe" | "podria" | "deberia"] => true,
             [.., "que", data] | [.., "que", data, "hay" | "habria", "que"]
@@ -375,7 +409,7 @@ fn solution_subject(tokens: &[&str]) -> Option<bool> {
         .any(|ending| word.ends_with(ending))
     })?;
     let verb = tail[index];
-    if matches!(verb, "podria" | "deberia") || !tail[..index].iter().any(|w| design_noun(w)) {
+    if matches!(verb, "podria" | "deberia") || !tail[..index].iter().any(|w| design_subject(w)) {
         return None;
     }
     let existing = tail[..index].iter().any(|word| {
@@ -387,7 +421,17 @@ fn solution_subject(tokens: &[&str]) -> Option<bool> {
     let today = tail
         .iter()
         .any(|w| matches!(*w, "hoy" | "ahora" | "actualmente"));
-    Some(verb.ends_with('s') || !(existing || today))
+    let selection = matches!(
+        verb,
+        "elegiria" | "aplicaria" | "usaria" | "seleccionaria" | "haria"
+    );
+    Some(verb.ends_with('s') || !(existing || today || selection))
+}
+
+// "Which calculation would prevent overflow?" calls for a design.
+// "Give the calculation for these inputs" only asks for the arithmetic.
+fn design_subject(word: &str) -> bool {
+    design_noun(word) || matches!(word, "formula" | "calculation" | "calculo")
 }
 
 fn design_noun(word: &str) -> bool {
@@ -401,6 +445,10 @@ fn design_noun(word: &str) -> bool {
             | "fix"
             | "change"
             | "approach"
+            | "replacement"
+            | "modification"
+            | "rewrite"
+            | "strategy"
             | "condition"
             | "guard"
             | "check"
@@ -419,6 +467,9 @@ fn design_noun(word: &str) -> bool {
             | "condicion"
             | "validacion"
             | "estrategia"
+            | "sustitucion"
+            | "reemplazo"
+            | "modificacion"
     )
 }
 

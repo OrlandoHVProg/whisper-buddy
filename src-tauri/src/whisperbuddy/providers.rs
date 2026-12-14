@@ -1969,6 +1969,10 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
+            // Only the explicit 3.1 alternative gets the shorter reasoning
+            // budget for interactive schema answers. Keep room for citations.
+            (ResponseLength::Standard, _) if model == ALTERNATE_FLASH_LITE
+                && code_answer::enabled(model, prompt, ask) => ("LOW", 1024),
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
             // high enough to include reasoning even when the answer is short.
@@ -2305,9 +2309,10 @@ where
             TextFailure::http(provider, status, retries)
         };
         failure.retries = retries;
-        if provider == Provider::GeminiFlash && failure.unavailable() {
-            failure.retry_after = hint_received.map(|(at, delay)| delay.saturating_sub(at.elapsed()));
-        }
+        // A 503 may arrive in the stream well after its HTTP headers. Both
+        // replay and the model cooldown use the same original waiting period.
+        let hint_503 = hint_received.filter(|_| provider == Provider::GeminiFlash && failure.unavailable());
+        let remaining_503 = || hint_503.map(|(at, delay)| delay.saturating_sub(at.elapsed()));
         attempt.provider_status = failure.provider_status;
         // A failed attempt can leave a provisional draft on screen even
         // when there is no budget or authorization for another request.
@@ -2318,10 +2323,12 @@ where
         let Some((next, delay)) = replay.and_then(|next| {
             let status = failure.provider_status.or(failure.http_status)?;
             if quick && status == 429 { return None; }
-            flash_retry_delay(status, wait_hint, retries, start)
+            let wait = if status == 503 { remaining_503() } else { wait_hint };
+            flash_retry_delay(status, wait, retries, start)
                 .filter(|&delay| !quick || quick_retry_fits(start.elapsed(), delay, unavailable))
                 .map(|delay| (next, delay))
         }) else {
+            failure.retry_after = remaining_503();
             return Err(failure);
         };
         tokio::time::sleep(delay).await;
@@ -2330,6 +2337,7 @@ where
                 "authorization", retries));
         }
         if quick && !quick_retry_fits(start.elapsed(), Duration::ZERO, unavailable) {
+            failure.retry_after = remaining_503();
             return Err(failure);
         }
         request = next;

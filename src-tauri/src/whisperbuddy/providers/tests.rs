@@ -1968,6 +1968,42 @@ fn flash_sse_response(events: &str) -> String {
 }
 
 #[tokio::test]
+async fn gemini_flash_counts_stream_time_toward_503_retry_after() {
+    tokio::time::timeout(Duration::from_secs(8), async {
+        let listener = fixture_listener().await;
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(tokio::sync::Notify::new());
+        let first_text = seen.clone();
+        let server = tokio::spawn(async move {
+            let (mut connection, _) = accept_http_request(&listener).await;
+            let partial = flash_event("partial", None);
+            let error = b"data: {\"error\":{\"code\":503}}\r\n\r\n";
+            let headers = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nRetry-After: 3\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", partial.len() + error.len());
+            connection.write_all(headers.as_bytes()).await.unwrap();
+            connection.write_all(partial.as_bytes()).await.unwrap();
+            first_text.notified().await;
+            // The original 3 s exceeds the 2 s backoff cap. The remaining
+            // 1.8 s fits, even though a fresh 3 s delay would not.
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            connection.write_all(error).await.unwrap();
+            drop(connection);
+            let (mut retry, _) = accept_http_request(&listener).await;
+            retry.write_all(flash_sse_response(&flash_completed("complete", None)).as_bytes()).await.unwrap();
+        });
+        let mut timing = TextTiming::default();
+        let answer = send_text_answer(http().unwrap().get(url), Provider::GeminiFlash, |text| {
+            if text == "partial" { seen.notify_one(); }
+        }, Instant::now(), &mut timing, || true).await.unwrap();
+        server.await.unwrap();
+        assert_eq!(answer.text, "complete");
+        assert_eq!(answer.retries, 1);
+        let first = &timing.attempts[0];
+        assert_eq!((first.http_status, first.provider_status), (Some(200), Some(503)));
+        assert!(timing.attempts[1].request_started_ms >= first.headers_received_ms.unwrap() + 3000);
+    }).await.expect("Delayed 503 stream did not recover");
+}
+
+#[tokio::test]
 async fn gemini_flash_replays_a_temporary_failure_inside_a_started_stream() {
     tokio::time::timeout(Duration::from_secs(5), async {
         let interrupted = flash_sse_response(&format!(
@@ -3035,6 +3071,11 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     assert!(code_answer::enabled(model, &p, &ask));
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
+    let alternative = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
+    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(config["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(alternative["responseJsonSchema"], config["responseJsonSchema"]);
+    assert_eq!(alternative["maxOutputTokens"], 2048);
     let body = gemini_text_body(&p, config);
     let system = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
     assert!(system.contains("español") && system.contains("substitute inputs") && system.contains("Replay"));
@@ -3147,7 +3188,12 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     ask.model = Some(ALTERNATE_FLASH_LITE.into());
     assert!(code_answer::enabled(ALTERNATE_FLASH_LITE, &p, &ask));
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(initial, alternate);
+    assert_eq!(initial["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(initial["maxOutputTokens"], 2560);
+    let mut expected = initial.clone();
+    expected["thinkingConfig"]["thinkingLevel"] = json!("LOW");
+    expected["maxOutputTokens"] = json!(2048);
+    assert_eq!(alternate, expected);
     assert_eq!(response_model(Provider::GeminiFlash,None).unwrap(), DEFAULT_GEMINI_FLASH_MODEL);
     assert!(!code_answer::enabled("gemini-unknown", &p, &ask));
     ask.automatic = true;

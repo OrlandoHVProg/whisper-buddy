@@ -2781,3 +2781,20 @@ fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     }
     assert_eq!(manual_hits(query, hits).len(), 5);
 }
+
+#[test]
+fn manual_search_finds_translated_policy_next_to_draft() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("notes/idea.md", "# Borrador de auditoría\nCambiar verifyCertificate a siete días.");
+    fixture.write("notes/checks.md", "# Certificate renewal in force\nAudit every five days.");
+    let scope = Scope::Meeting("manual".into());
+    add(&index, Kind::Obsidian, fixture.write("rules/idea.md", "# Borrador\nRestricted."), scope.clone(), false);
+    add(&index, Kind::Obsidian, fixture.0.join("notes"), scope, true);
+    let query = "Compara verifyCertificate con el borrador y la regla vigente de auditoría";
+    assert!(manual_enabled(query));
+    let hits = index.search_with_progress(meeting("manual"), query, true, Some(Kind::Obsidian), 8, None, |_| true).unwrap();
+    assert!(hits.iter().any(|h| h.text.contains("five days")));
+    assert!(hits.iter().any(|h| h.text.contains("siete días")));
+    assert!(hits.iter().all(|h| !h.text.contains("Restricted")));
+}
