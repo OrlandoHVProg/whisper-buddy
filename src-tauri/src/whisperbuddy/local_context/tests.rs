@@ -2738,7 +2738,9 @@ fn bilingual_operation_vectors_use_code_and_ignore_labels() {
 
 #[test]
 fn writing_a_new_test_does_not_redirect_a_code_question_to_test_files() {
-    for q in ["Adjust taxRate and provide a failing unit test.",
+    for q in ["Propose a patch for taxRate and a unit test.",
+              "Propón una solución para taxRate y una prueba.",
+              "Adjust taxRate and provide a failing unit test.",
               "Explain shippingCost and give a concrete regression test.",
               "Write a positive test for shippingCost."] {
         assert!(!files::SearchTerms::new(q).unwrap().prefers_tests(), "{q}");

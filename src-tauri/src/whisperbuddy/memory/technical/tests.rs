@@ -536,6 +536,18 @@ fn prefer_a_single_implementation_over_an_isolated_header_comment() {
 }
 
 #[test]
+fn spanish_requests_for_a_correction_are_not_pure_execution_traces() {
+    for verb in ["Corrige", "Corrijan"] {
+        let mut list=vec![
+            source(Kind::Git,"entry","src/postage.ts","postage","export function postage(n) { return n * 2; }"),
+            source(Kind::Obsidian,"rule","rules/postage.md","Approved","Postage includes the first unit for free."),
+        ];
+        super::select_technical_sources(&format!("¿Cuánto devuelve postage para dos unidades? {verb} el cálculo."),&mut list);
+        assert_eq!(list.len(),2,"{verb}");
+    }
+}
+
+#[test]
 fn named_routine_keeps_its_helper_and_both_rules_without_unrelated_files() {
     let entry = source(
         Kind::Git,

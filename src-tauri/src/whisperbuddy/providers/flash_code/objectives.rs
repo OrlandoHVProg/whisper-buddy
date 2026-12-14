@@ -136,6 +136,14 @@ impl Objectives {
                 &[]
             };
             describing = describe;
+            // A proposed repeatable calculation of a previously named
+            // observation is a measurement plan, not an edit to the program.
+            if observed_metric && matches!(tokens.as_slice(),
+                ["design" | "propose" | "outline", "a", "repeatable" | "reproducible", "calculation", ..]
+                | ["disena" | "propon", "un", "calculo", "repetible" | "reproducible", ..]) {
+                action.measure = true;
+                action.change = false;
+            }
             let procedure = (metric || observed_metric) && new_procedure(object);
             // An explicit request for a repeatable procedure can refer
             // to a measured quantity named in the preceding sentence.
@@ -898,6 +906,17 @@ mod tests {
         ] {
             assert!(!Objectives::parse(request).needs_proposal(), "{request}");
         }
+    }
+
+    #[test]
+    fn measurement_calculations_depend_on_an_observed_metric() {
+        for q in ["What was the observed failure rate? Design a repeatable calculation from logs.",
+                  "¿Se sabe el porcentaje real? Propón un cálculo reproducible a partir de las muestras."] {
+            let g=Objectives::parse(q);
+            assert!(g.measure && !g.change, "{q}");
+        }
+        let mixed=Objectives::parse("What was the observed throughput? Fix the counter and design a reproducible calculation.");
+        assert!(mixed.change && mixed.measure);
     }
 
     #[test]

@@ -242,6 +242,8 @@ impl Subject {
                     "cambi",
                     "arregl",
                     "correg",
+                    "corrig",
+                    "corrij",
                     "ajust",
                     "solucion",
                     "evit",

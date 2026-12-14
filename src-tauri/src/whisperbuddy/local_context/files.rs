@@ -1194,7 +1194,16 @@ fn references_tests(words: &[String]) -> bool {
                     "a" | "an" | "one" | "new" | "unit" | "regression" | "integration"
                     | "concrete" | "failing" | "boundary" | "positive" | "negative"
                     | "una" | "unas" | "nueva" | "nuevas"));
-            !matches!(verb, Some(
+            // The request can coordinate two deliverables under one verb,
+            // for example "propose a fix and a regression test".
+            let coordinated = matches!(verb, Some("and" | "y"))
+                && words[..i].iter().rev().take(12).any(|w| matches!(w.as_str(),
+                    "fix" | "patch" | "correction" | "change" | "solution" | "replacement"
+                    | "cambio" | "corrección" | "correccion" | "solución" | "solucion" | "parche"))
+                && words[..i].iter().rev().take(12).any(|w|matches!(w.as_str(),
+                    "propose" | "suggest" | "write" | "give" | "provide" | "design"
+                    | "propón" | "propon" | "sugiere" | "dame" | "escribe" | "diseña"));
+            !coordinated && !matches!(verb, Some(
                 "write" | "add" | "create" | "give" | "propose" | "include" | "suggest" | "provide"
                 | "escribe" | "añade" | "anade" | "crea" | "da" | "propón" | "propon"
                 | "incluye" | "sugiere" | "dame"
