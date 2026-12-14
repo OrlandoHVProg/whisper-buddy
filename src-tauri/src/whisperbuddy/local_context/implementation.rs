@@ -12,6 +12,87 @@ fn production(hit: &super::ContextHit) -> bool {
     hit.kind == Kind::Git && files::is_code(&hit.relative_path) && !graphify::is_test_path(&hit.relative_path)
 }
 
+fn js(hit: &super::ContextHit) -> bool {
+    matches!(hit.relative_path.extension().and_then(|s| s.to_str()), Some("ts" | "tsx" | "js" | "jsx" | "mjs"))
+}
+
+fn sibling(entry: &super::ContextHit, hit: &super::ContextHit) -> bool {
+    hit.source_id == entry.source_id && hit.path != entry.path
+        && hit.relative_path.parent() == entry.relative_path.parent()
+        && js(hit) && production(hit) && hit.text.starts_with("export function ")
+}
+
+fn named_import(line: &str) -> Option<(&str, &str)> {
+    let source = line.trim_start().strip_prefix("import ")?.trim_start().strip_prefix('{')?;
+    let (names, from) = source.split_once('}')?;
+    let specifier = from.trim_start().strip_prefix("from")?.trim().trim_end_matches(';').trim();
+    let module = specifier.strip_prefix('\'').and_then(|s| s.strip_suffix('\''))
+        .or_else(|| specifier.strip_prefix('"')?.strip_suffix('"'))?;
+    Some((names, module.strip_prefix("./")?))
+}
+
+// Only an explicit named import and a direct call in a compact JS/TS file
+// justify fetching an extra simple name. Compare indexed paths only.
+pub(super) fn imported_call<'a>(anchor: &super::ContextHit, passages: &'a [Candidate]) -> Option<&'a Candidate> {
+    if !production(anchor) || !js(anchor) {
+        return None;
+    }
+    let mut peers: Vec<_> = passages.iter().map(|p| &p.hit)
+        .filter(|h| h.source_id == anchor.source_id && h.path == anchor.path)
+        .take(5).collect();
+    if peers.len() > 4 || peers.iter().map(|h| h.text.len()).sum::<usize>() > files::MAX_FRAGMENT_CHARS {
+        return None;
+    }
+    peers.sort_by_key(|h| h.start_line);
+    if peers.first()?.start_line != 1 {
+        return None;
+    }
+    let text = peers.iter().map(|h| h.text.as_str()).collect::<Vec<_>>().join("\n");
+    let path = &anchor.relative_path;
+    let lines: Vec<_> = graphify_evidence::code_lines(path, &text).collect();
+    let imports = lines.iter().filter(|(_, code)| code.trim_start().starts_with("import "))
+        .filter_map(|(line, _)| named_import(line))
+        .flat_map(|(names, module)| names.split(',').map(move |name| (name.trim(), module)));
+    for (name, module) in imports.take(MAX_CALLS) {
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            || !lines.iter().any(|(_, code)| graphify_evidence::direct_call(path, code, name)) {
+            continue;
+        }
+        let mut found = passages.iter().filter(|p| {
+            p.hit.heading.as_deref() == Some(name) && sibling(anchor, &p.hit)
+                && p.hit.relative_path.file_stem().and_then(|s| s.to_str()) == Some(module)
+        });
+        if let Some(hit) = found.next() {
+            if found.next().is_none() {
+                return Some(hit);
+            }
+        }
+    }
+    None
+}
+
+// Re-sorting with notes can evict a definition that never repeats the
+// question. Preserve one unambiguous direct call among already verified
+// hits, replacing only another code file, never a note or the entry point.
+pub(super) fn keep_called_sibling(hits: &mut [super::ContextHit], limit: usize) {
+    let top = &hits[..limit];
+    let Some(entry) = top.iter().find(|h| h.kind == Kind::Git) else { return };
+    if !js(entry) || !production(entry) {
+        return;
+    }
+    let Some(slot) = top.iter().rposition(|h| {
+        h.kind == Kind::Git && h.source_id == entry.source_id && h.path != entry.path
+    }) else { return };
+    let Some(helper) = hits[limit..].iter().position(|h| {
+        let Some(name) = h.heading.as_deref().filter(|_| sibling(entry, h)) else { return false };
+        !hits.iter().any(|p| p.source_id == h.source_id && p.heading == h.heading && p.id != h.id)
+            && top.iter().any(|caller| caller.path == entry.path && caller.source_id == entry.source_id
+                && graphify_evidence::code_lines(&caller.relative_path, &caller.text)
+                    .any(|(_, code)| graphify_evidence::direct_call(&caller.relative_path, &code, name)))
+    }) else { return };
+    hits.swap(slot, limit + helper);
+}
+
 struct Call<'a> {
     root: &'a str,
     name: &'a str,

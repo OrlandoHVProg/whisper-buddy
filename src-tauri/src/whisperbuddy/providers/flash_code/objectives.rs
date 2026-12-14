@@ -267,6 +267,31 @@ impl Objectives {
                     ..
                 ]
             );
+        // A request to outline a possible solution differs from asking for
+        // a description of a specific implementation that already exists.
+        if matches!(verb, "describe" | "outline" | "sketch" | "esboza" | "detalla")
+            && matches!(tail.first(), Some(&("a" | "an" | "un" | "una")))
+        {
+            for word in tail.iter().take(7) {
+                if matches!(*word,
+                    "current" | "existing" | "previous" | "deployed" | "old" | "present" |
+                    "actual" | "vigente" | "anterior" | "existente" | "desplegado" | "desplegada" |
+                    "of" | "de" | "del" | "from"
+                ) || test_noun(word) {
+                    break;
+                }
+                if matches!(*word,
+                    "implementation" | "algorithm" | "approach" | "solution" | "replacement" |
+                    "implementacion" | "algoritmo" | "solucion" | "enfoque" | "sustitucion"
+                ) {
+                    if !tail.iter().any(|w| matches!(*w, "actual" | "vigente" | "existente" | "existing" | "current")) {
+                        self.deliverable(tail);
+                        return true;
+                    }
+                    break;
+                }
+            }
+        }
         if matches!(
             verb,
             "give"
@@ -591,6 +616,28 @@ fn test_noun(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Objectives;
+
+    #[test]
+    fn distinguishes_a_possible_design_from_documentation_of_existing_code() {
+        for q in [
+            "Describe a constant space approach for removing blanks.",
+            "Could you sketch an alternative implementation and a test?",
+            "Esboza una solución que preserve la estabilidad.",
+            "Detalla un algoritmo iterativo para esta operación.",
+        ] {
+            assert!(Objectives::parse(q).change, "{q}");
+        }
+        for q in [
+            "Describe the implementation of this routine.",
+            "Describe an existing solution in this library.",
+            "Outline a test of the replacement.",
+            "Describe a failure of this algorithm.",
+            "Describe una solución existente.",
+            "Detalla un caso de la implementación actual.",
+        ] {
+            assert!(!Objectives::parse(q).change, "{q}");
+        }
+    }
 
     #[test]
     fn verification_complements_a_requested_revision() {

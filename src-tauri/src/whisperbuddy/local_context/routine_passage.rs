@@ -6,12 +6,15 @@ use std::path::Component;
 const MAX_LINES: usize = 42;
 
 pub(super) fn align(hit: &mut ContextHit, source: &str, include_docs: bool) -> bool {
-    let Some((start, end, text)) = passage(hit, source, include_docs) else {
+    let Some((start, end, text, name)) = passage(hit, source, include_docs) else {
         return false;
     };
     hit.start_line = start;
     hit.end_line = end;
     hit.text = text;
+    // A local constant may have ranked ahead of the routine's signature.
+    // Once aligned, expose the verified routine name for caller matching.
+    hit.heading = Some(name);
     true
 }
 
@@ -118,7 +121,7 @@ fn language(hit: &ContextHit) -> Option<bool> {
     }
 }
 
-fn passage(hit: &ContextHit, source: &str, include_docs: bool) -> Option<(usize, usize, String)> {
+fn passage(hit: &ContextHit, source: &str, include_docs: bool) -> Option<(usize, usize, String, String)> {
     let rust = language(hit)?;
     let first = hit.start_line.checked_sub(1)?;
     let len = hit.end_line.checked_sub(first)?;
@@ -237,6 +240,7 @@ fn passage(hit: &ContextHit, source: &str, include_docs: bool) -> Option<(usize,
         base.checked_add(start + 1)?,
         base.checked_add(stop)?,
         excerpt.join("\n"),
+        routine.name.to_owned(),
     ))
 }
 
@@ -505,6 +509,18 @@ mod tests {
             dirty: false,
             allow_cloud: false,
         }
+    }
+
+    #[test]
+    fn enclosing_routine_replaces_a_local_heading_only_after_verified_alignment() {
+        let source = "export function rebate(n: number) {\n  const rate = 0.1;\n  return n * rate;\n}";
+        let mut hit = fragment("prices.ts", source, 2, 4);
+        hit.heading = Some("rate".into());
+        assert!(!align(&mut hit, &source.replace("0.1", "0.2")));
+        assert_eq!(hit.heading.as_deref(), Some("rate"));
+        assert!(align(&mut hit, source));
+        assert_eq!(hit.heading.as_deref(), Some("rebate"));
+        assert_eq!(hit.text, source);
     }
 
     #[test]

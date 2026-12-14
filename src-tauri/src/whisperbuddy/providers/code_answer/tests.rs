@@ -372,6 +372,10 @@ fn empirical_methods_need_filtering_criteria_without_fabricated_observations() {
         prepare(&mut p);
         assert!(flash_code::measurement(&p), "{q}");
         assert!(p.instructions.contains("observations"));
+        let sc = schema(&p);
+        assert!(sc["required"].as_array().unwrap().contains(&json!("missing")));
+        assert!(!sc["required"].as_array().unwrap().contains(&json!("witness")));
+        assert!(sc["properties"]["missing"]["description"].as_str().unwrap().contains("supplied"));
         assert!(!p.instructions.contains("Example only"));
         assert!(schema(&p)["properties"]["proposal"]["description"]
             .as_str()

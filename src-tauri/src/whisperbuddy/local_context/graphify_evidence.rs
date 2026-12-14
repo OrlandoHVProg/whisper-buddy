@@ -20,6 +20,17 @@ pub(super) fn mentions_call(path: &Path, passage: &str, symbol: &str) -> bool {
         && code_lines(path, passage).any(|(_, code)| calls_in_code(path, &code, symbol))
 }
 
+// Named imports bind free functions. A method with the same spelling is
+// not a reference to that binding. Only use on scanner-cleared code lines.
+pub(super) fn direct_call(path: &Path, code: &str, name: &str) -> bool {
+    !name.is_empty() && code.match_indices(name).any(|(i, _)| {
+        let before = &code[..i];
+        !before.chars().next_back().is_some_and(identifier)
+            && !before.trim_end().ends_with('.')
+            && invocation(before, &code[i + name.len()..], Dialect::for_path(path))
+    })
+}
+
 pub(super) fn calls_in_code(path: &Path, code: &str, symbol: &str) -> bool {
     let dialect = Dialect::for_path(path);
     if symbol.is_empty() || dialect == Dialect::Other {

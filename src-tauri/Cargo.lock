@@ -6258,7 +6258,7 @@ dependencies = [
 
 [[package]]
 name = "whisperbuddy"
-version = "0.1.62"
+version = "0.1.63"
 dependencies = [
  "argon2",
  "async-trait",

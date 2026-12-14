@@ -546,6 +546,9 @@ pub(super) fn merge_verified_hits(query: &str, mut hits: Vec<ContextHit>, limit:
             }
         }
         include_comparison_note(query, &terms, &mut hits, limit);
+        if limit >= 5 && hits.len() > limit && !terms.prefers_tests() {
+            implementation::keep_called_sibling(&mut hits, limit);
+        }
     }
     hits.truncate(limit);
     hits
@@ -1199,6 +1202,21 @@ impl Index {
                 .map_or_else(Vec::new, |(direction, _)| {
                     self.graph_candidates(&connection, &candidates, &terms, direction, leading)
                 });
+            // A question about behaviour can also request impact analysis.
+            // Without graph neighbours, retain a directly called definition
+            // even if its name was never spoken. Verify it as usual below.
+            let imported = scoped.as_ref().filter(|_| {
+                kind == Some(Kind::Git) && limit >= 5 && related.is_empty()
+                && graph_query.is_none_or(|(_, count)| count > 1)
+                && !terms.prefers_tests() && query.split_whitespace().count() >= 4
+                && spare_time
+            }).and_then(|local| implementation::imported_call(&candidates.first()?.hit, &local.passages));
+            if let Some(row) = imported {
+                if !candidates.iter().take(2).any(|p| p.fragment_id == row.fragment_id) {
+                    candidates.retain(|p| p.fragment_id != row.fragment_id);
+                    candidates.insert(2.min(candidates.len()), row.clone());
+                }
+            }
             // A broad question about a flow may request graph context even
             // when a repository has none. Keep graph anchors and neighbours
             // at their indexed ranges, independently for each repository.
@@ -1275,6 +1293,7 @@ impl Index {
                 let declaration = candidate.hit.start_line;
                 let api = candidate.align_api(&file.text);
                 if graph_query.is_none()
+                    || imported.is_some_and(|row| row.fragment_id == candidate.fragment_id)
                     || (descriptive_flow && !graph_roots.contains(&candidate.source.root_id))
                 {
                     let expanded = !api && kind == Some(Kind::Git)

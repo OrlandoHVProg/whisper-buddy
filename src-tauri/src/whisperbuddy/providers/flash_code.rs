@@ -873,6 +873,11 @@ pub(super) fn measurement(p: &ProviderPrompt) -> bool {
     p.flash_mode == Some(Mode::Design) && goals.measure && !goals.change
 }
 
+pub(super) fn change_with_test(p: &ProviderPrompt) -> bool {
+    let goals = Objectives::parse(question(p));
+    p.flash_mode == Some(Mode::Design) && goals.change && goals.verify
+}
+
 pub(super) fn test_plan(p: &ProviderPrompt) -> bool {
     let goals = Objectives::parse(question(p));
     p.flash_mode == Some(Mode::Design) && goals.verify && !goals.change && !goals.measure
@@ -885,34 +890,37 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
     let goals = Objectives::parse(intent);
     let mut checks = String::new();
     let sources = p.evidence["sources"].as_array().into_iter().flatten();
+    let compare_notes = p.flash_mode == Some(Mode::Trace)
+        && sources.clone().any(|s| s["kind"] == "obsidian");
     let code = sources
         .filter(|s| s["kind"] == "git")
         .filter_map(|s| s["text"].as_str());
     review_operations(intent, code, &mut checks);
-    if goals.compare {
-        checks.push_str("Apply each applicable agreement to the SAME inputs separately. State any discrepancy or missing rule. ");
+    if goals.compare || compare_notes {
+        checks.push_str("Apply each rule separately to the SAME inputs. Flag missing rules. ");
     }
     if p.flash_mode != Some(Mode::Design) {
         numeric_cases(intent, &mut checks);
-        checks.push_str("Check equality and side effects. Do not invent a fix. ");
+        checks.push_str("Check equality and side effects. No fix. ");
         return checks;
     }
     if goals.measure {
-        checks.push_str("If observations are absent say so in missing. Specify eligible records and how to compute the metric. ");
+        checks.push_str("Report absent observations in missing. Never invent data. ");
         if !goals.change {
             if estimate_request(intent) {
                 checks.push_str("For deterministic savings replay identical events under both rules. For causal impact compare with a control. ");
             }
-            checks.push_str("Give the measurement method, not a product change. ");
+            checks.push_str("Still give the measurement method. Normalize timestamps before filtering. Include the start, exclude the next period. ");
             return checks;
         }
+        checks.push_str("Specify eligible records and how to compute the metric. ");
     }
+    numeric_cases(intent, &mut checks);
     if goals.verify && !goals.change {
-        checks.push_str("Propose a test with concrete inputs, preconditions and expected assertions. Do not claim to have run it. ");
-        numeric_cases(intent, &mut checks);
+        checks.push_str("Give inputs, preconditions and expected assertions. Never claim execution. ");
         return checks;
     }
-    checks.push_str("Replay the new logic on the same inputs before any extra test. Preserve return type, order and side effects unless asked to change them. ");
+    checks.push_str("Replay the new logic on the same inputs. Preserve type, order and side effects unless asked otherwise. ");
     let q = format!(" {} ", words(intent));
     if has(
         &q,
@@ -927,7 +935,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
             " una pasada",
         ],
     ) {
-        checks.push_str("Account for preprocessing, lookups and updates. Name the data structures and justify the bound. ");
+        checks.push_str("Justify the bound including setup and data structures. ");
     }
     if has(
         &q,
@@ -942,14 +950,11 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
             " keep ",
         ],
     ) {
-        checks.push_str(
-            "Spell out guard conditions, including when to return the original unchanged. ",
-        );
+        checks.push_str("Give guard conditions for unchanged cases. ");
     }
     if goals.verify {
-        checks.push_str("Include a discriminating boundary assertion. ");
+        checks.push_str("Check that the regression case meets the requested condition before deriving its result. ");
     }
-    verify_examples(intent, &mut checks);
     design_checks(intent, false, &mut checks);
     checks
 }
@@ -998,6 +1003,15 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         }
         if code.contains(".slice(") || code.contains(".substring(") {
             hints.push("Use zero-based positions. End is exclusive. For strings count UTF-16 code units. Trace exactly what the prefix and suffix retain.");
+        }
+        if code.contains(" % ") {
+            hints.push("JS remainder has the sign of the dividend. A negative array key does not count from the end.");
+        }
+        if code.contains("break;") || code.contains("continue;") {
+            hints.push("Trace loop state in order. A break exits its target, a continue skips the rest of the iteration.");
+        }
+        if code.contains(".length") && (code.contains("string") || code.contains("String(")) {
+            hints.push("For JS strings, length counts UTF-16 code units. Distinguish code points and grapheme clusters.");
         }
         if code.contains(".normalize(") || code.contains(".toLowerCase(") {
             hints.push("Check Unicode composition separately from case and accent policy. Preserve other distinctions.");
@@ -1365,6 +1379,18 @@ mod tests {
                 .join(" ")
                 .contains(hint));
             assert!(execution_checks("lib/view.py", src).is_empty());
+        }
+    }
+
+    #[test]
+    fn language_specific_checks_for_loop_and_scalar_operations() {
+        for (src, hint) in [
+            ("return values[offset % size];", "dividend"),
+            ("for (const n of data) { if (!n) continue; total += n; }", "iteration"),
+            ("function width(label: string) { return label.length }", "UTF-16"),
+        ] {
+            assert!(execution_checks("a.ts", src).join(" ").contains(hint));
+            assert!(execution_checks("a.rs", src).is_empty());
         }
     }
 

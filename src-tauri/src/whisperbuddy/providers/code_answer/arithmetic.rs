@@ -28,7 +28,7 @@ impl Scalar {
 
 struct Parser<'a> {
     rest: &'a str,
-    binding: Option<(&'a str, i64)>,
+    bindings: &'a [(&'a str, i64)],
 }
 
 impl Parser<'_> {
@@ -55,11 +55,15 @@ impl Parser<'_> {
                 .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
                 .next()?;
             if !token.is_empty() && self.take(token) {
-                match (token, self.binding) {
-                    ("true", _) => Scalar::Bool(true),
-                    ("false", _) => Scalar::Bool(false),
-                    (name, Some((param, v))) if name == param => Scalar::Int(v),
-                    _ => Scalar::Int(integer(token)?),
+                match token {
+                    "true" => Scalar::Bool(true),
+                    "false" => Scalar::Bool(false),
+                    _ => Scalar::Int(
+                        self.bindings
+                            .iter()
+                            .find_map(|&(name, v)| (name == token).then_some(v))
+                            .or_else(|| integer(token))?,
+                    ),
                 }
             } else if self.take("-") {
                 Scalar::Int(-self.value(5, depth + 1)?.number()?)
@@ -133,11 +137,11 @@ fn integer(s: &str) -> Option<i64> {
         .filter(|n| n.unsigned_abs() <= SAFE as u64)
 }
 
-fn eval(s: &str, binding: Option<(&str, i64)>) -> Option<Scalar> {
+fn eval(s: &str, bindings: &[(&str, i64)]) -> Option<Scalar> {
     if s.len() > 192 || s.contains("++") || s.contains("--") {
         return None;
     }
-    let mut parser = Parser { rest: s, binding };
+    let mut parser = Parser { rest: s, bindings };
     let x = parser.value(0, 0)?;
     parser.rest.trim().is_empty().then_some(x)
 }
@@ -145,13 +149,20 @@ fn eval(s: &str, binding: Option<(&str, i64)>) -> Option<Scalar> {
 fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !matches!(
+            s,
+            "true" | "false" | "null" | "this" | "arguments" | "eval" | "super"
+        )
 }
 
-// Only a full JS/TS function with a single numeric argument and one
+const MAX_PARAMS: usize = 3;
+
+// Only a full JS/TS function with one to three numeric parameters and one
 // return statement. No coercions, floating point, side effects or calls.
-fn function(source: &Value) -> Option<(&str, &str, &str)> {
+fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
     let path = source["file"]["path"].as_str()?;
-    if !path.ends_with(".ts") && !path.ends_with(".js") {
+    let ts = path.ends_with(".ts");
+    if !ts && !path.ends_with(".js") {
         return None;
     }
     let s = source["text"].as_str()?.trim();
@@ -160,29 +171,95 @@ fn function(source: &Value) -> Option<(&str, &str, &str)> {
         .unwrap_or(s)
         .strip_prefix("function ")?
         .split_once('(')?;
-    let (param, body) = tail.split_once(')')?;
-    let param = param
-        .trim()
-        .strip_suffix(": number")
-        .or_else(|| param.trim().strip_suffix(":number"))
-        .unwrap_or(param)
-        .trim();
-    if !identifier(param) || !identifier(name.trim()) || matches!(param, "true" | "false") {
+    let name = name.trim();
+    if !identifier(name) {
         return None;
+    }
+    let (params, body) = tail.split_once(')')?;
+    let mut names = Vec::new();
+    for param in params.split(',') {
+        let param = match param.split_once(':') {
+            Some((param, ty)) if ts && ty.trim() == "number" => param.trim(),
+            Some(_) => return None,
+            None => param.trim(),
+        };
+        if names.len() == MAX_PARAMS
+            || !identifier(param)
+            || param == name
+            || names.contains(&param)
+        {
+            return None;
+        }
+        names.push(param);
+    }
+    let (annotation, body) = body.split_once('{')?;
+    if !annotation.trim().is_empty() {
+        let ty = annotation.trim().strip_prefix(':')?.trim();
+        if !ts || !matches!(ty, "number" | "boolean") {
+            return None;
+        }
     }
     let body = body
         .trim()
-        .strip_prefix('{')?
         .strip_suffix('}')?
         .trim()
         .strip_prefix("return ")?;
+    // A JS line terminator here ends the return statement.
     if body
-        .trim_start_matches([' ', '\t'])
-        .starts_with(['\n', '\r'])
+        .chars()
+        .take_while(|c| c.is_whitespace())
+        .any(|c| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}'))
     {
         return None;
     }
-    Some((name.trim(), param, body.trim().trim_end_matches(';')))
+    let body = body.trim();
+    Some((name, names, body.strip_suffix(';').unwrap_or(body)))
+}
+
+fn arguments(input: &str) -> Option<Vec<i64>> {
+    let mut args = Vec::new();
+    for arg in input.split(',') {
+        if args.len() == MAX_PARAMS {
+            return None;
+        }
+        args.push(integer(arg)?);
+    }
+    Some(args)
+}
+
+fn call_label(name: &str, args: &[i64]) -> String {
+    let args = args
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("{name}({args})")
+}
+
+fn standalone_call(before: &str, after: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '$' | '_' | '#');
+    !before.ends_with(word)
+        && !before.trim_end().ends_with('.')
+        && !before.trim_end().ends_with("::")
+        && before.trim_end().rsplit(|c: char| !word(c)).next() != Some("new")
+        && !after.starts_with(word)
+        && !after.starts_with(['(', '['])
+        && !after.starts_with("?.")
+        && !after.strip_prefix('.').is_some_and(|s| s.starts_with(word))
+}
+
+// Count potential definitions independently of the evaluator. Even a clipped
+// declaration or an unsupported implementation can make a bare call ambiguous.
+fn declared_names(text: &str) -> impl Iterator<Item = &str> {
+    let tokens = text
+        .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+        .filter(|s| !s.is_empty());
+    tokens
+        .clone()
+        .zip(tokens.skip(1))
+        .filter_map(|(keyword, name)| {
+            matches!(keyword, "function" | "const" | "let" | "var" | "class").then_some(name)
+        })
 }
 
 pub(super) fn add_examples(evidence: &mut Value) {
@@ -195,10 +272,12 @@ pub(super) fn add_examples(evidence: &mut Value) {
     let names = src
         .iter()
         .filter(|s| s["kind"] == "git")
-        .filter_map(|s| function(s).map(|(n, _, _)| n.to_owned()))
+        .filter_map(|s| s["text"].as_str())
+        .flat_map(declared_names)
+        .map(str::to_owned)
         .collect::<Vec<_>>();
     for source in src.iter_mut().filter(|s| s["kind"] == "git") {
-        let Some((name, param, body)) = function(source) else {
+        let Some((name, params, body)) = function(source) else {
             continue;
         };
         if names.iter().filter(|n| n.as_str() == name).count() != 1 {
@@ -206,17 +285,22 @@ pub(super) fn add_examples(evidence: &mut Value) {
         }
         let mut checks = Vec::new();
         for (i, _) in q.match_indices(&format!("{name}(")) {
-            if q[..i].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '.' | '$' | '_')) {
+            let Some((input, after)) = q[i + name.len() + 1..].split_once(')') else {
+                continue;
+            };
+            if !standalone_call(&q[..i], after) {
                 continue;
             }
-            let Some((input, _)) = q[i + name.len() + 1..].split_once(')') else {
+            let Some(args) = arguments(input).filter(|args| args.len() == params.len()) else {
                 continue;
             };
-            let Some(value) = integer(input) else {
-                continue;
-            };
-            if let Some(output) = eval(body, Some((param, value))) {
-                checks.push(json!({"call":format!("{name}({value})"),"result":output.label()}));
+            let bindings = params
+                .iter()
+                .copied()
+                .zip(args.iter().copied())
+                .collect::<Vec<_>>();
+            if let Some(output) = eval(body, &bindings) {
+                checks.push(json!({"call":call_label(name, &args),"result":output.label()}));
                 if checks.len() == 6 {
                     break;
                 }
@@ -254,7 +338,7 @@ fn false_equation(s: &str, refs: &[usize], sources: &[Value]) -> bool {
     if scalar_label(left).is_some() {
         return false;
     }
-    if let Some(value) = eval(left, None) {
+    if let Some(value) = eval(left, &[]) {
         return differs(value);
     }
     let Some((name, input)) = left
@@ -264,10 +348,10 @@ fn false_equation(s: &str, refs: &[usize], sources: &[Value]) -> bool {
     else {
         return false;
     };
-    let Some(arg) = integer(input) else {
+    let Some(args) = arguments(input) else {
         return false;
     };
-    let call = format!("{}({arg})", name.trim());
+    let call = call_label(name.trim(), &args);
     refs.iter()
         .filter_map(|n| sources.get(n.checked_sub(1)?))
         .filter_map(|s| s["checked_examples"].as_array())
@@ -326,12 +410,9 @@ mod tests {
     use super::*;
     #[test]
     fn integer_precedence_bounds_and_unsupported_operations() {
-        assert_eq!(eval("4+2*3", None), Some(Scalar::Int(10)));
-        assert_eq!(eval("(4+2)*3", None), Some(Scalar::Int(18)));
-        assert_eq!(
-            eval("a <= 2 ? 10 : 9", Some(("a", 2))),
-            Some(Scalar::Int(10))
-        );
+        assert_eq!(eval("4+2*3", &[]), Some(Scalar::Int(10)));
+        assert_eq!(eval("(4+2)*3", &[]), Some(Scalar::Int(18)));
+        assert_eq!(eval("a <= 2 ? 10 : 9", &[("a", 2)]), Some(Scalar::Int(10)));
         for s in [
             "2/3",
             "3/0",
@@ -346,7 +427,7 @@ mod tests {
             "5 % 0",
             "1 === '1'",
         ] {
-            assert_eq!(eval(s, None), None, "{s}");
+            assert_eq!(eval(s, &[]), None, "{s}");
         }
     }
     #[test]
@@ -382,6 +463,97 @@ mod tests {
             "`-2 > 0 = verdadero`",
         ] {
             assert!(contradiction(text, &[], &[]), "{text}");
+        }
+    }
+
+    #[test]
+    fn multi_argument_checks_are_positional_and_scoped_to_the_cited_example() {
+        let mut e = json!({"question":"delta(7, -3) delta(-3,7) fits(2, 5, 11).","sources":[
+            {"kind":"git","text":"function delta(x,y) { return x-y; }","file":{"path":"a.js"}},
+            {"kind":"git","text":"export function fits(x: number, y:number, cap: number): boolean { return x*y <= cap; }","file":{"path":"b.ts"}}]});
+        add_examples(&mut e);
+        let sources = e["sources"].as_array().unwrap();
+        assert_eq!(
+            sources[0]["checked_examples"],
+            json!([
+                {"call":"delta(7,-3)","result":"10"},
+                {"call":"delta(-3,7)","result":"-10"}
+            ])
+        );
+        assert_eq!(
+            sources[1]["checked_examples"],
+            json!([{"call":"fits(2,5,11)","result":"true"}])
+        );
+        assert!(contradiction("delta( 7, -3 ) = -10", &[1], sources));
+        assert!(contradiction(
+            "Resultado: `fits(2, 5, 11) = falso`.",
+            &[2],
+            sources
+        ));
+        assert!(!contradiction("delta(7,-3) = -10", &[2], sources));
+        for text in [
+            "delta(-3, 7) = -10",
+            "delta(1,2) = 4",
+            "delta(7) = 8",
+            "delta(7, -3) = true",
+            "other.delta(7,-3) = 2",
+            "No es `delta(7,-3) = 2`",
+        ] {
+            assert!(!contradiction(text, &[1], sources), "{text}");
+        }
+    }
+
+    #[test]
+    fn only_complete_unambiguous_safe_integer_calls_are_checked() {
+        let mut e = json!({"question":concat!(
+            "sum(2) sum(1,2,3) sum(2,) sum(,2) sum(1,1+2) sum(1,0xF) sum(1,01) ",
+            "sum(1,1.2) sum(1,foo()) sum(1,9007199254740992) sum(9007199254740991,1) ",
+            "ns.sum(1,2) ns?. sum(1,2) #sum(1,2) $sum(1,2) _sum(1,2) new sum(1,2) ",
+            "sum(1,2)abc sum(1,2).other sum(1,2)(3) sum(1,2)[0] sum(1,2"
+        ),"sources":[{"kind":"git","text":"function sum(x,y) { return x+y; }","file":{"path":"a.js"}}]});
+        add_examples(&mut e);
+        assert!(e["sources"][0]["checked_examples"].is_null());
+        e["question"] = json!("sum(1,2) sum(1,2,3,4)");
+        for code in [
+            "function sum(x,x) { return x; }",
+            "function sum(x,y,z,w) { return x+y+z+w; }",
+            "function sum(x, y=0) { return x+y; }",
+            "function sum(x, y) { return x+y;",
+            "function sum(x, y) { return x+y; return x; }",
+            "function sum(x, y) { return \u{2028}x+y; }",
+            "function sum(x, y) { return x+z; }",
+            "function sum(x, y) { return x/y; }",
+            "function sum(x, y) { return x+read(y); }",
+            "function outer() { function sum(x,y) { return x+y; } }",
+        ] {
+            e["sources"][0]["text"] = json!(code);
+            add_examples(&mut e);
+            assert!(e["sources"][0]["checked_examples"].is_null(), "{code}");
+        }
+    }
+
+    #[test]
+    fn another_definition_blocks_checks_even_if_it_cannot_be_evaluated() {
+        for other in [
+            "function sum(x,y) { return x-y; }",
+            "function sum(x,y) { log(x); return x+y; }",
+            "export function sum(x,y) { return read(x, y);",
+            "function outer() { function sum(a,b) { return a*b; } }",
+            "const sum = (x,y) => x*y;",
+        ] {
+            let mut e = json!({"question":"sum(1,2)", "sources":[
+                {"kind":"git","text":"function sum(x,y) { return x+y; }","file":{"path":"a.js"}},
+                {"kind":"git","text":other,"file":{"path":"b.js"}}
+            ]});
+            add_examples(&mut e);
+            assert!(
+                e["sources"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|s| s["checked_examples"].is_null()),
+                "{other}"
+            );
         }
     }
 

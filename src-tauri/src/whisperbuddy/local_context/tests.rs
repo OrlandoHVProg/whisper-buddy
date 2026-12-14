@@ -2793,6 +2793,61 @@ async fn named_question_follows_a_helper_before_merging_with_notes() {
     assert_eq!(citation.hit.text, definition.text);
 }
 
+#[tokio::test]
+async fn impact_question_keeps_only_the_called_sibling_without_a_graph() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write(
+        "shop/core/quote.ts",
+        r#"import { skip } from './legacy';
+import { round } from "./money";
+export function parcelCost(grams: number) {
+  // skip(grams)
+  console.log("skip(grams)");
+  const fee = round(grams);
+  return fee;
+}"#,
+    );
+    let helper = fixture.write(
+        "shop/core/money.ts",
+        "export function round(n: number) {\n  const step = 25;\n  return Math.ceil(n / step) * step;\n}",
+    );
+    fixture.write("shop/boxes.ts", "export function boxes(grams: number) { return grams * 2; }");
+    fixture.write("shop/bags.ts", "export function bags(grams: number) { return grams * 3; }");
+    for (path, name) in [
+        ("shop/core/legacy.ts", "skip"),
+        ("shop/other/money.ts", "round"),
+        ("shop/core/irrelevant.ts", "round"),
+        ("private/core/money.ts", "round"),
+    ] {
+        fixture.write(path, &format!("export function {name}(n: number) {{ return 999; }}"));
+    }
+    let scope = Scope::Meeting("delegate".into());
+    for (name, cloud) in [("shop", true), ("private", false)] {
+        let root = fixture.0.join(name);
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "."]);
+        add(&index, Kind::Git, root, scope.clone(), cloud);
+    }
+    fixture.write("notes/units.md", "# Parcel weights\nA small package weighs 61 grams.");
+    add(&index, Kind::Obsidian, fixture.0.join("notes"), scope, true);
+    let question = "How do extra grams affect parcelCost for a package weighing 61 grams?";
+    assert!(requests_graph(question));
+    let hits = memory::pilot_meeting_hits(&index, meeting("delegate"), question, true, 8).await;
+    assert!(hits.len() <= 5);
+    assert!(hits.iter().any(|h| h.text.contains("round(grams)")));
+    assert!(hits.iter().all(|h| !h.text.contains("999")));
+    let found = hits.iter().find(|h| h.path == helper).unwrap();
+    assert!(found.text.contains("Math.ceil(n / step)"));
+    let citation = index.resolve(meeting("delegate"), &found.id).unwrap();
+    assert!(!citation.changed);
+    assert_eq!(citation.hit.text, found.text);
+
+    fs::write(&helper, "export function round() { return 100; }").unwrap();
+    let hits = memory::pilot_meeting_hits(&index, meeting("delegate"), question, true, 8).await;
+    assert!(hits.iter().all(|h| h.path != helper));
+}
+
 #[test]
 fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     let (fixture, root, _) = graph_repo();
