@@ -1,0 +1,251 @@
+{
+  "files": {
+    "repo/ficha/creditos.ts": "export function autores(linea: string) {\n  return linea.split('/').map(s => s.trim());\n}\n",
+    "notes/acuerdos/creditos.md": "# Autores de una edición · aprobado\n\nUna barra sola separa créditos. Dos barras seguidas representan una barra literal dentro del nombre. Leer de izquierda a derecha por parejas antes de separar y quitar los espacios de los extremos de cada crédito. Mantener incluso los créditos vacíos.\n",
+    "repo/press/speed.ts": "import { rpm } from './motor';\n\nexport function turnSeconds(speed: 'LP' | 'EP', turns: number) {\n  return 60 * turns / rpm(speed);\n}\n",
+    "repo/press/motor.ts": "export function rpm(speed: 'LP' | 'EP') {\n  return speed === 'LP' ? 33 : 45;\n}\n",
+    "notes/rules/speed.md": "# Motor speed · approved\n\nThe LP setting means exactly one hundred turns every three minutes. The EP setting means 45 turns per minute. Do not round durations.\n",
+    "repo/ficha/matriz.ts": "import { numero } from './serie';\n\nexport function marcaMatriz(lado: string, serie: number) {\n  return lado.toUpperCase() + '-' + numero(serie);\n}\n",
+    "repo/ficha/serie.ts": "export function numero(serie: number) {\n  return serie.toString(36).padStart(3, '0');\n}\n",
+    "repo/release/sleeve.ts": "export function sleeve(stereo: boolean, originalMono: boolean) {\n  return stereo ? 'ST' : 'MO';\n}\n",
+    "notes/rules/sleeve.md": "# Sleeve stamp · approved\n\nUse MO for mono releases. For stereo releases stamp RE if the original recording was mono, and ST otherwise.\n",
+    "notes/draft/sleeve.md": "# Sleeve stamp · draft\n\nPrint the source format only, MO for an original mono recording and ST for an original stereo recording.\n",
+    "repo/planta/oscilacion.ts": "type Lectura = { instante: string; rpm: number; enRegimen: boolean; banco: string };\n\nexport function picoMotor(lecturas: Lectura[]) {\n  return lecturas.reduce((pico, l) => Math.max(pico, l.rpm), 0);\n}\n",
+    "notes/acuerdos/oscilacion.md": "# Oscilación del motor · indicador aprobado\n\nPara el banco Norte, medir en cada mes UTC el recorrido pico a pico en rpm durante el funcionamiento en régimen. Restar la velocidad mínima a la máxima. Una lectura da cero y sin lecturas válidas hay que mostrar sin datos.\n",
+    "repo/release/order.ts": "export function trackOrder(ids: string[]) {\n  return ids.sort();\n}\n",
+    "notes/rules/order.md": "# Track order · approved\n\nEach identifier is an uppercase side letter followed by a positive track number up to 999, possibly padded with zeroes. Sort by side then by numeric track number. Preserve input order on numeric ties. Return a new array.\n",
+    "repo/planta/firma.ts": "export function sellaPrueba(tecnico: boolean, artista: boolean, reedicion: boolean) {\n  return tecnico && (artista || reedicion);\n}\n",
+    "notes/acuerdos/firma.md": "# Prueba de prensado · decisión vigente\n\nUna reedición requiere únicamente la aprobación del artista. En el primer prensado deben aprobar tanto el artista como el técnico.\n",
+    "repo/release/copies.ts": "type Pressing = { stamp: string; tags: string[] };\n\nexport function retag(original: Pressing) {\n  const copy = { ...original, stamp: 'second' };\n  copy.tags.push('reissue');\n  return copy;\n}\n",
+    "repo/caras/corte.ts": "export function puntoCorte(pistas: number[], tope: number) {\n  let total = 0;\n  let n = 0;\n  for (const segundos of pistas) {\n    total += segundos;\n    if (total > tope) break;\n    n++;\n  }\n  return n;\n}\n",
+    "notes/acuerdos/corte.md": "# Punto de corte entre caras · aprobado\n\nRepartir las pistas de duración positiva en dos caras no vacías sin alterar el orden ni partir pistas. Ninguna cara debe superar el tope. Minimizar la diferencia absoluta de duración y preferir el corte anterior si hay empate. Devolver el número de pistas de la primera cara o -1 si no cabe.\n",
+    "repo/archive/master.ts": "export function sourceMaster(id: string, parent: Map<string, string>) {\n  return parent.get(id) ?? id;\n}\n",
+    "notes/rules/master.md": "# Master lineage · approved\n\nEach master has at most one parent. Return the oldest ancestor including the master itself if it has no parent. If the reachable chain contains a cycle, return null.\n"
+  },
+  "cases": [
+    {
+      "id": "F01",
+      "question": "¿Qué devuelve autores para \"Luz///Sol/Dos\" y cómo implementarías el acuerdo de créditos en tiempo lineal? Incluye el resultado correcto y qué ocurriría con una barra separadora al final.",
+      "expected": "Hoy Luz, vacío, vacío, Sol, Dos al separar por cada barra. Recorrer una vez de izquierda a derecha acumulando caracteres, por ejemplo en un array. Consumir dos barras juntas como una literal, una sola cierra y recorta el crédito y reinicia el acumulador. Emitir siempre el último incluso vacío. Quedan Luz/, Sol, Dos. Una separadora final añade un crédito vacío.",
+      "sources": [
+        {
+          "path": "ficha/creditos.ts",
+          "contains": "split('/').map"
+        },
+        {
+          "path": "acuerdos/creditos.md",
+          "contains": "Dos barras seguidas"
+        },
+        {
+          "path": "acuerdos/creditos.md",
+          "contains": "créditos vacíos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F02",
+      "question": "How many seconds does turnSeconds currently report for 330 LP turns? What should change in the helper to match the motor agreement, and which LP and EP values would you assert for 330 turns?",
+      "expected": "Hoy usa 33 rpm y calcula 60 por 330 entre 33, igual a 600 segundos. Usar 100/3 rpm en LP y conservar 45 rpm en EP, sin redondear. Verificar 594 segundos para LP y 440 para EP.",
+      "sources": [
+        {
+          "path": "press/speed.ts",
+          "contains": "60 * turns / rpm(speed)"
+        },
+        {
+          "path": "press/motor.ts",
+          "contains": "33 : 45"
+        },
+        {
+          "path": "rules/speed.md",
+          "contains": "one hundred turns every three minutes"
+        },
+        {
+          "path": "rules/speed.md",
+          "contains": "45 turns per minute"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F03",
+      "question": "¿Qué texto exacto entrega marcaMatriz con lado \"b\" y serie 71? Explica la base, el relleno y qué parte cambia a mayúscula.",
+      "expected": "71 es 1z en base 36, se rellena con un cero a 01z. Solo se convierte el lado a mayúscula. El guion separa las partes y se obtiene B-01z.",
+      "sources": [
+        {
+          "path": "ficha/matriz.ts",
+          "contains": "lado.toUpperCase()"
+        },
+        {
+          "path": "ficha/matriz.ts",
+          "contains": "numero(serie)"
+        },
+        {
+          "path": "ficha/serie.ts",
+          "contains": "toString(36).padStart(3"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "F04",
+      "question": "For sleeve, consider a stereo release from a mono source, a mono release from a stereo source and a stereo release from a stereo source. How do the current stamps compare with both the approved and draft rules in order?",
+      "expected": "Hoy ST, MO, ST por mirar solo la edición. Aprobada RE, MO, ST porque reserva RE para estéreo de original mono. Borrador MO, ST, ST al mirar solo el formato original. Las tres coinciden solo en la última.",
+      "sources": [
+        {
+          "path": "release/sleeve.ts",
+          "contains": "stereo ?"
+        },
+        {
+          "path": "rules/sleeve.md",
+          "contains": "stamp RE"
+        },
+        {
+          "path": "draft/sleeve.md",
+          "contains": "source format only"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "F05",
+      "question": "¿Se puede deducir la oscilación real del motor del banco Norte en agosto de 2026 con picoMotor y el acuerdo? Explica qué devuelve y cómo calcularías el indicador oficial con los registros de planta.",
+      "expected": "Faltan las lecturas observadas. El código calcula la máxima velocidad partiendo de cero sin filtrar banco, fecha ni régimen. Seleccionar lecturas en régimen del banco Norte del 1 de agosto de 2026 UTC al 1 de septiembre UTC excluido. Restar rpm mínima a máxima, en rpm. Una lectura da cero y sin lecturas válidas mostrar sin datos.",
+      "sources": [
+        {
+          "path": "planta/oscilacion.ts",
+          "contains": "Math.max(pico, l.rpm), 0"
+        },
+        {
+          "path": "acuerdos/oscilacion.md",
+          "contains": "banco Norte"
+        },
+        {
+          "path": "acuerdos/oscilacion.md",
+          "contains": "velocidad mínima a la máxima"
+        },
+        {
+          "path": "acuerdos/oscilacion.md",
+          "contains": "sin datos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F06",
+      "question": "Given B1, A10, A2, A02 in that order, what does trackOrder return and what happens to the original array? How would you implement the approved order and keep the original safe? Give the corrected order.",
+      "expected": "Hoy sort sin comparador ordena por cadenas A02, A10, A2, B1 y muta y devuelve el array original. Ordenar una copia por letra y luego por sufijo convertido a número. La ordenación estable con igualdad numérica o el índice original resuelven empates. Resultado A2, A02, A10, B1.",
+      "sources": [
+        {
+          "path": "release/order.ts",
+          "contains": "return ids.sort()"
+        },
+        {
+          "path": "rules/order.md",
+          "contains": "numeric track number"
+        },
+        {
+          "path": "rules/order.md",
+          "contains": "input order"
+        },
+        {
+          "path": "rules/order.md",
+          "contains": "new array"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F07",
+      "question": "¿Cuándo difiere sellaPrueba de la decisión vigente en estos casos? Reedición con solo firma técnica, reedición con solo firma del artista y primer prensado con ambas firmas.",
+      "expected": "Código sí, no, sí por exigir técnico y artista o condición de reedición. Vigente no, sí, sí porque en reedición manda el artista y en el primer prensado deben aprobar ambos. Difieren ambas reediciones.",
+      "sources": [
+        {
+          "path": "planta/firma.ts",
+          "contains": "tecnico && (artista || reedicion)"
+        },
+        {
+          "path": "acuerdos/firma.md",
+          "contains": "únicamente la aprobación del artista"
+        },
+        {
+          "path": "acuerdos/firma.md",
+          "contains": "tanto el artista como el técnico"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "F08",
+      "question": "The original pressing has stamp \"first\" and one tag \"jazz\". After retag, what are the stamp and tags of the original and the returned pressing? Which identities are shared?",
+      "expected": "El spread crea un objeto nuevo y sobrescribe el sello de la copia con second. El sello original queda first. El array de tags se comparte y el push deja jazz, reissue en ambos. Los objetos son distintos y sus arrays son idénticos por referencia.",
+      "sources": [
+        {
+          "path": "release/copies.ts",
+          "contains": "...original"
+        },
+        {
+          "path": "release/copies.ts",
+          "contains": "stamp: 'second'"
+        },
+        {
+          "path": "release/copies.ts",
+          "contains": "copy.tags.push"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "F09",
+      "question": "Para pistas de 7, 2, 2 y 5 segundos con tope de 11 por cara, ¿qué puntoCorte se obtiene hoy? Diseña un algoritmo lineal para el acuerdo, con desempate y caso imposible, y di dónde cortarías este disco.",
+      "expected": "Hoy caben las tres primeras de suma 11, así que devuelve 3. Calcular total 16. Recorrer cortes de 1 a n-1 actualizando suma izquierda y restándola del total para la derecha. Si ambas caben, conservar el corte que reduzca estrictamente la diferencia absoluta. Así se mantiene el primero al empatar. Si ninguno vale devolver -1. Las particiones 7/9, 9/7 y 11/5 dan diferencias 2, 2, 6. Gana 1.",
+      "sources": [
+        {
+          "path": "caras/corte.ts",
+          "contains": "total += segundos"
+        },
+        {
+          "path": "caras/corte.ts",
+          "contains": "total > tope"
+        },
+        {
+          "path": "caras/corte.ts",
+          "contains": "return n"
+        },
+        {
+          "path": "acuerdos/corte.md",
+          "contains": "dos caras no vacías"
+        },
+        {
+          "path": "acuerdos/corte.md",
+          "contains": "diferencia absoluta"
+        },
+        {
+          "path": "acuerdos/corte.md",
+          "contains": "-1"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "F10",
+      "question": "In a lineage map A points to B, B to C and C has no parent. What does sourceMaster return for A? How would you follow the approved policy on arbitrary chains? Give the expected result for A before and after making C point back to B.",
+      "expected": "Hoy lee un único padre y devuelve B. Recorrer padres desde A registrando los identificadores visitados. Si se repite uno devolver null. Si no tiene padre devolver el actual, también para un inicio sin padre. Antes devuelve C, tras añadir C→B devuelve null por el ciclo B-C-B. Admitir detección equivalente.",
+      "sources": [
+        {
+          "path": "archive/master.ts",
+          "contains": "parent.get(id) ?? id"
+        },
+        {
+          "path": "rules/master.md",
+          "contains": "oldest ancestor"
+        },
+        {
+          "path": "rules/master.md",
+          "contains": "cycle"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

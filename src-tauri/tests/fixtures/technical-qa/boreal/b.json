@@ -1,0 +1,235 @@
+{
+  "files": {
+    "repo/cupula/giro.ts": "export function giroAzimut(origen: number, destino: number) {\n  return destino - origen;\n}\n",
+    "notes/normas/giro.md": "# Giro de la cúpula · acuerdo\n\nElegir el desplazamiento angular más corto. El signo positivo indica aumento del azimut. En media vuelta exacta se gira en positivo. Las lecturas pueden ser negativas o superar 360 grados.\n",
+    "repo/camera/flags.ts": "const VETO = 0b0101;\n\nexport function usableFrames(flags: number[]) {\n  return flags.flatMap((mask, index) => (mask & VETO) === 0 ? [index] : []);\n}\n",
+    "repo/cielo/sesion.ts": "export function anotarCielo(nubes: number, luna: number) {\n  return nubes <= 2 && luna < 50 ? 'oscuro' : 'regular';\n}\n",
+    "notes/normas/cielo.md": "# Ficha del cielo · vigente\n\nAnotar oscuro con un máximo de dos octavos de nubes y hasta el 50 % iluminado de la Luna inclusive. En otro caso anotar regular.\n",
+    "notes/borrador/cielo.md": "# Ficha del cielo · propuesta\n\nAnotar oscuro solo si no hay nubes, cualquiera que sea la iluminación lunar. En los demás casos anotar regular.\n",
+    "repo/camera/exposure.ts": "type Shot = { started: string; seconds: number; bin: number; quality: 'ok' | 'reject' };\n\nexport function longestShot(shots: Shot[]) {\n  return shots.reduce((best, shot) => Math.max(best, shot.seconds), 0);\n}\n",
+    "notes/rules/exposure.md": "# Integration time · approved\n\nReport total integration hours for accepted shots started in the UTC quarter. Each exposure record is unique. Do not scale by binning. An observed quarter with no accepted exposures has zero integration hours.\n",
+    "repo/cielo/declinacion.ts": "import { parteEntera } from './signo';\n\nexport function declinacion(grados: string, minutos: number) {\n  const d = parteEntera(grados);\n  return d + (d < 0 ? -minutos : minutos) / 60;\n}\n",
+    "repo/cielo/signo.ts": "export function parteEntera(grados: string) {\n  return Number(grados);\n}\n",
+    "notes/normas/declinacion.md": "# Declinación · aprobada\n\nEl campo de grados viene como signo y dos cifras. Ese signo se aplica al ángulo completo, también cerca del ecuador. Los minutos son enteros de 0 a 59.\n",
+    "repo/run/slots.ts": "type Slot = { start: number; end: number };\n\nexport function blockedMinutes(slots: Slot[]) {\n  return slots.reduce((n, s) => n + s.end - s.start, 0);\n}\n",
+    "notes/rules/slots.md": "# Reserved slots · approved\n\nMeasure the union of booked intervals in minutes, including the start and excluding the end. Starts are earlier than ends. A minute can be charged only once even if reservations overlap.\n",
+    "repo/ocular/campo.ts": "import { aumento } from './optica';\n\nexport function campoReal(apertura: number, telescopio: number, ocular: number) {\n  return apertura / aumento(telescopio, ocular);\n}\n",
+    "repo/ocular/optica.ts": "export function aumento(telescopio: number, ocular: number) {\n  return Math.round(telescopio / ocular);\n}\n",
+    "repo/camera/dark.ts": "export function matchDark(scienceTemp: number, darkTemp: number, gainEqual: boolean) {\n  return gainEqual && scienceTemp - darkTemp <= 2;\n}\n",
+    "notes/rules/dark.md": "# Dark matching · signed off\n\nA dark frame must have the same gain as the science exposure. Temperature differences up to two degrees in either direction are acceptable.\n",
+    "repo/catalogo/estrellas.ts": "type Estrella = { nombre: string; mag: number };\n\nexport function brillante(lista: Estrella[]) {\n  return lista.slice().sort((a, b) => b.mag - a.mag)[0]?.nombre;\n}\n",
+    "notes/normas/estrellas.md": "# Estrella de referencia · vigente\n\nSe busca la primera estrella más brillante del catálogo. La magnitud numérica más baja indica mayor brillo. Ignorar magnitudes no finitas. Si no queda ninguna candidata el resultado es null.\n",
+    "repo/camera/bias.ts": "export function combineBias(readings: (number | null)[]) {\n  const good = readings.filter((x): x is number => Boolean(x));\n  return good.reduce((n, x) => n + x, 0) / good.length;\n}\n",
+    "notes/rules/bias.md": "# Bias stacking · approved\n\nUse the median over all finite numeric readings, including zero. Ignore missing values. For an even count use the midpoint of the two central readings. Return null if no numeric reading remains.\n"
+  },
+  "cases": [
+    {
+      "id": "E01",
+      "question": "¿Qué da giroAzimut al pasar de 358° a 2° y de 270° a 90°? ¿Cómo implementarías el acuerdo para cualquier par de ángulos, incluso si ya llevamos varias vueltas?",
+      "expected": "Hoy destino menos origen produce -356 y -180 grados. Normalizar la diferencia a un residuo entre 0 incluido y 360 excluido, por ejemplo con doble módulo positivo. Si supera 180, restar 360. Se obtienen +4 y +180, conservando positivo el empate.",
+      "sources": [
+        {
+          "path": "cupula/giro.ts",
+          "contains": "destino - origen"
+        },
+        {
+          "path": "normas/giro.md",
+          "contains": "más corto"
+        },
+        {
+          "path": "normas/giro.md",
+          "contains": "media vuelta exacta"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E02",
+      "question": "Using decimal masks 0, 3, 8, 6, 10 and 1 in that order, which indices survive usableFrames? Walk me through the bit test without changing the function.",
+      "expected": "La máscara 0101 vale 5 y excluye si está fijado el bit de valor 1 o de valor 4. Los AND respectivos son 0, 1, 0, 4, 0 y 1. Los índices devueltos en base cero son 0, 2, 4.",
+      "sources": [
+        {
+          "path": "camera/flags.ts",
+          "contains": "VETO = 0b0101"
+        },
+        {
+          "path": "camera/flags.ts",
+          "contains": "(mask & VETO) === 0 ? [index]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "E03",
+      "question": "Para anotarCielo prueba, en orden, dos octavos de nubes con Luna al 50 %, cero con Luna al 80 % y uno con Luna al 30 %. ¿Qué etiqueta da hoy cada vez, cuál exige la ficha vigente y cómo quedaría con la propuesta?",
+      "expected": "Hoy regular, regular, oscuro porque el umbral lunar es estricto y las nubes deben ser como máximo dos octavos. Vigente oscuro, regular, oscuro por incluir 50. Propuesta regular, oscuro, regular al exigir cero nubes sin considerar la Luna.",
+      "sources": [
+        {
+          "path": "cielo/sesion.ts",
+          "contains": "nubes <= 2 && luna < 50"
+        },
+        {
+          "path": "normas/cielo.md",
+          "contains": "50 % iluminado"
+        },
+        {
+          "path": "borrador/cielo.md",
+          "contains": "solo si no hay nubes"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "E04",
+      "question": "Can longestShot and our notes tell us the actual approved integration time for Q2 2026? Explain what the code computes and how you would derive the value from camera logs, including a quarter with no accepted shots.",
+      "expected": "Faltan registros reales. Hoy toma máximo de segundos contra cero para todas las tomas recibidas, sin filtrar. Sumar segundos de tomas ok iniciadas desde el 1 de abril de 2026 UTC hasta antes del 1 de julio UTC y dividir por 3600 para horas, sin factor de binning. Con registros del periodo y ninguna aceptada son cero horas.",
+      "sources": [
+        {
+          "path": "camera/exposure.ts",
+          "contains": "Math.max(best, shot.seconds)"
+        },
+        {
+          "path": "rules/exposure.md",
+          "contains": "accepted shots started in the UTC quarter"
+        },
+        {
+          "path": "rules/exposure.md",
+          "contains": "zero integration hours"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E05",
+      "question": "¿Qué grados decimales produce declinacion al recibir \"-00\" con 30 minutos y \"-12\" con 30 minutos? ¿Cómo evitarías perder el signo en la conversión respetando las entradas válidas y la norma?",
+      "expected": "Number convierte -00 en cero negativo y -12 en -12. -0 < 0 es falso, así que hoy salen +0,5 y -12,5 grados. Conservar signo del texto original o identificar el cero negativo con Object.is. Aplicar el signo a valor absoluto de grados más minutos/60 y obtener -0,5 y -12,5.",
+      "sources": [
+        {
+          "path": "cielo/signo.ts",
+          "contains": "Number(grados)"
+        },
+        {
+          "path": "cielo/declinacion.ts",
+          "contains": "parteEntera(grados)"
+        },
+        {
+          "path": "cielo/declinacion.ts",
+          "contains": "d < 0 ? -minutos : minutos"
+        },
+        {
+          "path": "normas/declinacion.md",
+          "contains": "ángulo completo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E06",
+      "question": "Reservations arrive in this order as start and end minutes: (8, 13), (2, 10), (4, 6), (17, 19). What does blockedMinutes charge? Design an O(n log n) fix for the approved rule, including the answer here and for an empty list.",
+      "expected": "Suma 5+8+2+2 = 17. Ordenar por inicio, unir intervalos solapados extendiendo el fin al máximo sin acortarlo, acumular la longitud del tramo al separarse y al final. De 2 a 13 y de 17 a 19 suman 13 minutos. Para lista vacía devolver 0.",
+      "sources": [
+        {
+          "path": "run/slots.ts",
+          "contains": "n + s.end - s.start"
+        },
+        {
+          "path": "rules/slots.md",
+          "contains": "union of booked intervals"
+        },
+        {
+          "path": "rules/slots.md",
+          "contains": "charged only once"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E07",
+      "question": "¿Qué resultado exacto en grados devuelve campoReal con apertura de 54°, telescopio de 940 mm y ocular de 40 mm? ¿En qué paso se redondea?",
+      "expected": "El auxiliar redondea 940/40 = 23,5 al entero 24. campoReal divide 54 entre 24 y entrega 2,25 grados sin redondear el cociente final.",
+      "sources": [
+        {
+          "path": "ocular/campo.ts",
+          "contains": "apertura / aumento(telescopio, ocular)"
+        },
+        {
+          "path": "ocular/optica.ts",
+          "contains": "Math.round(telescopio / ocular)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "E08",
+      "question": "Our science exposure is at -10 degrees. Compare matchDark against the signed-off rule for dark temperatures of -6 and -12 at equal gain, then -10 with different gain. Explain any mismatch.",
+      "expected": "Código sí, sí, no por diferencias con signo -4, 2, 0 y requisito de ganancia. Acuerdo no, sí, no porque la distancia absoluta máxima es 2 y exige ganancia igual. Difieren en el primer caso, donde el dark es demasiado cálido.",
+      "sources": [
+        {
+          "path": "camera/dark.ts",
+          "contains": "gainEqual && scienceTemp - darkTemp <= 2"
+        },
+        {
+          "path": "rules/dark.md",
+          "contains": "same gain"
+        },
+        {
+          "path": "rules/dark.md",
+          "contains": "in either direction"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "E09",
+      "question": "En orden de catálogo, R tiene magnitud 2, S tiene -1 y T tiene -1. ¿A quién elige brillante? Diseña una versión de una pasada y memoria constante conforme al criterio, incluyendo el resultado de este ejemplo y qué hacer sin candidatos válidos.",
+      "expected": "La ordenación descendente elige R. Recorrer en orden y saltar magnitudes no finitas. Conservar la primera válida y reemplazar solo por otra de magnitud estrictamente menor. Gana S por empate con T. Si no hay válida devolver null.",
+      "sources": [
+        {
+          "path": "catalogo/estrellas.ts",
+          "contains": "b.mag - a.mag"
+        },
+        {
+          "path": "normas/estrellas.md",
+          "contains": "primera estrella"
+        },
+        {
+          "path": "normas/estrellas.md",
+          "contains": "magnitudes no finitas"
+        },
+        {
+          "path": "normas/estrellas.md",
+          "contains": "null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "E10",
+      "question": "For readings 0, null, 2, 10 and 100, what does combineBias return? How should a general implementation follow the approved stacking rule? Give the corrected value and a regression test that isolates the handling of zero.",
+      "expected": "Boolean elimina 0 y null. La media de 2,10,100 es 112/3. Filtrar finitos incluyendo 0, ordenar numéricamente, si hay cantidad impar devolver el centro y si es par promediar los dos centros. Si no quedan devolver null. Mediana aquí 6. Por ejemplo una sola lectura cero debe dar 0 y el código actual arroja NaN.",
+      "sources": [
+        {
+          "path": "camera/bias.ts",
+          "contains": "Boolean(x)"
+        },
+        {
+          "path": "camera/bias.ts",
+          "contains": "/ good.length"
+        },
+        {
+          "path": "rules/bias.md",
+          "contains": "including zero"
+        },
+        {
+          "path": "rules/bias.md",
+          "contains": "midpoint"
+        },
+        {
+          "path": "rules/bias.md",
+          "contains": "Return null"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

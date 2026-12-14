@@ -1,0 +1,231 @@
+{
+  "files": {
+    "repo/panel/base.ts": "export function crearPanel(filas: number, columnas: number) {\n  return Array(filas).fill(Array(columnas).fill('ocre'));\n}\n",
+    "repo/repair/edge.ts": "export function exposedSides(board: boolean[][]) {\n  return board.flat().filter(Boolean).length * 4;\n}\n",
+    "notes/rules/edge.md": "# Exposed sides · approved\n\nEach true cell holds one square tile. Count the tile edges facing an empty cell or the outside of the board. Include the perimeter of inner holes.\n",
+    "repo/panel/grupos.ts": "export function grupos(panel: string[]) {\n  return panel.reduce((n, fila) => n + Number(fila.includes('X')), 0);\n}\n",
+    "notes/criterios/grupos.md": "# Grupos de teselas perdidas · aprobado\n\nDos pérdidas X pertenecen al mismo grupo si las une un camino de pérdidas por lados compartidos. Las esquinas no conectan grupos. Un punto es una tesela intacta.\n",
+    "repo/record/credit.ts": "export function credit(maker: string, known: boolean) {\n  return known ? maker : 'Unknown';\n}\n",
+    "notes/rules/credit.md": "# Workshop credit · approved\n\nPrint the maker for confirmed work. For uncertain attributions print the prefix “Possibly ” followed by the maker. A missing maker always prints “Anonymous”.\n",
+    "notes/drafts/credit.md": "# Workshop credit · draft\n\nPrint “Workshop” on every record, even when the maker is missing.\n",
+    "repo/panel/fisura.ts": "export function requiereFoto(largo: number, cruzaJunta: boolean) {\n  return largo > 8 || cruzaJunta;\n}\n",
+    "notes/criterios/fisura.md": "# Registro de fisuras · vigente\n\nFotografiar todas las fisuras de 8 mm o más. Para las que cruzan una junta, el mínimo se reduce a 3 mm inclusive.\n",
+    "repo/repair/shade.ts": "import { error } from './channels';\n\nexport function chooseShade(target: number[], chips: number[][]) {\n  return chips.findIndex(c => error(c, target) < 6);\n}\n",
+    "repo/repair/channels.ts": "export function error(a: number[], b: number[]) {\n  return Math.max(...a.map((v, i) => Math.abs(v - b[i])));\n}\n",
+    "repo/panel/codigo.ts": "import { canal } from './canales';\n\nexport function colorEntero(r: number, g: number, b: number) {\n  return (canal(r) << 16) | (canal(g) << 8) | canal(b);\n}\n",
+    "repo/panel/canales.ts": "export function canal(valor: number) {\n  return valor & 255;\n}\n",
+    "notes/criterios/codigo.md": "# Color entero · acuerdo del taller\n\nLos tres canales son enteros. Si alguno sale del intervalo de 0 a 255, usar el extremo más próximo antes de componer el color RGB.\n",
+    "repo/repair/transfers.ts": "export function transfer(labels: string[], src: number, dest: number) {\n  labels[dest] = labels[src];\n  labels[src] = '';\n}\n",
+    "notes/rules/transfer.md": "# Tile transfer · approved\n\nWork in place on valid slots. Move only from an occupied tile to a different, empty slot. Keep everything unchanged if the move is invalid. The empty slot is the empty string.\n",
+    "repo/panel/limpieza.ts": "type Parte = { fecha: string; panel: string; cm2: number; definitivo: boolean };\n\nexport function areaLimpia(partes: Parte[]) {\n  return partes.reduce((total, parte) => total + parte.cm2, 0);\n}\n",
+    "notes/criterios/limpieza.md": "# Rendimiento de limpieza · aprobado\n\nCalcular la superficie media por panel con actividad definitiva en el mes UTC. Los partes definitivos del mismo panel cubren zonas disjuntas. Informar en cm² por panel y dejar en blanco cuando no haya paneles.\n",
+    "repo/record/key.ts": "export function fragmentKey(wall: string, label: string) {\n  return wall + '-' + label;\n}\n",
+    "notes/rules/key.md": "# Fragment key · approved\n\nThe key must be a reversible string for an ordered pair of arbitrary strings, including empty strings. Preserve case, punctuation and spaces exactly.\n"
+  },
+  "cases": [
+    {
+      "id": "D01",
+      "question": "Si creo p con crearPanel(3, 2) y ejecuto p[1][0] = \"azul\", ¿qué se ve en cada fila y qué comparten realmente las filas?",
+      "expected": "Las tres filas muestran azul y ocre en ese orden. El fill exterior repite la referencia al único array interior, de modo que la asignación modifica ese mismo objeto en las tres posiciones.",
+      "sources": [
+        {
+          "path": "panel/base.ts",
+          "contains": "Array(filas).fill(Array(columnas).fill"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "D02",
+      "question": "A 3 by 3 board has a tile in every cell except the center. What does exposedSides report? How would you implement the approved rule in O(rows × columns), and what should this board yield?",
+      "expected": "Hoy ocho piezas por cuatro, 32. Por cada casilla ocupada contar en los cuatro sentidos los vecinos vacíos o fuera del rectángulo. Son 12 exteriores y 4 del hueco, 16, en coste lineal en casillas. También vale descontar dos por arista interna compartida una sola vez.",
+      "sources": [
+        {
+          "path": "repair/edge.ts",
+          "contains": "board.flat().filter(Boolean).length * 4"
+        },
+        {
+          "path": "rules/edge.md",
+          "contains": "tile edges facing an empty cell or the outside"
+        },
+        {
+          "path": "rules/edge.md",
+          "contains": "inner holes"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "D03",
+      "question": "Las filas son \"XX.\", \"X..\" y \"..X\". ¿Cuánto da grupos y qué algoritmo usarías para obtener los grupos del acuerdo sin modificar el panel? Indica el resultado corregido.",
+      "expected": "Hoy 3, una por fila con X. Barrer la cuadrícula, iniciar BFS o DFS desde cada X no visitada y marcar en una estructura aparte todos los vecinos X ortogonales alcanzables dentro del panel. Una cuenta por recorrido. El bloque superior izquierdo y la X inferior derecha forman 2 grupos.",
+      "sources": [
+        {
+          "path": "panel/grupos.ts",
+          "contains": "Number(fila.includes"
+        },
+        {
+          "path": "criterios/grupos.md",
+          "contains": "lados compartidos"
+        },
+        {
+          "path": "criterios/grupos.md",
+          "contains": "esquinas no conectan"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "D04",
+      "question": "For credit, compare today’s output, the approved workshop rule and the draft on three records in order: confirmed “Sol”, uncertain “Sol” and an empty maker with known set to false. Where do they agree?",
+      "expected": "Hoy Sol, Unknown, Unknown por el indicador known. Aprobada Sol, Possibly Sol, Anonymous. Borrador Workshop en los tres. Solo hay coincidencia del código con el acuerdo en el primer registro.",
+      "sources": [
+        {
+          "path": "record/credit.ts",
+          "contains": "known ? maker"
+        },
+        {
+          "path": "rules/credit.md",
+          "contains": "Possibly"
+        },
+        {
+          "path": "rules/credit.md",
+          "contains": "Anonymous"
+        },
+        {
+          "path": "drafts/credit.md",
+          "contains": "Workshop"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "D05",
+      "question": "¿En cuáles de estas fisuras coincide requiereFoto con el criterio vigente y por qué? Una de 8 mm sin cruce, una de 2 mm que cruza junta y otra de 3 mm que también cruza.",
+      "expected": "Código no, sí, sí porque exige más de ocho o cruce. Norma sí, no, sí por los mínimos inclusivos de 8 y de 3 con cruce. Coinciden solo en la última.",
+      "sources": [
+        {
+          "path": "panel/fisura.ts",
+          "contains": "largo > 8 || cruzaJunta"
+        },
+        {
+          "path": "criterios/fisura.md",
+          "contains": "8 mm o más"
+        },
+        {
+          "path": "criterios/fisura.md",
+          "contains": "3 mm inclusive"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "D06",
+      "question": "Given target RGB (40, 50, 60), what zero-based index does chooseShade return for chips (46, 50, 60), (45, 55, 55) and (40, 50, 60) in that order? Why does it stop there?",
+      "expected": "El error es el máximo absoluto entre canales. El primer valor 6 queda excluido por el umbral estricto. El segundo da 5, así que findIndex devuelve 1 y no necesita evaluar el color exacto.",
+      "sources": [
+        {
+          "path": "repair/shade.ts",
+          "contains": "findIndex(c => error(c, target) < 6)"
+        },
+        {
+          "path": "repair/channels.ts",
+          "contains": "Math.max(...a.map((v, i) => Math.abs(v - b[i])))"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "D07",
+      "question": "¿Qué valor hexadecimal produce colorEntero(-1, 256, 3) y qué cambiarías en la función auxiliar para aplicar el acuerdo de color a cualquier terna de enteros? Dame también el hexadecimal corregido.",
+      "expected": "La máscara conserva ocho bits bajos y da 255, 0, 3, que se empaquetan como FF0003. En canal limitar cada entero entre 0 y 255 antes de desplazar. Quedan 0, 255, 3 y 00FF03.",
+      "sources": [
+        {
+          "path": "panel/codigo.ts",
+          "contains": "canal(r) << 16"
+        },
+        {
+          "path": "panel/codigo.ts",
+          "contains": "canal(g) << 8"
+        },
+        {
+          "path": "panel/canales.ts",
+          "contains": "valor & 255"
+        },
+        {
+          "path": "criterios/codigo.md",
+          "contains": "extremo más próximo"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "D08",
+      "question": "Start each call with labels A, B and an empty slot. What does transfer do for a move from slot 0 to itself and for 0 to 1? How would you protect both cases under the approved rule? Include a positive test with its expected array.",
+      "expected": "Los dos writes dejan vacío, B, vacío en 0 a 0 y vacío, A, vacío en 0 a 1. Antes de escribir comprobar origen no vacío, destino vacío y que sean distintos (puede ser implícito). Ambas llamadas deben conservar A, B, vacío. Prueba válida de 0 a 2 deja vacío, B, A mutando el mismo array.",
+      "sources": [
+        {
+          "path": "repair/transfers.ts",
+          "contains": "labels[dest] = labels[src]"
+        },
+        {
+          "path": "repair/transfers.ts",
+          "contains": "labels[src] ="
+        },
+        {
+          "path": "rules/transfer.md",
+          "contains": "different, empty slot"
+        },
+        {
+          "path": "rules/transfer.md",
+          "contains": "Work in place"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "D09",
+      "question": "¿Podemos saber qué superficie media se limpió por panel en junio de 2026 a partir de areaLimpia y las notas? Explica qué hace hoy y cómo medirías el indicador aprobado.",
+      "expected": "No hay partes reales. Hoy agrega los cm² de todos los partes recibidos sin filtrar ni promediar. Tomar solo definitivos de junio de 2026 en UTC, sumar las superficies y dividir por número de paneles distintos de ese conjunto. Unidad cm² por panel. Si no hay paneles dejar en blanco.",
+      "sources": [
+        {
+          "path": "panel/limpieza.ts",
+          "contains": "total + parte.cm2"
+        },
+        {
+          "path": "criterios/limpieza.md",
+          "contains": "superficie media por panel"
+        },
+        {
+          "path": "criterios/limpieza.md",
+          "contains": "mes UTC"
+        },
+        {
+          "path": "criterios/limpieza.md",
+          "contains": "dejar en blanco"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "D10",
+      "question": "Can fragmentKey distinguish the wall and label pairs (\"N-4\", \"A\") and (\"N\", \"4-A\")? Propose a reversible implementation that honors the key policy. How would a reader recover each pair?",
+      "expected": "Ambas se convierten en N-4-A por concatenación. Serializar como array JSON de exactamente dos cadenas y deserializar con un parser JSON para recobrar cada par original sin normalizar nada. También sirve un prefijo de longitud inequívoca y lectura con la misma unidad.",
+      "sources": [
+        {
+          "path": "record/key.ts",
+          "contains": "wall + '-' + label"
+        },
+        {
+          "path": "rules/key.md",
+          "contains": "reversible string"
+        },
+        {
+          "path": "rules/key.md",
+          "contains": "empty strings"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}
