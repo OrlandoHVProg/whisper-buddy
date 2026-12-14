@@ -94,7 +94,16 @@ impl Objectives {
                         "then" | "luego" | "please" | "favor" | "tambien" | "ahora"
                     ] | [.., "can" | "could" | "would", "you"]
                 ) {
-                    carry_request |= action.command(token, tail);
+                    // A leading function call such as replace(x) is evidence,
+                    // even when its name is also an imperative.
+                    let call = i == 0
+                        && clause
+                            .trim_start()
+                            .strip_prefix(token)
+                            .is_some_and(|s| s.starts_with(['(', '[', '.']));
+                    if !call {
+                        carry_request |= action.command(token, tail);
+                    }
                 }
                 if !predict {
                     // A call such as test(42) is an input, not an imperative.
@@ -200,13 +209,20 @@ impl Objectives {
 
     fn deliverable(&mut self, tail: &[&str]) {
         // "Write a regression test for the patch" requests just a test.
-        for word in tail {
+        for (i, word) in tail.iter().enumerate() {
             if test_noun(word) {
                 self.verify = true;
                 break;
             }
-            if design_noun(word) {
+            if design_noun(word) || revision(tail, i) {
                 self.change = true;
+                let rest = &tail[i + 1..];
+                self.verify |= rest
+                    .iter()
+                    .position(|w| {
+                        matches!(*w, "with" | "plus" | "including" | "con" | "incluyendo")
+                    })
+                    .is_some_and(|j| rest[j + 1..].iter().any(|w| test_noun(w)));
                 break;
             }
         }
@@ -220,6 +236,10 @@ impl Objectives {
                 | "implement"
                 | "correct"
                 | "refactor"
+                | "replace"
+                | "rewrite"
+                | "modify"
+                | "adjust"
                 | "corrige"
                 | "corrigelo"
                 | "corrigela"
@@ -228,7 +248,25 @@ impl Objectives {
                 | "arreglala"
                 | "modifica"
                 | "implementa"
+                | "sustituye"
+                | "sustituyelo"
+                | "sustituyela"
+                | "reemplaza"
+                | "reemplazalo"
+                | "reemplazala"
+                | "reescribe"
+                | "cambialo"
+                | "cambiala"
+                | "ajusta"
         );
+        self.change |= matches!(verb, "change" | "cambia")
+            && !matches!(
+                tail,
+                [] | [
+                    "in" | "of" | "log" | "request" | "history" | "en" | "si",
+                    ..
+                ]
+            );
         if matches!(
             verb,
             "give"
@@ -283,6 +321,40 @@ impl Objectives {
             self.verify |= subject.iter().any(|w| test_noun(w));
         }
         if subject.is_empty() {
+            // A requested behavior is a design constraint. Leave predictions
+            // and requests for a particular return value on the trace route.
+            self.change |= match (question, tail[idx], predicate) {
+                ("how", "should" | "must", ["it", verb, ..]) => matches!(
+                    *verb,
+                    "handle"
+                        | "represent"
+                        | "encode"
+                        | "store"
+                        | "process"
+                        | "support"
+                        | "combine"
+                        | "preserve"
+                        | "resolve"
+                        | "treat"
+                        | "avoid"
+                        | "prevent"
+                ),
+                ("como", "debe" | "deberia", [verb, ..]) => matches!(
+                    *verb,
+                    "manejar"
+                        | "representar"
+                        | "codificar"
+                        | "guardar"
+                        | "procesar"
+                        | "admitir"
+                        | "combinar"
+                        | "conservar"
+                        | "resolver"
+                        | "tratar"
+                        | "evitar"
+                ),
+                _ => false,
+            };
             self.change |= matches!(predicate, ["change" | "cambiar", ..])
                 || (matches!(question, "how" | "como") && predicate.contains(&"change"))
                 || (predicate.iter().any(|w| design_noun(w)) && predicate.contains(&"do"));
@@ -299,6 +371,30 @@ impl Objectives {
     pub fn needs_proposal(&self) -> bool {
         self.change || self.measure || self.verify
     }
+}
+
+// Asking for an existing formula or an arithmetic result is a read. A
+// revision qualifier can precede the noun in English or follow it in Spanish.
+fn revision(words: &[&str], i: usize) -> bool {
+    matches!(
+        words[i],
+        "formula" | "calculation" | "calculo" | "rule" | "regla" | "expression" | "expresion"
+    ) && (i > 0
+        && matches!(
+            words[i - 1],
+            "corrected" | "revised" | "improved" | "alternative" | "new" | "nueva" | "nuevo"
+        )
+        || matches!(
+            words.get(i + 1),
+            Some(
+                &("corregido"
+                    | "corregida"
+                    | "revisada"
+                    | "revisado"
+                    | "alternativo"
+                    | "alternativa")
+            )
+        ))
 }
 
 // A metric name by itself often belongs to an ordinary code trace. Require
@@ -495,6 +591,55 @@ fn test_noun(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Objectives;
+
+    #[test]
+    fn verification_complements_a_requested_revision() {
+        for request in [
+            "Give a revised expression and a unit test for negative inputs.",
+            "Dame una regla corregida con una prueba de integración.",
+            "How should it handle expired entries, and which test would catch duplicates?",
+            "¿Cómo debería guardar los datos? Incluye una prueba de lectura.",
+            "What does this return? Replace the comparator and test it.",
+            "Sustituye el mapa por una cola y verifica el orden.",
+            "Cambia el recorrido y escribe una prueba de regresión.",
+            "Change the guard and test the boundary.",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && g.verify && !g.measure, "{request}");
+        }
+    }
+
+    #[test]
+    fn distinguish_requests_for_behavior_from_outputs_and_test_targets() {
+        for request in [
+            "How should it encode normalized names?",
+            "¿Cómo debe combinar entradas equivalentes?",
+            "Please rewrite the lookup without mutation.",
+            "¿Qué devuelve? Reemplázalo por un cálculo incremental.",
+            "Provide an improved calculation for all supported sizes.",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && !g.verify && !g.measure, "{request}");
+        }
+        for request in [
+            "Give a unit test for the revised expression.",
+            "Escribe una prueba para la fórmula corregida.",
+            "How would you verify this replacement?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.verify && !g.change && !g.measure, "{request}");
+        }
+        for request in [
+            "Give the formula used today.",
+            "Dame la regla aprobada para el total.",
+            "How should it return the result according to the contract?",
+            "How would it handle a missing entry today?",
+            "replace(name) and change(status) both return false. Why?",
+            "Change in price was zero. What does the counter show?",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
 
     #[test]
     fn requesting_a_metric_procedure_or_its_observations_is_a_measurement_task() {

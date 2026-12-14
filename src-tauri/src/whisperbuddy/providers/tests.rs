@@ -3072,7 +3072,7 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     let alternative = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "MINIMAL");
     assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(alternative["responseJsonSchema"], config["responseJsonSchema"]);
     assert_eq!(alternative["maxOutputTokens"], 2048);
@@ -3200,7 +3200,14 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(initial["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(initial["maxOutputTokens"], 2048);
-    assert_eq!(alternate, initial);
+    let mut expected = initial.clone();
+    expected["thinkingConfig"]["thinkingLevel"] = json!("MINIMAL");
+    assert_eq!(alternate, expected);
+    ask.response_length = ResponseLength::Detailed;
+    let detailed = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
+    assert_eq!(detailed["thinkingConfig"]["thinkingLevel"], "HIGH");
+    assert!(detailed.get("responseJsonSchema").is_none());
+    ask.response_length = ResponseLength::Standard;
     assert_eq!(response_model(Provider::GeminiFlash,None).unwrap(), DEFAULT_GEMINI_FLASH_MODEL);
     assert!(!code_answer::enabled("gemini-unknown", &p, &ask));
     ask.automatic = true;

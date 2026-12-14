@@ -258,11 +258,16 @@ async fn retry_budget_and_terminal_errors_are_enforced() {
 
 #[tokio::test]
 async fn quick_code_never_spends_an_attempt_on_a_late_retry_or_a_rate_limit() {
-    assert!(code_retry_fits(Duration::from_millis(300), Duration::from_millis(500)));
-    assert!(!code_retry_fits(Duration::from_millis(408), Duration::from_millis(500)));
+    assert!(quick_retry_fits(Duration::from_millis(300), Duration::from_millis(500), false));
+    assert!(!quick_retry_fits(Duration::from_millis(408), Duration::from_millis(500), false));
+    // At maximum jitter a 503 can still be recovered after 1.5 s of streaming.
+    assert!(quick_retry_fits(Duration::from_millis(1500), Duration::from_millis(625), true));
     assert!(quick_retry_fits(Duration::from_millis(1649), Duration::from_millis(500), true));
     assert!(!quick_retry_fits(Duration::from_millis(1650), Duration::from_millis(500), true));
-    for (code, elapsed, count) in [(429,0,1), (502,980,1), (503,980,2), (503,1650,1), (503,0,2)] {
+    for (code, elapsed, count) in [
+        (429, 0, 1), (500, 980, 1), (502, 980, 1), (504, 980, 1),
+        (503, 980, 2), (503, 1650, 1), (503, 0, 2),
+    ] {
         let mut timing = TextTiming {quick_code:true, ..Default::default()};
         let mut sent = 0;
         let failure = send_text_with_transport(
@@ -313,7 +318,7 @@ async fn expired_http_503_backoff_is_not_applied_again_when_retry_budget_runs_ou
 async fn quick_code_handles_sse_unavailable_after_first_text_with_one_shared_clock() {
     // Split a multi-line error across HTTP chunks, including a split CRLF.
     // The failed draft must be cleared before the permission check or exit.
-    for (elapsed, retry) in [(0, true), (980, false)] {
+    for (elapsed, retry) in [(0, true), (980, true), (1650, false)] {
         let partial = stream(vec![
             Ok(flash_event("partial", None).into_bytes()),
             Ok(b"event: error\r\ndata: {\"error\":\r".to_vec()),
@@ -355,6 +360,76 @@ async fn quick_code_handles_sse_unavailable_after_first_text_with_one_shared_clo
             assert_eq!(progress.into_inner(), ["partial", ""]);
         }
     }
+}
+
+fn interrupted_code(code: u16) -> reqwest::Response {
+    stream(vec![
+        Ok(flash_event("partial", None).into_bytes()),
+        Ok(format!("data: {}\n\n", json!({"error":{"code":code}})).into_bytes()),
+    ])
+}
+
+#[tokio::test]
+async fn quick_code_sse_503_honors_retry_after_and_preserves_other_error_budgets() {
+    for (code, elapsed, hint) in [
+        (503, 980, 2), (429, 0, 0), (500, 980, 0), (502, 980, 0), (504, 980, 0),
+    ] {
+        let mut response = interrupted_code(code);
+        response.headers_mut().insert(reqwest::header::RETRY_AFTER, hint.to_string().parse().unwrap());
+        let mut timing = TextTiming { quick_code: true, ..Default::default() };
+        let mut response = Some(response);
+        let failure = send_text_with_transport(
+            request(), Provider::GeminiFlash, |_| {},
+            Instant::now() - Duration::from_millis(elapsed),
+            &mut timing, || panic!("unexpected retry"),
+            |_| std::future::ready(Ok(response.take().unwrap())),
+        ).await.err().unwrap();
+        assert_eq!(failure.provider_status, Some(code));
+        assert_eq!(failure.retries, 0);
+        assert_eq!(timing.attempts.len(), 1);
+        if code == 503 {
+            assert!(failure.retry_after.is_some_and(|delay| !delay.is_zero()));
+        }
+    }
+}
+
+#[tokio::test]
+async fn quick_code_rechecks_source_access_after_an_interrupted_stream() {
+    let mut timing = TextTiming { quick_code: true, ..Default::default() };
+    let mut response = Some(interrupted_code(503));
+    let progress = RefCell::new(Vec::new());
+    let failure = send_text_with_transport(
+        request(), Provider::GeminiFlash, |text| progress.borrow_mut().push(text.to_owned()),
+        Instant::now() - Duration::from_millis(980), &mut timing,
+        || {
+            assert_eq!(*progress.borrow(), ["partial", ""]);
+            false
+        },
+        |_| std::future::ready(Ok(response.take().expect("revoked source sent twice"))),
+    ).await.err().unwrap();
+    assert_eq!(failure.kind, "authorization");
+    assert_eq!(failure.retries, 0);
+    assert_eq!(timing.attempts.len(), 1);
+}
+
+#[tokio::test]
+async fn cancelling_quick_code_during_sse_503_backoff_prevents_replay() {
+    let mut timing = TextTiming { quick_code: true, ..Default::default() };
+    let mut response = Some(interrupted_code(503));
+    let pending = send_text_with_transport(
+        request(), Provider::GeminiFlash, |_| {},
+        Instant::now() - Duration::from_millis(980), &mut timing,
+        || panic!("cancelled request should not check permissions"),
+        |_| std::future::ready(Ok(response.take().expect("cancelled request replayed"))),
+    );
+    tokio::select! {
+        biased;
+        _ = pending => panic!("the first 503 should be waiting for retry"),
+        _ = std::future::ready(()) => {}
+    }
+    assert_eq!(timing.attempts.len(), 1);
+    assert_eq!(timing.attempts[0].http_status, Some(200));
+    assert_eq!(timing.attempts[0].provider_status, Some(503));
 }
 
 #[tokio::test]
@@ -441,12 +516,12 @@ fn quick_code_replays_the_41_public_field_attempts_on_a_manual_clock() {
             [last, last]
         };
         for (scenario, now) in clocks.into_iter().enumerate() {
-            let retry = retries > 0 && code_retry_fits(now, Duration::ZERO);
+            let retry = retries > 0 && quick_retry_fits(now, Duration::ZERO, statuses[0] == 503);
             bounds[scenario] += 1 + usize::from(retry);
             completed[scenario] += usize::from(statuses[usize::from(retry)] == 200);
         }
     }
     assert_eq!((questions, attempts, unavailable), (29, 41, 13));
-    assert_eq!(bounds, [29, 34]);
-    assert_eq!(completed, [22, 22]);
+    assert_eq!(bounds, [33, 36]);
+    assert_eq!(completed, [24, 24]);
 }

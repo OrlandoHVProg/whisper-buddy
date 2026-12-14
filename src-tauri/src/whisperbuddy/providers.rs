@@ -1969,9 +1969,12 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
-            // The schema carries the acceptance criteria and replay. Keep the
-            // interactive thinking budget short on both Flash-Lite models.
-            (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask) => ("LOW", 1024),
+            // Only independent, structured answers use the 3.1 model's
+            // minimal budget. Keep the space for complete claims and citations.
+            (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask) => {
+                let level = if model == ALTERNATE_FLASH_LITE { "MINIMAL" } else { "LOW" };
+                (level, 1024)
+            }
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
             // high enough to include reasoning even when the answer is short.
@@ -2197,10 +2200,10 @@ fn code_retry_fits(elapsed: Duration, wait: Duration) -> bool {
     elapsed + wait + Duration::from_millis(3942 + 150) < Duration::from_secs(5)
 }
 
-// A hard HTTP 503 with no generated draft can still be recovered. The
-// previous 21 completed code requests took 2245 ms at p75. Keep 605 ms
-// beyond that for variance and persistence, with one retry at most.
-// Interrupted generations and other failures retain the p90 reserve.
+// Structured answers are held until validated. A confirmed 503 inside
+// a 200 stream can therefore discard the entire draft and use the same
+// single retry as an HTTP 503. Keep the 2245 ms p75 plus 605 ms for
+// variance and persistence. Other errors retain the p90 reserve.
 fn quick_retry_fits(elapsed: Duration, wait: Duration, unavailable: bool) -> bool {
     if unavailable {
         elapsed + wait + Duration::from_millis(2850) < Duration::from_secs(5)
@@ -2310,7 +2313,8 @@ where
         failure.retries = retries;
         // A 503 may arrive in the stream well after its HTTP headers. Both
         // replay and the model cooldown use the same original waiting period.
-        let hint_503 = hint_received.filter(|_| provider == Provider::GeminiFlash && failure.unavailable());
+        let unavailable = provider == Provider::GeminiFlash && failure.unavailable();
+        let hint_503 = hint_received.filter(|_| unavailable);
         let remaining_503 = || hint_503.map(|(at, delay)| delay.saturating_sub(at.elapsed()));
         attempt.provider_status = failure.provider_status;
         // A failed attempt can leave a provisional draft on screen even
@@ -2318,7 +2322,6 @@ where
         if provider == Provider::GeminiFlash && attempt.first_text_ms.is_some() {
             notify("");
         }
-        let unavailable = failure.http_status == Some(503) && attempt.first_text_ms.is_none();
         let Some((next, delay)) = replay.and_then(|next| {
             let status = failure.provider_status.or(failure.http_status)?;
             if quick && status == 429 { return None; }
@@ -2962,7 +2965,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":19,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
+                "revision":20,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

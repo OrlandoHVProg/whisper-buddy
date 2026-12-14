@@ -963,6 +963,15 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         path.rsplit('.').next(),
         Some("js" | "ts" | "jsx" | "tsx" | "cjs" | "mjs" | "mts" | "cts")
     ) {
+        if code.contains("??") {
+            hints.push("JS ?? uses the fallback only for null or undefined. Test false, zero and empty strings separately.");
+        }
+        if code.contains(".splice(") {
+            hints.push("splice mutates its receiver. Recompute indices on the changed sequence after every removal.");
+        }
+        if code.contains(".fill(") {
+            hints.push("Array.fill reuses the same value at each index, including object references. Track mutations through aliases.");
+        }
         if code.contains("||") || code.contains("&&") {
             hints.push("Substitute booleans per case. Evaluate parentheses, !, && then ||. Example: true && (true || false) is true.");
         }
@@ -988,7 +997,7 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
             hints.push("Trace operands before rounding. Check signs, per-group vs total, offsets and remainder against the original units.");
         }
         if code.contains(".slice(") || code.contains(".substring(") {
-            hints.push("End index is exclusive. Check the first and last included item.");
+            hints.push("Use zero-based positions. End is exclusive. For strings count UTF-16 code units. Trace exactly what the prefix and suffix retain.");
         }
         if code.contains(".normalize(") || code.contains(".toLowerCase(") {
             hints.push("Check Unicode composition separately from case and accent policy. Preserve other distinctions.");
@@ -1341,6 +1350,21 @@ mod tests {
             "¿Qué salida verías con cero?",
         ] {
             assert!(!super::design_request(q), "{q}");
+        }
+    }
+
+    #[test]
+    fn javascript_checks_distinguish_mutation_and_missing_values() {
+        for (src, hint) in [
+            ("return config.name ?? defaultName", "null or undefined"),
+            ("queue.splice(offset, count)", "indices"),
+            ("const cache = Array(n).fill({})", "object references"),
+            ("return label.slice(start)", "UTF-16"),
+        ] {
+            assert!(execution_checks("lib/view.ts", src)
+                .join(" ")
+                .contains(hint));
+            assert!(execution_checks("lib/view.py", src).is_empty());
         }
     }
 
