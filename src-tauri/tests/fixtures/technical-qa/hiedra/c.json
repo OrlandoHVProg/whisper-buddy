@@ -1,0 +1,311 @@
+{
+  "files": {
+    "repo/pulso/claves.ts": "export function acentos(pulsos: number, grupo: number) {\n  return Array.from({ length: pulsos }, (_, i) => (i + 1) % grupo === 0);\n}\n",
+    "notes/pautas/claves.md": "# Acentos en el ejercicio · aprobado\n\nEmpezar con acento en el primer pulso y repetirlo en el primer pulso de cada grupo, aunque el último grupo esté incompleto. El grupo tiene tamaño entero positivo. No mostrar pulsos extra.\n",
+    "repo/music/note.ts": "import { name } from './scale';\n\nexport function note(n: number) {\n  return name(n % 12) + (Math.floor(n / 12) - 1);\n}\n",
+    "repo/music/scale.ts": "const names = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];\n\nexport function name(index: number) {\n  return names[index];\n}\n",
+    "repo/pulso/reto.ts": "export function supera(aciertos: number, intentos: number, seguidos: number) {\n  return aciertos / intentos > 0.8 && seguidos >= 3;\n}\n",
+    "notes/pautas/reto.md": "# Reto rítmico · vigente\n\nSe supera el reto con al menos un 80 % de pulsos acertados y una racha de cuatro aciertos o más.\n",
+    "repo/music/mix.ts": "export function mix(channels: number[][]) {\n  const output = channels[0].slice();\n  for (const channel of channels.slice(1)) {\n    channel.forEach((v, i) => output[i] = Math.max(-1, Math.min(1, output[i] + v)));\n  }\n  return output;\n}\n",
+    "notes/rules/mix.md": "# Practice mixer · approved\n\nThere is at least one channel. All have equal length. Add all contributions to each sample before limiting its value to the range from -1 to 1 inclusive. Never limit intermediate sums.\n",
+    "repo/pulso/ajuste.ts": "type Golpe = { fecha: string; ensayo: boolean; desvioMs: number | null };\n\nexport function ajuste(golpes: Golpe[]) {\n  return golpes.reduce((suma, g) => suma + (g.desvioMs ?? 0), 0);\n}\n",
+    "notes/pautas/ajuste.md": "# Precisión del acompañamiento · vigente\n\nPara cada mes UTC de interpretación medir la media de los valores absolutos de las desviaciones de los golpes, en milisegundos. Excluir ensayos y golpes sin desviación registrada. Incluir los ceros registrados. Sin golpes elegibles mostrar sin medición.\n",
+    "repo/music/swing.ts": "export function swing(beatMs: number, ratio: number) {\n  const first = beatMs * ratio / 2;\n  return [first, beatMs - first];\n}\n",
+    "notes/rules/swing.md": "# Swing subdivision · accepted\n\nDivide a beat into two intervals whose relative durations are ratio to one. The intervals together span exactly one beat. Beat length and ratio are positive. Fractional milliseconds are allowed.\n",
+    "repo/pulso/partitura.ts": "import { expandir } from './figura';\n\nexport function compas(patron: string) {\n  return [...patron].flatMap(expandir).map((nota, i) => nota ? i : -1).filter(i => i >= 0);\n}\n",
+    "repo/pulso/figura.ts": "export function expandir(simbolo: string) {\n  if (simbolo === 'T') return [true, false, false];\n  if (simbolo === 'S') return [false, false];\n  return [true];\n}\n",
+    "repo/music/echo.ts": "export function echo(input: number[], delay: number) {\n  const out = input.slice();\n  for (let i = delay; i < out.length; i++) out[i] += out[i - delay] / 2;\n  return out;\n}\n",
+    "notes/rules/echo.md": "# Single echo · approved\n\nMix exactly one delayed copy of the input at half amplitude into the original. Do not feed the result back. Delay is a positive integer in samples. Keep the original duration and leave the input untouched.\n",
+    "repo/pulso/ensayo.ts": "export function fusion(clave: number[], guia: number[]) {\n  return clave.concat(guia);\n}\n",
+    "notes/pautas/ensayo.md": "# Fusión de guías · acuerdo\n\nCada pista contiene instantes de golpe en milisegundos enteros, ya ordenados de menor a mayor. Puede haber repeticiones dentro de una pista y entre ambas. La salida debe recoger todos los instantes en orden creciente estricto, con cada instante una sola vez.\n",
+    "repo/music/list.ts": "export function nextSong(position: number, size: number, mode: string) {\n  if (mode === 'one') return position;\n  return (position + 1) % size;\n}\n",
+    "notes/rules/list.md": "# Automatic advance · approved\n\nTracks are numbered from zero. On automatic advance, one repeats the current track. All other modes advance by one if there is another track. At the end, all wraps to the first track and off returns -1 to stop.\n",
+    "notes/ideas/list.md": "# Automatic advance · proposal\n\nKeep the approved transitions, except that off at the very end would stay parked on the final track and return its index.\n"
+  },
+  "cases": [
+    {
+      "id": "X01",
+      "question": "Pido ocho pulsos en grupos de tres. ¿Qué posiciones marca acentos hoy, numerando desde uno? Propón un cambio para cualquier grupo e incluye una prueba con estos datos y las posiciones esperadas, también desde uno.",
+      "expected": "Hoy marca los múltiplos de tres, posiciones 3 y 6. Para cada índice i desde cero comprobar i módulo grupo igual a cero y conservar la longitud pedida. Con ocho y tres se esperan las posiciones 1,4,7, incluida la del grupo parcial.",
+      "sources": [
+        {
+          "path": "pulso/claves.ts",
+          "contains": "length: pulsos"
+        },
+        {
+          "path": "pulso/claves.ts",
+          "contains": "(i + 1) % grupo === 0"
+        },
+        {
+          "path": "pautas/claves.md",
+          "contains": "primer pulso de cada grupo"
+        },
+        {
+          "path": "pautas/claves.md",
+          "contains": "incompleto"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X02",
+      "question": "What exact strings does note return for 0, 59, 60 and 61? Explain how the name and octave are determined, including the spelling of the last note.",
+      "expected": "El llamador usa el resto al dividir por doce para elegir los índices 0,11,0,1. El auxiliar devuelve C,B,C,Db, usando bemol para el último. La octava es la parte entera de n/12 menos uno. Da C-1,B3,C4,Db4.",
+      "sources": [
+        {
+          "path": "music/note.ts",
+          "contains": "name(n % 12)"
+        },
+        {
+          "path": "music/note.ts",
+          "contains": "Math.floor(n / 12) - 1"
+        },
+        {
+          "path": "music/scale.ts",
+          "contains": "C', 'Db"
+        },
+        {
+          "path": "music/scale.ts",
+          "contains": "Bb', 'B"
+        },
+        {
+          "path": "music/scale.ts",
+          "contains": "return names[index]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "X03",
+      "question": "En ejercicios de diez intentos tenemos ocho aciertos con racha de cuatro, nueve con racha de tres y nueve con racha de cuatro. ¿Cuáles aprueba supera y cuáles deberían aprobarse? Explica las dos condiciones que importan.",
+      "expected": "Código no, sí, sí porque exige más del 80 % y racha mínima de tres. Criterio sí, no, sí porque acepta justo 80 % pero exige al menos cuatro seguidos. Cambian los dos primeros.",
+      "sources": [
+        {
+          "path": "pulso/reto.ts",
+          "contains": "aciertos / intentos > 0.8 && seguidos >= 3"
+        },
+        {
+          "path": "pautas/reto.md",
+          "contains": "al menos un 80 %"
+        },
+        {
+          "path": "pautas/reto.md",
+          "contains": "cuatro aciertos o más"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "X04",
+      "question": "The mixer receives three channels [1,-1,1], [1,-1,1] and [-1,1,0] in that order. What array does mix return? Explain the error, describe the general fix and give the corrected array.",
+      "expected": "Tras el segundo canal limita [2,-2,2] a [1,-1,1], por lo que acaba en [0,0,1]. Sumar las contribuciones de todos los canales por muestra sin limitar hasta el final. Las sumas reales son [1,-1,2], que limitadas una vez al intervalo cerrado de -1 a 1 dan [1,-1,1].",
+      "sources": [
+        {
+          "path": "music/mix.ts",
+          "contains": "channels[0].slice()"
+        },
+        {
+          "path": "music/mix.ts",
+          "contains": "channels.slice(1)"
+        },
+        {
+          "path": "music/mix.ts",
+          "contains": "Math.max(-1, Math.min(1, output[i] + v))"
+        },
+        {
+          "path": "rules/mix.md",
+          "contains": "all contributions"
+        },
+        {
+          "path": "rules/mix.md",
+          "contains": "Never limit intermediate sums"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X05",
+      "question": "¿Podemos saber la precisión real del acompañamiento de julio de 2026 con ajuste y su pauta? Explica qué calcula el programa, cómo medirías el indicador sobre los golpes reales y qué harías con desviaciones negativas, nulas, de cero o sin golpes válidos.",
+      "expected": "Faltan registros reales. Hoy suma los desvíos con signo tratando los nulos como cero, sin filtrar ni dividir. Tomar golpes de interpretaciones de julio de 2026 UTC excluyendo ensayos y nulos, incluyendo cero. Sumar magnitudes absolutas y dividir entre el número de golpes elegibles, en ms. Sin golpes válidos mostrar sin medición.",
+      "sources": [
+        {
+          "path": "pulso/ajuste.ts",
+          "contains": "suma + (g.desvioMs ?? 0), 0"
+        },
+        {
+          "path": "pautas/ajuste.md",
+          "contains": "mes UTC"
+        },
+        {
+          "path": "pautas/ajuste.md",
+          "contains": "media de los valores absolutos"
+        },
+        {
+          "path": "pautas/ajuste.md",
+          "contains": "milisegundos"
+        },
+        {
+          "path": "pautas/ajuste.md",
+          "contains": "Excluir ensayos"
+        },
+        {
+          "path": "pautas/ajuste.md",
+          "contains": "ceros registrados"
+        },
+        {
+          "path": "pautas/ajuste.md",
+          "contains": "sin medición"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X06",
+      "question": "A beat lasts 600 ms. Which intervals does swing produce for ratios 2 and 3? Derive a formula satisfying both subdivision constraints for every positive ratio and give the two corrected pairs in milliseconds.",
+      "expected": "Hoy multiplica por la razón y divide entre dos para el primero y usa el resto para el segundo. Da [600,0] y [900,-300] ms. Si el segundo intervalo es b, el primero debe ser ratio por b y juntos sumar el pulso. Tomar b igual al pulso dividido por ratio más uno, es decir beatMs/(ratio+1). Resultan [400,200] y [450,150] ms.",
+      "sources": [
+        {
+          "path": "music/swing.ts",
+          "contains": "beatMs * ratio / 2"
+        },
+        {
+          "path": "music/swing.ts",
+          "contains": "[first, beatMs - first]"
+        },
+        {
+          "path": "rules/swing.md",
+          "contains": "ratio to one"
+        },
+        {
+          "path": "rules/swing.md",
+          "contains": "exactly one beat"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X07",
+      "question": "Al introducir el patrón \"ASTTA\" en compas, ¿cuántas posiciones produce la expansión antes de filtrar y qué índices devuelve? Explica cómo contribuyen A, S y T y por qué se conserva o se descarta la primera posición.",
+      "expected": "A ocupa una posición activa, S dos inactivas y T una activa más dos inactivas. Son 1+2+3+3+1=10 posiciones. La conversión de inactivas a -1 y el filtro no negativo dejan [0,3,6,9], conservando el cero activo.",
+      "sources": [
+        {
+          "path": "pulso/partitura.ts",
+          "contains": "flatMap(expandir)"
+        },
+        {
+          "path": "pulso/partitura.ts",
+          "contains": "nota ? i : -1"
+        },
+        {
+          "path": "pulso/partitura.ts",
+          "contains": "i >= 0"
+        },
+        {
+          "path": "pulso/figura.ts",
+          "contains": "[true, false, false]"
+        },
+        {
+          "path": "pulso/figura.ts",
+          "contains": "[false, false]"
+        },
+        {
+          "path": "pulso/figura.ts",
+          "contains": "return [true]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "X08",
+      "question": "Use an impulse [1,0,0,0,0] and a delay of two samples. What does echo return and why? Explain a general way to implement the single-echo policy. Include a regression test with this impulse asserting both output and original input after the call.",
+      "expected": "El código copia el original pero lee del resultado que ya tiene eco. Da [1,0,0.5,0,0.25] al volver a usar la muestra dos. Mantener la copia y longitud y desde el retardo sumar la mitad de input[i-delay] original. La prueba con ese impulso y dos espera [1,0,0.5,0,0] y entrada [1,0,0,0,0] intacta.",
+      "sources": [
+        {
+          "path": "music/echo.ts",
+          "contains": "input.slice()"
+        },
+        {
+          "path": "music/echo.ts",
+          "contains": "out[i] += out[i - delay] / 2"
+        },
+        {
+          "path": "rules/echo.md",
+          "contains": "exactly one delayed copy"
+        },
+        {
+          "path": "rules/echo.md",
+          "contains": "half amplitude"
+        },
+        {
+          "path": "rules/echo.md",
+          "contains": "leave the input untouched"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X09",
+      "question": "En fusion, clave es [0,5,5,9] y guia es [0,3,9,12]. ¿Qué sale hoy y qué salida pide la pauta? Describe un algoritmo lineal sin ordenar de nuevo, que cubra repeticiones internas y compartidas y funcione si se acaba antes una pista.",
+      "expected": "Concatena sin filtrar y da [0,5,5,9,0,3,9,12]. Se pide [0,3,5,9,12]. Recorrer con un cursor por pista tomando el menor frente disponible, o el de la otra si se agota una. Avanzar el cursor elegido cada vez y emitir solo si la salida está vacía o el valor difiere del último. Tiempo lineal en la suma de tamaños.",
+      "sources": [
+        {
+          "path": "pulso/ensayo.ts",
+          "contains": "clave.concat(guia)"
+        },
+        {
+          "path": "pautas/ensayo.md",
+          "contains": "ordenados de menor a mayor"
+        },
+        {
+          "path": "pautas/ensayo.md",
+          "contains": "dentro de una pista y entre ambas"
+        },
+        {
+          "path": "pautas/ensayo.md",
+          "contains": "orden creciente estricto"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "X10",
+      "question": "A playlist has five tracks. Call nextSong independently with position and mode (4, off), (4, all), (4, one) and (2, off). Compare the four return values with the approved transitions and the pending proposal. Where do they disagree?",
+      "expected": "El código repite en one y aplica vuelta modular en todo lo demás. Da 0,0,4,3. La norma aprobada detiene al final con off y da -1,0,4,3. El borrador mantendría el índice final con off y da 4,0,4,3. Solo el primer caso difiere.",
+      "sources": [
+        {
+          "path": "music/list.ts",
+          "contains": "mode === 'one'"
+        },
+        {
+          "path": "music/list.ts",
+          "contains": "(position + 1) % size"
+        },
+        {
+          "path": "rules/list.md",
+          "contains": "one repeats"
+        },
+        {
+          "path": "rules/list.md",
+          "contains": "advance by one"
+        },
+        {
+          "path": "rules/list.md",
+          "contains": "all wraps"
+        },
+        {
+          "path": "rules/list.md",
+          "contains": "off returns -1"
+        },
+        {
+          "path": "ideas/list.md",
+          "contains": "except that off"
+        },
+        {
+          "path": "ideas/list.md",
+          "contains": "final track"
+        }
+      ],
+      "kind": "contrast"
+    }
+  ]
+}

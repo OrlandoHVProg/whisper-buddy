@@ -1,0 +1,275 @@
+{
+  "files": {
+    "repo/censo/plano.ts": "export function plano(filas: (number | null)[][]) {\n  return filas.flatMap((f, y) => f\n    .map((n, x) => n === null ? '' : `${x}:${y}=${n}`)\n    .filter(Boolean));\n}\n",
+    "repo/survey/longitude.ts": "export function drift(start: number, end: number) {\n  return end - start;\n}\n",
+    "notes/rules/longitude.md": "# Migration map · accepted\n\nReport the shortest signed eastward displacement in degrees. Positive means east. For exactly half a turn always return positive 180. Each input longitude is an integer from -180 through 180 inclusive.\n",
+    "repo/censo/serie.ts": "export function rafagas(segundos: number[]) {\n  if (!segundos.length) return 0;\n  let cantidad = 1;\n  for (let i = 1; i < segundos.length; i++) {\n    if (segundos[i] - segundos[i - 1] > 4) cantidad++;\n  }\n  return cantidad;\n}\n",
+    "notes/manual/serie.md": "# Ráfagas de cámara · acuerdo\n\nLas fotos de cada cámara llegan ordenadas por segundo. Una ráfaga se abre con la primera foto pendiente y admite todas las posteriores hasta cuatro segundos después de esa primera captura, inclusive. La siguiente foto abre otra ráfaga.\n",
+    "repo/survey/alert.ts": "export function alertLevel(rare: boolean, witnesses: number) {\n  if (rare && witnesses < 2) return 'review';\n  return witnesses > 0 ? 'publish' : 'hold';\n}\n",
+    "notes/rules/alert.md": "# Sighting alert · approved\n\nHold sightings with no witnesses. A rare species with one or two witnesses needs review. Publish every other sighting with at least one witness.\n",
+    "repo/censo/registro.ts": "export function admitir(audio: boolean, foto: boolean, experto: boolean) {\n  return experto ? audio || foto : audio && foto;\n}\n",
+    "notes/manual/registro.md": "# Alta de evidencia · vigente\n\nExigir una fotografía en todos los registros. Si no firma un experto, pedir también una grabación de audio.\n",
+    "notes/ideas/registro.md": "# Alta de evidencia · borrador\n\nAceptar cualquier registro con audio o fotografía, independientemente de la firma.\n",
+    "repo/survey/code.ts": "export function validBand(value: string) {\n  return /^[A-Z]{2}\\d{2}/.test(value);\n}\n",
+    "notes/rules/code.md": "# Ring codes · approved\n\nA valid ring has exactly two uppercase ASCII letters followed by two ASCII digits. Reserve 00 for training and reject it. Reject surrounding whitespace including line breaks.\n",
+    "repo/censo/ruta.ts": "import { paso } from './tramo';\n\nexport function longitud(marcas: (number | null)[]) {\n  let total = 0;\n  for (let j = 1; j < marcas.length; j++) {\n    total += paso(marcas[j - 1], marcas[j]);\n  }\n  return total;\n}\n",
+    "repo/censo/tramo.ts": "export function paso(a: number | null, b: number | null) {\n  return Math.abs((a ?? 0) - (b ?? 0));\n}\n",
+    "notes/manual/ruta.md": "# Recorrido lineal de aves · vigente\n\nLas marcas son posiciones en metros sobre una recta, con cero como posición válida. Cada null es una interrupción de señal. Sumar diferencias absolutas entre posiciones consecutivas dentro de cada segmento continuo, sin unir tramos a través de una interrupción.\n",
+    "repo/survey/roost.ts": "import { hours } from './clock';\n\nexport function roost(t: number, offset: number) {\n  const local = hours(t + offset);\n  return local >= 19 || local < 6 ? 'dark' : 'day';\n}\n",
+    "repo/survey/clock.ts": "export function hours(total: number) {\n  return ((total % 24) + 24) % 24;\n}\n",
+    "repo/censo/cobertura.ts": "type Punto = { fecha: string; piloto: boolean; sitio: string; fotosUtiles: number };\n\nexport function cobertura(muestras: Punto[]) {\n  return muestras.filter(m => m.fotosUtiles > 0).length;\n}\n",
+    "notes/manual/cobertura.md": "# Cobertura fotográfica · vigente\n\nPara cada trimestre natural UTC tomar visitas de campo ajenas al piloto, por fecha de visita. Medir qué porcentaje de los sitios distintos visitados tuvo al menos una visita con fotos útiles durante ese trimestre. Sin sitios visitados informar que no hay datos.\n",
+    "repo/survey/flock.ts": "type Entry = { station: string; birds: number };\n\nexport function census(log: Entry[]) {\n  return log.reduce((sum, e) => sum + e.birds, 0);\n}\n",
+    "notes/rules/flock.md": "# Flock estimate · approved\n\nWithin a single census round, repeated readings of a station refer to the same flock. Report the sum of the largest count at each distinct station. Bird counts are nonnegative integers. No readings means zero birds.\n"
+  },
+  "cases": [
+    {
+      "id": "V01",
+      "question": "Para las filas [[0,null,5],[],[null,2,0]], ¿qué lista exacta entrega plano? Explica qué ocurre con los ceros, los huecos y los índices de la última fila.",
+      "expected": "Se forman las cadenas antes de filtrar. Solo los nulos dan cadenas vacías, ambos ceros producen texto no vacío. La fila vacía no aporta entradas pero cuenta en el índice. flatMap devuelve en orden [\"0:0=0\",\"2:0=5\",\"1:2=2\",\"2:2=0\"].",
+      "sources": [
+        {
+          "path": "censo/plano.ts",
+          "contains": "filas.flatMap"
+        },
+        {
+          "path": "censo/plano.ts",
+          "contains": ".map((n, x)"
+        },
+        {
+          "path": "censo/plano.ts",
+          "contains": "n === null"
+        },
+        {
+          "path": "censo/plano.ts",
+          "contains": ".filter(Boolean)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "V02",
+      "question": "A bird moves from longitude 178 to -179, another from -179 to 175 and a third from 90 to -90. What does drift give for each? Propose a general correction for the map including the half-turn tie and compute the corrected displacements.",
+      "expected": "Hoy resta inicio a fin y da -357, 354 y -180 grados. Para las longitudes admitidas, sumar 360 si la diferencia es menor o igual a -180 y restar 360 si supera 180, conservando el resto. Así el empate siempre es positivo. Resultados +3, -6 y +180 grados.",
+      "sources": [
+        {
+          "path": "survey/longitude.ts",
+          "contains": "end - start"
+        },
+        {
+          "path": "rules/longitude.md",
+          "contains": "shortest signed"
+        },
+        {
+          "path": "rules/longitude.md",
+          "contains": "positive 180"
+        },
+        {
+          "path": "rules/longitude.md",
+          "contains": "from -180 through 180"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V03",
+      "question": "Una cámara dispara en los segundos 2, 6, 9, 10 y 14. ¿Cuánto da rafagas y cómo la corregirías en una pasada? Indica los grupos previstos para esa secuencia y añade una prueba mínima de tres fotos con cuenta esperada que detecte el fallo.",
+      "expected": "Hoy da una porque compara vecinas y ningún salto excede cuatro. Guardar la primera de la ráfaga actual y abrir otra actualizando el inicio cuando el segundo lo supere por más de cuatro. Para lista vacía devolver cero. Quedan [2,6], [9,10] y [14], tres. Por ejemplo [0,4,5] debe dar dos frente a una hoy.",
+      "sources": [
+        {
+          "path": "censo/serie.ts",
+          "contains": "if (!segundos.length) return 0"
+        },
+        {
+          "path": "censo/serie.ts",
+          "contains": "cantidad = 1"
+        },
+        {
+          "path": "censo/serie.ts",
+          "contains": "segundos[i] - segundos[i - 1] > 4"
+        },
+        {
+          "path": "manual/serie.md",
+          "contains": "cuatro segundos"
+        },
+        {
+          "path": "manual/serie.md",
+          "contains": "primera captura, inclusive"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V04",
+      "question": "For a rare species with zero, one, two or three witnesses, what are the four outputs of alertLevel? Compare with the approved handling and explain which branches cause discrepancies.",
+      "expected": "Código review, review, publish, publish. Por debajo de dos testigos la especie rara entra en revisión antes de comprobar si hay testigos. Con dos pasa a publicación. Acuerdo hold, review, review, publish. Difiere con cero y con dos.",
+      "sources": [
+        {
+          "path": "survey/alert.ts",
+          "contains": "rare && witnesses < 2"
+        },
+        {
+          "path": "survey/alert.ts",
+          "contains": "witnesses > 0"
+        },
+        {
+          "path": "rules/alert.md",
+          "contains": "no witnesses"
+        },
+        {
+          "path": "rules/alert.md",
+          "contains": "one or two witnesses"
+        },
+        {
+          "path": "rules/alert.md",
+          "contains": "Publish every other"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "V05",
+      "question": "Un experto adjunta solo audio, otra persona sin firma experta solo una foto y una tercera sin firma experta ambos medios. ¿Qué decide admitir y qué cambiaría al aplicar por separado la norma vigente y el borrador? Explica cada criterio.",
+      "expected": "Código sí, no, sí. Un experto puede aportar cualquiera y el resto necesita ambos. Vigente no, no, sí porque la foto es obligatoria y sin experto también el audio. Borrador sí, sí, sí porque basta cualquiera para todos.",
+      "sources": [
+        {
+          "path": "censo/registro.ts",
+          "contains": "experto ? audio || foto : audio && foto"
+        },
+        {
+          "path": "manual/registro.md",
+          "contains": "fotografía en todos"
+        },
+        {
+          "path": "manual/registro.md",
+          "contains": "también una grabación"
+        },
+        {
+          "path": "ideas/registro.md",
+          "contains": "audio o fotografía"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "V06",
+      "question": "How does validBand handle AB00, AB17x and AZ09? Specify a complete check for the approved ring format and the corrected outcomes. Include a regression test for an otherwise valid band followed by a line break, with input and expected result.",
+      "expected": "El patrón valida solo un prefijo de dos mayúsculas y dos dígitos, incluso 00. Da true,true,true. Exigir longitud cuatro exacta, dos letras ASCII mayúsculas y dos dígitos ASCII, excluyendo el sufijo 00, sin recortar la entrada. Da false,false,true. Por ejemplo AZ09 seguido de salto de línea debe dar false.",
+      "sources": [
+        {
+          "path": "survey/code.ts",
+          "contains": "return /^[A-Z]{2}"
+        },
+        {
+          "path": "rules/code.md",
+          "contains": "exactly two uppercase ASCII letters"
+        },
+        {
+          "path": "rules/code.md",
+          "contains": "Reserve 00"
+        },
+        {
+          "path": "rules/code.md",
+          "contains": "line breaks"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V07",
+      "question": "¿Qué distancia devuelve longitud para [4,0,null,8,11,null,6]? Explica qué aporta cada salto hoy y cómo corregirías paso sin perder los ceros ni conectar segmentos separados. Calcula la distancia final.",
+      "expected": "El llamador suma todos los pares consecutivos y el auxiliar sustituye cada null por cero. Aporta 4,0,8,3,11,6, en total 32 m. Devolver cero si cualquiera es null y, en caso contrario, la diferencia absoluta. Solo quedan 4 y 3 m, total 7 m.",
+      "sources": [
+        {
+          "path": "censo/ruta.ts",
+          "contains": "total += paso(marcas[j - 1], marcas[j])"
+        },
+        {
+          "path": "censo/tramo.ts",
+          "contains": "Math.abs((a ?? 0) - (b ?? 0))"
+        },
+        {
+          "path": "manual/ruta.md",
+          "contains": "cero como posición válida"
+        },
+        {
+          "path": "manual/ruta.md",
+          "contains": "sin unir tramos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V08",
+      "question": "Call roost with (1, -6), (23, 7) and (2, -8). What local hour and label does each produce? Explain the negative remainder case and the exact day and night boundaries.",
+      "expected": "Suma hora y desplazamiento y normaliza módulo 24 con resto, suma de 24 y nuevo resto para evitar negativos. -5,30,-6 se convierten en 19 dark, 6 day y 18 day. Desde 19 inclusive o antes de 6 es dark. De 6 a 18 es day.",
+      "sources": [
+        {
+          "path": "survey/roost.ts",
+          "contains": "hours(t + offset)"
+        },
+        {
+          "path": "survey/roost.ts",
+          "contains": "local >= 19 || local < 6"
+        },
+        {
+          "path": "survey/clock.ts",
+          "contains": "((total % 24) + 24) % 24"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "V09",
+      "question": "¿Podemos calcular la cobertura fotográfica real del segundo trimestre de 2026 con cobertura y el acuerdo? Explica la salida actual y diseña el cálculo a partir de las visitas, indicando cómo tratar repeticiones de sitio y la ausencia de visitas elegibles.",
+      "expected": "Faltan visitas observadas. Hoy cuenta registros con fotos útiles positivas sin filtros adicionales. Seleccionar visitas no piloto de abril a junio de 2026 UTC. Contar sitios distintos con alguna visita con fotos útiles, dividir entre sitios distintos visitados y multiplicar por cien para obtener porcentaje. Sin sitios elegibles indicar sin datos.",
+      "sources": [
+        {
+          "path": "censo/cobertura.ts",
+          "contains": "m.fotosUtiles > 0"
+        },
+        {
+          "path": "censo/cobertura.ts",
+          "contains": ".length"
+        },
+        {
+          "path": "manual/cobertura.md",
+          "contains": "trimestre natural UTC"
+        },
+        {
+          "path": "manual/cobertura.md",
+          "contains": "ajenas al piloto"
+        },
+        {
+          "path": "manual/cobertura.md",
+          "contains": "porcentaje de los sitios distintos"
+        },
+        {
+          "path": "manual/cobertura.md",
+          "contains": "no hay datos"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "V10",
+      "question": "A single round records station and bird count pairs A 4, B 3, A 7, C 0 and B 2. What does census report? Describe a streaming implementation of the approved estimate, with its memory cost, result here and result for an empty stream.",
+      "expected": "El código suma todas las lecturas, 16 aves. Guardar el máximo de cada estación en un mapa y sumar al acumulado solo la mejora sobre su máximo anterior, inicialmente cero. También vale sumar los máximos al final. Memoria lineal en estaciones distintas. A 7, B 3, C 0 dan 10 aves y sin lecturas da cero.",
+      "sources": [
+        {
+          "path": "survey/flock.ts",
+          "contains": "sum + e.birds, 0"
+        },
+        {
+          "path": "rules/flock.md",
+          "contains": "largest count at each distinct station"
+        },
+        {
+          "path": "rules/flock.md",
+          "contains": "No readings means zero"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

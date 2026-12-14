@@ -1,0 +1,291 @@
+{
+  "files": {
+    "repo/tejido/leyenda.ts": "export function precisaLeyenda(colores: number, relieve: boolean) {\n  return colores > 3 || relieve;\n}\n",
+    "notes/pautas/leyenda.md": "# Leyenda del patrón · vigente\n\nExigir leyenda desde tres colores, inclusive. Para patrones con relieve exigirla desde dos colores. Un solo color nunca requiere leyenda.\n",
+    "repo/studio/repair.ts": "type Run = { finish: string; sample: boolean; reworkMin: number | null };\n\nexport function repairMinutes(runs: Run[]) {\n  return runs.map(r => r.reworkMin ?? 0).reduce((a, b) => a + b, 0);\n}\n",
+    "notes/policy/repair.md": "# Rework minutes · approved\n\nMonthly median rework time in minutes across finished production runs by UTC finish date. Omit samples and missing times. A recorded zero is valid. For even counts average the two central values. If no qualifying run remains, show unavailable.\n",
+    "repo/tejido/cuadros.ts": "import { tono } from './hilo';\n\nexport function cuadros(fila: number, ancho: number) {\n  return Array.from({ length: ancho }, (_, x) => tono(x + Math.floor(fila / 2))).join('');\n}\n",
+    "repo/tejido/hilo.ts": "export function tono(i: number) {\n  return ['R', 'R', 'A', 'B'][i % 4];\n}\n",
+    "repo/studio/cast.ts": "export function castOn(target: number, motif: number) {\n  return Math.ceil(target / motif) * motif + 2;\n}\n",
+    "notes/policy/cast.md": "# Cast-on width · approved\n\nThe target is the minimum total width in stitches, including one edge stitch per side. Fill the interior with complete copies of the motif. Use the smallest feasible width. The integer target is at least three. Motif width is a positive integer.\n",
+    "repo/tejido/espejo.ts": "export function espejo(fila: string) {\n  return fila.split('').reverse().join('');\n}\n",
+    "notes/pautas/espejo.md": "# Reflejo de una fila · vigente\n\nCada carácter representa un punto. Al reflejar horizontalmente una fila, invertir el orden e intercambiar D e I porque cambia la dirección del cruce. Las marcas P y O conservan su forma.\n",
+    "repo/studio/cut.ts": "export function cutList(lengths: number[], limit: number) {\n  const balls: number[] = [];\n  for (const n of lengths) {\n    const index = balls.findIndex(free => free >= n);\n    if (index >= 0) balls[index] -= n;\n    else balls.push(limit - n);\n  }\n  return balls;\n}\n",
+    "repo/tejido/instruccion.ts": "export function escribir(color: string, veces: number) {\n  return veces > 0 ? [color + Math.min(9, veces)] : [];\n}\n",
+    "notes/pautas/instruccion.md": "# Formato de instrucciones · acuerdo\n\nCada ficha combina una letra de color con un único dígito del 1 al 9. Dividir cada racha en el menor número posible de fichas, llenando primero las de nueve. No escribir fichas para cero. Se reciben cantidades enteras no negativas.\n",
+    "repo/studio/spool.ts": "export function replace(meters: number, dyed: boolean, sealed: boolean) {\n  return sealed && (!dyed || meters >= 50);\n}\n",
+    "notes/policy/spool.md": "# Spool exchange · approved\n\nExchange only sealed spools with at least 50 metres left, whether dyed or plain.\n",
+    "notes/ideas/spool.md": "# Spool exchange · draft\n\nExchange only sealed plain spools, regardless of length. Never accept dyed spools.\n",
+    "repo/tejido/giro.ts": "export function girar(m: string[][]) {\n  return m[0].map((_, x) => m.map(fila => fila[x]));\n}\n",
+    "notes/pautas/giro.md": "# Giro de motivos · aprobado\n\nGirar cada motivo rectangular no vacío un cuarto de vuelta en sentido horario sin alterar la entrada. La salida debe conservar todos los puntos y cambiar las dimensiones de filas por columnas.\n",
+    "repo/studio/increase.ts": "import { pitch } from './interval';\n\nexport function increase(rows: number, count: number) {\n  const gap = pitch(rows, count);\n  return Array.from({ length: count }, (_, i) => (i + 1) * gap);\n}\n",
+    "repo/studio/interval.ts": "export function pitch(rows: number, count: number) {\n  return Math.floor(rows / count);\n}\n",
+    "notes/policy/increase.md": "# Sleeve shaping · approved\n\nUse one-based row numbers. Increase number k belongs on the first row at or beyond the exact fraction k divided by the increase count of the total height. Finish on the last row. Both inputs are positive integers and count never exceeds rows.\n"
+  },
+  "cases": [
+    {
+      "id": "W01",
+      "question": "En patrones de un color con relieve, dos colores con relieve y tres colores sin relieve, ¿qué indica precisaLeyenda? Compara con la pauta vigente y localiza las discrepancias.",
+      "expected": "Código sí, sí, no por usar más de tres colores o cualquier relieve. Pauta no, sí, sí porque exige dos con relieve o tres en general. Difieren el primero y el tercero.",
+      "sources": [
+        {
+          "path": "tejido/leyenda.ts",
+          "contains": "colores > 3 || relieve"
+        },
+        {
+          "path": "pautas/leyenda.md",
+          "contains": "tres colores"
+        },
+        {
+          "path": "pautas/leyenda.md",
+          "contains": "desde dos colores"
+        },
+        {
+          "path": "pautas/leyenda.md",
+          "contains": "Un solo color"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "W02",
+      "question": "Can repairMinutes and the policy tell us the actual median rework time in May 2026? Explain what the code does and how to derive the metric from real runs, covering exclusions, even and odd counts, units and no eligible runs.",
+      "expected": "Faltan registros reales. Hoy suma los tiempos de todas las entradas convirtiendo nulos en cero. Seleccionar producción terminada en mayo de 2026 UTC, excluir muestras y tiempos ausentes, mantener ceros. Ordenar numéricamente. Tomar el central si hay cantidad impar o el promedio de los dos centrales si es par. En minutos. Sin registros válidos, no disponible.",
+      "sources": [
+        {
+          "path": "studio/repair.ts",
+          "contains": "r.reworkMin ?? 0"
+        },
+        {
+          "path": "studio/repair.ts",
+          "contains": "reduce((a, b) => a + b, 0)"
+        },
+        {
+          "path": "policy/repair.md",
+          "contains": "UTC finish date"
+        },
+        {
+          "path": "policy/repair.md",
+          "contains": "Omit samples"
+        },
+        {
+          "path": "policy/repair.md",
+          "contains": "zero is valid"
+        },
+        {
+          "path": "policy/repair.md",
+          "contains": "two central values"
+        },
+        {
+          "path": "policy/repair.md",
+          "contains": "unavailable"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "W03",
+      "question": "Para un ancho de seis puntos, ¿qué cadenas forma cuadros en las filas 0, 1, 2 y 5? Explica cuándo cambia el desplazamiento y cómo se reutilizan los tonos.",
+      "expected": "Se suma al índice de columna la parte entera de fila entre dos, desplazamientos 0,0,1,2. El auxiliar repite R,R,A,B por módulo cuatro. Las cadenas son RRABRR, RRABRR, RABRRA, ABRRAB.",
+      "sources": [
+        {
+          "path": "tejido/cuadros.ts",
+          "contains": "tono(x + Math.floor(fila / 2))"
+        },
+        {
+          "path": "tejido/cuadros.ts",
+          "contains": ".join"
+        },
+        {
+          "path": "tejido/hilo.ts",
+          "contains": "R', 'R', 'A', 'B"
+        },
+        {
+          "path": "tejido/hilo.ts",
+          "contains": "i % 4"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "W04",
+      "question": "For a six-stitch motif and requested total widths of 13, 14 and 15, what does castOn give? Describe the minimal general calculation required by the edge rule and give all three corrected widths.",
+      "expected": "Hoy redondea el objetivo completo hacia arriba a un múltiplo de seis y suma dos, por lo que da 20,20,20. Descontar los dos bordes antes de redondear hacia arriba el interior al múltiplo del motivo y reponerlos después. Así se obtienen 14,14,20 puntos, los menores totales válidos.",
+      "sources": [
+        {
+          "path": "studio/cast.ts",
+          "contains": "Math.ceil(target / motif) * motif + 2"
+        },
+        {
+          "path": "policy/cast.md",
+          "contains": "including one edge stitch per side"
+        },
+        {
+          "path": "policy/cast.md",
+          "contains": "complete copies"
+        },
+        {
+          "path": "policy/cast.md",
+          "contains": "smallest feasible width"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "W05",
+      "question": "La fila original es \"DPOIDI\". ¿Qué produce espejo y qué tendría que producir? Describe un cambio lineal que intercambie las direcciones sin deshacer el primer intercambio. Explica por qué aplicar dos veces la corrección recupera el original.",
+      "expected": "Hoy solo invierte, IDIOPD. Invertir y para cada carácter de origen asignar D a I e I a D simultáneamente, sin sustituir el resultado de una conversión por otra. P y O se mantienen. Da DIDOPI. Dos inversiones restauran el orden y dos intercambios restauran cada símbolo.",
+      "sources": [
+        {
+          "path": "tejido/espejo.ts",
+          "contains": ".reverse().join"
+        },
+        {
+          "path": "pautas/espejo.md",
+          "contains": "invertir el orden"
+        },
+        {
+          "path": "pautas/espejo.md",
+          "contains": "intercambiar D e I"
+        },
+        {
+          "path": "pautas/espejo.md",
+          "contains": "P y O"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "W06",
+      "question": "We call cutList with lengths [6, 8, 2, 4] and limit 10. What is the balls array after each cut, and why is a third ball opened even though the lengths sum to twenty?",
+      "expected": "Quedan [4], [4,2], [2,2], [2,2,6]. findIndex escoge el primer ovillo con suficiente reserva, no el ajuste exacto. Los dos metros salen del primero y deja dos en cada uno. Ningún ovillo individual admite el último corte de cuatro.",
+      "sources": [
+        {
+          "path": "studio/cut.ts",
+          "contains": "balls.findIndex(free => free >= n)"
+        },
+        {
+          "path": "studio/cut.ts",
+          "contains": "balls[index] -= n"
+        },
+        {
+          "path": "studio/cut.ts",
+          "contains": "balls.push(limit - n)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "W07",
+      "question": "Al pedir veinte puntos de color L, ¿qué devuelve escribir? Propón una solución que respete el formato de fichas y da la salida correcta. Añade una prueba con un múltiplo positivo de nueve que necesite varias fichas, con entrada y resultado.",
+      "expected": "Hoy limita a nueve y solo devuelve [L9]. Mientras queden al menos nueve emitir una ficha de nueve y descontarlos. Emitir el residuo solo si es positivo. Con veinte resulta [L9,L9,L2]. Por ejemplo color L y 18 deben dar [L9,L9], sin ficha cero.",
+      "sources": [
+        {
+          "path": "tejido/instruccion.ts",
+          "contains": "veces > 0"
+        },
+        {
+          "path": "tejido/instruccion.ts",
+          "contains": "Math.min(9, veces)"
+        },
+        {
+          "path": "pautas/instruccion.md",
+          "contains": "del 1 al 9"
+        },
+        {
+          "path": "pautas/instruccion.md",
+          "contains": "llenando primero las de nueve"
+        },
+        {
+          "path": "pautas/instruccion.md",
+          "contains": "para cero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "W08",
+      "question": "Consider a sealed plain spool with 40 metres, a sealed dyed one with 50 metres and an opened plain one with 80 metres. Compare replace with both the approved exchange policy and its draft. Explain the three sets of decisions.",
+      "expected": "Código sí, sí, no por exigir precinto y que sea sin teñir o tenga al menos 50 metros. Aprobada no, sí, no porque exige precinto y 50 metros sin mirar el tinte. Borrador sí, no, no por exigir precinto y ausencia de tinte sin mirar la longitud.",
+      "sources": [
+        {
+          "path": "studio/spool.ts",
+          "contains": "sealed && (!dyed || meters >= 50)"
+        },
+        {
+          "path": "policy/spool.md",
+          "contains": "sealed spools"
+        },
+        {
+          "path": "policy/spool.md",
+          "contains": "at least 50 metres"
+        },
+        {
+          "path": "ideas/spool.md",
+          "contains": "sealed plain spools"
+        },
+        {
+          "path": "ideas/spool.md",
+          "contains": "regardless of length"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "W09",
+      "question": "Un motivo tiene las filas ABC y DEF. ¿Qué filas devuelve girar y cuáles pide la pauta? Da la transformación de coordenadas desde la entrada para cualquier rectángulo, indicando dimensiones y cómo no mutar el original.",
+      "expected": "Hoy transpone leyendo columnas de arriba abajo y da AD, BE, CF. El giro horario debe dar DA, EB, FC. Para alto H y ancho W crear otra matriz de W filas y H columnas, colocar (fila,columna) en (columna,H-1-fila) con índices desde cero, o leer cada columna de abajo arriba.",
+      "sources": [
+        {
+          "path": "tejido/giro.ts",
+          "contains": "m[0].map"
+        },
+        {
+          "path": "tejido/giro.ts",
+          "contains": "m.map(fila => fila[x])"
+        },
+        {
+          "path": "pautas/giro.md",
+          "contains": "sentido horario"
+        },
+        {
+          "path": "pautas/giro.md",
+          "contains": "sin alterar"
+        },
+        {
+          "path": "pautas/giro.md",
+          "contains": "cambiar las dimensiones"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "W10",
+      "question": "A sleeve needs four increases over eleven rows. Which rows does increase pick? Explain how to fix the spacing for all valid inputs and give a regression test with these inputs and the exact expected array.",
+      "expected": "El auxiliar redondea hacia abajo 11/4 a dos antes de multiplicar, así que el llamador genera [2,4,6,8]. Evitar redondear el paso, para k desde uno hasta count usar techo de k por rows dividido entre count. El último es rows. Para (11,4) exigir [3,6,9,11].",
+      "sources": [
+        {
+          "path": "studio/increase.ts",
+          "contains": "pitch(rows, count)"
+        },
+        {
+          "path": "studio/increase.ts",
+          "contains": "(i + 1) * gap"
+        },
+        {
+          "path": "studio/interval.ts",
+          "contains": "Math.floor(rows / count)"
+        },
+        {
+          "path": "policy/increase.md",
+          "contains": "first row at or beyond"
+        },
+        {
+          "path": "policy/increase.md",
+          "contains": "last row"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}
