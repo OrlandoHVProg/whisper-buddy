@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod arithmetic;
+pub(super) mod compact;
 
 pub(super) fn enabled(model: &str, p: &ProviderPrompt, ask: &Ask) -> bool {
     super::flash_lite(model)

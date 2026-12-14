@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/turno.ts": "export function turno(n:number){\n  return n%4;\n}\n",
+    "notes/rules/turno.md": "# turno · Approved\n\nLas mesas de turno usan ciclo 1,2,3,4 empezando en el ticket 1.\n",
+    "repo/src/split.ts": "export function split(total:number,n:number){\n  return Array(n).fill(Math.floor(total/n));\n}\n",
+    "notes/rules/split.md": "# split · Approved\n\nSplit whole cents equally. Give one extra to each of the earliest diners until the remainder is spent.\n",
+    "repo/src/hielo.ts": "export function hielo(n:number){\n  return n>=8 ? 2 : n>=4 ? 1 : 0;\n}\n",
+    "repo/src/lid.ts": "export function lid(hot:boolean,large:boolean){\n  return hot && large;\n}\n",
+    "notes/rules/lid.md": "# lid · Approved\n\nLid required for all hot drinks regardless of size.\n",
+    "notes/rules/draft-lid.md": "# draft-lid · Draft\n\nRequire a lid whenever large or hot.\n",
+    "repo/src/caja.ts": "export function caja(vals:number[]){\n  return vals.length;\n}\n",
+    "notes/rules/caja.md": "# caja · Approved\n\nCaja semanal. Sumar importes pagados en céntimos por fecha de pago UTC, sin anulados. Vacío es cero.\n",
+    "repo/src/stamp.ts": "export function stamp(n:number){\n  return n===6;\n}\n",
+    "notes/rules/stamp.md": "# stamp · Approved\n\nA stamp reward is available at each positive multiple of six.\n",
+    "repo/src/taza.ts": "import { precio } from './precio';\nexport function taza(n:number){\n  return precio(n)+10;\n}\n",
+    "repo/src/precio.ts": "export function precio(n:number){\n  return n*80;\n}\n",
+    "notes/rules/taza.md": "# taza · Approved\n\nAl total base de taza añadir diez céntimos por unidad.\n",
+    "repo/src/receipt.ts": "export function receipt(xs:number[]){\n  return xs.reduce((v,n)=>v*10+n,0);\n}\n",
+    "repo/src/envio.ts": "export function envio(total:number){\n  return total>30 ? 0 : 5;\n}\n",
+    "notes/rules/envio.md": "# envio · Approved\n\nEnvío gratis desde 30 inclusive y cuatro en los demás casos.\n",
+    "repo/src/line.ts": "export function line(names:string[]){\n  return names.reverse().slice(0,2);\n}\n",
+    "notes/rules/line.md": "# line · Approved\n\nDisplay the last two arrivals in their original order and leave the input untouched.\n"
+  },
+  "cases": [
+    {
+      "id": "V01",
+      "kind": "solution",
+      "question": "¿Qué mesas obtiene turno con tickets 1, 4 y 5? Propón una regla para todo ticket positivo que respete el acuerdo y verifica los tres.",
+      "expected": "1,0,1. (n-1)%4+1 para 1,4,1.",
+      "sources": [
+        {
+          "path": "src/turno.ts",
+          "contains": "n%4"
+        },
+        {
+          "path": "rules/turno.md",
+          "contains": "ciclo 1,2,3,4"
+        }
+      ]
+    },
+    {
+      "id": "V02",
+      "kind": "solution",
+      "question": "Show split for 17 cents among 5 diners. How would you fix it for any nonnegative total and positive count? Check that example and a test with fewer cents than diners.",
+      "expected": "3,3,3,3,3 pierde dos. Base entera más uno donde índice menor que resto. 4,4,3,3,3. Ejemplo 2/3 da 1,1,0.",
+      "sources": [
+        {
+          "path": "src/split.ts",
+          "contains": "Array(n).fill(Math.floor(total/n))"
+        },
+        {
+          "path": "rules/split.md",
+          "contains": "Give one extra to each of the earliest diners"
+        }
+      ]
+    },
+    {
+      "id": "V03",
+      "kind": "code",
+      "question": "¿Cuántas bolsas da hielo con 3, 4 y 8 bebidas y qué condición gana al llegar a ocho?",
+      "expected": "0,1,2. Gana primer umbral inclusivo de ocho.",
+      "sources": [
+        {
+          "path": "src/hielo.ts",
+          "contains": "n>=8 ? 2 : n>=4 ? 1 : 0"
+        }
+      ]
+    },
+    {
+      "id": "V04",
+      "kind": "contrast",
+      "question": "Does lid require a cover for hot small, cold large and hot large in sequence? Compare all three to the decision and the pending alternative.",
+      "expected": "Código F,F,T por AND. Aprobada T,F,T. Borrador T,T,T.",
+      "sources": [
+        {
+          "path": "src/lid.ts",
+          "contains": "hot && large"
+        },
+        {
+          "path": "rules/lid.md",
+          "contains": "for all hot drinks"
+        },
+        {
+          "path": "rules/draft-lid.md",
+          "contains": "whenever large or hot"
+        }
+      ]
+    },
+    {
+      "id": "V05",
+      "kind": "solution",
+      "question": "¿Qué total real en céntimos entró en caja del 1 al 7 de junio de 2026? Describe el cálculo actual y cómo medirías el valor de la nota con registros, límites horarios y caso vacío.",
+      "expected": "Faltan pagos. Solo cuenta. Sumar céntimos de pagados no anulados con fecha pago UTC en [01 junio,08 junio). Cero si ninguno.",
+      "sources": [
+        {
+          "path": "src/caja.ts",
+          "contains": "vals.length"
+        },
+        {
+          "path": "rules/caja.md",
+          "contains": "Sumar importes pagados en céntimos"
+        }
+      ]
+    },
+    {
+      "id": "V06",
+      "kind": "solution",
+      "question": "What does stamp report at 0, 6, 8 and 12 visits? Suggest a correction for all nonnegative counts and check those visits under the policy.",
+      "expected": "F,T,F,F. n>0 y n%6==0 produce F,T,F,T.",
+      "sources": [
+        {
+          "path": "src/stamp.ts",
+          "contains": "n===6"
+        },
+        {
+          "path": "rules/stamp.md",
+          "contains": "each positive multiple of six"
+        }
+      ]
+    },
+    {
+      "id": "V07",
+      "kind": "solution",
+      "question": "¿Cuánto devuelve taza al pedir cero y tres unidades? Corrige solo la función que llama a precio según la norma e indica ambos totales nuevos.",
+      "expected": "10 y 250. Base n*80. Cambiar a precio(n)+10*n, da 0 y 270.",
+      "sources": [
+        {
+          "path": "src/taza.ts",
+          "contains": "precio(n)+10"
+        },
+        {
+          "path": "src/precio.ts",
+          "contains": "n*80"
+        },
+        {
+          "path": "rules/taza.md",
+          "contains": "diez céntimos por unidad"
+        }
+      ]
+    },
+    {
+      "id": "V08",
+      "kind": "code",
+      "question": "Which numbers does receipt return for digits 2,0,4 in order and for an empty list? Trace the accumulator.",
+      "expected": "2,20,204 por multiplicar por diez y sumar. Vacío devuelve inicio cero.",
+      "sources": [
+        {
+          "path": "src/receipt.ts",
+          "contains": "xs.reduce((v,n)=>v*10+n,0)"
+        }
+      ]
+    },
+    {
+      "id": "V09",
+      "kind": "contrast",
+      "question": "¿Qué cobra envio para totales 29, 30 y 31? Compara cada importe con el tarifario aprobado e identifica las dos diferencias de lógica.",
+      "expected": "5,5,0 por >30 frente a 4,0,0 por >=30 y base de cuatro.",
+      "sources": [
+        {
+          "path": "src/envio.ts",
+          "contains": "total>30 ? 0 : 5"
+        },
+        {
+          "path": "rules/envio.md",
+          "contains": "gratis desde 30 inclusive"
+        }
+      ]
+    },
+    {
+      "id": "V10",
+      "kind": "solution",
+      "question": "Run line on A,B,C,D. Give both the output and the state of its argument. Provide a one-expression fix, then give exact assertions for those two values under the rule.",
+      "expected": "D,C y D,C,B,A mutado. names.slice(-2) produce C,D y deja A,B,C,D.",
+      "sources": [
+        {
+          "path": "src/line.ts",
+          "contains": "names.reverse().slice(0,2)"
+        },
+        {
+          "path": "rules/line.md",
+          "contains": "last two arrivals in their original order"
+        }
+      ]
+    }
+  ]
+}

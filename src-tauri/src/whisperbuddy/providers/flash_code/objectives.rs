@@ -137,10 +137,19 @@ impl Objectives {
             };
             describing = describe;
             let procedure = (metric || observed_metric) && new_procedure(object);
-            action.measure |= !predict && metric_plan(&tokens, observed_value, metric, procedure);
-            observed_metric |= metric && has(
+            // An explicit request for a repeatable procedure can refer
+            // to a measured quantity named in the preceding sentence.
+            let repeatable = procedure && object.iter().any(|w| {
+                matches!(*w, "reproducible" | "repeatable" | "repetible")
+            });
+            action.measure |= !predict && (repeatable || metric_plan(
+                &tokens, observed_value, metric || observed_metric, procedure,
+            ));
+            observed_metric |= (metric || tokens.iter().any(|w| matches!(
+                *w, "seconds" | "minutes" | "hours" | "segundos" | "minutos" | "horas"
+            ))) && has(
                 &q,
-                &[" actual ", " observed ", " real ", " reales ", " observado ", " observada "],
+                &[" actual ", " observed ", " real ", " reales ", " realmente ", " observado ", " observada "],
             );
             // A later "how would you calculate it from ..." can refer back
             // to a real observation without repeating its name or units.
@@ -208,6 +217,7 @@ impl Objectives {
                 "adaptar" | "cambiar" | "modificar" | "ajustar" | "sustituir"
                     | "reemplazar" | "reescribir" | "corregir" | "arreglar"
                     | "adapt" | "change" | "modify" | "adjust" | "replace" | "rewrite"
+                    | "enforce" | "implement" | "implementar" | "garantizar"
             );
         }
         if matches!(verb, "design" | "disenar" | "disenarias" | "disenariamos") {
@@ -334,6 +344,8 @@ impl Objectives {
         if matches!(
             verb,
             "describe"
+                | "explain"
+                | "explica"
                 | "outline"
                 | "sketch"
                 | "esboza"
@@ -399,6 +411,8 @@ impl Objectives {
                     "implementation"
                         | "algorithm"
                         | "approach"
+                        | "strategy"
+                        | "estrategia"
                         | "solution"
                         | "replacement"
                         | "implementacion"
@@ -414,7 +428,9 @@ impl Objectives {
                         | "correccion"
                         | "ajuste"
                 );
-                if artifact || construction(tail, i) || revision(tail, i) {
+                let proposed = matches!(*word, "compliant" | "corrected" | "corregido" | "corregida")
+                    && indefinite && tail.get(i + 1).is_some();
+                if proposed || artifact || construction(tail, i) || revision(tail, i) {
                     let general = tail[..i]
                         .iter().chain(tail.get(i + 1))
                         .any(|w| matches!(*w, "general" | "minimal" | "minimo" | "minima"));
@@ -854,6 +870,10 @@ mod tests {
     #[test]
     fn constrained_rules_and_edits_are_distinct_from_reading_current_policy() {
         for request in [
+            "Explain a general replacement for nested loops.",
+            "Explica una estrategia para fusionar archivos.",
+            "Explain how to enforce uniqueness in this table.",
+            "Describe a compliant implementation for offline use.",
             "Give a routing rule for every parcel size.",
             "Da una regla de redondeo para todos los importes.",
             "¿Cuánto devuelve? Detalla cómo adaptar el filtro a otras unidades.",
@@ -864,6 +884,8 @@ mod tests {
             assert!(g.change && !g.measure && !g.verify, "{request}");
         }
         for request in [
+            "Explain the existing strategy for offline use.",
+            "Explica la implementación actual de los índices.",
             "Give the routing rule for every parcel size.",
             "Give an existing rule that ensures consistency.",
             "Dame una regla aprobada para todos los importes.",
@@ -877,6 +899,8 @@ mod tests {
     #[test]
     fn empirical_procedures_need_both_a_metric_and_an_observation_source() {
         for request in [
+            "What is the actual success ratio? Give a repeatable method.",
+            "¿Cuántas horas trabajamos realmente? Explica cómo obtendrías el total.",
             "Can the report show the actual median delay? Outline the output and a repeatable method using delivery logs.",
             "¿Se sabe la tasa real? Explica el valor y un procedimiento con muestras.",
             "Describe a method for estimating average revenue from actual sales records.",

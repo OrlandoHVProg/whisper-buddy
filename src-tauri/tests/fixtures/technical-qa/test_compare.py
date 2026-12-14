@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import compare
 import paired_pilot
+import retention
 import score
 
 
@@ -34,6 +35,39 @@ def runs(*groups, seen=None):
     path = Mock()
     path.open.side_effect = lambda **kwargs: io.StringIO(stream.getvalue())
     return list(compare.read_file(path, set() if seen is None else seen))
+
+
+class RetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = []
+        for suite, winners in retention.winners().items():
+            for row in example(suite, 18, 12):
+                if row["case"] in winners:
+                    self.rows.append(dict(row, repeat=1))
+
+    def audit(self):
+        stream = io.StringIO()
+        writer = csv.DictWriter(stream, fieldnames=list(self.rows[0]))
+        writer.writeheader()
+        writer.writerows(self.rows)
+        path = Mock()
+        path.open.side_effect = lambda **kwargs: io.StringIO(stream.getvalue())
+        with patch("builtins.print"):
+            return retention.audit(path)
+
+    def test_exact_replay_and_strict_boundary(self):
+        self.assertEqual(len(self.rows), 46)
+        self.assertTrue(self.audit())
+        self.rows[-1].update(button_to_saved_ms=5000, combined_pass=0)
+        self.assertFalse(self.audit())
+
+    def test_neither_fresh_nor_incomplete_is_a_replay(self):
+        self.rows[-1]["repeat"] = 0
+        with self.assertRaises(ValueError):
+            self.audit()
+        self.rows.pop()
+        with self.assertRaises(ValueError):
+            self.audit()
 
 
 class CompareTests(unittest.TestCase):

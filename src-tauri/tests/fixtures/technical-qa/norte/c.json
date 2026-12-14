@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/copia.ts": "export function copia(xs:string[],n:number){\n  return xs.slice(-n);\n}\n",
+    "notes/rules/copia.md": "# copia · Approved\n\nCopia conserva las últimas n páginas. Cero o menos significa lista vacía.\n",
+    "repo/src/ink.ts": "export function ink(pages:number){\n  return Math.round(pages/40);\n}\n",
+    "notes/rules/ink.md": "# ink · Approved\n\nInk requires one cartridge per started block of forty pages.\n",
+    "repo/src/peso.ts": "import { hojas } from './hojas';\nexport function peso(n:number){\n  return 5*hojas(n)+12;\n}\n",
+    "repo/src/hojas.ts": "export function hojas(n:number){\n  return Math.ceil(n/2);\n}\n",
+    "repo/src/border.ts": "export function border(w:number){\n  return w>=100 ? 6 : 2;\n}\n",
+    "notes/rules/border.md": "# border · Approved\n\nBorder is six above 100 and two otherwise.\n",
+    "notes/rules/draft-border.md": "# draft-border · Draft\n\nReplace both margins with four for every width.\n",
+    "repo/src/tirada.ts": "export function tirada(lotes:number[]){\n  return Math.min(...lotes);\n}\n",
+    "notes/rules/tirada.md": "# tirada · Approved\n\nTirada anual. Suma de páginas válidas de trabajos terminados en el año UTC, sin pruebas. Sin trabajos suma cero.\n",
+    "repo/src/fold.ts": "export function fold(a:string[],b:string[]){\n  return a.concat(b).reverse();\n}\n",
+    "notes/rules/fold.md": "# fold · Approved\n\nFold preserves the front list then appends the back in reverse. Neither list can be changed.\n",
+    "repo/src/marca.ts": "export function marca(s:string){\n  return s.replace('x','X');\n}\n",
+    "notes/rules/marca.md": "# marca · Approved\n\nEn marca se convierten todas las x minúsculas en mayúsculas sin alterar otros caracteres.\n",
+    "repo/src/interval.ts": "export function interval(lo:number,hi:number){\n  return Array.from({length:hi-lo},(_,i)=>lo+i);\n}\n",
+    "repo/src/grapa.ts": "export function grapa(n:number){\n  return n>1 && n<20;\n}\n",
+    "notes/rules/grapa.md": "# grapa · Approved\n\nGrapa para dos a veinte hojas inclusive.\n",
+    "repo/src/job.ts": "export function job(xs:number[]){\n  return xs.find(x=>x>=0) || -1;\n}\n",
+    "notes/rules/job.md": "# job · Approved\n\nJob accepts zero as a valid identifier and returns -1 only if all IDs are negative or missing.\n"
+  },
+  "cases": [
+    {
+      "id": "Y01",
+      "kind": "solution",
+      "question": "¿Qué devuelve copia para páginas A,B,C con n igual a 0, -1 y 2? Corrige los casos límite conforme a la regla e indica las tres salidas.",
+      "expected": "slice(-0) da todas, slice(1) B,C y slice(-2) B,C. n<=0 ? [] : xs.slice(-n). Vacío,vacío,B C.",
+      "sources": [
+        {
+          "path": "src/copia.ts",
+          "contains": "xs.slice(-n)"
+        },
+        {
+          "path": "rules/copia.md",
+          "contains": "las últimas n páginas"
+        }
+      ]
+    },
+    {
+      "id": "Y02",
+      "kind": "solution",
+      "question": "Calculate ink for 1, 40 and 41 pages. Implement the policy for any nonnegative integer and give a failing test with its new expected value.",
+      "expected": "0,1,1. ceil(pages/40) devuelve 1,1,2. Caso de 1 o 41.",
+      "sources": [
+        {
+          "path": "src/ink.ts",
+          "contains": "Math.round(pages/40)"
+        },
+        {
+          "path": "rules/ink.md",
+          "contains": "one cartridge per started block of forty pages"
+        }
+      ]
+    },
+    {
+      "id": "Y03",
+      "kind": "code",
+      "question": "¿Cuántos gramos calcula peso para 0, 3 y 6 páginas? Cita el paso de páginas a hojas y separa el aporte fijo.",
+      "expected": "0,2,3 hojas por ceil(n/2) a 5 gramos más 12 dan 12,22,27.",
+      "sources": [
+        {
+          "path": "src/peso.ts",
+          "contains": "5*hojas(n)+12"
+        },
+        {
+          "path": "src/hojas.ts",
+          "contains": "Math.ceil(n/2)"
+        }
+      ]
+    },
+    {
+      "id": "Y04",
+      "kind": "contrast",
+      "question": "At widths 99, 100 and 101 which margins does border choose? Compare each to the agreement and the unapproved proposal.",
+      "expected": "2,6,6 por >=100. Regla 2,2,6. Propuesta 4,4,4.",
+      "sources": [
+        {
+          "path": "src/border.ts",
+          "contains": "w>=100 ? 6 : 2"
+        },
+        {
+          "path": "rules/border.md",
+          "contains": "six above 100"
+        },
+        {
+          "path": "rules/draft-border.md",
+          "contains": "four for every width"
+        }
+      ]
+    },
+    {
+      "id": "Y05",
+      "kind": "solution",
+      "question": "¿Qué tirada real hubo en 2025? Diferencia qué devuelve tirada de lo acordado, e indica cómo medirías el dato desde registros de impresión, con fechas de corte y vacío.",
+      "expected": "No hay registros. Función mínimo, vacío Infinity. Contar páginas válidas terminadas en [1 enero 2025,1 enero 2026) UTC sin pruebas, cero si no hay.",
+      "sources": [
+        {
+          "path": "src/tirada.ts",
+          "contains": "Math.min(...lotes)"
+        },
+        {
+          "path": "rules/tirada.md",
+          "contains": "Suma de páginas válidas"
+        }
+      ]
+    },
+    {
+      "id": "Y06",
+      "kind": "solution",
+      "question": "Given front A,B and back C,D, trace fold. Propose a change with no side effects on the arguments and specify the output and both argument values in a regression test.",
+      "expected": "D,C,B,A. a.concat(b.slice().reverse()) da A,B,D,C con A,B y C,D intactos.",
+      "sources": [
+        {
+          "path": "src/fold.ts",
+          "contains": "a.concat(b).reverse()"
+        },
+        {
+          "path": "rules/fold.md",
+          "contains": "the front list then appends the back in reverse"
+        }
+      ]
+    },
+    {
+      "id": "Y07",
+      "kind": "solution",
+      "question": "¿Qué texto produce marca con xoxx? Explica una solución general que respete la pauta y pruébala con ese caso y con X0.",
+      "expected": "Xoxx solo primera. replaceAll o /x/g da XoXX y X0.",
+      "sources": [
+        {
+          "path": "src/marca.ts",
+          "contains": "s.replace('x','X')"
+        },
+        {
+          "path": "rules/marca.md",
+          "contains": "todas las x minúsculas"
+        }
+      ]
+    },
+    {
+      "id": "Y08",
+      "kind": "code",
+      "question": "For interval(3,6) and interval(4,4), which pages are generated? Explain the length and upper bound.",
+      "expected": "3,4,5 y vacío. Longitud hi-lo, extremo superior excluido.",
+      "sources": [
+        {
+          "path": "src/interval.ts",
+          "contains": "Array.from({length:hi-lo},(_,i)=>lo+i)"
+        }
+      ]
+    },
+    {
+      "id": "Y09",
+      "kind": "contrast",
+      "question": "¿Qué indica grapa con 1, 2, 20 y 21 hojas? Contrasta las cuatro decisiones con el criterio de encuadernación y localiza la diferencia.",
+      "expected": "F,T,F,F por tope exclusivo. F,T,T,F por regla inclusiva, difiere en 20.",
+      "sources": [
+        {
+          "path": "src/grapa.ts",
+          "contains": "n>1 && n<20"
+        },
+        {
+          "path": "rules/grapa.md",
+          "contains": "dos a veinte hojas inclusive"
+        }
+      ]
+    },
+    {
+      "id": "Y10",
+      "kind": "solution",
+      "question": "What does job return for (-3,0,9), (4,0) and (-2)? Propose the smallest fix to the fallback and show the corrected values.",
+      "expected": "-1,4,-1 por cero falsy tras find. Usar ?? -1 da 0,4,-1.",
+      "sources": [
+        {
+          "path": "src/job.ts",
+          "contains": "xs.find(x=>x>=0) || -1"
+        },
+        {
+          "path": "rules/job.md",
+          "contains": "zero as a valid identifier"
+        }
+      ]
+    }
+  ]
+}

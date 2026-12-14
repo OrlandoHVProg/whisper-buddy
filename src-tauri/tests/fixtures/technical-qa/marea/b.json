@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/molino.ts": "export function molino(x:number[]){\n  return x.filter(Boolean).length;\n}\n",
+    "notes/rules/molino.md": "# molino · Approved\n\nEl contador de molino acepta lecturas mayores o iguales a cero y rechaza negativas.\n",
+    "repo/src/valve.ts": "export function valve(now:number,start:number){\n  return now-start>5 && now-start<=9;\n}\n",
+    "notes/rules/valve.md": "# valve · Approved\n\nThe valve opens from age 5 inclusive through age 9 exclusive in seconds.\n",
+    "repo/src/grano.ts": "export function grano(p:number){\n  return p<12 ? 'A' : p<18 ? 'B' : 'C';\n}\n",
+    "notes/rules/grano.md": "# grano · Approved\n\nGrano de clase A hasta 12 inclusive, B por encima hasta 18 inclusive, C el resto.\n",
+    "repo/src/cycle.ts": "export function cycle(s:string[],n:number){\n  const i=n%s.length;\n  return s.slice(i).concat(s.slice(0,i));\n}\n",
+    "repo/src/merma.ts": "export function merma(inicio:number,fin:number){\n  return inicio-fin;\n}\n",
+    "notes/rules/merma.md": "# merma · Approved\n\nLa merma mensual es 100 por la suma de pérdidas entre la suma de pesos iniciales de lotes cerrados en el mes UTC. Si la base es cero no hay porcentaje.\n",
+    "repo/src/seal.ts": "import { grade } from './grade';\nexport function seal(x:number,wet:boolean){\n  return wet || grade(x);\n}\n",
+    "repo/src/grade.ts": "export function grade(x:number){\n  return x>=7;\n}\n",
+    "notes/rules/seal.md": "# seal · Approved\n\nFor seal, only dry batches passing grade may ship.\n",
+    "repo/src/sacos.ts": "export function sacos(kilos:number){\n  return [Math.trunc(kilos/25),kilos%25];\n}\n",
+    "repo/src/queue.ts": "export function queue(names:string[]){\n  return names.slice().sort();\n}\n",
+    "notes/rules/queue.md": "# queue · Approved\n\nQueue uses FIFO arrival order.\n",
+    "notes/rules/draft-queue.md": "# draft-queue · Draft\n\nQueue experiment. Reverse arrival order.\n",
+    "repo/src/muestra.ts": "export function muestra(datos:number[]){\n  return datos.slice(0,2).filter(n=>n>0);\n}\n",
+    "notes/rules/muestra.md": "# muestra · Approved\n\nLa muestra toma los dos primeros valores positivos o todos los positivos si hay menos.\n",
+    "repo/src/belt.ts": "export function belt(speed:number){\n  return Math.min(speed,60);\n}\n",
+    "notes/rules/belt.md": "# belt · Approved\n\nBelt speed must be clamped between 4 and 60 inclusive.\n"
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "kind": "solution",
+      "question": "¿Qué cuenta molino con 0, -2, 4 y 0? Sugiere una corrección general según la norma e incluye una prueba con esta entrada.",
+      "expected": "Cuenta 2 al excluir ceros y conservar -2. Predicado v>=0, prueba con esos datos espera 3.",
+      "sources": [
+        {
+          "path": "src/molino.ts",
+          "contains": "x.filter(Boolean).length"
+        },
+        {
+          "path": "rules/molino.md",
+          "contains": "lecturas mayores o iguales a cero"
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "kind": "solution",
+      "question": "With start 20, what does valve do at 25, 26 and 29 seconds? How would you change it to honor the approved window? Check all three outputs.",
+      "expected": "False,true,true por (5,9]. Cambiar a edad>=5 y <9 para true,true,false.",
+      "sources": [
+        {
+          "path": "src/valve.ts",
+          "contains": "now-start>5 && now-start<=9"
+        },
+        {
+          "path": "rules/valve.md",
+          "contains": "from age 5 inclusive through age 9 exclusive"
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "kind": "contrast",
+      "question": "¿Qué clase da grano para 11, 12 y 18? Contrasta el código con los dos límites del acuerdo.",
+      "expected": "A,B,C por comparaciones estrictas contra A,A,B por inclusivas.",
+      "sources": [
+        {
+          "path": "src/grano.ts",
+          "contains": "p<12 ? 'A' : p<18 ? 'B' : 'C'"
+        },
+        {
+          "path": "rules/grano.md",
+          "contains": "hasta 12 inclusive"
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "kind": "code",
+      "question": "For cycle with stages mill, sift, pack and n=4, then n=-1 on the original list, what order results each time? Explain the remainder and negative slice.",
+      "expected": "1 da sift,pack,mill. -1 comienza en el último elemento, pack,mill,sift.",
+      "sources": [
+        {
+          "path": "src/cycle.ts",
+          "contains": "s.slice(i).concat(s.slice(0,i))"
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "kind": "solution",
+      "question": "¿Qué porcentaje de merma real hubo en agosto de 2026? Distingue la función merma del indicador aprobado y explica cómo calcularías este último con registros de lotes, límites UTC y base cero.",
+      "expected": "No hay registros. Resta individual. Cierre en [1 agosto,1 septiembre). Sumar diferencias y dividir entre suma inicial por 100. Base cero sin valor.",
+      "sources": [
+        {
+          "path": "src/merma.ts",
+          "contains": "inicio-fin"
+        },
+        {
+          "path": "rules/merma.md",
+          "contains": "100 por la suma de pérdidas entre la suma de pesos iniciales"
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "kind": "solution",
+      "question": "Predict seal for (6,true), (7,true), (7,false). Propose a minimal fix preserving the helper and give the corrected results under the shipping rule.",
+      "expected": "True,true,true al usar OR y umbral 7. !wet && grade(x), false,false,true.",
+      "sources": [
+        {
+          "path": "src/seal.ts",
+          "contains": "wet || grade(x)"
+        },
+        {
+          "path": "src/grade.ts",
+          "contains": "x>=7"
+        },
+        {
+          "path": "rules/seal.md",
+          "contains": "only dry batches passing grade"
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "kind": "code",
+      "question": "¿Qué pares entrega sacos para 24, 50 y 79 kilos y qué representa cada componente?",
+      "expected": "[0,24],[2,0],[3,4], cociente entero de 25 y resto.",
+      "sources": [
+        {
+          "path": "src/sacos.ts",
+          "contains": "[Math.trunc(kilos/25),kilos%25]"
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "kind": "contrast",
+      "question": "If names arrive C,A,B, compare queue output to the approved and suggested orders. Does the function change the supplied array?",
+      "expected": "ABC por orden lexicográfico de una copia. CAB aprobado y BAC borrador. Entrada intacta.",
+      "sources": [
+        {
+          "path": "src/queue.ts",
+          "contains": "names.slice().sort()"
+        },
+        {
+          "path": "rules/queue.md",
+          "contains": "FIFO arrival order"
+        },
+        {
+          "path": "rules/draft-queue.md",
+          "contains": "Reverse arrival order"
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "kind": "solution",
+      "question": "¿Qué devuelve muestra con -1, 5, 0, 3 y 8? Propón un cambio para respetar el acuerdo y comprueba ese caso y otro sin positivos.",
+      "expected": "Solo 5. Filtrar positivos antes de cortar dos. 5,3 y vacío.",
+      "sources": [
+        {
+          "path": "src/muestra.ts",
+          "contains": "datos.slice(0,2).filter(n=>n>0)"
+        },
+        {
+          "path": "rules/muestra.md",
+          "contains": "los dos primeros valores positivos"
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "kind": "solution",
+      "question": "Show belt results at -3, 10 and 70. Write the minimal expression implementing both bounds and verify the same inputs.",
+      "expected": "-3,10,60 solo tope. max(4,min(speed,60)) da 4,10,60.",
+      "sources": [
+        {
+          "path": "src/belt.ts",
+          "contains": "Math.min(speed,60)"
+        },
+        {
+          "path": "rules/belt.md",
+          "contains": "clamped between 4 and 60"
+        }
+      ]
+    }
+  ]
+}

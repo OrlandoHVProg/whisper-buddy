@@ -1969,9 +1969,10 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
-            // MEDIUM consumed most of the live response budget in Iris.
-            // Keep the larger reasoning budget for explicitly detailed answers.
-            (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask) => ("LOW", 1024),
+            // Keep the structured path on LOW. Short prose uses the
+            // original reasoning budget for design and comparisons.
+            (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask)
+                && !code_answer::compact::eligible(model, prompt) => ("LOW", 1024),
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
             // high enough to include reasoning even when the answer is short.
@@ -1984,7 +1985,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         };
         config["thinkingConfig"] = json!({"thinkingLevel": level});
         config["maxOutputTokens"] = json!(tokens + extra);
-        if code_answer::enabled(model, prompt, ask) {
+        if code_answer::enabled(model, prompt, ask) && !code_answer::compact::eligible(model, prompt) {
             config["responseMimeType"] = json!("application/json");
             config["responseJsonSchema"] = code_answer::schema(prompt);
         }
@@ -2955,14 +2956,17 @@ pub async fn wb_ask(
             }
         }
         let structured_code = code_answer::enabled(&model, &prompt, &ask);
-        if structured_code {
+        let compact = structured_code && code_answer::compact::eligible(&model, &prompt);
+        if compact {
+            code_answer::compact::prepare(&mut prompt);
+        } else if structured_code {
             code_answer::prepare(&mut prompt);
         }
         // Metadata only. Never audit the actual request body, names or paths.
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":25,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
+                "revision":26,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3082,7 +3086,8 @@ pub async fn wb_ask(
                 let _ = audit_result(&app, &ask.meeting_id, audit);
                 return Err(tr("Cambió una fuente o no se pudo comprobar. Vuelve a preguntar.", "A source changed or could not be verified. Ask again.").into());
             }
-            let parsed = code_answer::render(&prompt, &generated.text, generated.finish.as_deref());
+            let render = if compact { code_answer::compact::render } else { code_answer::render };
+            let parsed = render(&prompt, &generated.text, generated.finish.as_deref());
             if let Some(stats) = request_stats.as_mut() {
                 stats["verification"] = json!(parsed.as_ref().err().map(|e| e.code()).unwrap_or("accepted"));
             }

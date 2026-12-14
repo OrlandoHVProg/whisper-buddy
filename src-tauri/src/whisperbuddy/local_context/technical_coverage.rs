@@ -183,7 +183,7 @@ async fn summit_replay(root: &Path, pairs: &Path) {
                 continue;
             };
             let sources = retrieve(&index, &case).await;
-            let (keys, body) = verify_passage_contract(&case.question, &sources, None)
+            let (keys, body, _) = verify_passage_contract(&case.question, &sources, None)
                 .expect("structured Summit request");
             checked += keys;
             if std::env::var_os("WB_AUDIT_SYNTHETIC").is_some() {
@@ -262,7 +262,7 @@ impl Requests {
             model.as_str(),
             "gemini-3.1-flash-lite" | "gemini-3.5-flash-lite"
         ));
-        let Some((keys, body)) = verify_passage_contract(&case.question, sources, Some(&model))
+        let Some((keys, body, design)) = verify_passage_contract(&case.question, sources, Some(&model))
         else {
             // Count a different route as a miss, never as structured evidence.
             eprintln!("request {} outside_structured_route", case.id);
@@ -276,7 +276,7 @@ impl Requests {
         let schema = &body["generationConfig"]["responseJsonSchema"];
         // Count the contract the provider actually receives, independently
         // of retrieval success or the task label in the synthetic fixture.
-        let route = if schema["properties"].get("proposal").is_some() {
+        let route = if (schema.is_null() && design) || schema["properties"].get("proposal").is_some() {
             "engineering"
         } else {
             "code_trace"
@@ -296,7 +296,7 @@ impl Requests {
         for (name, value) in [
             ("body_bytes", bytes),
             ("system_bytes", system.len()),
-            ("schema_bytes", schema.to_string().len()),
+            ("schema_bytes", if schema.is_null() { 0 } else { schema.to_string().len() }),
             ("context_bytes", context.len()),
             ("question_bytes", parts[1]["text"].as_str().unwrap().len()),
             ("sources", rows.len()),
@@ -310,12 +310,12 @@ impl Requests {
         let mut widths = Vec::new();
         for row in rows {
             let path = Path::new(row["file"]["path"].as_str().unwrap());
-            let passages: Vec<_> = row["passages"]
+            let passages: Vec<_> = if let Some(text) = row["text"].as_str() { vec![text] } else { row["passages"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .map(|p| p["text"].as_str().unwrap())
-                .collect();
+                .collect() };
             let literal = passages.concat();
             let mut anchored = false;
             for (hit, anchor) in hits.iter_mut().zip(&case.sources) {

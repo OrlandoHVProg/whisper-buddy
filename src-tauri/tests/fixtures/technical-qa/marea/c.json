@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/pista.ts": "export function pista(t:number){\n  return Math.round(t/60);\n}\n",
+    "notes/rules/pista.md": "# pista · Approved\n\nEn pista se facturan minutos completos, descartando restos.\n",
+    "repo/src/cuts.ts": "export function cuts(parts:string[]){\n  return parts.map(p=>p.trim()).join('/');\n}\n",
+    "notes/rules/cuts.md": "# cuts · Approved\n\nIn cuts discard blank parts after trimming, join others with one slash.\n",
+    "repo/src/eco.ts": "import { pasos } from './pasos';\nexport function eco(t:number){\n  return pasos(t)*2+1;\n}\n",
+    "repo/src/pasos.ts": "export function pasos(t:number){\n  return Math.floor(t/4);\n}\n",
+    "repo/src/solo.ts": "export function solo(muted:boolean,selected:boolean){\n  return selected || !muted;\n}\n",
+    "notes/rules/solo.md": "# solo · Approved\n\nSolo is audible only if selected and unmuted.\n",
+    "repo/src/pico.ts": "export function pico(valores:number[]){\n  return valores.reduce((a,b)=>a+b,0);\n}\n",
+    "notes/rules/pico.md": "# pico · Approved\n\nPico diario. Máximo absoluto de muestras válidas en el día UTC. Sin muestras informar desconocido.\n",
+    "repo/src/mix.ts": "export function mix(left:number[],right:number[]){\n  return left.map((v,i)=>v+right[i]);\n}\n",
+    "notes/rules/mix.md": "# mix · Approved\n\nMix channels up to the longer length. Missing samples count as zero.\n",
+    "repo/src/orden.ts": "export function orden(ids:number[]){\n  return ids.sort();\n}\n",
+    "notes/rules/orden.md": "# orden · Approved\n\nOrden de clips numérico ascendente sin alterar el original.\n",
+    "repo/src/beat.ts": "export function beat(t:number[]){\n  return t.slice(1).map((v,i)=>v-t[i]);\n}\n",
+    "repo/src/tono.ts": "export function tono(n:number){\n  return n>0 ? 'alto' : 'bajo';\n}\n",
+    "notes/rules/tono.md": "# tono · Approved\n\nTono neutro en cero, alto para positivos y bajo para negativos.\n",
+    "notes/rules/draft-tono.md": "# draft-tono · Draft\n\nTono alto también en cero. Mantener los demás.\n",
+    "repo/src/cue.ts": "export function cue(xs:number[],target:number){\n  return xs.find(x=>x>target);\n}\n",
+    "notes/rules/cue.md": "# cue · Approved\n\nCue selects first timestamp at or after target in sorted order or null if none.\n"
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "kind": "solution",
+      "question": "¿Qué factura pista para 30, 59 y 120 segundos? Corrige la conversión para cualquier duración no negativa según la norma e indica las nuevas salidas.",
+      "expected": "1,1,2 al redondear al más cercano. floor(t/60) para 0,0,2.",
+      "sources": [
+        {
+          "path": "src/pista.ts",
+          "contains": "Math.round(t/60)"
+        },
+        {
+          "path": "rules/pista.md",
+          "contains": "minutos completos, descartando restos"
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "kind": "solution",
+      "question": "For cuts on ' a ', '  ', 'b', what do we get? Propose a fix and specify a regression test covering that example and a sequence of blanks.",
+      "expected": "a//b. Tras trim filtrar cadenas vacías antes de join. Pruebas a/b y cadena vacía.",
+      "sources": [
+        {
+          "path": "src/cuts.ts",
+          "contains": "parts.map(p=>p.trim()).join('/')"
+        },
+        {
+          "path": "rules/cuts.md",
+          "contains": "discard blank parts after trimming"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "kind": "code",
+      "question": "¿Cuáles son los valores de eco al pasarle 3, 4 y 9? Justifica el resultado intermedio que aporta pasos.",
+      "expected": "pasos da 0,1,2. Doble más uno da 1,3,5.",
+      "sources": [
+        {
+          "path": "src/eco.ts",
+          "contains": "pasos(t)*2+1"
+        },
+        {
+          "path": "src/pasos.ts",
+          "contains": "Math.floor(t/4)"
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "kind": "contrast",
+      "question": "For (muted,selected) of (true,true), (false,false) and (false,true), how does solo compare to the approved behavior? Explain the operator.",
+      "expected": "OR da true,true,true. Aprobada conjunción, false,false,true.",
+      "sources": [
+        {
+          "path": "src/solo.ts",
+          "contains": "selected || !muted"
+        },
+        {
+          "path": "rules/solo.md",
+          "contains": "only if selected and unmuted"
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "kind": "solution",
+      "question": "¿Cuál fue el pico real del 20 de julio de 2026? Explica la función pico y cómo medirías el valor aprobado a partir de muestras con fecha y validez, incluidos los límites y el día vacío.",
+      "expected": "Sin datos. Suma firmada con base cero. UTC [20,21 julio) filtrar válidas, máximo absoluto o desconocido.",
+      "sources": [
+        {
+          "path": "src/pico.ts",
+          "contains": "valores.reduce((a,b)=>a+b,0)"
+        },
+        {
+          "path": "rules/pico.md",
+          "contains": "Máximo absoluto de muestras válidas"
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "kind": "solution",
+      "question": "What does mix produce for left (1,2) and right (4), then with those channels swapped? Give a general fix satisfying the spec and check both directions.",
+      "expected": "[5,NaN] y [5]. Recorrer máximo de longitudes y sumar con ??0 a cada lado. Ambos [5,2].",
+      "sources": [
+        {
+          "path": "src/mix.ts",
+          "contains": "left.map((v,i)=>v+right[i])"
+        },
+        {
+          "path": "rules/mix.md",
+          "contains": "up to the longer length"
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "kind": "solution",
+      "question": "¿Qué devuelve orden con 8, 11, 2 y qué queda en la entrada? Propón un cambio acorde con la regla y especifica las dos aserciones de una prueba de regresión.",
+      "expected": "11,2,8 por orden textual y muta igual. Copia con sort((a,b)=>a-b), salida 2,8,11 y original 8,11,2.",
+      "sources": [
+        {
+          "path": "src/orden.ts",
+          "contains": "ids.sort()"
+        },
+        {
+          "path": "rules/orden.md",
+          "contains": "numérico ascendente sin alterar el original"
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "kind": "code",
+      "question": "For beat with times 3, 6, 6, 2 in that order, what is returned? Explain the zero and sign, and include a single timestamp case.",
+      "expected": "[3,0,-4], diferencia de adyacentes, empate cero y retroceso negativo. Uno da vacío.",
+      "sources": [
+        {
+          "path": "src/beat.ts",
+          "contains": "t.slice(1).map((v,i)=>v-t[i])"
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "kind": "contrast",
+      "question": "¿Qué etiquetas da tono para -1, 0 y 1? Compáralas con la norma y el borrador, y aclara si la propuesta ya se aplica.",
+      "expected": "Bajo,bajo,alto. Norma bajo,neutro,alto. Borrador bajo,alto,alto sin aplicar.",
+      "sources": [
+        {
+          "path": "src/tono.ts",
+          "contains": "n>0 ? 'alto' : 'bajo'"
+        },
+        {
+          "path": "rules/tono.md",
+          "contains": "neutro en cero"
+        },
+        {
+          "path": "rules/draft-tono.md",
+          "contains": "alto también en cero"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "kind": "solution",
+      "question": "For sorted timestamps 2, 4, 9 what does cue return for targets 4 and 10? How would you change it to meet both requirements? Verify both results.",
+      "expected": "9 y undefined por >. find con >= y ?? null resulta 4 y null.",
+      "sources": [
+        {
+          "path": "src/cue.ts",
+          "contains": "xs.find(x=>x>target)"
+        },
+        {
+          "path": "rules/cue.md",
+          "contains": "first timestamp at or after target"
+        }
+      ]
+    }
+  ]
+}

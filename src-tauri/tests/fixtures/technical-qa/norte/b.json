@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/telon.ts": "export function telon(v:number){\n  return v<5 ? 0 : Math.floor(v/5);\n}\n",
+    "notes/rules/telon.md": "# telon · Approved\n\nTelón. Un soporte por cada cinco metros iniciados, sin soportes si mide cero.\n",
+    "repo/src/seat.ts": "export function seat(rows:string[]){\n  return rows.findIndex(x=>x.includes('.'));\n}\n",
+    "notes/rules/seat.md": "# seat · Approved\n\nSeat must select first row with two adjacent dots, or -1. Zero-based rows.\n",
+    "repo/src/panel.ts": "export function panel(id:number){\n  return id%2 ? 'sur' : 'norte';\n}\n",
+    "notes/rules/panel.md": "# panel · Approved\n\nPanel sur para números pares y norte para impares.\n",
+    "repo/src/lights.ts": "export function lights(v:number[]){\n  return v.filter((x,i)=>i%2===0).map(x=>x*2);\n}\n",
+    "repo/src/aforo.ts": "export function aforo(x:number[]){\n  return x.length ? x[0] : 0;\n}\n",
+    "notes/rules/aforo.md": "# aforo · Approved\n\nAforo del día UTC. Porcentaje de sesiones llenas entre las celebradas por hora de inicio. Lleno significa asistentes iguales al cupo. Sin sesiones, sin valor.\n",
+    "repo/src/cost.ts": "import { fee } from './fee';\nexport function cost(n:number){\n  return n*(12+fee());\n}\n",
+    "repo/src/fee.ts": "export function fee(){\n  return 2;\n}\n",
+    "notes/rules/cost.md": "# cost · Approved\n\nTickets cost 12 each plus one fee per nonempty order.\n",
+    "repo/src/pases.ts": "export function pases(ids:string[]){\n  return ids.filter((x,i)=>ids.indexOf(x)===i);\n}\n",
+    "notes/rules/pases.md": "# pases · Approved\n\nPases en orden de la última aparición de cada código.\n",
+    "repo/src/sign.ts": "export function sign(elapsed:number){\n  return elapsed<=15 ? 'open' : 'late';\n}\n",
+    "notes/rules/sign.md": "# sign · Approved\n\nSign shows open strictly before minute 15, late thereafter.\n",
+    "notes/rules/draft-sign.md": "# draft-sign · Draft\n\nExtend open through minute 20 inclusive.\n",
+    "repo/src/fila.ts": "export function fila(n:number){\n  return [Math.floor((n-1)/6)+1,(n-1)%6+1];\n}\n",
+    "repo/src/roster.ts": "export function roster(xs:string[]){\n  return xs.slice(-3);\n}\n",
+    "notes/rules/roster.md": "# roster · Approved\n\nRoster lists first three nonempty strings, preserving duplicates and order.\n"
+  },
+  "cases": [
+    {
+      "id": "W01",
+      "kind": "solution",
+      "question": "¿Qué devuelve telon con 0, 3 y 11 metros? Propón una solución para todas las medidas no negativas y comprueba los resultados que marca la pauta.",
+      "expected": "0,0,2 por umbral y floor. ceil(v/5) da 0,1,3.",
+      "sources": [
+        {
+          "path": "src/telon.ts",
+          "contains": "v<5 ? 0 : Math.floor(v/5)"
+        },
+        {
+          "path": "rules/telon.md",
+          "contains": "Un soporte por cada cinco metros iniciados"
+        }
+      ]
+    },
+    {
+      "id": "W02",
+      "kind": "solution",
+      "question": "Which row does seat pick for rows '.X.', 'X..', '...'? Propose a change for the two-person rule and give two tests including a room with only single gaps.",
+      "expected": "0 por un punto. Buscar includes('..'). Aquí 1 y solo .X. da -1.",
+      "sources": [
+        {
+          "path": "src/seat.ts",
+          "contains": "rows.findIndex(x=>x.includes('.'))"
+        },
+        {
+          "path": "rules/seat.md",
+          "contains": "first row with two adjacent dots"
+        }
+      ]
+    },
+    {
+      "id": "W03",
+      "kind": "contrast",
+      "question": "¿Qué panel corresponde a las entradas 2 y 5 en código y en el acuerdo? Explica si coinciden.",
+      "expected": "2 norte,5 sur por resto falso o verdadero. Norma sur,norte. Ninguna coincide.",
+      "sources": [
+        {
+          "path": "src/panel.ts",
+          "contains": "id%2 ? 'sur' : 'norte'"
+        },
+        {
+          "path": "rules/panel.md",
+          "contains": "sur para números pares"
+        }
+      ]
+    },
+    {
+      "id": "W04",
+      "kind": "code",
+      "question": "Trace lights with values 3, 5, 0, 8, 7. Which indices contribute and what happens if the input is empty?",
+      "expected": "Índices 0,2,4. Dobles 6,0,14. Vacío da vacío.",
+      "sources": [
+        {
+          "path": "src/lights.ts",
+          "contains": "v.filter((x,i)=>i%2===0).map(x=>x*2)"
+        }
+      ]
+    },
+    {
+      "id": "W05",
+      "kind": "solution",
+      "question": "¿Se conoce el porcentaje real de aforo completo del 9 de mayo de 2026? Contrasta aforo con la definición y explica cómo calcularías el dato desde registros de funciones, incluidos límites UTC y día vacío.",
+      "expected": "Sin registros. Primero o cero. Inicio en [9,10 mayo) UTC y celebradas, 100 por llenas entre celebradas, sin base no hay dato.",
+      "sources": [
+        {
+          "path": "src/aforo.ts",
+          "contains": "x.length ? x[0] : 0"
+        },
+        {
+          "path": "rules/aforo.md",
+          "contains": "Porcentaje de sesiones llenas entre las celebradas"
+        }
+      ]
+    },
+    {
+      "id": "W06",
+      "kind": "solution",
+      "question": "What does cost charge for 0, 1 and 4 tickets? Preserve fee itself, change cost according to policy and verify those totals.",
+      "expected": "0,14,56 porque fee es dos por ticket. 12*n+(n>0?fee():0) da 0,14,50.",
+      "sources": [
+        {
+          "path": "src/cost.ts",
+          "contains": "n*(12+fee())"
+        },
+        {
+          "path": "src/fee.ts",
+          "contains": "2"
+        },
+        {
+          "path": "rules/cost.md",
+          "contains": "one fee per nonempty order"
+        }
+      ]
+    },
+    {
+      "id": "W07",
+      "kind": "solution",
+      "question": "¿Qué secuencia entrega pases al recibir A, B, A, C, B? Diseña un ajuste corto que cumpla el criterio y muestra la nueva secuencia.",
+      "expected": "A,B,C conserva primeros. Usar lastIndexOf(x)===i, da A,C,B.",
+      "sources": [
+        {
+          "path": "src/pases.ts",
+          "contains": "ids.filter((x,i)=>ids.indexOf(x)===i)"
+        },
+        {
+          "path": "rules/pases.md",
+          "contains": "orden de la última aparición"
+        }
+      ]
+    },
+    {
+      "id": "W08",
+      "kind": "contrast",
+      "question": "Which labels does sign show at minutes 15 and 17? Compare the boundary and both outputs with the approved and proposed rules.",
+      "expected": "open,late por <=15. Aprobada late,late. Propuesta open,open hasta 20.",
+      "sources": [
+        {
+          "path": "src/sign.ts",
+          "contains": "elapsed<=15 ? 'open' : 'late'"
+        },
+        {
+          "path": "rules/sign.md",
+          "contains": "strictly before minute 15"
+        },
+        {
+          "path": "rules/draft-sign.md",
+          "contains": "through minute 20 inclusive"
+        }
+      ]
+    },
+    {
+      "id": "W09",
+      "kind": "code",
+      "question": "¿Qué pares fila y asiento da fila para butacas 6, 7 y 14? Explica cómo se reinicia la numeración.",
+      "expected": "[1,6],[2,1],[3,2]. Restar uno, cociente entero y resto de seis, sumar uno.",
+      "sources": [
+        {
+          "path": "src/fila.ts",
+          "contains": "[Math.floor((n-1)/6)+1,(n-1)%6+1]"
+        }
+      ]
+    },
+    {
+      "id": "W10",
+      "kind": "solution",
+      "question": "For roster on A, empty string, A, B, C what is shown? How would you implement the documented rule, and which result should a regression test assert for this input?",
+      "expected": "A,B,C por últimos tres. Filtrar longitud>0 antes de slice(0,3), comprobar A,A,B.",
+      "sources": [
+        {
+          "path": "src/roster.ts",
+          "contains": "xs.slice(-3)"
+        },
+        {
+          "path": "rules/roster.md",
+          "contains": "first three nonempty strings"
+        }
+      ]
+    }
+  ]
+}

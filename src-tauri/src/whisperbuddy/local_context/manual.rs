@@ -359,6 +359,27 @@ pub(in crate::whisperbuddy) fn manual_hits(query: &str, hits: Vec<ContextHit>) -
         return selected;
     };
     let mut bytes = selected.iter().map(|h| h.text.len()).sum::<usize>();
+    // A single short symbol can score below five long policy notes. Keep
+    // its verified definition in a spare slot before looking for helpers.
+    if selected.iter().all(|h| h.kind == Kind::Obsidian) && asks_policy(query) {
+        let mut definitions = hits.iter().filter(|h| {
+            let Some(name) = h.relative_path.file_stem().and_then(|v| v.to_str()) else {
+                return false;
+            };
+            h.kind == Kind::Git
+                && files::is_code(&h.relative_path)
+                && name.len() >= 4
+                && h.heading.as_deref() == Some(name)
+                && query.split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|token| token.eq_ignore_ascii_case(name))
+        });
+        if let Some(hit) = definitions.next() {
+            if definitions.next().is_none() && bytes + hit.text.len() <= 5 * files::MAX_FRAGMENT_CHARS {
+                bytes += hit.text.len();
+                selected.push(hit.clone());
+            }
+        }
+    }
     let anchors: Vec<_> = [Kind::Git, Kind::Obsidian]
         .iter()
         .filter_map(|&kind| selected.iter().find(|h| h.kind == kind))

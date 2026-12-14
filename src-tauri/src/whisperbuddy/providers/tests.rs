@@ -3067,15 +3067,17 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
             {"kind":"obsidian","cite":2,"text":"PRIVATE_FIXTURE: approved","file":{"path":"fees.md","lines":[1,1]}}
         ]}),
     };
-    let model = DEFAULT_GEMINI_FLASH_MODEL;
+    let model = ALTERNATE_FLASH_LITE;
     assert!(code_answer::enabled(model, &p, &ask));
+    assert!(!code_answer::compact::eligible(model, &p));
+    assert!(code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
+    let compact = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
+    assert!(compact.get("responseJsonSchema").is_none());
+    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "MEDIUM");
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
-    let alternative = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");
-    assert_eq!(alternative["responseJsonSchema"], config["responseJsonSchema"]);
-    assert_eq!(alternative["maxOutputTokens"], 2048);
+    assert_eq!(config["maxOutputTokens"], 2048);
     let body = gemini_text_body(&p, config);
     let system = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
     assert!(system.contains("español") && system.contains("substitute inputs") && system.contains("Replay"));
@@ -3203,7 +3205,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
     question: &str,
     sources: &[Source],
     model: Option<&str>,
-) -> Option<(usize, Value)> {
+) -> Option<(usize, Value, bool)> {
     let model = model.unwrap_or(DEFAULT_GEMINI_FLASH_MODEL);
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.question = question.into();
@@ -3220,10 +3222,29 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
     if !code_answer::enabled(model, &p, &ask) {
         return None;
     }
-    code_answer::prepare(&mut p);
+    let compact = code_answer::compact::eligible(model, &p);
+    if compact { code_answer::compact::prepare(&mut p); } else { code_answer::prepare(&mut p); }
     let config = flash_answer_config(model, &p, &ask, false);
     let body = gemini_text_body(&p, config);
     let refs: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
+    let design = mode == flash_code::Mode::Design;
+    if compact {
+        assert!(body["generationConfig"].get("responseJsonSchema").is_none());
+        let rows = refs["sources"].as_array().unwrap();
+        assert_eq!(rows.len(), sources.len());
+        let render = |text: &str| code_answer::compact::render(&p, text, Some("STOP"));
+        let all: Vec<_> = (1..=rows.len()).collect();
+        let mut sample = String::new();
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row["cite"], i+1);
+            assert_eq!(row["text"], sources[i].text.chars().take(1600).collect::<String>());
+            sample.push_str(&format!("Example [cite {}]. ", i+1));
+        }
+        let shown = render(&sample).unwrap();
+        assert_eq!(citation_indices(&shown, rows.len()), all);
+        assert!(render(&format!("{sample} [cite 999]")).is_err());
+        return Some((rows.len(), body, design));
+    }
     let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
     let mut seen = std::collections::BTreeSet::new();
     let mut count = 0;
@@ -3260,7 +3281,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
             assert!(render(&answer).is_err());
         }
     }
-    Some((count, body))
+    Some((count, body, design))
 }
 
 #[test]

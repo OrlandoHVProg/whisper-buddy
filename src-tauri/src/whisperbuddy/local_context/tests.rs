@@ -2951,3 +2951,31 @@ fn manual_search_finds_translated_policy_next_to_draft() {
     assert!(hits.iter().any(|h| h.text.contains("siete días")));
     assert!(hits.iter().all(|h| !h.text.contains("Restricted")));
 }
+
+#[test]
+fn manual_search_preserves_a_named_definition_when_policy_notes_fill_the_shortlist() {
+    let (fixture, root, _) = graph_repo();
+    let index = fixture.index();
+    add(&index, Kind::Git, root, Scope::Meeting("manual".into()), true);
+    let mut definition = index.search(meeting("manual"), "retryInvoice", true, 1).unwrap().remove(0);
+    definition.relative_path = "lib/yielding.ts".into();
+    definition.heading = Some("yielding".into());
+    definition.text = "export function yielding(){return 2;}".into();
+    definition.title = "yielding".into();
+    let query = "Compare the approved policy on reported inventory trends with yielding.";
+    let mut notes: Vec<_> = (0..5).map(|i| {
+        let mut h = definition.clone();
+        h.id = format!("policy-{i}");
+        h.kind = Kind::Obsidian;
+        h.heading = None;
+        h.relative_path = format!("policy-{i}.md").into();
+        h.text = "Approved policy on reported inventory trends.".into();
+        h.title = h.text.clone();
+        h.source_id = "notes".into();
+        h
+    }).collect();
+    notes.push(definition.clone());
+    let selected = manual_hits(query,notes);
+    assert!(selected.iter().any(|h| h.id == definition.id));
+    assert!(selected.len() <= 8);
+}

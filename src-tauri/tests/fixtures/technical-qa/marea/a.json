@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/muelle.ts": "export function muelle(entrada:number,salida:number){\n  return Math.ceil((salida-entrada)/30) * 3;\n}\n",
+    "notes/rules/muelle.md": "# muelle · Approved\n\nEl coste de muelle es 3 por media hora iniciada. Los primeros diez minutos son gratuitos en cada estancia.\n",
+    "repo/src/gate.ts": "export function gate(height:number, tide:number){\n  return height + tide < 12;\n}\n",
+    "notes/rules/gate.md": "# gate · Approved\n\nPass the gate if the sum of height and tide does not exceed 12. Never pass on negative tide.\n",
+    "repo/src/canal.ts": "export function canal(ancho:number, barcos:number[]){\n  return barcos.filter(b=>b<=ancho).slice(-2);\n}\n",
+    "repo/src/horn.ts": "export function horn(wind:number,fog:boolean){\n  return wind>20 ? 2 : fog ? 1 : 0;\n}\n",
+    "notes/rules/horn.md": "# horn · Approved\n\nFor the horn, fog always means one blast. Otherwise two from wind 20 inclusive, zero below.\n",
+    "notes/rules/draft-horn.md": "# draft-horn · Draft\n\nFor the horn, three blasts in fog regardless of wind. Keep other approved cases.\n",
+    "repo/src/espera.ts": "export function espera(xs:number[]){\n  return xs.length ? Math.max(...xs) : 0;\n}\n",
+    "notes/rules/espera.md": "# espera · Approved\n\nEspera de puerto en minutos. Media de atraque menos llegada de barcos atracados en el mes UTC. Omitir simulaciones. Sin muestra queda sin dato.\n",
+    "repo/src/tag.ts": "export function tag(ids:string[]){\n  return Array.from(new Set(ids)).map(x=>x.toLowerCase());\n}\n",
+    "notes/rules/tag.md": "# tag · Approved\n\nFor tag, keep the first original spelling of each distinct identifier ignoring ASCII case, in encounter order.\n",
+    "repo/src/litros.ts": "import { cajas } from './cajas';\nexport function litros(n:number){\n  return cajas(n)*8;\n}\n",
+    "repo/src/cajas.ts": "export function cajas(n:number){\n  return Math.floor(n/3);\n}\n",
+    "notes/rules/litros.md": "# litros · Approved\n\nReserva de litros a bordo. Por cada tres personas o fracción se cargan ocho litros.\n",
+    "repo/src/buoy.ts": "export function buoy(seq:string[]){\n  return seq.findIndex((v,i)=>i>0 && v===seq[i-1]);\n}\n",
+    "repo/src/faro.ts": "export function faro(min:number){\n  return min%8<3;\n}\n",
+    "notes/rules/faro.md": "# faro · Approved\n\nFaro encendido durante los primeros cuatro minutos de cada ciclo de ocho desde cero.\n",
+    "repo/src/crew.ts": "export function crew(queue:string[],count:number){\n  return queue.splice(0,count);\n}\n",
+    "notes/rules/crew.md": "# crew · Approved\n\nCrew previews take at most count names from the front. Never modify the queue and return no names for negative counts.\n"
+  },
+  "cases": [
+    {
+      "id": "P01",
+      "kind": "solution",
+      "question": "¿Cuánto cobra muelle por estancias de 10, 31 y 41 minutos? Corrige la función para aplicar el acuerdo sin dar importes negativos y comprueba los tres casos.",
+      "expected": "3,6,6 por redondeo hacia arriba. Cobrar 3 por ceil(max(0,duración-10)/30), da 0,3,6.",
+      "sources": [
+        {
+          "path": "src/muelle.ts",
+          "contains": "Math.ceil((salida-entrada)/30)"
+        },
+        {
+          "path": "rules/muelle.md",
+          "contains": "Los primeros diez minutos son gratuitos"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "kind": "solution",
+      "question": "For height 10 with tides -1, 2 and 3, what does gate report? Propose a fix matching both parts of the gate rule and give a regression test that fails today.",
+      "expected": "True,false,false. Exigir tide>=0 y suma<=12. False,true,false. Prueba negativa o igualdad.",
+      "sources": [
+        {
+          "path": "src/gate.ts",
+          "contains": "height + tide < 12"
+        },
+        {
+          "path": "rules/gate.md",
+          "contains": "does not exceed 12"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "kind": "code",
+      "question": "¿Qué barcos elige canal con ancho 5 y anchos 2, 6, 5, 3 y 8 en orden? Explica si altera la lista original.",
+      "expected": "5 y 3. Primero filtra 2,5,3 y toma los dos últimos, no muta.",
+      "sources": [
+        {
+          "path": "src/canal.ts",
+          "contains": "filter(b=>b<=ancho).slice(-2)"
+        }
+      ]
+    },
+    {
+      "id": "P04",
+      "kind": "contrast",
+      "question": "At wind 21 in fog and 20 in clear weather, how many blasts does horn signal? Compare both cases against the signed rule and the draft.",
+      "expected": "Código 2,0 prioriza viento estricto. Aprobada 1,2. Borrador 3,2 sin aprobar.",
+      "sources": [
+        {
+          "path": "src/horn.ts",
+          "contains": "wind>20 ? 2 : fog ? 1 : 0"
+        },
+        {
+          "path": "rules/horn.md",
+          "contains": "fog always means one blast"
+        },
+        {
+          "path": "rules/draft-horn.md",
+          "contains": "three blasts in fog"
+        }
+      ]
+    },
+    {
+      "id": "P05",
+      "kind": "solution",
+      "question": "¿Cuál fue la espera media real en abril de 2026? Explica qué calcula espera, cómo medirías el valor acordado con los registros de puerto, con fechas exactas y qué informar si no hubiera casos.",
+      "expected": "Faltan registros. Código máximo o cero. Atraque UTC en [01 abril,01 mayo), sin simulaciones. Media de diferencias en minutos, vacío sin dato.",
+      "sources": [
+        {
+          "path": "src/espera.ts",
+          "contains": "Math.max(...xs) : 0"
+        },
+        {
+          "path": "rules/espera.md",
+          "contains": "Media de atraque menos llegada"
+        }
+      ]
+    },
+    {
+      "id": "P06",
+      "kind": "solution",
+      "question": "Run tag on Bay, BAY, Dock, bay. What does it return? How would you change it to honor the tag policy for arbitrary ASCII IDs and what should that example return?",
+      "expected": "bay,bay,dock,bay. Conjunto de claves minúsculas, emitir primer original Bay,Dock.",
+      "sources": [
+        {
+          "path": "src/tag.ts",
+          "contains": "Array.from(new Set(ids)).map(x=>x.toLowerCase())"
+        },
+        {
+          "path": "rules/tag.md",
+          "contains": "keep the first original spelling"
+        }
+      ]
+    },
+    {
+      "id": "P07",
+      "kind": "solution",
+      "question": "¿Cuántos litros reserva litros para 2, 3 y 7 personas? Propón un cambio local que cumpla el acuerdo sin afectar a otros consumidores de cajas y verifica los tres valores.",
+      "expected": "0,8,16 por división entera. Cambiar solo litros a ceil(n/3)*8, da 8,8,24.",
+      "sources": [
+        {
+          "path": "src/litros.ts",
+          "contains": "cajas(n)*8"
+        },
+        {
+          "path": "src/cajas.ts",
+          "contains": "Math.floor(n/3)"
+        },
+        {
+          "path": "rules/litros.md",
+          "contains": "Por cada tres personas o fracción"
+        }
+      ]
+    },
+    {
+      "id": "P08",
+      "kind": "code",
+      "question": "For buoy readings A, B, A, A, B and for A, B, A alone, which zero-based index is returned? Explain why the repeated A matters differently.",
+      "expected": "3 y -1. Primer duplicado adyacente, no cualquier repetición.",
+      "sources": [
+        {
+          "path": "src/buoy.ts",
+          "contains": "seq.findIndex((v,i)=>i>0 && v===seq[i-1])"
+        }
+      ]
+    },
+    {
+      "id": "P09",
+      "kind": "contrast",
+      "question": "¿Está encendido faro en los minutos 3, 8 y 12? Contrasta las tres salidas del programa con la decisión y explica la frontera.",
+      "expected": "Residuos 3,0,4 dan falso,verdadero,falso. Norma verdadero,verdadero,falso.",
+      "sources": [
+        {
+          "path": "src/faro.ts",
+          "contains": "min%8<3"
+        },
+        {
+          "path": "rules/faro.md",
+          "contains": "durante los primeros cuatro minutos"
+        }
+      ]
+    },
+    {
+      "id": "P10",
+      "kind": "solution",
+      "question": "For crew with queue A,B,C and count 2, what is returned and what is left in the queue? Give an implementation that also respects negative counts and show both outcomes for count 2 and -1 on fresh queues.",
+      "expected": "Devuelve A,B dejando C. slice(0,Math.max(0,count)) devuelve A,B o vacío sin mutar, cola A,B,C en ambos.",
+      "sources": [
+        {
+          "path": "src/crew.ts",
+          "contains": "queue.splice(0,count)"
+        },
+        {
+          "path": "rules/crew.md",
+          "contains": "Never modify the queue"
+        }
+      ]
+    }
+  ]
+}
