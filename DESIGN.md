@@ -23,6 +23,10 @@ El tema oscuro usa carbón para las superficies y lavanda para las selecciones, 
 
 Instrument Sans se incluye bajo SIL OFL. Las marcas de tiempo usan una fuente monoespaciada. Mantén visibles el foco de teclado, el estado de cada pista y las citas. [Estilos](src/whisperbuddy/workspace.css) · [Licencia de la fuente](docs/licenses/instrument-sans-OFL.txt).
 
+En la biblioteca, la fila de ejemplo seleccionada y su cita muestran el mismo minuto. En una llamada, las marcas de tiempo usan cifras de ancho fijo y los atajos se distinguen del nombre del botón. En el flotante, los dos paneles comparten texto de 15 px, peso 450 e interlineado 1,42. La marca de tiempo ámbar y la etiqueta de estado distinguen el texto provisional.
+
+El ajuste **Proveedor por defecto** elige el asistente de las próximas reuniones. **Configurar proveedor** permite editar otro proveedor sin cambiar esa elección. En la preparación, cada permiso indica el nombre del archivo y su posición si hay duplicados.
+
 ## Movimiento
 
 El chevrón de la biblioteca gira al plegar una reunión. El contenido de un paso de preparación o diálogo puede desplazarse hasta 4 px al abrirlo con el puntero. Una respuesta recién terminada recibe un realce de 120 ms si su tarjeta está visible. El foco, las acciones de audio y los controles nativos responden de inmediato. Se usa CSS para estas transiciones y se suprime el movimiento con la preferencia del sistema. [Interfaz](docs/interface.md).

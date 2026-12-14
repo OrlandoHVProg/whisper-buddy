@@ -21,6 +21,10 @@ The dark theme uses charcoal surfaces and lavender for selection, focus, and pri
 
 Instrument Sans is bundled under the SIL OFL. Timestamps use a monospaced font. Keep keyboard focus, track status, and citations visible. [Styles](src/whisperbuddy/workspace.css) · [Font license](docs/licenses/instrument-sans-OFL.txt).
 
+In the library, the selected example and its quote show the same timestamp. Live timestamps use tabular figures and shortcuts sit in keycaps next to the button label. The floating panes share 15 px text, weight 450 and a line height of 1.42. An amber timestamp and a status label mark provisional text.
+
+**Default provider** sets the assistant for new meetings. **Configure provider** lets you edit another provider without changing that default. Each PDF permission in setup identifies the file and its position for duplicate names.
+
 ## Motion
 
 The library chevron rotates when you collapse a meeting. When you open a setup step or dialog with the pointer, its contents can shift up to 4 px. A new answer receives a 120 ms highlight while its card is visible. Focus, audio actions, and native controls respond immediately. CSS handles these transitions and disables motion when the system's reduced motion setting is on. [Interface](docs/interface.en.md).

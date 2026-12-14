@@ -12,7 +12,7 @@ Al abrir **Actualizaciones** desde Ajustes, al volver sigues en la misma secció
 
 Puedes añadir archivos tanto en **Información** como en **Configuración**. En el segundo paso, despliega **Adjuntar documentos PDF** o **Revisar PDF**. Al añadir un archivo, la lista muestra su fila. Si hay dos archivos con el mismo nombre, fíjate en el orden de la lista y en si proceden del perfil, de una copia o de esta sesión.
 
-**Incluir en la sesión** deja que la búsqueda local consulte ese PDF del perfil. **Permitir extractos a Gemini** autoriza a enviar fragmentos de ese archivo con su nombre y número de página durante esta sesión. El contador indica cuántos PDF tienen permiso. Quitar el PDF o excluirlo revoca el permiso. Si lo vuelves a incluir, tendrás que concederlo de nuevo.
+**Incluir en la sesión** deja que la búsqueda local consulte ese PDF del perfil. **Compartir extractos con Gemini** autoriza a enviar fragmentos de ese archivo con su nombre y número de página durante esta sesión. El contador indica cuántos PDF tienen permiso. Quitar el PDF o excluirlo revoca el permiso. Si lo vuelves a incluir, tendrás que concederlo de nuevo.
 
 Con una sesión abierta, **Esta reunión** muestra el proveedor, los modelos y los permisos de Gemini. Las cifras indican cuántos elementos autorizaste, aunque todavía no se haya enviado ninguna consulta. Antes de finalizar la sesión también ves los dispositivos de audio. Si hay un cambio pendiente o una pista necesita reconexión, Ajustes abre **Audio**. Puedes volver a **Esta reunión** para ver la selección que sigue aplicada. **Asistencia** distingue el modelo de la sesión, las ediciones pendientes y el valor para reuniones nuevas.
 

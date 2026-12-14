@@ -2148,7 +2148,7 @@ export function Workspace() {
         <CaptureModelDownload className="wide" model={captureModel} available={readyModels.includes(captureModel)} download={download}
           onDownload={downloadCaptureModel} onCancelDownload={cancelCaptureDownload} />
       </>, assistant: <>
-        <label>{t("Predeterminado para nuevas reuniones", "Default for new meetings")}<select value={defaultProvider} onChange={(event) => {
+        <label>{t("Proveedor por defecto", "Default provider")}<select value={defaultProvider} onChange={(event) => {
           const next = event.target.value as ConfigurableProvider;
           setDefaultProvider(next);
           setModelProvider(next);

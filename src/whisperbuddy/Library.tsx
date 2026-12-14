@@ -12,20 +12,20 @@ export function FirstMeeting({ create, busy }: { create: () => void; busy: boole
   const excerpts = [
     {
       time: "03:13",
-      summary: t("Se acordaron 30 días.", "The agreement was 30 days."),
-      quote: t("«Acordamos conservar los datos durante 30 días.»", "“We agreed to keep the data for 30 days.”"),
+      summary: t("Se acordaron 30 días", "30 days agreed"),
+      quote: t("«Acordamos conservar los datos durante 30 días».", "“We agreed to keep the data for 30 days.”"),
     },
     {
       time: "23:00",
-      summary: t("Los 90 siguen pendientes.", "90 days is still a proposal."),
-      quote: t("«Lo de los 90 días sigue pendiente. Hay que consultarlo.»", "“The 90-day proposal is still open. We need to check.”"),
+      summary: t("Los 90 días siguen en revisión", "90 days still under review"),
+      quote: t("«Lo de los 90 días sigue pendiente. Hay que consultarlo».", "“The 90-day proposal is still open. We need to check.”"),
     },
   ];
   return <section className="first-meeting" aria-labelledby="sample-title">
     <header>
-      <h2 id="sample-title">{t("Vuelve a lo que se acordó", "Revisit what you agreed on")}</h2>
-      <p>{t("Aquí encontrarás tus reuniones. Elige un minuto del ejemplo para leer la frase original.",
-        "Your meetings will appear here. Choose a timestamp in the example to see the original words.")}</p>
+      <h2 id="sample-title">{t("¿Cuándo lo acordamos?", "When did we agree on that?")}</h2>
+      <p>{t("Tus reuniones se guardarán aquí. Elige un minuto del ejemplo para leer la cita original.",
+        "Your meetings will appear here. Pick a timestamp in the example to read the original quote.")}</p>
       <button type="button" className="primary" disabled={busy} onClick={create}>
         {t("Preparar mi primera reunión", "Set up my first meeting")} <ArrowRight size={16} aria-hidden="true"/>
       </button>
@@ -40,11 +40,11 @@ export function FirstMeeting({ create, busy }: { create: () => void; busy: boole
         </p>)}
       </div>
       <div className="sample-source" id="sample-excerpt" aria-live="polite" aria-atomic="true">
+        <div><Quote size={16} aria-hidden="true"/>{t("Proyecto Aster", "Project Aster")}<time>{excerpts[active].time}</time></div>
         <blockquote>{excerpts[active].quote}</blockquote>
-        <div><Quote size={15} aria-hidden="true"/>{t("Proyecto Aster", "Project Aster")}<time>{excerpts[active].time}</time></div>
       </div>
     </article>
-    <small>{t("Ejemplo ficticio. Funciona sin conexión y sin usar el micrófono.", "Fictional example. Works offline without using your microphone.")}</small>
+    <small>{t("Ejemplo ficticio · Sin conexión ni micrófono", "Fictional example · Offline, no microphone needed")}</small>
   </section>;
 }
 

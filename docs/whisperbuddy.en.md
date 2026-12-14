@@ -95,7 +95,7 @@ When you relaunch WhisperBuddy, use **Unlock key** once in **Settings → Assist
 
 ## Answer providers and permissions
 
-Choose **Settings → Assistant → Default for new meetings** to keep Gemini or Ollama selected. You can also save the provider and model during setup. These preferences do not grant audio or file access. Each session remembers the current model when switching providers. If Gemini is unavailable, the app keeps your choice and reports the problem.
+Choose **Settings → Assistant → Default provider** to keep Gemini or Ollama selected. You can also save the provider and model during setup. These preferences do not grant audio or file access. Each session remembers the current model when switching providers. If Gemini is unavailable, the app keeps your choice and reports the problem.
 
 Use **Settings → Assistant → Configure provider** and **Edit model** to configure your preferred provider and **Response model**. During a call, switch the current provider in **Assistant**. **Answer length** applies to typed questions, **Reply**, and Auto-Answer. Choose **Brief**, **Standard**, or **Detailed**. A standard technical proposal starts with what you can say on the call and covers how it works, when the alternative fits, and how to verify it. Choose **Detailed** for more explanation of the proposal, risks, and checks.
 

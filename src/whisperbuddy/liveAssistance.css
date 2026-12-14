@@ -5,7 +5,7 @@
   align-items: center;
   min-height: 24px;
   padding: 2px 6px;
-  gap: 5px;
+  gap: 4px;
   white-space: nowrap;
   font-size: 12px;
 }
@@ -13,7 +13,7 @@
 .live-shell .live-auto[data-blocked], .live-target[role="status"] { color: var(--warning); }
 .live-target { color: var(--muted); }
 .live-target:not(:has(time)):not([role="status"]) { position: absolute; }
-.live-target time { font-family: "SF Mono", monospace; }
+.live-target time { font-family: var(--time-font); }
 .live-shell .live-excerpt .live-provisional, .live-mode .turn-meta .status-label { font-size: 12px; }
 .workspace.live-mode:not(.compact-mode) .turn time { font-size: 12px; }
 .floating-view-controls {
@@ -51,7 +51,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  padding: 4px 14px;
+  padding: 4px 12px;
 }
 .turn-assistance time {
   margin-right: 4px;
@@ -60,7 +60,7 @@
 }
 .turn-assistance button, .suggestions .answer-history, .missed-questions button {
   min-height: 27px;
-  padding: 3px 8px;
+  padding: 4px 8px;
   background: transparent;
   color: var(--accent);
   font-size: 12px;
@@ -92,13 +92,13 @@
   .compact-mode .live-shell .live-identity { flex-basis: 69px; }
   .compact-mode .live-shell .live-tracks { gap: 2px 4px; }
   .compact-mode .live-shell .live-answer { min-width: 93px; }
-  .compact-mode .live-shell .live-view-trigger { min-width: 27px; padding-inline: 4px; }
+  .compact-mode .live-shell .live-view-trigger { min-width: 28px; padding-inline: 4px; }
 }
-.suggestions .pin-answer { min-height: 26px; padding: 3px 6px; font-size: 12px; }
+.suggestions .pin-answer { min-height: 26px; padding: 4px 6px; font-size: 12px; }
 .pinned-answers { grid-column: 1 / -1; padding-block: 8px; overflow-wrap: anywhere; }
 .pinned-answers summary { cursor: pointer; font-size: 13px; color: var(--accent); }
 .pinned-answers article { padding-block: 10px; border-top: 1px solid var(--line); }
-.pinned-answers h4, .pinned-answers p { margin-block: 5px; font-size: 13px; }
+.pinned-answers h4, .pinned-answers p { margin-block: 4px; font-size: 13px; }
 .pinned-answers h4 { color: var(--muted); font-weight: 500; }
 
 /* The clock and track indicators belong to the meeting, not to the buttons.
@@ -107,42 +107,42 @@
   --accent: #c3b1ff;
   --accent-ink: #1c1433;
   --live-rule: rgb(202 203 227 / 12%);
-  --live-panel: #1d1d24;
+  --live-panel: var(--panel);
   --live-tool: #d3d2e0;
   --live-hover: rgb(196 187 239 / 11%);
   --live-selected: rgb(195 177 255 / 14%);
   --live-stop: #ffa8a1;
 }
 .live-mode:not(.compact-mode) .live-shell {
-  padding: 14px 22px 0;
-  background: #19191f;
+  padding: 12px 24px 0;
+  background: var(--rail);
   border-color: var(--live-rule);
 }
 .live-mode:not(.compact-mode) .live-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 5px 16px;
+  gap: 4px 16px;
   padding: 0 0 12px;
   background: transparent;
   border: 0;
 }
 .live-mode:not(.compact-mode) .live-identity { gap: 10px; padding: 0; }
 .live-mode:not(.compact-mode) .live-brand { width: 23px; height: 23px; }
-.live-mode:not(.compact-mode) .live-identity h1 { font-size: 17px; letter-spacing: -.025em; }
+.live-mode:not(.compact-mode) .live-identity h1 { font-size: 17px; }
 .live-mode:not(.compact-mode) .live-tracks { grid-column: 1 / -1; gap: 4px 14px; padding: 0; }
 .live-mode:not(.compact-mode) .live-track { gap: 6px; font-size: 12px; }
 .live-mode:not(.compact-mode) .live-excerpt {
   gap: 12px;
-  padding: 5px 0;
+  padding: 4px 0;
   border-top: 1px solid var(--live-rule);
 }
 .live-mode:not(.compact-mode) .live-excerpt-text { font-size: 14px; color: var(--live-tool); }
-.live-mode .live-shell .live-clock { font-weight: 550; }
+.live-mode .live-shell .live-clock { font-weight: 500; }
 .live-mode .live-shell .live-clock svg { color: #ff887e; }
 .live-mode .live-shell .live-actions { align-items: center; flex-wrap: nowrap; gap: 4px; }
 .live-mode .live-shell :is(.live-action, .live-route, .live-auto) {
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--live-tool);
 }
@@ -159,9 +159,9 @@
 .live-mode:not(.compact-mode) .live-actions .live-action { min-height: 36px; gap: 7px; padding: 5px 10px; font-size: 13px; }
 .live-mode:not(.compact-mode) .live-actions .live-icon { min-width: 34px; padding-inline: 8px; }
 .live-mode .live-actions :is(.live-answer, .live-capture) kbd {
-  border: 0;
-  font-weight: 550;
-  padding: 0;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  font-weight: 500;
+  padding: 2px 4px;
   color: inherit;
 }
 .live-mode .live-actions .live-capture kbd { color: var(--muted); }
@@ -169,7 +169,7 @@
 .live-mode .live-shell .live-actions .live-answer {
   background: rgb(195 177 255 / var(--floating-opacity, 1));
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: 600;
   text-shadow: none;
 }
 .live-mode .live-shell .live-actions .live-answer:hover:not(:disabled) {
@@ -224,9 +224,9 @@
   border: 0;
 }
 .live-mode .turn > div:has(> time, > .turn-meta) { display: contents; }
-.live-mode .turn time { grid-column: 1; grid-row: 1; margin-inline-end: 14px; }
+.live-mode .turn time { grid-column: 1; grid-row: 1; margin-inline-end: 12px; }
 .live-mode .turn .turn-meta { grid-column: 2; grid-row: 1; min-height: 24px; }
-.live-mode .turn-meta strong { font-size: 13px; font-weight: 650; color: var(--accent); }
+.live-mode .turn-meta strong { font-size: 13px; font-weight: 600; color: var(--accent); }
 .live-mode .turn .mark-turn { grid-column: 3; grid-row: 1; margin: 0; }
 .live-mode .turn .turn-actions { grid-column: 4; grid-row: 1; gap: 0; }
 .live-mode .turn :is(.turn-action, .mark-turn:not([aria-pressed="true"])) { color: var(--muted); }
@@ -239,7 +239,7 @@
 .live-mode .assistant-pane .turn-assistance { gap: 6px; padding: 10px 20px 0; }
 .live-mode .assistant-pane .turn-assistance button { color: var(--accent); background: var(--live-selected); border: 0; }
 .live-mode .assistant-pane .turn-assistance button:hover:not(:disabled) { background: var(--live-hover); }
-.live-mode .assistant-pane .suggestions { padding: 14px 20px; }
+.live-mode .assistant-pane .suggestions { padding: 12px 20px; }
 .live-mode .assistant-pane .suggestions .suggestion:first-child {
   margin: 0;
   padding: 0 0 12px;
@@ -256,12 +256,12 @@
 .live-mode .suggestion .citations { margin-block: 12px 4px; gap: 6px; }
 .live-mode .suggestion .citations button {
   min-height: 26px;
-  padding: 3px 7px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 5px;
   background: var(--live-selected);
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .live-mode .suggestion .citations button:hover { color: var(--text); background: var(--live-hover); }
@@ -295,12 +295,12 @@
 .workspace.compact-mode .live-excerpt-text { font-size: 13px; }
 .workspace.compact-mode .live-shell .overlay-drag { background: rgb(33 33 41 / var(--floating-opacity)); }
 .workspace.compact-mode .live-shell .live-window[aria-pressed="true"]:not(:hover) { background: transparent; color: var(--live-tool); }
-.workspace.compact-mode .live-shell .live-actions kbd { font-size: 10px; font-weight: 500; letter-spacing: -.025em; }
+.workspace.compact-mode .live-shell .live-actions kbd { padding: 1px 2px; font-size: 11px; font-weight: 500; }
 .workspace.compact-mode .live-shell .live-actions .live-capture kbd { color: #bfbacb; }
 .workspace.compact-mode .live-toolbar .live-track { gap: 3px; }
-.workspace.compact-mode .live-actions .live-action { min-height: 29px; }
-.workspace.compact-mode .live-actions .live-icon { min-width: 29px; }
-.workspace.compact-mode .live-actions .live-answer { padding-inline: 9px; }
+.workspace.compact-mode .live-actions .live-action { min-height: 28px; }
+.workspace.compact-mode .live-actions .live-icon { min-width: 28px; }
+.workspace.compact-mode .live-actions .live-answer { padding-inline: 8px; }
 .workspace.compact-mode .live-actions .live-pause { margin-inline-start: 8px; }
 .workspace.compact-mode .live-actions .live-pause::before { inset-inline-start: -7px; }
 .workspace.compact-mode .panes { gap: 0; }
@@ -317,14 +317,14 @@
 .workspace.compact-mode .document-tools button {
   justify-content: flex-start;
   background: transparent;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border: 0;
   font-size: 12px;
 }
 .workspace.compact-mode .document-tools button:hover { background: var(--live-hover); }
 .workspace.compact-mode .document-tools button span { margin-inline-start: auto; }
 .workspace.compact-mode .transcript .turn { padding: 6px 10px; }
-.workspace.compact-mode .turn time { margin-inline-end: 7px; }
+.workspace.compact-mode .turn time { margin-inline-end: 8px; }
 .workspace.compact-mode .turn .turn-meta { gap: 3px 6px; }
 .workspace.compact-mode .turn .turn-meta strong { font-size: 12px; }
 .workspace.compact-mode .turn p { grid-column: 1 / -1; }
@@ -341,7 +341,7 @@
 .compact-mode .panes[data-panel="split"] .turn:has(.status-label) p { grid-row: 3; }
 .workspace.compact-mode .turn :is(.turn-action, .mark-turn) { min-width: 24px; width: 24px; min-height: 24px; }
 .workspace.compact-mode .assistant-pane .turn-assistance { padding: 4px 10px 0; }
-.workspace.compact-mode .assistant-pane .suggestions { padding: 7px 10px; }
+.workspace.compact-mode .assistant-pane .suggestions { padding: 8px 10px; }
 .workspace.compact-mode .assistant-pane .suggestions .suggestion:first-child h3 { margin-bottom: 4px; }
 .workspace.compact-mode .turn p,
 .workspace.compact-mode .assistant-pane .suggestions .suggestion:first-child .suggestion-copy p {
@@ -355,9 +355,10 @@
   .workspace.compact-mode .live-shell .live-brand { display: none; }
   .workspace.compact-mode .live-toolbar { padding-inline: 6px; }
   .workspace.compact-mode .live-shell .live-actions { gap: 2px; }
-  .workspace.compact-mode .live-actions .live-action { gap: 3px; }
+  .workspace.compact-mode .live-actions .live-action { gap: 2px; }
+  .workspace.compact-mode .live-shell .live-actions kbd { padding-inline: 1px; font-size: 10px; }
   .workspace.compact-mode .live-actions .live-answer { padding-inline: 6px; }
-  .workspace.compact-mode .live-actions .live-icon { min-width: 27px; }
+  .workspace.compact-mode .live-actions .live-icon { min-width: 28px; }
   .workspace.compact-mode .live-actions .live-pause::before { inset-inline-start: -5px; }
   .workspace.compact-mode .live-toolbar .live-tracks { padding-inline: 1px; }
 }

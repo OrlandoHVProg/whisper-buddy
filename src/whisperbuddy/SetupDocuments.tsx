@@ -90,7 +90,7 @@ export function SetupDocuments({ draft, documents, onChange, onChoosePdf, busy, 
           : t("Sin permiso para Gemini", "No Gemini access")}
       </p>
       <p id="setup-pdf-scope" className="setup-pdf-scope">
-        {t("El permiso dura esta sesión. Gemini puede recibir extractos, el nombre del archivo y el número de página.",
+        {t("Solo durante esta sesión, Gemini puede recibir extractos de los PDF que autorices, el nombre del archivo y el número de página.",
           "If you allow it, Gemini can receive excerpts, the file name and the page number for this session only.")}
       </p>
     </>}
@@ -109,15 +109,15 @@ export function SetupDocuments({ draft, documents, onChange, onChoosePdf, busy, 
         </div>
         <div className="setup-document-permissions">
           {doc.kind === "profile" && <label className="local-source-consent">
-            <input type="checkbox" checked={doc.included} aria-label={t(`Incluir ${labels[index]} en esta sesión`, `Include ${labels[index]} in this session`)}
+            <input type="checkbox" checked={doc.included} aria-label={t(`Incluir en la sesión · ${labels[index]}`, `Include in session · ${labels[index]}`)}
               onChange={event => onChange(toggleDraftDocument(draft, doc, "include", event.target.checked))} />
             {t("Incluir en la sesión", "Include in session")}
           </label>}
           {doc.included && <label className="local-source-consent">
             <input type="checkbox" checked={doc.allowed} aria-describedby="setup-pdf-scope"
-              aria-label={t(`Permitir extractos de ${labels[index]} para Gemini en esta sesión`, `Allow Gemini to use excerpts from ${labels[index]} in this session`)}
+              aria-label={t(`Compartir extractos con Gemini · ${labels[index]}`, `Share excerpts with Gemini · ${labels[index]}`)}
               onChange={event => onChange(toggleDraftDocument(draft, doc, "allow", event.target.checked))} />
-            {t("Permitir extractos a Gemini", "Allow excerpts for Gemini")}
+            {t("Compartir extractos con Gemini", "Share excerpts with Gemini")}
           </label>}
         </div>
       </li>)}

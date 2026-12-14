@@ -10,12 +10,12 @@
 .whisperdev-credit button {
   color: var(--accent);
   min-height: 32px;
-  padding: 3px 4px;
+  padding: 4px 4px;
   margin-inline: -4px;
   gap: 2px;
   border: 0;
   background: transparent;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: inherit;
 }
 .whisperdev-credit button:hover:not(:disabled), .whisperdev-credit button:focus-visible {

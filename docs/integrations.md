@@ -6,7 +6,7 @@
 
 Abre una reunión o elige su perfil y selecciona un PDF desde la app. La reunión limita el acceso a ese encuentro. El perfil permite recuperarlo en las reuniones de ese perfil. En la preparación, desmarca **Incluir en esta sesión** para excluir un PDF del perfil de las búsquedas y consultas de esa reunión. Los demás encuentros conservan acceso.
 
-Elige **Permitir extractos a Gemini en esta sesión** junto a cada PDF que Gemini pueda consultar. También puedes cambiar el permiso **Gemini** en **Fuentes y adjuntos**. Se guarda por PDF y sesión, incluso si el PDF pertenece a un perfil. Los PDF anteriores a la versión 0.1.48 y las copias nuevas empiezan como locales.
+Elige **Compartir extractos con Gemini** junto a cada PDF que Gemini pueda consultar. También puedes cambiar el permiso **Gemini** en **Fuentes y adjuntos**. Se guarda por PDF y sesión, incluso si el PDF pertenece a un perfil. Los PDF anteriores a la versión 0.1.48 y las copias nuevas empiezan como locales.
 
 PDFKit lee el texto seleccionable de cada página. Vision reconoce en el Mac el texto de los escaneos en español e inglés, incluso cuando hay un encabezado o pie digital breve. La numeración física empieza en 1. El archivo debe abrirse sin contraseña y ocupar como máximo 50 MiB y 500 páginas. Si una importación anterior perdió texto, vuelve a añadir el PDF original. Las citas guardadas conservan su versión anterior.
 
