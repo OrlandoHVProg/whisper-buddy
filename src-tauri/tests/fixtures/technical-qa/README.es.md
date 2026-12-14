@@ -22,6 +22,15 @@ python3 "$QA/prepare.py" --prepare "$OUT"
 
 Las baterías adicionales como `fresh` llevan los mismos cinco archivos, `a.json`, `b.json`, `c.json`, su propia `rubrica.md` y un manifiesto `SHA256SUMS` que cubra esos cuatro archivos. Congélalos antes de la primera ejecución.
 
+## Auditar las peticiones antes de usar Gemini
+
+La [revisión de ingeniería](../../../../docs/revision-ingenieria-gemini-2026-12-14.md) describe los límites de estas pruebas. En el entorno de desarrollo de macOS, estos comandos reconstruyen dos veces las peticiones sintéticas y prueban instrucciones, cálculos y citas sin llamar al proveedor.
+
+```sh
+python3 -B src-tauri/tests/fixtures/technical-qa/audit_requests.py --repeat
+(cd src-tauri && cargo test --locked --offline --lib technical_audit:: -- --ignored --nocapture)
+```
+
 ## Verificar las puntuaciones publicadas
 
 Ejecuta `python3 -B "$QA/score.py" --allow-incomplete` desde la raíz para cotejar el [CSV](../../../../docs/gemini-0.1.50.csv) con los casos congelados y los intervalos citados. Una respuesta truncada no supera la prueba conjunta. El programa conserva el dictamen registrado sobre el contenido y recalcula los aciertos combinados y de ingeniería exigiendo menos de 5000 ms en cada medición disponible de respuesta completa. Puedes indicar la ruta a otro CSV. Omite `--allow-incomplete` para rechazar series con filas pendientes al final. Una serie incompleta no puede superar el control.

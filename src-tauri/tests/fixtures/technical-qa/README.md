@@ -22,6 +22,15 @@ python3 "$QA/prepare.py" --prepare "$OUT"
 
 Additional suites such as `fresh` use the same five files, `a.json`, `b.json`, `c.json`, a suite-specific `rubrica.md` and a `SHA256SUMS` manifest covering those four files. Freeze them before the first run.
 
+## Audit requests before using Gemini
+
+The [engineering review in Spanish](../../../../docs/revision-ingenieria-gemini-2026-12-14.md) explains the limits of these tests. In the macOS development environment, these commands rebuild synthetic requests twice and probe instructions, calculations and citations offline.
+
+```sh
+python3 -B src-tauri/tests/fixtures/technical-qa/audit_requests.py --repeat
+(cd src-tauri && cargo test --locked --offline --lib technical_audit:: -- --ignored --nocapture)
+```
+
 ## Verify the published scores
 
 Run `python3 -B "$QA/score.py" --allow-incomplete` from the repository root to check the [CSV](../../../../docs/gemini-0.1.50.csv) against the frozen cases and cited line ranges. It keeps the recorded assessment of meaning. A truncated answer never passes the combined check. It recomputes combined and engineering passes with every available completion clock strictly below 5,000 ms. Pass a CSV path to check a different report. Omit `--allow-incomplete` to reject runs with missing trailing cases. An incomplete run cannot earn a pass.

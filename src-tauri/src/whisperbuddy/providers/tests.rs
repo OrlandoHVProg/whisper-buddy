@@ -12,6 +12,9 @@ mod mixed_source_tests;
 #[path = "flash_memory_tests.rs"]
 mod flash_memory_tests;
 
+#[path = "technical_audit.rs"]
+mod technical_audit;
+
 fn prompt_test_meeting() -> memory::Meeting {
     memory::Meeting {
         id: "meeting".into(),
