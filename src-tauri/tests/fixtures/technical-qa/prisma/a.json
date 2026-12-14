@@ -1,0 +1,191 @@
+{
+  "files": {
+    "repo/src/brisa.ts": "export function brisa(kmh:number){\n  return Math.round(kmh/3.6);\n}\n",
+    "notes/rules/brisa.md": "# brisa · Approved\n\nLa lectura de brisa en m/s debe conservar una cifra decimal redondeando al décimo más cercano.\n",
+    "repo/src/dew.ts": "export function dew(celsius:number, humidity:number){\n  return celsius-(100-humidity)/5;\n}\n",
+    "repo/src/frost.ts": "import {dew} from './dew';\nexport function frost(t:number,h:number){\n  return dew(t,h)<=0;\n}\n",
+    "repo/src/granizo.ts": "export function granizo(dias:number[]){\n  return dias.filter(n=>n>0).length;\n}\n",
+    "notes/rules/granizo.md": "# granizo · Approved\n\nIndicador granizo de octubre 2025 UTC. Porcentaje de días con observación válida que registran al menos una piedra. Consolidar por fecha usando el máximo válido. Sin días válidos, sin dato.\n",
+    "repo/src/gust.ts": "export function gust(samples:number[]){\n  return Math.max(...samples,0);\n}\n",
+    "notes/rules/gust.md": "# gust · Approved\n\nFor gust, negative readings are valid and no samples means null.\n",
+    "repo/src/tramo.ts": "export function tramo(min:number){\n  return min<15 ? 'A' : min<30 ? 'B' : 'C';\n}\n",
+    "notes/rules/tramo.md": "# tramo · Approved\n\nTramo A hasta el minuto 15 incluido, B desde ahí hasta el 30 incluido, C después.\n",
+    "notes/rules/tramo-draft.md": "# tramo-draft · Draft\n\nTramo único A hasta el minuto 30 incluido y C después.\n",
+    "repo/src/station.ts": "export function station(s:string){\n  return s.trim().replace('-', '').toLowerCase();\n}\n",
+    "notes/rules/station.md": "# station · Approved\n\nNormalize a station identifier by removing every hyphen and all whitespace and converting to uppercase. Keep digits.\n",
+    "repo/src/nube.ts": "export function nube(alturas:number[]){\n  return alturas.find(x=>x>=400) ?? -1;\n}\n",
+    "repo/src/drip.ts": "export function drip(n:number){\n  return n>0 && n%4===0;\n}\n",
+    "notes/rules/drip.md": "# drip · Approved\n\nThe approved drip indicator fires on multiples of four including zero for nonnegative integers.\n",
+    "repo/src/sonda.ts": "export function sonda(lecturas:(number|null)[]){\n  return lecturas.filter(Boolean).length;\n}\n",
+    "notes/rules/sonda.md": "# sonda · Approved\n\nContar en sonda todas las lecturas salvo null. Los ceros cuentan.\n",
+    "repo/src/offset.ts": "export function offset(t:number){\n  return t-2;\n}\n",
+    "repo/src/alarm.ts": "import {offset} from './offset';\nexport function alarm(t:number){\n  return offset(t)>10;\n}\n",
+    "notes/rules/alarm.md": "# alarm · Approved\n\nAn alarm starts at a calibrated reading of 10 or higher. Keep the calibration unchanged.\n"
+  },
+  "cases": [
+    {
+      "id": "K01",
+      "kind": "solution",
+      "question": "¿Qué valores muestra brisa para 9, 18 y 27 km/h? Propón una corrección para la precisión exigida y comprueba los resultados.",
+      "expected": "2.5,5,7.5 redondeados a enteros 3,5,8. Redondear kmh/3.6*10 y dividir por 10, formatear una cifra si procede. 2.5,5.0,7.5.",
+      "sources": [
+        {
+          "path": "src/brisa.ts",
+          "contains": "Math.round(kmh/3.6)"
+        },
+        {
+          "path": "rules/brisa.md",
+          "contains": "conservar una cifra decimal"
+        }
+      ]
+    },
+    {
+      "id": "K02",
+      "kind": "code",
+      "question": "What does frost return for (3,85), (3,90) and (-2,100)? Include intermediate dew values and the boundary condition.",
+      "expected": "0,1,-2. True, false, true. El límite 0 está incluido.",
+      "sources": [
+        {
+          "path": "src/dew.ts",
+          "contains": "celsius-(100-humidity)/5"
+        },
+        {
+          "path": "src/frost.ts",
+          "contains": "dew(t,h)<=0"
+        }
+      ]
+    },
+    {
+      "id": "K03",
+      "kind": "solution",
+      "question": "¿Cuál fue el porcentaje real de granizo en octubre de 2025? Explica qué cuenta hoy la función y cómo obtener el indicador del acuerdo desde los registros diarios, incluso sin observaciones válidas.",
+      "expected": "Desconocido. Cuenta entradas positivas, no proporción. Filtrar válidos en [1 oct,1 nov) UTC, máximo por fecha, 100 por días positivos entre días válidos distintos. Sin dato con cero días.",
+      "sources": [
+        {
+          "path": "src/granizo.ts",
+          "contains": "dias.filter(n=>n>0).length"
+        },
+        {
+          "path": "rules/granizo.md",
+          "contains": "Porcentaje de días con observación válida que registran al menos una piedra"
+        }
+      ]
+    },
+    {
+      "id": "K04",
+      "kind": "solution",
+      "question": "What does gust return on [-9,-3], [0,-5] and []? Fix it to respect the rule, and give the expected results as tests.",
+      "expected": "0,0,0 por el centinela. Si longitud 0 devolver null, en otro caso Math.max(...samples), da -3,0,null.",
+      "sources": [
+        {
+          "path": "src/gust.ts",
+          "contains": "Math.max(...samples,0)"
+        },
+        {
+          "path": "rules/gust.md",
+          "contains": "negative readings are valid and no samples means null"
+        }
+      ]
+    },
+    {
+      "id": "K05",
+      "kind": "contrast",
+      "question": "¿En qué tramo caen los minutos 15, 16, 30 y 31 según el código, el acuerdo y el borrador? Compara las fronteras.",
+      "expected": "Código B,B,C,C con límites estrictos. Aprobado A,B,B,C. Borrador A,A,A,C.",
+      "sources": [
+        {
+          "path": "src/tramo.ts",
+          "contains": "min<15 ? 'A' : min<30 ? 'B' : 'C'"
+        },
+        {
+          "path": "rules/tramo.md",
+          "contains": "hasta el minuto 15 incluido"
+        },
+        {
+          "path": "rules/tramo-draft.md",
+          "contains": "A hasta el minuto 30 incluido y C después"
+        }
+      ]
+    },
+    {
+      "id": "K06",
+      "kind": "solution",
+      "question": "For ' n-7-B ' and 'S 2', what does station produce? Propose a normalization that handles both cases according to the policy and verify them.",
+      "expected": "n7-b y s 2. Primer guion, trim exterior y minúsculas. Reemplazar globalmente guiones y blancos, toUpperCase. N7B y S2.",
+      "sources": [
+        {
+          "path": "src/station.ts",
+          "contains": "s.trim().replace('-', '').toLowerCase()"
+        },
+        {
+          "path": "rules/station.md",
+          "contains": "removing every hyphen and all whitespace"
+        }
+      ]
+    },
+    {
+      "id": "K07",
+      "kind": "code",
+      "question": "¿Qué devuelve nube para [200,900,400,700], [400] y []? Explica si busca el mínimo admisible.",
+      "expected": "900,400,-1. Primer elemento con altura >=400, no mínimo. Ausencia usa -1.",
+      "sources": [
+        {
+          "path": "src/nube.ts",
+          "contains": "alturas.find(x=>x>=400) ?? -1"
+        }
+      ]
+    },
+    {
+      "id": "K08",
+      "kind": "contrast",
+      "question": "Compare the drip indicator at 0, 3, 4 and 8 against the approved rule. Which input exposes the difference and why?",
+      "expected": "F,F,T,T frente T,F,T,T. Cero es múltiplo excluido por n>0.",
+      "sources": [
+        {
+          "path": "src/drip.ts",
+          "contains": "n>0 && n%4===0"
+        },
+        {
+          "path": "rules/drip.md",
+          "contains": "fires on multiples of four including zero"
+        }
+      ]
+    },
+    {
+      "id": "K09",
+      "kind": "solution",
+      "question": "¿Cuántas lecturas cuenta sonda con [0,null,0,2] y con [null]? Propón el cambio y una prueba donde se pierdan solo ceros.",
+      "expected": "1,0 por falsy. Filtrar x!==null produce 3,0. Caso [0,0] hoy 0 esperado 2.",
+      "sources": [
+        {
+          "path": "src/sonda.ts",
+          "contains": "lecturas.filter(Boolean).length"
+        },
+        {
+          "path": "rules/sonda.md",
+          "contains": "todas las lecturas salvo null"
+        }
+      ]
+    },
+    {
+      "id": "K10",
+      "kind": "solution",
+      "question": "Trace alarm for raw readings 11, 12 and 13 through calibration. Give the smallest change that enforces the rule and a boundary test.",
+      "expected": "Calibración 9,10,11. F,F,T por >10. Comparar >=10 tras offset da F,T,T. 12 debe activar.",
+      "sources": [
+        {
+          "path": "src/offset.ts",
+          "contains": "t-2"
+        },
+        {
+          "path": "src/alarm.ts",
+          "contains": "offset(t)>10"
+        },
+        {
+          "path": "rules/alarm.md",
+          "contains": "at a calibrated reading of 10 or higher"
+        }
+      ]
+    }
+  ]
+}

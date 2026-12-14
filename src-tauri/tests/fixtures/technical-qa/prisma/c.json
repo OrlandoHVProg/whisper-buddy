@@ -1,0 +1,181 @@
+{
+  "files": {
+    "repo/src/entrada.ts": "export function entrada(n:number){\n  return n*8-Math.floor(n/5)*8;\n}\n",
+    "notes/rules/entrada.md": "# entrada · Approved\n\nPromoción de entrada a ocho euros. El quinto visitante no paga, como máximo una entrada gratuita por grupo. Tamaños enteros no negativos.\n",
+    "repo/src/print.ts": "export function print(ids:number[]){\n  const copy=ids;\n  return copy.reverse().join('-');\n}\n",
+    "notes/rules/print.md": "# print · Approved\n\nThe print function must not change its input and should keep the reverse display.\n",
+    "repo/src/turno.ts": "export function turno(n:number){\n  return n%2===0 ? 'este' : 'oeste';\n}\n",
+    "notes/rules/turno.md": "# turno · Approved\n\nRegla vigente de turno. Los números pares van a oeste y los impares a este.\n",
+    "repo/src/bundle.ts": "export function bundle(n:number){\n  return Math.round(n/6);\n}\n",
+    "notes/rules/bundle.md": "# bundle · Approved\n\nEach bundle holds six cards. Count only complete bundles. Input is a nonnegative integer.\n",
+    "repo/src/pase.ts": "export function pase(duraciones:number[]){\n  return Math.min(...duraciones);\n}\n",
+    "notes/rules/pase.md": "# pase · Approved\n\nDuración de pase en mayo 2026 UTC. Mediana en segundos desde acceso hasta salida para visitas con acceso ese mes y salida válida. Para par promediar los dos centrales. Sin muestras, sin dato.\n",
+    "repo/src/frame.ts": "export function frame(s:string){\n  return s.split('').reverse().slice(1,3).join('');\n}\n",
+    "repo/src/base.ts": "export function base(precio:number){\n  return precio*2;\n}\n",
+    "repo/src/saldo.ts": "import {base} from './base';\nexport function saldo(p:number,bono:number){\n  return base(p-bono);\n}\n",
+    "notes/rules/saldo.md": "# saldo · Approved\n\nEl bono de saldo se descuenta una sola vez después de duplicar el precio. El total nunca baja de cero.\n",
+    "repo/src/zone.ts": "export function zone(code:string){\n  return code.includes('VIP');\n}\n",
+    "notes/rules/zone.md": "# zone · Approved\n\nA zone code must start with VIP ignoring case. No trimming.\n",
+    "repo/src/vitrina.ts": "export function vitrina(xs:string[]){\n  return [...new Set(xs)].slice(1,3);\n}\n",
+    "repo/src/entry.ts": "export function entry(age:number,adult:boolean){\n  return age>=14 || adult;\n}\n",
+    "notes/rules/entry.md": "# entry · Approved\n\nEntry is for ages 16 and up alone, or ages 10 and up accompanied. The adult flag indicates accompaniment.\n"
+  },
+  "cases": [
+    {
+      "id": "M01",
+      "kind": "solution",
+      "question": "¿Cuánto cobra entrada a grupos de 4, 5 y 11 personas? Corrige la promoción y verifica el caso en que se repite el descuento.",
+      "expected": "32,32,72 por descontar cada quinto. Descontar ocho si n>=5 una sola vez. 32,32,80.",
+      "sources": [
+        {
+          "path": "src/entrada.ts",
+          "contains": "n*8-Math.floor(n/5)*8"
+        },
+        {
+          "path": "rules/entrada.md",
+          "contains": "El quinto visitante no paga, como máximo una entrada gratuita por grupo"
+        }
+      ]
+    },
+    {
+      "id": "M02",
+      "kind": "solution",
+      "question": "What string and final input result from print on [2,3,7]? Propose a change and give a test that would catch the original problem even if the returned string matched.",
+      "expected": "7-3-2. Alias muta a 7,3,2. Copia previa o toReversed. Test cadena 7-3-2 y original 2,3,7.",
+      "sources": [
+        {
+          "path": "src/print.ts",
+          "contains": "return copy.reverse().join('-')"
+        },
+        {
+          "path": "rules/print.md",
+          "contains": "not change its input"
+        }
+      ]
+    },
+    {
+      "id": "M03",
+      "kind": "contrast",
+      "question": "¿Qué turno asignan el algoritmo y la regla vigente a los tickets 0, 1 y 8? Razona a partir del resto.",
+      "expected": "Paridad da este,oeste,este por resto cero. Regla oeste,este,oeste.",
+      "sources": [
+        {
+          "path": "src/turno.ts",
+          "contains": "n%2===0 ? 'este' : 'oeste'"
+        },
+        {
+          "path": "rules/turno.md",
+          "contains": "Los números pares van a oeste y los impares a este"
+        }
+      ]
+    },
+    {
+      "id": "M04",
+      "kind": "solution",
+      "question": "For 3, 6 and 11 cards, trace bundle and give a minimal general fix. Show all the resulting counts and a test at a rounding tie.",
+      "expected": "Round 0.5,1,1.83 da 1,1,2. floor da 0,1,1. 3 es empate y debe producir 0.",
+      "sources": [
+        {
+          "path": "src/bundle.ts",
+          "contains": "Math.round(n/6)"
+        },
+        {
+          "path": "rules/bundle.md",
+          "contains": "Count only complete bundles"
+        }
+      ]
+    },
+    {
+      "id": "M05",
+      "kind": "solution",
+      "question": "¿Cuál fue la mediana observada de duración del pase en mayo de 2026? Compara con el cálculo actual y diseña la medición para muestras pares y vacías.",
+      "expected": "Sin registros, desconocida. Mínimo y +Infinity vacío. Accesos [1 mayo,1 junio) UTC con salida válida. Ordenar diferencias en segundos, centro o media central. Vacío sin dato.",
+      "sources": [
+        {
+          "path": "src/pase.ts",
+          "contains": "Math.min(...duraciones)"
+        },
+        {
+          "path": "rules/pase.md",
+          "contains": "Mediana en segundos desde acceso hasta salida para visitas con acceso ese mes y salida válida"
+        }
+      ]
+    },
+    {
+      "id": "M06",
+      "kind": "code",
+      "question": "What does frame return for 'GALLERY' and 'AB'? Show the sequence just before the slice and which positions survive.",
+      "expected": "YRELLAG y BA. Índices 1 y 2 existentes, RE y A.",
+      "sources": [
+        {
+          "path": "src/frame.ts",
+          "contains": "s.split('').reverse().slice(1,3).join('')"
+        }
+      ]
+    },
+    {
+      "id": "M07",
+      "kind": "solution",
+      "question": "¿Cuánto da saldo para (6,2), (6,8) y (6,15)? Propón un cambio solo en saldo y comprueba los resultados, incluido el límite inferior.",
+      "expected": "8,-4,-18 por duplicar también descuento. Math.max(0,base(p)-bono) da 10,4,0.",
+      "sources": [
+        {
+          "path": "src/base.ts",
+          "contains": "precio*2"
+        },
+        {
+          "path": "src/saldo.ts",
+          "contains": "base(p-bono)"
+        },
+        {
+          "path": "rules/saldo.md",
+          "contains": "se descuenta una sola vez después de duplicar el precio"
+        }
+      ]
+    },
+    {
+      "id": "M08",
+      "kind": "contrast",
+      "question": "Compare zone with the approved rule for 'vip2', 'AVIP' and 'VIP'. What changes when both case and position matter?",
+      "expected": "F,T,T por contains sensible a mayúscula. T,F,T por prefijo insensible.",
+      "sources": [
+        {
+          "path": "src/zone.ts",
+          "contains": "code.includes('VIP')"
+        },
+        {
+          "path": "rules/zone.md",
+          "contains": "must start with VIP ignoring case"
+        }
+      ]
+    },
+    {
+      "id": "M09",
+      "kind": "code",
+      "question": "¿Qué devuelve vitrina para ['b','a','b','c','d'] y para ['x','x']? Detalla el orden justo antes del corte.",
+      "expected": "b,a,c,d y x por unicidad en orden de inserción. Índices 1,2 dan a,c y vacío.",
+      "sources": [
+        {
+          "path": "src/vitrina.ts",
+          "contains": "[...new Set(xs)].slice(1,3)"
+        }
+      ]
+    },
+    {
+      "id": "M10",
+      "kind": "solution",
+      "question": "For (9,true), (10,true), (14,false) and (16,false), what does entry return? Write a predicate implementing the rule and verify all four outcomes.",
+      "expected": "T,T,T,T por >=14 o adulto. age>=16 || (age>=10 && adult) da F,T,F,T.",
+      "sources": [
+        {
+          "path": "src/entry.ts",
+          "contains": "age>=14 || adult"
+        },
+        {
+          "path": "rules/entry.md",
+          "contains": "for ages 16 and up alone, or ages 10 and up accompanied"
+        }
+      ]
+    }
+  ]
+}

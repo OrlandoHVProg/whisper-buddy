@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/alta.ts": "export function alta(s:string){\n  return s.trim().split(' ').length;\n}\n",
+    "notes/rules/alta.md": "# alta · Approved\n\nEn alta contar grupos separados por uno o más espacios en blanco. Una línea vacía no contiene palabras.\n",
+    "repo/src/zone.ts": "export function zone(k:number){\n  return k>2 && k<6 ? 1 : 0;\n}\n",
+    "repo/src/media.ts": "export function media(min:number[]){\n  return min.reduce((a,b)=>a+b,0)/min.length;\n}\n",
+    "notes/rules/media.md": "# media · Approved\n\nLa media publicada es la mediana en minutos de llamadas atendidas por fecha de inicio UTC. Para recuento par promediar las dos centrales. Sin llamadas publicar sin dato.\n",
+    "repo/src/badge.ts": "export function badge(valid:boolean,staff:boolean,closed:boolean){\n  return valid && !closed || staff;\n}\n",
+    "notes/rules/badge.md": "# badge · Approved\n\nBadge requires valid credentials for everyone. Staff may enter after closing.\n",
+    "repo/src/mezcla.ts": "export function mezcla(a:string[],b:string[]){\n  return a.concat(b).slice(0,3);\n}\n",
+    "notes/rules/mezcla.md": "# mezcla · Approved\n\nEn mezcla asignar una plaza a cada lista por turno comenzando en a, saltar listas agotadas y parar en tres.\n",
+    "repo/src/ask.ts": "export function ask(days:number){\n  return Math.round(days/7)*4;\n}\n",
+    "notes/rules/ask.md": "# ask · Approved\n\nAsk charges four per full week plus one per extra day, capped at four extra.\n",
+    "repo/src/cola.ts": "export function cola(nombres:string[]){\n  const copia=nombres;\n  copia.pop();\n  return copia;\n}\n",
+    "repo/src/mask.ts": "export function mask(code:string){\n  return code.slice(0,2)+'**';\n}\n",
+    "notes/rules/mask.md": "# mask · Approved\n\nMask each ASCII code with one star per hidden character, showing only the last two characters. Short codes remain unchanged.\n",
+    "repo/src/grupo.ts": "export function grupo(n:number){\n  return Math.floor(n/10);\n}\n",
+    "notes/rules/grupo.md": "# grupo · Approved\n\nGrupo para fichas positivas. De 1 a 10 se asigna el grupo cero y cada diez fichas se sube uno.\n",
+    "notes/rules/draft-grupo.md": "# draft-grupo · Draft\n\nSe propone numerar los grupos desde uno con los mismos bloques de diez.\n",
+    "repo/src/totals.ts": "import { net } from './net';\nexport function totals(fees:number[]){\n  return net(fees.reduce((a,b)=>a+b,0));\n}\n",
+    "repo/src/net.ts": "export function net(fee:number){\n  return Math.max(0,fee-2);\n}\n",
+    "notes/rules/totals.md": "# totals · Approved\n\nTotals must subtract two from each fee independently with a zero floor.\n"
+  },
+  "cases": [
+    {
+      "id": "G01",
+      "kind": "solution",
+      "question": "¿Qué cuenta alta en 'sol  azul' con dos espacios internos y en una línea con solo espacios? Propón una solución para cualquier espacio en blanco y da los dos recuentos nuevos.",
+      "expected": "3,1. Coincidencias no vacías con /\\S+/g o separar por /\\s+/ y filtrar vacíos. 2,0.",
+      "sources": [
+        {
+          "path": "src/alta.ts",
+          "contains": "s.trim().split(' ').length"
+        },
+        {
+          "path": "rules/alta.md",
+          "contains": "grupos separados por uno o más espacios en blanco"
+        }
+      ]
+    },
+    {
+      "id": "G02",
+      "kind": "code",
+      "question": "Trace zone with inputs 2, 3, 5 and 6. Which interval is excluded at its endpoints?",
+      "expected": "0,1,1,0 porque solo admite (2,6).",
+      "sources": [
+        {
+          "path": "src/zone.ts",
+          "contains": "k>2 && k<6 ? 1 : 0"
+        }
+      ]
+    },
+    {
+      "id": "G03",
+      "kind": "solution",
+      "question": "¿Se conoce la mediana real de marzo de 2026? Contrasta media con el indicador y explica cómo calcularías el dato desde llamadas registradas, con límites exactos, muestras pares y caso vacío.",
+      "expected": "Faltan registros. Calcula promedio simple. Inicio en UTC del 1 marzo incluido al 1 abril excluido. Solo atendidas, ordenar, central o promedio de centrales, sin dato si ninguna.",
+      "sources": [
+        {
+          "path": "src/media.ts",
+          "contains": "min.reduce((a,b)=>a+b,0)/min.length"
+        },
+        {
+          "path": "rules/media.md",
+          "contains": "mediana en minutos de llamadas atendidas"
+        }
+      ]
+    },
+    {
+      "id": "G04",
+      "kind": "contrast",
+      "question": "For (valid,staff,closed) values (false,true,true), (true,true,true) and (true,false,true), compare badge results under the current expression and approved rule.",
+      "expected": "Precedencia AND antes de OR. T,T,F. Regla valid && (!closed || staff) produce F,T,F.",
+      "sources": [
+        {
+          "path": "src/badge.ts",
+          "contains": "valid && !closed || staff"
+        },
+        {
+          "path": "rules/badge.md",
+          "contains": "valid credentials for everyone"
+        }
+      ]
+    },
+    {
+      "id": "G05",
+      "kind": "solution",
+      "question": "¿Qué da mezcla con a=(A,B,C) y b=(X,Y)? Describe un algoritmo para cumplir la pauta sin mutar y comprueba ese caso y otro con a vacía y la misma b.",
+      "expected": "A,B,C. Recorrer con índices alternos hasta tres o fin de ambas, no consumir con shift. A,X,B y X,Y.",
+      "sources": [
+        {
+          "path": "src/mezcla.ts",
+          "contains": "a.concat(b).slice(0,3)"
+        },
+        {
+          "path": "rules/mezcla.md",
+          "contains": "una plaza a cada lista por turno"
+        }
+      ]
+    },
+    {
+      "id": "G06",
+      "kind": "solution",
+      "question": "Give ask outputs for 6, 8 and 14 days. Design a formula satisfying the billing rule for all nonnegative whole days and verify those charges.",
+      "expected": "4,4,8. floor(d/7)*4 + min(d%7,4). 4,5,8.",
+      "sources": [
+        {
+          "path": "src/ask.ts",
+          "contains": "Math.round(days/7)*4"
+        },
+        {
+          "path": "rules/ask.md",
+          "contains": "four per full week plus one per extra day, capped at four extra"
+        }
+      ]
+    },
+    {
+      "id": "G07",
+      "kind": "code",
+      "question": "¿Qué devuelve cola al recibir Ada, Bea y Paz, qué queda en la variable de entrada y qué ocurre si la lista ya estaba vacía? Explica la referencia.",
+      "expected": "Ada,Bea en ambas por alias y pop. Vacía sigue vacía.",
+      "sources": [
+        {
+          "path": "src/cola.ts",
+          "contains": "copia.pop();\n  return copia;"
+        }
+      ]
+    },
+    {
+      "id": "G08",
+      "kind": "solution",
+      "question": "What does mask produce for ABCDE and X? Propose a general expression preserving length and give exact outputs for both examples and the empty string under the rule.",
+      "expected": "AB** y X**. '*'.repeat(Math.max(0,len-2))+code.slice(-2) produce ***DE, X y cadena vacía.",
+      "sources": [
+        {
+          "path": "src/mask.ts",
+          "contains": "code.slice(0,2)+'**'"
+        },
+        {
+          "path": "rules/mask.md",
+          "contains": "one star per hidden character, showing only the last two characters"
+        }
+      ]
+    },
+    {
+      "id": "G09",
+      "kind": "contrast",
+      "question": "¿Qué valores tiene grupo para 9, 10 y 11 según la función, la regla vigente y la propuesta pendiente?",
+      "expected": "0,1,1 por floor(n/10). Norma 0,0,1 con floor((n-1)/10), borrador 1,1,2.",
+      "sources": [
+        {
+          "path": "src/grupo.ts",
+          "contains": "Math.floor(n/10)"
+        },
+        {
+          "path": "rules/grupo.md",
+          "contains": "De 1 a 10 se asigna el grupo cero"
+        },
+        {
+          "path": "rules/draft-grupo.md",
+          "contains": "numerar los grupos desde uno"
+        }
+      ]
+    },
+    {
+      "id": "G10",
+      "kind": "solution",
+      "question": "Trace totals on (1,5,6). How should we reuse net under the agreement? Provide a test with expected output for those fees and the empty list.",
+      "expected": "Suma 12 y resta 2, da 10. Aplicar net en cada término del reduce con inicio cero. 0+3+4=7 y vacío 0.",
+      "sources": [
+        {
+          "path": "src/totals.ts",
+          "contains": "net(fees.reduce((a,b)=>a+b,0))"
+        },
+        {
+          "path": "src/net.ts",
+          "contains": "Math.max(0,fee-2)"
+        },
+        {
+          "path": "rules/totals.md",
+          "contains": "subtract two from each fee independently"
+        }
+      ]
+    }
+  ]
+}

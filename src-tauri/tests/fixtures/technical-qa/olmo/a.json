@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/brazo.ts": "export function brazo(grados:number){\n  return grados%360;\n}\n",
+    "notes/rules/brazo.md": "# brazo · Approved\n\nLa orientación del brazo debe expresarse en el rango de 0 incluido a 360 excluido incluso para giros negativos.\n",
+    "repo/src/tray.ts": "export function tray(cells:string[]){\n  const i=cells.indexOf('free');\n  cells[i]='seed';\n  return i;\n}\n",
+    "notes/rules/tray.md": "# tray · Approved\n\nPlant the first free cell in tray. If full, return -1 without adding any property.\n",
+    "repo/src/cinta.ts": "export function cinta(n:number){\n  return Array.from({length:n},(_,i)=>(i+2)%3);\n}\n",
+    "repo/src/bay.ts": "export function bay(mass:number,fragile:boolean){\n  return mass>=8 ? 'floor' : fragile ? 'pad' : 'rack';\n}\n",
+    "notes/rules/bay.md": "# bay · Approved\n\nBay uses pad first for fragile stock. Nonfragile stock up to eight goes on rack, heavier on floor.\n",
+    "notes/rules/draft-bay.md": "# draft-bay · Draft\n\nBay proposal. All items from eight inclusive go on floor. Otherwise follow approved routing.\n",
+    "repo/src/regar.ts": "import { litros } from './litros';\nexport function regar(n:number){\n  return litros(n)+4;\n}\n",
+    "repo/src/litros.ts": "export function litros(n:number){\n  return n*3;\n}\n",
+    "notes/rules/regar.md": "# regar · Approved\n\nEn regar se reservan cuatro litros adicionales solo si se riega al menos una planta.\n",
+    "repo/src/loss.ts": "export function loss(dead:number,total:number){\n  return total ? dead/total : 0;\n}\n",
+    "notes/rules/loss.md": "# loss · Approved\n\nLoss is percent of seedlings planted in the UTC month that died within seven days of planting. Exclude controls. Empty cohort is not measured.\n",
+    "repo/src/riego.ts": "export function riego(v:number[]){\n  return v.reduce((m,x)=>x>m?x:m,0);\n}\n",
+    "notes/rules/riego.md": "# riego · Approved\n\nRiego indica el mayor cambio firmado registrado, o null sin lecturas.\n",
+    "repo/src/kit.ts": "export function kit(ids:string[]){\n  return ids.flatMap(x=>x==='pair' ? [x,x] : x==='skip' ? [] : [x]);\n}\n",
+    "repo/src/limite.ts": "export function limite(n:number){\n  return n<0 || n>90;\n}\n",
+    "notes/rules/limite.md": "# limite · Approved\n\nLa alarma de limite indica fuera de rango desde 90 inclusive o por debajo de cero.\n",
+    "repo/src/batch.ts": "export function batch(xs:string[]){\n  return xs.map(x=>x.trim()).sort();\n}\n",
+    "notes/rules/batch.md": "# batch · Approved\n\nBatch names must be trimmed, kept in original order and deduplicated after trimming.\n"
+  },
+  "cases": [
+    {
+      "id": "F01",
+      "kind": "solution",
+      "question": "¿Qué devuelve brazo para -450, 0 y 721 grados? Propón una expresión general que cumpla la decisión y verifica las tres orientaciones.",
+      "expected": "-90,0,1. Normalizar el resto con ((g%360)+360)%360 para 270,0,1.",
+      "sources": [
+        {
+          "path": "src/brazo.ts",
+          "contains": "grados%360"
+        },
+        {
+          "path": "rules/brazo.md",
+          "contains": "en el rango de 0 incluido a 360 excluido"
+        }
+      ]
+    },
+    {
+      "id": "F02",
+      "kind": "solution",
+      "question": "What does tray return on a full two-cell tray and what property does the array acquire? Propose a fix and a regression assertion that would catch this even though length stays the same.",
+      "expected": "indexOf da -1, devuelve -1 tras escribir seed en la propiedad '-1'. Guardar con i>=0 y probar ausencia de la clave propia -1 con dos celdas ocupadas.",
+      "sources": [
+        {
+          "path": "src/tray.ts",
+          "contains": "cells[i]='seed';\n  return i;"
+        },
+        {
+          "path": "rules/tray.md",
+          "contains": "If full, return -1 without adding any property"
+        }
+      ]
+    },
+    {
+      "id": "F03",
+      "kind": "code",
+      "question": "¿Qué secuencia entrega cinta si le paso 5 y si le paso 0? Explica cuándo vuelve al primer color.",
+      "expected": "2,0,1,2,0 y vacío. i+2 módulo tres vuelve a 2 en i=3.",
+      "sources": [
+        {
+          "path": "src/cinta.ts",
+          "contains": "Array.from({length:n},(_,i)=>(i+2)%3)"
+        }
+      ]
+    },
+    {
+      "id": "F04",
+      "kind": "contrast",
+      "question": "Compare bay for (8,true), (8,false) and (9,true) under code, approved routing and the draft. Which rule does the program implement?",
+      "expected": "Código floor,floor,floor. Vigente pad,rack,pad. Borrador floor,floor,floor, coincide con el código.",
+      "sources": [
+        {
+          "path": "src/bay.ts",
+          "contains": "mass>=8 ? 'floor' : fragile ? 'pad' : 'rack'"
+        },
+        {
+          "path": "rules/bay.md",
+          "contains": "pad first for fragile stock"
+        },
+        {
+          "path": "rules/draft-bay.md",
+          "contains": "All items from eight inclusive go on floor"
+        }
+      ]
+    },
+    {
+      "id": "F05",
+      "kind": "solution",
+      "question": "¿Qué calcula regar para 0 y 5 plantas? Propón un cambio en el llamador sin modificar litros y comprueba los dos resultados según la norma.",
+      "expected": "4 y 19. Base 3n. Sumar n>0?4:0 en regar, da 0 y 19.",
+      "sources": [
+        {
+          "path": "src/regar.ts",
+          "contains": "litros(n)+4"
+        },
+        {
+          "path": "src/litros.ts",
+          "contains": "n*3"
+        },
+        {
+          "path": "rules/regar.md",
+          "contains": "cuatro litros adicionales solo si se riega al menos una planta"
+        }
+      ]
+    },
+    {
+      "id": "F06",
+      "kind": "solution",
+      "question": "Can we state the actual loss rate for March 2026? Explain loss and give a reproducible procedure using planting and death logs, both UTC boundaries, the observation window and the empty case.",
+      "expected": "No hay registros. Código fracción o cero. Plantadas no control del 1 marzo incluido al 1 abril excluido, observar muertes en siete días por planta, multiplicar fracción por cien, vacío sin dato.",
+      "sources": [
+        {
+          "path": "src/loss.ts",
+          "contains": "total ? dead/total : 0"
+        },
+        {
+          "path": "rules/loss.md",
+          "contains": "percent of seedlings planted in the UTC month that died within seven days"
+        }
+      ]
+    },
+    {
+      "id": "F07",
+      "kind": "solution",
+      "question": "¿Qué indica riego con -6, -2, -8 y con la lista vacía? Diseña una solución que funcione también para todos negativos y especifica las dos aserciones.",
+      "expected": "Actual cero ambas por semilla cero. Si vacío null, si no reducir máximo desde el primer dato. -2 y null.",
+      "sources": [
+        {
+          "path": "src/riego.ts",
+          "contains": "v.reduce((m,x)=>x>m?x:m,0)"
+        },
+        {
+          "path": "rules/riego.md",
+          "contains": "el mayor cambio firmado"
+        }
+      ]
+    },
+    {
+      "id": "F08",
+      "kind": "code",
+      "question": "Trace kit on single, pair, skip, pair. Why is the result a flat list, and how long is it?",
+      "expected": "single y cuatro pair, longitud cinco. flatMap aplana un nivel, duplica pair y omite skip.",
+      "sources": [
+        {
+          "path": "src/kit.ts",
+          "contains": "ids.flatMap(x=>x==='pair' ? [x,x] : x==='skip' ? [] : [x])"
+        }
+      ]
+    },
+    {
+      "id": "F09",
+      "kind": "contrast",
+      "question": "¿Qué alarmas da limite con -1, 0 y 90? Contrasta las salidas con la regla aprobada.",
+      "expected": "T,F,F con <0 o >90. Norma T,F,T por >=90.",
+      "sources": [
+        {
+          "path": "src/limite.ts",
+          "contains": "n<0 || n>90"
+        },
+        {
+          "path": "rules/limite.md",
+          "contains": "desde 90 inclusive o por debajo de cero"
+        }
+      ]
+    },
+    {
+      "id": "F10",
+      "kind": "solution",
+      "question": "For names ' z ', 'a', 'z', what does batch produce? Propose a fix following the rule and give a concrete test also checking the argument stays intact.",
+      "expected": "a,z,z por ordenar tras trim. Set del map recortado sin ordenar. Salida z,a y entrada con espacios intacta.",
+      "sources": [
+        {
+          "path": "src/batch.ts",
+          "contains": "xs.map(x=>x.trim()).sort()"
+        },
+        {
+          "path": "rules/batch.md",
+          "contains": "kept in original order and deduplicated after trimming"
+        }
+      ]
+    }
+  ]
+}

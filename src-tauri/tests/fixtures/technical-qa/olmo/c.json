@@ -1,0 +1,181 @@
+{
+  "files": {
+    "repo/src/margen.ts": "export function margen(ancho:number){\n  return ancho - Math.ceil(ancho/3);\n}\n",
+    "repo/src/mark.ts": "export function mark(s:string){\n  return s.split(':')[1];\n}\n",
+    "notes/rules/mark.md": "# mark · Approved\n\nMark text is everything after the first colon, including later colons. Without a colon return the whole string.\n",
+    "repo/src/ficha.ts": "export function ficha(x:number,activo:boolean){\n  return activo ? x*2 : x;\n}\n",
+    "notes/rules/ficha.md": "# ficha · Approved\n\nPara ficha duplicar solo los valores positivos activos. Conservar el resto.\n",
+    "repo/src/page.ts": "export function page(count:number){\n  return Math.ceil(count/9);\n}\n",
+    "notes/rules/page.md": "# page · Approved\n\nPage grid holds eight items per page, no empty trailing page.\n",
+    "notes/rules/draft-page.md": "# draft-page · Draft\n\nChange page grid to ten items per page with the same rounding.\n",
+    "repo/src/saldo.ts": "export function saldo(xs:number[]){\n  return xs.reduce((a,b)=>Math.max(0,a+b),0);\n}\n",
+    "notes/rules/saldo.md": "# saldo · Approved\n\nSaldo. Aplicar el mínimo de cero solo al total final.\n",
+    "repo/src/flip.ts": "export function flip(text:string){\n  return text.split('').reverse().join('');\n}\n",
+    "notes/rules/flip.md": "# flip · Approved\n\nFlip reverses the order of words only, keeping characters intact. Words separated by one space.\n",
+    "repo/src/ciclo.ts": "export function ciclo(n:number){\n  return n%3===0 ? 'cambio' : 'igual';\n}\n",
+    "notes/rules/ciclo.md": "# ciclo · Approved\n\nCiclo. Cambio cada tercer paso positivo. El cero es igual.\n",
+    "repo/src/dwell.ts": "export function dwell(xs:number[]){\n  return xs.length ? xs[xs.length-1] : 0;\n}\n",
+    "notes/rules/dwell.md": "# dwell · Approved\n\nDwell is mean duration in seconds of completed, non-demo visits ending on the UTC day. Empty means unavailable.\n",
+    "repo/src/ordenar.ts": "export function ordenar(a:number[]){\n  return a.slice().sort((x,y)=>y-x).slice(1,3);\n}\n",
+    "repo/src/clock.ts": "export function clock(n:number){\n  return String(n%24)+':00';\n}\n",
+    "notes/rules/clock.md": "# clock · Approved\n\nClock displays two digits for the hour in a 24-hour day, wrapping nonnegative integer hours.\n"
+  },
+  "cases": [
+    {
+      "id": "H01",
+      "kind": "code",
+      "question": "¿Qué espacio deja margen con 10, 11 y 12 columnas? Indica el ancho reservado y el libre.",
+      "expected": "Reserva 4 en los tres casos. Libres 6,7,8.",
+      "sources": [
+        {
+          "path": "src/margen.ts",
+          "contains": "ancho - Math.ceil(ancho/3)"
+        }
+      ]
+    },
+    {
+      "id": "H02",
+      "kind": "solution",
+      "question": "For mark on 'p:a:b', 'plain' and 'x:', what comes back? Give a minimal general correction implementing the note and verify each input.",
+      "expected": "a,undefined y vacío por segundo campo. slice(s.indexOf(':')+1) produce a:b,plain y vacío.",
+      "sources": [
+        {
+          "path": "src/mark.ts",
+          "contains": "s.split(':')[1]"
+        },
+        {
+          "path": "rules/mark.md",
+          "contains": "everything after the first colon"
+        }
+      ]
+    },
+    {
+      "id": "H03",
+      "kind": "solution",
+      "question": "¿Qué devuelve ficha con (-3,true), (4,true) y (4,false)? Ajusta la condición según la nota y especifica una prueba de regresión con un negativo.",
+      "expected": "-6,8,4. activo && x>0 para -3,8,4. Probar -3 activo queda -3.",
+      "sources": [
+        {
+          "path": "src/ficha.ts",
+          "contains": "activo ? x*2 : x"
+        },
+        {
+          "path": "rules/ficha.md",
+          "contains": "duplicar solo los valores positivos activos"
+        }
+      ]
+    },
+    {
+      "id": "H04",
+      "kind": "contrast",
+      "question": "For page counts with 9 and 17 items, compare what is generated with the agreed layout and draft. Is either policy implemented?",
+      "expected": "Código techo entre nueve da 1,2. Acordado 2,3. Borrador 1,2 en estos ejemplos pero usa divisor diez. Ninguno en general.",
+      "sources": [
+        {
+          "path": "src/page.ts",
+          "contains": "Math.ceil(count/9)"
+        },
+        {
+          "path": "rules/page.md",
+          "contains": "eight items per page"
+        },
+        {
+          "path": "rules/draft-page.md",
+          "contains": "ten items per page"
+        }
+      ]
+    },
+    {
+      "id": "H05",
+      "kind": "solution",
+      "question": "¿Cuánto da saldo al pasar -5, 2 y 4 en ese orden? Traza los acumulados y propón una solución general que respete el acuerdo, con resultados del ejemplo y de la lista vacía.",
+      "expected": "0,2,6 por suelo en cada paso. Sumar desde cero y máximo al final. Total 1, vacío 0.",
+      "sources": [
+        {
+          "path": "src/saldo.ts",
+          "contains": "xs.reduce((a,b)=>Math.max(0,a+b),0)"
+        },
+        {
+          "path": "rules/saldo.md",
+          "contains": "Aplicar el mínimo de cero solo al total final"
+        }
+      ]
+    },
+    {
+      "id": "H06",
+      "kind": "solution",
+      "question": "What does flip('map sea') return? How would you change it to follow the word rule? Include an assertion for this example and a single word.",
+      "expected": "aes pam al invertir caracteres. split por espacio, reverse y join con espacio. sea map y palabra intacta.",
+      "sources": [
+        {
+          "path": "src/flip.ts",
+          "contains": "text.split('').reverse().join('')"
+        },
+        {
+          "path": "rules/flip.md",
+          "contains": "the order of words only"
+        }
+      ]
+    },
+    {
+      "id": "H07",
+      "kind": "contrast",
+      "question": "¿Qué señala ciclo para 0, 3 y 4 y qué indica la pauta aprobada para cada uno? Explica la diferencia.",
+      "expected": "cambio,cambio,igual por residuo cero. Norma igual,cambio,igual.",
+      "sources": [
+        {
+          "path": "src/ciclo.ts",
+          "contains": "n%3===0 ? 'cambio' : 'igual'"
+        },
+        {
+          "path": "rules/ciclo.md",
+          "contains": "Cambio cada tercer paso positivo"
+        }
+      ]
+    },
+    {
+      "id": "H08",
+      "kind": "solution",
+      "question": "What was actual dwell on 4 June 2026? Contrast dwell with the policy and describe how to measure it from visit records with time boundaries and empty-day handling.",
+      "expected": "Faltan visitas. Devuelve último valor o cero. Completadas no demo con fin en [4,5 junio) UTC. Promedio fin menos inicio en segundos, vacío no disponible.",
+      "sources": [
+        {
+          "path": "src/dwell.ts",
+          "contains": "xs.length ? xs[xs.length-1] : 0"
+        },
+        {
+          "path": "rules/dwell.md",
+          "contains": "mean duration in seconds of completed, non-demo visits"
+        }
+      ]
+    },
+    {
+      "id": "H09",
+      "kind": "code",
+      "question": "¿Qué devuelve ordenar al recibir 2, 7, 7, 1 y 4? Explica si conserva el duplicado y qué ocurre con la entrada.",
+      "expected": "Copia ordenada 7,7,4,2,1. No deduplica. Segundo y tercero 7,4. Entrada intacta.",
+      "sources": [
+        {
+          "path": "src/ordenar.ts",
+          "contains": "a.slice().sort((x,y)=>y-x).slice(1,3)"
+        }
+      ]
+    },
+    {
+      "id": "H10",
+      "kind": "solution",
+      "question": "What strings does clock generate for 0, 9 and 25? Suggest a correction retaining wrapping and give the expected strings including leading zeros.",
+      "expected": "0:00,9:00,1:00. padStart(2,'0') antes de concatenar da 00:00,09:00,01:00.",
+      "sources": [
+        {
+          "path": "src/clock.ts",
+          "contains": "String(n%24)+':00'"
+        },
+        {
+          "path": "rules/clock.md",
+          "contains": "two digits for the hour"
+        }
+      ]
+    }
+  ]
+}

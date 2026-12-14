@@ -1,0 +1,186 @@
+{
+  "files": {
+    "repo/src/anden.ts": "export function anden(via:number){\n  return 'V'+String(via).slice(-2);\n}\n",
+    "notes/rules/anden.md": "# anden · Approved\n\nEl código de andén lleva un mínimo de dos dígitos sin truncar vías de tres cifras. Prefijo V.\n",
+    "repo/src/lead.ts": "export function lead(dep:number,now:number){\n  return dep-now;\n}\n",
+    "repo/src/board.ts": "import {lead} from './lead';\nexport function board(dep:number,now:number){\n  return lead(dep,now)<=5;\n}\n",
+    "notes/rules/board.md": "# board · Approved\n\nBoarding is open from five minutes before departure until, but excluding, departure. Times are minutes in the same day.\n",
+    "repo/src/filas.ts": "export function filas(xs:number[]){\n  return xs.slice(-3,-1).reverse();\n}\n",
+    "repo/src/seats.ts": "export function seats(s:string[]){\n  return s.every(k=>k==='free');\n}\n",
+    "notes/rules/seats.md": "# seats · Approved\n\nAdvertise seats when there is at least one free place.\n",
+    "repo/src/tarifa.ts": "export function tarifa(edad:number){\n  return edad<6 ? 0 : edad<18 ? 4 : 9;\n}\n",
+    "notes/rules/tarifa.md": "# tarifa · Approved\n\nTarifa de menores gratis hasta los seis años inclusive. De siete a dieciocho inclusive pagar cuatro. Mayores pagar nueve.\n",
+    "repo/src/shift.ts": "export function shift(xs:string[],k:number){\n  return xs.slice(k).concat(xs.slice(0,k));\n}\n",
+    "notes/rules/shift.md": "# shift · Approved\n\nShift rotates left for any nonnegative integer k, cycling past the length. An empty input remains empty.\n",
+    "repo/src/sello.ts": "export function sello(zona:string){\n  return zona.trim().toUpperCase().startsWith('Z');\n}\n",
+    "repo/src/delay.ts": "export function delay(values:number[]){\n  return values.reduce((sum,n)=>sum+n,0);\n}\n",
+    "notes/rules/delay.md": "# delay · Approved\n\nJune 2026 UTC delay indicator. Mean positive part of actual minus scheduled arrival in minutes over all completed trips with scheduled arrival in the month. Empty cohort means unavailable.\n",
+    "repo/src/zona.ts": "export function zona(distancia:number){\n  return Math.ceil(distancia/10);\n}\n",
+    "notes/rules/zona.md": "# zona · Approved\n\nLa zona mínima es uno aun a distancia cero. Después una zona por cada diez kilómetros iniciados.\n",
+    "notes/rules/zona-draft.md": "# zona-draft · Draft\n\nBorrador de zona con tramos de cinco kilómetros iniciados y mínimo uno.\n",
+    "repo/src/tags.ts": "export function tags(s:string){\n  return s.split(',').map(x=>x.trim()).filter(x=>x);\n}\n",
+    "notes/rules/tags.md": "# tags · Approved\n\nA tags list must keep only the last occurrence of each identical trimmed tag in last-occurrence order and discard blank tags.\n"
+  },
+  "cases": [
+    {
+      "id": "L01",
+      "kind": "solution",
+      "question": "¿Qué códigos produce anden con 3, 21 y 105? Propón una solución que respete los anchos y da las tres salidas correctas.",
+      "expected": "V3,V21,V05 por slice. 'V'+String(via).padStart(2,'0') da V03,V21,V105.",
+      "sources": [
+        {
+          "path": "src/anden.ts",
+          "contains": "'V'+String(via).slice(-2)"
+        },
+        {
+          "path": "rules/anden.md",
+          "contains": "lleva un mínimo de dos dígitos sin truncar"
+        }
+      ]
+    },
+    {
+      "id": "L02",
+      "kind": "solution",
+      "question": "Given a departure at minute 100, trace board at minutes 94, 95, 100 and 101. How should the predicate change? Provide tests for both edges.",
+      "expected": "Deltas 6,5,0,-1. False,true,true,true. Exigir lead>0 y <=5. False,true,false,false. 95 abre y 100 cerrado.",
+      "sources": [
+        {
+          "path": "src/lead.ts",
+          "contains": "dep-now"
+        },
+        {
+          "path": "src/board.ts",
+          "contains": "lead(dep,now)<=5"
+        },
+        {
+          "path": "rules/board.md",
+          "contains": "from five minutes before departure until, but excluding, departure"
+        }
+      ]
+    },
+    {
+      "id": "L03",
+      "kind": "code",
+      "question": "¿Qué devuelve filas con [2,4,6,8,10] y con [3]? Explica qué índices toma y el efecto sobre los originales.",
+      "expected": "[8,6] por índices 2 y 3 en orden invertido. Para uno límites 0 y 0 dan vacío. Reverse actúa sobre copia.",
+      "sources": [
+        {
+          "path": "src/filas.ts",
+          "contains": "xs.slice(-3,-1).reverse()"
+        }
+      ]
+    },
+    {
+      "id": "L04",
+      "kind": "contrast",
+      "question": "Compare seats against the requirement on [], ['free','sold'] and ['free']. Explain the empty case.",
+      "expected": "T,F,T por every, condición vacuamente cierta en vacío. Aprobado F,T,T por existencia.",
+      "sources": [
+        {
+          "path": "src/seats.ts",
+          "contains": "s.every(k=>k==='free')"
+        },
+        {
+          "path": "rules/seats.md",
+          "contains": "there is at least one free place"
+        }
+      ]
+    },
+    {
+      "id": "L05",
+      "kind": "solution",
+      "question": "¿Qué cobra tarifa a los 6, 7, 18 y 19 años? Ajusta los límites al acuerdo y muestra con esos casos que quedan cubiertas ambas transiciones.",
+      "expected": "4,4,9,9 con comparaciones estrictas. <=6 gratis, <=18 cuatro y resto nueve. 0,4,4,9.",
+      "sources": [
+        {
+          "path": "src/tarifa.ts",
+          "contains": "edad<6 ? 0 : edad<18 ? 4 : 9"
+        },
+        {
+          "path": "rules/tarifa.md",
+          "contains": "gratis hasta los seis años inclusive"
+        }
+      ]
+    },
+    {
+      "id": "L06",
+      "kind": "solution",
+      "question": "What does shift do to ['p','q','r'] with k=4? Fix the rotation without mutating the input. Verify that case, k=3 and an empty array.",
+      "expected": "Con 4 slice vacío + original da p,q,r. Para vacío retornar vacío. Usar k mod length. 4 da q,r,p, 3 da p,q,r. Nueva matriz sin mutar.",
+      "sources": [
+        {
+          "path": "src/shift.ts",
+          "contains": "xs.slice(k).concat(xs.slice(0,k))"
+        },
+        {
+          "path": "rules/shift.md",
+          "contains": "for any nonnegative integer k, cycling past the length"
+        }
+      ]
+    },
+    {
+      "id": "L07",
+      "kind": "code",
+      "question": "¿Qué devuelve sello con ' z9 ', 'az' y ' Z '? Explica el orden de las operaciones y si valida los dígitos.",
+      "expected": "T,F,T por trim, mayúsculas y prefijo Z. No valida dígitos.",
+      "sources": [
+        {
+          "path": "src/sello.ts",
+          "contains": "zona.trim().toUpperCase().startsWith('Z')"
+        }
+      ]
+    },
+    {
+      "id": "L08",
+      "kind": "solution",
+      "question": "What was the observed delay indicator in June 2026? Explain what delay computes today and design a reproducible calculation covering early arrivals and no completed trips.",
+      "expected": "Sin datos. Suma con inicial 0. Llegada programada [1 junio,1 julio) UTC, viajes completados. Sumar max(0,real-programada) en minutos sobre todos, dividir por su número. Sin dato con cero viajes.",
+      "sources": [
+        {
+          "path": "src/delay.ts",
+          "contains": "values.reduce((sum,n)=>sum+n,0)"
+        },
+        {
+          "path": "rules/delay.md",
+          "contains": "Mean positive part of actual minus scheduled arrival in minutes over all completed trips"
+        }
+      ]
+    },
+    {
+      "id": "L09",
+      "kind": "contrast",
+      "question": "¿Qué zona corresponde a 0, 10 y 11 km según la función, la regla vigente y la propuesta pendiente? Explica las diferencias.",
+      "expected": "Código 0,1,2. Aprobado 1,1,2. Borrador 1,2,3. Mínimo uno y cambio de tamaño.",
+      "sources": [
+        {
+          "path": "src/zona.ts",
+          "contains": "Math.ceil(distancia/10)"
+        },
+        {
+          "path": "rules/zona.md",
+          "contains": "uno aun a distancia cero"
+        },
+        {
+          "path": "rules/zona-draft.md",
+          "contains": "tramos de cinco kilómetros iniciados"
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "kind": "solution",
+      "question": "What does tags return for 'a, b, a, ,c,b'? Propose a way to enforce the policy and verify the resulting order and the blank-only case.",
+      "expected": "a,b,a,c,b actual. Filtrar si lastIndexOf coincide con índice o invertir, Set e invertir. a,c,b. Solo blancos vacío.",
+      "sources": [
+        {
+          "path": "src/tags.ts",
+          "contains": "s.split(',').map(x=>x.trim()).filter(x=>x)"
+        },
+        {
+          "path": "rules/tags.md",
+          "contains": "keep only the last occurrence of each identical trimmed tag in last-occurrence order"
+        }
+      ]
+    }
+  ]
+}
