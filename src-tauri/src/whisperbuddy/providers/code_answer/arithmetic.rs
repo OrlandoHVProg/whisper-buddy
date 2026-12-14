@@ -519,56 +519,116 @@ fn input_rows(q: &str, name: &str, arity: usize) -> Option<Vec<Vec<i64>>> {
     }
 }
 
-// These are conditional examples, not evidence that the author intended
-// a given argument. Keep them separate from literal calls.
+// Bind the list to a declaration before checking whether we can evaluate it.
+// A failed evaluation of the caller never makes its inputs the callee's.
 pub(super) fn add_series(evidence: &mut Value) {
-    let Some(q) = evidence["question"].as_str().map(str::to_owned) else {
+    let Some(q) = evidence["question"].as_str() else {
         return;
     };
-    let Some(src) = evidence["sources"].as_array_mut() else {
+    let Some(src) = evidence["sources"].as_array() else {
         return;
     };
-    let names = src
+    let named = |text: &str, name: &str| {
+        text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+            .any(|w| w == name)
+    };
+    let declarations: Vec<_> = src
         .iter()
         .filter(|s| s["kind"] == "git")
         .filter_map(|s| s["text"].as_str())
         .flat_map(declared_names)
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    let mut candidates = Vec::new();
-    for (index, s) in src.iter().enumerate().filter(|(_, s)| s["kind"] == "git") {
-        let Some((name, params, body)) = function(s) else {
-            continue;
-        };
-        if s.get("checked_examples").is_some()
-            || names.iter().filter(|n| n.as_str() == name).count() != 1
-        {
-            continue;
-        }
-        let Some(inputs) = input_rows(&q, name, params.len()) else {
-            continue;
-        };
-        let values = inputs
-            .into_iter()
+        .collect();
+    let unique = |name: &str| declarations.iter().filter(|&&n| n == name).count() == 1;
+    let prefix = q
+        .split_once(|c: char| c.is_ascii_digit())
+        .map_or(q, |(s, _)| s);
+    let before: Vec<_> = declarations
+        .iter()
+        .filter(|&&name| named(prefix, name))
+        .collect();
+    let mut subjects = declarations
+        .iter()
+        .copied()
+        .filter(|name| named(if before.is_empty() { q } else { prefix }, name));
+    let Some(name) = subjects.next() else { return };
+    if subjects.next().is_some() || !unique(name) {
+        return;
+    }
+    let Some((index, (_, params, body))) = src
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s["kind"] == "git" && s.get("checked_examples").is_none())
+        .filter_map(|(i, s)| Some((i, function(s)?)))
+        .find(|(_, f)| f.0 == name)
+    else {
+        return;
+    };
+    let Some(rows) = input_rows(q, name, params.len()) else {
+        return;
+    };
+    let labels = |params: &[&str], body: &str, name: &str, rows: &[Vec<i64>]| {
+        rows.iter()
             .map(|args| {
                 let bindings: Vec<_> = params.iter().copied().zip(args.iter().copied()).collect();
-                let x = example_label(body, &bindings)?;
-                Some(json!({"call":call_label(name,&args),"result":x}))
+                let result = example_label(body, &bindings)?;
+                Some(json!({"call":call_label(name,args),"result":result}))
             })
-            .collect::<Option<Vec<_>>>();
-        if let Some(v) = values {
-            candidates.push((index, v));
-        }
+            .collect::<Option<Vec<_>>>()
+    };
+    if let Some(values) = labels(&params, body, name, &rows) {
+        evidence["sources"][index]["input_series"] = json!(values);
+        return;
     }
-    if candidates.len() == 1 {
-        let (i, v) = candidates.remove(0);
-        src[i]["input_series"] = json!(v);
+    // One direct return of a known local helper. Only the arithmetic grammar
+    // can evaluate the arguments. Unknown calls, aliases and recursion abstain.
+    let Some((helper, args)) = body.strip_suffix(')').and_then(|b| b.split_once('(')) else {
+        return;
+    };
+    let helper = helper.trim();
+    if helper == name || !unique(helper) || params.contains(&helper) {
+        return;
+    }
+    let Some((target, (_, arguments, expression))) = src
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s["kind"] == "git" && s.get("checked_examples").is_none())
+        .filter_map(|(i, s)| Some((i, function(s)?)))
+        .find(|(_, f)| f.0 == helper)
+    else {
+        return;
+    };
+    let linked = evidence["guide"]["check_calls"]
+        .as_array()
+        .is_some_and(|edges| {
+            edges
+                .iter()
+                .any(|e| e[0] == index + 1 && e[1] == target + 1)
+        });
+    if !linked {
+        return;
+    }
+    let args: Vec<_> = args.split(',').collect();
+    if args.len() != arguments.len() {
+        return;
+    }
+    let mapped = rows
+        .iter()
+        .map(|row| {
+            let bindings: Vec<_> = params.iter().copied().zip(row.iter().copied()).collect();
+            args.iter()
+                .map(|expr| eval(expr, &bindings)?.number())
+                .collect::<Option<Vec<_>>>()
+        })
+        .collect::<Option<Vec<_>>>();
+    let Some(mapped) = mapped else { return };
+    if let Some(values) = labels(&arguments, expression, helper, &mapped) {
+        evidence["sources"][target]["input_series"] = json!(values);
     }
 }
 
 // Check a single replacement returned by the model. Never run model or
 // repository code: only the bounded scalar grammar above can produce a row.
-pub(super) fn replay(source: &Value, answer: &str) -> Option<String> {
+pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, super::Rejection>> {
     let (name, params, original) = function(source)?;
     if answer.contains("``") || answer.contains("\\`") || answer.matches('`').count() % 2 != 0 {
         return None;
@@ -606,9 +666,31 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<String> {
         if now != c["result"].as_str()? {
             return None;
         }
+        // Only a clearly labelled, affirmative, single result may override
+        // display of a trace. Do not equate an expected rule with the fix.
+        for line in answer.lines() {
+            let Some((label, claim)) = line.split_once(':') else {
+                continue;
+            };
+            let value = match label.trim().to_lowercase().as_str() {
+                "current" | "actual" | "hoy" | "before" | "antes" => &now,
+                "after" | "después" | "after the fix" | "tras el cambio" | "proposed"
+                | "propuesto" => &then,
+                _ => continue,
+            };
+            let Some((lhs, rhs)) = assertion(claim) else {
+                continue;
+            };
+            if lhs == call
+                && scalar_label(rhs)
+                    .is_some_and(|got| scalar_label(value).is_some_and(|v| got != v))
+            {
+                return Some(Err(super::Rejection::Calculation));
+            }
+        }
         rows.push(format!("`{call}`  `{now}` → `{then}`"));
     }
-    (!rows.is_empty()).then(|| rows.join("  \n"))
+    (!rows.is_empty()).then(|| Ok(rows.join("  \n")))
 }
 
 fn scalar_label(s: &str) -> Option<Scalar> {
@@ -619,32 +701,97 @@ fn scalar_label(s: &str) -> Option<Scalar> {
     }
 }
 
-// Only compare a known expression with a result of the same type. Arrows are
-// often input/output pairs, state transitions or before/after examples.
-fn false_equation(s: &str, refs: &[usize], sources: &[Value]) -> bool {
-    let Some((left, right)) = s.split_once(" = ") else {
-        return false;
+// Read only affirmative, standalone results. A quoted counterexample,
+// predicate or a hypothetical is not a claim about the current program.
+fn assertion(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim().trim_end_matches('.').trim();
+    let line = if let Some((label, quoted)) = line.split_once('`') {
+        if !matches!(
+            label
+                .trim()
+                .trim_end_matches(':')
+                .trim()
+                .to_lowercase()
+                .as_str(),
+            "" | "ahora"
+                | "hoy"
+                | "actualmente"
+                | "resultado"
+                | "salida"
+                | "actual"
+                | "now"
+                | "today"
+                | "currently"
+                | "result"
+                | "output"
+                | "current"
+        ) {
+            return None;
+        }
+        let quoted = quoted.strip_suffix('`')?;
+        for sep in ["` returns `", "` devuelve `", "` da `"] {
+            if let Some((call, value)) = quoted.split_once(sep) {
+                return Some((call, value));
+            }
+        }
+        if quoted.contains('`') {
+            return None;
+        }
+        quoted
+    } else {
+        line
     };
+    let (a, b) = line.rsplit_once('=')?;
+    if a.ends_with(['=', '!', '<', '>']) {
+        return None;
+    }
+    Some((a.trim(), b.trim()))
+}
+
+// Sum of integer contributions with optional input annotations. Only accept
+// complete terms and integer annotations, never arbitrary prose or JS.
+fn contributions(expr: &str) -> Option<Scalar> {
+    if expr.len() > 512 || !expr.contains(" + ") {
+        return None;
+    }
+    let mut total = 0_i64;
+    for term in expr.split(" + ") {
+        let n = if let Some((n, note)) = term.split_once(" (") {
+            let label = note.strip_suffix(')')?;
+            integer(
+                label
+                    .strip_prefix("for ")
+                    .or_else(|| label.strip_prefix("para "))?,
+            )?;
+            integer(n)?
+        } else {
+            integer(term)?
+        };
+        total = total.checked_add(n)?;
+        if total.unsigned_abs() > SAFE as u64 {
+            return None;
+        }
+    }
+    Some(Scalar::Int(total))
+}
+
+fn contradicts(left: &str, right: &str, refs: &[usize], sources: &[Value]) -> bool {
     let Some(expected) = scalar_label(right) else {
         return false;
     };
-    let differs = |value| match (value, expected) {
-        (Scalar::Bool(a), Scalar::Bool(b)) => a != b,
-        (Scalar::Int(a), Scalar::Int(b)) => a != b,
-        _ => false,
+    let differs = |v| {
+        matches!(
+            (v, expected),
+            (Scalar::Bool(_), Scalar::Bool(_)) | (Scalar::Int(_), Scalar::Int(_))
+        ) && v != expected
     };
-    // A bare pair of literals can be a key/value association or a predicate.
     if scalar_label(left).is_some() {
         return false;
     }
-    if let Some(value) = eval(left, &[]) {
+    if let Some(value) = eval(left, &[]).or_else(|| contributions(left)) {
         return differs(value);
     }
-    let Some((name, input)) = left
-        .trim()
-        .strip_suffix(')')
-        .and_then(|s| s.split_once('('))
-    else {
+    let Some((name, input)) = left.strip_suffix(')').and_then(|s| s.split_once('(')) else {
         return false;
     };
     let Some(args) = arguments(input) else {
@@ -653,55 +800,78 @@ fn false_equation(s: &str, refs: &[usize], sources: &[Value]) -> bool {
     let call = call_label(name.trim(), &args);
     refs.iter()
         .filter_map(|n| sources.get(n.checked_sub(1)?))
-        .filter_map(|s| s["checked_examples"].as_array())
+        .flat_map(|s| {
+            ["checked_examples", "input_series"]
+                .into_iter()
+                .filter_map(move |key| s[key].as_array())
+        })
         .flatten()
         .filter(|ex| ex["call"] == call)
         .filter_map(|ex| scalar_label(ex["result"].as_str()?))
         .any(differs)
 }
 
-// Backticks delimit code, not an assertion. A counterexample or a negated
-// equation can contain the very same code as an asserted result. Inspect
-// standalone calculations and unambiguous result labels, never prose fragments.
-fn assertion(line: &str) -> Option<&str> {
-    let line = line.trim();
-    let line = line.strip_suffix('.').unwrap_or(line).trim_end();
-    if let Some((intro, rest)) = line.split_once('`') {
-        let label = intro
-            .trim_end()
-            .trim_end_matches(':')
-            .trim_end()
-            .to_lowercase();
-        if !matches!(
-            label.as_str(),
-            "" | "ahora"
-                | "hoy"
-                | "actualmente"
-                | "resultado"
-                | "salida"
-                | "now"
-                | "today"
-                | "currently"
-                | "result"
-                | "output"
-        ) {
-            return None;
-        }
-        let code = rest.strip_suffix('`')?;
-        return (!code.contains('`')).then_some(code);
-    }
-    Some(line)
+// A subsequent recommendation does not qualify the result that preceded it.
+// Stay conservative when the surrounding sentences could negate the example.
+fn first_result(text: &str) -> Option<&str> {
+    let (first, rest) = text.split_once('.').or_else(|| text.split_once('\n'))?;
+    let next = rest
+        .split_whitespace()
+        .next()?
+        .trim_end_matches(':')
+        .to_lowercase();
+    matches!(
+        next.as_str(),
+        "fix"
+            | "use"
+            | "replace"
+            | "change"
+            | "apply"
+            | "instead"
+            | "propose"
+            | "cambia"
+            | "sustituye"
+            | "reemplaza"
+            | "usa"
+            | "propongo"
+            | "corrige"
+            | "propuesta"
+            | "proposal"
+    )
+    .then_some(first)
 }
 
 pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bool {
-    // Don't detach a multiline example from a qualifying lead-in or verdict.
-    let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
-    if !lines.clone().all(|line| line.contains(" = ")) {
-        return false;
+    let wrong = |(a, b)| contradicts(a, b, refs, sources);
+    if first_result(text).and_then(assertion).is_some_and(wrong) {
+        return true;
     }
-    lines
-        .filter_map(assertion)
-        .any(|s| false_equation(s, refs, sources))
+    // Explicit current/result labels remain assertions alongside an
+    // explanation. Require annotation syntax when reading individual sums.
+    for line in text.lines() {
+        let Some((label, body)) = line.split_once(':') else {
+            continue;
+        };
+        if matches!(
+            label.trim().to_lowercase().as_str(),
+            "current" | "actual" | "hoy" | "currently" | "resultado" | "output"
+        ) && assertion(body).is_some_and(wrong)
+        {
+            return true;
+        }
+        if (label.trim().starts_with("For `[") || label.trim().starts_with("Para `["))
+            && assertion(body).is_some_and(|(a, b)| contributions(a).is_some() && wrong((a, b)))
+        {
+            return true;
+        }
+    }
+    let statements = text
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(assertion);
+    // Do not detach a multiline example from a qualifying lead-in or verdict.
+    statements.clone().all(|s| s.is_some()) && statements.flatten().any(wrong)
 }
 
 #[cfg(test)]
@@ -750,6 +920,7 @@ mod tests {
         let mut source = json!({"file":{"path":"fee.js"},"text":"function fee(t) { return t+1; }",
             "checked_examples":[{"call":"fee(3)","result":"4"}]});
         assert!(replay(&source, "Fix `return t*2;`")
+            .unwrap()
             .unwrap()
             .contains("`4` → `6`"));
         for bad in [
@@ -883,6 +1054,7 @@ mod tests {
     #[test]
     fn affirmative_equations_still_detect_wrong_results() {
         for text in [
+            "For `[2,0,-1]`: `1 + 1 (for 2) + 0 (for 0) + 1 (for -1) = 4`.",
             "2 + 2 = 5",
             "Resultado: `3 + 6 = 8`.",
             "Currently `3 > 2 = false`.",

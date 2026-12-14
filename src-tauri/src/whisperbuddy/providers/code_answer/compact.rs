@@ -1,13 +1,12 @@
 //! Flash 3.5 can cite an entire short excerpt directly. Longer excerpts
 //! still require an explicit choice of span in the structured response.
 use super::super::{
-    citation_group, citation_indices, strip_proposal, technical_citations,
-    DEFAULT_GEMINI_FLASH_MODEL,
+    citation_group, citation_indices, flash_lite, strip_proposal, technical_citations,
 };
 use super::{arithmetic, clean, imports_only, substantive, Mode, ProviderPrompt, Rejection};
 
 pub(in crate::whisperbuddy::providers) fn eligible(model: &str, p: &ProviderPrompt) -> bool {
-    model == DEFAULT_GEMINI_FLASH_MODEL
+    flash_lite(model)
         && p.evidence["sources"].as_array().is_some_and(|sources| {
             !sources.is_empty()
                 && sources.iter().enumerate().all(|(i, s)| {
@@ -86,7 +85,7 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     p.instructions
         .push_str("Use backticks for code and arrays. Only [cite N] for citations. ");
     if scalar_source(p).is_some() {
-        p.instructions.push_str("For a replacement expression use one inline `return expression;` with the same parameters. ");
+        p.instructions.push_str("For a replacement expression use one inline `return expression;` with the same parameters. Give expected outputs. Never restate a computed value differently. ");
     }
 }
 
@@ -97,14 +96,21 @@ fn scalar_source(p: &ProviderPrompt) -> Option<&serde_json::Value> {
     {
         return None;
     }
-    let mut code = p.evidence["sources"]
-        .as_array()?
-        .iter()
-        .filter(|s| s["kind"] == "git");
-    let source = code.next()?;
-    (code.next().is_none()
-        && (source["input_series"].is_array() || source["checked_examples"].is_array()))
-    .then_some(source)
+    let sources = p.evidence["sources"].as_array()?;
+    // The chosen declaration owns the replacement. Ignore unrelated code,
+    // but never propose changing a helper on the basis of its caller's list.
+    let mut checked = sources.iter().filter(|s| {
+        s["kind"] == "git" && (s["input_series"].is_array() || s["checked_examples"].is_array())
+    });
+    let source = checked.next()?;
+    let helper = p.evidence["guide"]["check_calls"]
+        .as_array()
+        .is_some_and(|calls| {
+            calls
+                .iter()
+                .any(|pair| pair[1] == source["cite"] && pair[0] != source["cite"])
+        });
+    (checked.next().is_none() && !helper).then_some(source)
 }
 
 /// A short answer may arrive over multiple events. Only preview a complete
@@ -145,7 +151,7 @@ impl Preview {
         if complete.matches('`').count() % 2 != 0 || !complete.contains("[cite ") {
             return None;
         }
-        validated_prose(prompt, complete).ok().map(|(text, _)| text)
+        validated_prose(prompt, complete, false).ok()
     }
 }
 
@@ -175,10 +181,10 @@ pub(in crate::whisperbuddy::providers) fn local_preview(p: &ProviderPrompt) -> O
 
 // Only explicit source tags count. A bracketed value in the output must
 // never acquire authority just because its number is in range.
-fn validated_prose(p: &ProviderPrompt, raw: &str) -> Result<(String, Vec<usize>), Rejection> {
+fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<String, Rejection> {
     let sources = p.evidence["sources"].as_array().ok_or(Rejection::Shape)?;
     let raw = raw.trim();
-    let text = technical_citations(strip_proposal(raw).unwrap_or(raw).trim(), sources.len());
+    let mut text = technical_citations(strip_proposal(raw).unwrap_or(raw).trim(), sources.len());
     let mut prose = String::new();
     let mut ids = Vec::new();
     let mut rest = text.as_str();
@@ -223,7 +229,23 @@ fn validated_prose(p: &ProviderPrompt, raw: &str) -> Result<(String, Vec<usize>)
     if arithmetic::contradiction(checked, &ids, sources) {
         return Err(Rejection::Calculation);
     }
-    Ok((text, ids))
+    // Append a trace only when the model explicitly cited that definition,
+    // the replacement is a single expression and every calculation succeeds.
+    if let Some(src) = scalar_source(p).filter(|s| ids.iter().any(|n| s["cite"] == *n)) {
+        if let Some(rows) = arithmetic::replay(src, checked) {
+            let rows = rows?;
+            if !final_answer {
+                return Ok(text);
+            }
+            let label = match super::language(p) {
+                Some(whatlang::Lang::Spa) => "Cálculo local · actual → propuesta",
+                Some(whatlang::Lang::Eng) => "Local calculation · current → proposed",
+                _ => "ƒ · A → B",
+            };
+            text.push_str(&format!("\n\n**{label}** [cite {}]\n\n{rows}", src["cite"]));
+        }
+    }
+    Ok(text)
 }
 
 pub(in crate::whisperbuddy::providers) fn render(
@@ -234,19 +256,7 @@ pub(in crate::whisperbuddy::providers) fn render(
     if finish != Some("STOP") {
         return Err(Rejection::Incomplete);
     }
-    let (mut text, ids) = validated_prose(p, raw)?;
-    // Append a trace only when the model explicitly cited that definition,
-    // the replacement is a single expression and every calculation succeeds.
-    if let Some(src) = scalar_source(p).filter(|s| ids.iter().any(|n| s["cite"] == *n)) {
-        if let Some(rows) = arithmetic::replay(src, &text) {
-            let label = match super::language(p) {
-                Some(whatlang::Lang::Spa) => "Cálculo local · actual → propuesta",
-                Some(whatlang::Lang::Eng) => "Local calculation · current → proposed",
-                _ => "ƒ · A → B",
-            };
-            text.push_str(&format!("\n\n**{label}** [cite {}]\n\n{rows}", src["cite"]));
-        }
-    }
+    let text = validated_prose(p, raw, true)?;
     Ok(if p.flash_mode == Some(Mode::Design) {
         format!("PROPUESTA: {text}")
     } else {
@@ -256,6 +266,7 @@ pub(in crate::whisperbuddy::providers) fn render(
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::DEFAULT_GEMINI_FLASH_MODEL;
     use super::*;
     use serde_json::json;
 
@@ -286,6 +297,12 @@ mod tests {
         )
         .unwrap();
         assert!(text.contains("`load(4)`  `5` → `8`"));
+        let wrong = "Use `return n*2;` [cite 1].\nAfter: `load(4) = 9` [cite 1].";
+        assert_eq!(render(&p, wrong, Some("STOP")), Err(Rejection::Calculation));
+        assert!(Preview::default()
+            .update(&p, &format!("{wrong} "))
+            .is_none());
+        assert!(render(&p, &wrong.replace("= 9", "= 8"), Some("STOP")).is_ok());
         assert_eq!(citation_indices(&text, 2), vec![1]);
     }
 

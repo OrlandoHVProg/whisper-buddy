@@ -19,7 +19,7 @@ fn offline_technical_intent() {
         s.speaker = None;
         s.status = None;
         s.local = Some(memory::LocalCitation {
-            source_id: id.into(),
+            source_id: if id == "note" { "notes" } else { "repo" }.into(),
             label: id.into(),
             title: id.into(),
             path: if id == "note" {
@@ -27,7 +27,7 @@ fn offline_technical_intent() {
             } else {
                 format!("{id}.js").into()
             },
-            heading: None,
+            heading: (id == "helper").then(|| "cost".into()),
             block: None,
             start_line: 1,
             end_line: 1,
@@ -111,7 +111,17 @@ fn offline_technical_intent() {
             match name {
                 "test" => assert_eq!(task, "tests"),
                 "observed" => assert_eq!(task, "measure"),
-                "fix" => assert_eq!(task, "patch"),
+                "fix" | "mixed" | "mixed_es" | "estimate" | "limit" | "estimate_es"
+                | "limit_es" => assert_eq!(task, "patch"),
+                _ => {}
+            }
+            assert!(!system.contains("before rounding"));
+            assert!(!system.contains("ENTIRE response"));
+            if name == "fix" {
+                assert!(system.contains("replacement expression"));
+            }
+            match task {
+                "other" => panic!("unexpected contract for {name}"),
                 _ => {}
             }
             eprintln!(
@@ -146,6 +156,7 @@ fn offline_technical_intent() {
         let hint = data["sources"][1]["input_series"][0]["call"]
             .as_str()
             .unwrap_or("absent");
+        assert_eq!(hint, expected, "{argument}");
         eprintln!("argument {argument} expected={expected} hint={hint}");
     }
 }
@@ -216,6 +227,8 @@ fn offline_technical_verification() {
                     .unwrap_or("accepted");
                 eprintln!("verification {origin} {form} wrong={wrong} preview={preview} final={rejection} replay={replay}");
                 if wrong {
+                    assert!(!preview, "{origin} {form}");
+                    assert_eq!(answer, Err(Rejection::Calculation), "{origin} {form}");
                     total += 1;
                     caught += usize::from(answer == Err(Rejection::Calculation));
                 } else {

@@ -25,6 +25,7 @@ fn language(p: &ProviderPrompt) -> Option<whatlang::Lang> {
 
 pub(super) fn prepare(p: &mut ProviderPrompt) {
     arithmetic::add_examples(&mut p.evidence);
+    arithmetic::add_series(&mut p.evidence);
     // Keep the wire format here and the meaning of each field in schema().
     // Repeating the original calculation in the replay can give two answers.
     let mut system = String::from(

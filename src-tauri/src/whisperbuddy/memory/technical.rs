@@ -156,9 +156,25 @@ pub(in crate::whisperbuddy) fn technical_context(
         return None;
     }
 
-    let links = call_hints(&code);
+    let mut links = call_hints(&code);
     let subject = selection::Subject::new(question);
     let lead = subject.lead(&code);
+    // A real call in a neighbouring module does not make it part of this trace.
+    // Keep reachable helpers and direct callers of the entry point. This only
+    // scopes hints. All authorized excerpts keep their original cite numbers.
+    let mut reachable = vec![lead.0];
+    for _ in 0..links.len() {
+        let n = reachable.len();
+        for &[from, to] in &links {
+            if reachable.contains(&from) && !reachable.contains(&to) {
+                reachable.push(to)
+            }
+        }
+        if n == reachable.len() {
+            break;
+        }
+    }
+    links.retain(|[from, to]| reachable.contains(from) || *to == lead.0);
     let question = fold(question);
     let named = |name: &str| {
         let name = fold(name);
@@ -170,6 +186,9 @@ pub(in crate::whisperbuddy) fn technical_context(
     let mut matched = Vec::new();
     for &(number, _, file) in &code {
         let heading = file.heading.as_deref();
+        if !reachable.contains(&number) {
+            continue;
+        }
         if heading.is_some_and(named)
             || file
                 .path
@@ -181,11 +200,51 @@ pub(in crate::whisperbuddy) fn technical_context(
         }
     }
 
+    // When several notes share broad vocabulary, prefer direct references
+    // to the entry point or its dependencies. Never drop the other notes.
+    let direct = |(_, note, meta): Excerpt<'_>| {
+        code.iter().any(|&(n, _, file)| {
+            if !reachable.contains(&n) {
+                return false;
+            }
+            let stem = file
+                .path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            (stem.len() >= 4
+                && meta
+                    .path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|v| {
+                        v.eq_ignore_ascii_case(stem)
+                            || (v.len() >= 4
+                                && stem.char_indices().any(|(i, c)| {
+                                    c.is_uppercase() && stem[i..].eq_ignore_ascii_case(v)
+                                }))
+                    }))
+                || file.heading.as_deref().is_some_and(|symbol| {
+                    symbol.len() >= 3
+                        && note
+                            .text
+                            .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+                            .any(|w| w.eq_ignore_ascii_case(symbol))
+                })
+        })
+    };
+    let relevant = |item: Excerpt<'_>| {
+        item.1.kind == SourceKind::Obsidian
+            && code
+                .iter()
+                .any(|&entry| reachable.contains(&entry.0) && subject.related(entry, item))
+    };
+    let prefer_direct = local.iter().any(|&item| relevant(item) && direct(item));
     let mut policies = Vec::new();
     let mut proposals = Vec::new();
     let mut related = Vec::new();
     for item @ (number, source, file) in local {
-        if source.kind != SourceKind::Obsidian || !subject.related(lead, item) {
+        if !relevant(item) || (prefer_direct && !direct(item)) {
             continue;
         }
         let (policy, proposal) = note_topics(file, &source.text);

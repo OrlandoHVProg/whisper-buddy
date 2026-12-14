@@ -12,6 +12,10 @@ pub(super) struct Objectives {
 }
 
 impl Objectives {
+    pub fn tests_only(&self) -> bool { self.verify && !self.change && !self.measure }
+
+    pub fn measurement_only(&self) -> bool { self.measure && !self.change }
+
     pub fn parse(question: &str) -> Self {
         let mut goals = Self::default();
         // A prediction qualifier belongs to its own clause. Keep an initial
@@ -152,7 +156,10 @@ impl Objectives {
                 matches!(*w, "reproducible" | "repeatable" | "repetible")
             });
             let observations = observation_source(&tokens);
-            goals.observations |= observations || metric || observed_metric || procedure;
+            goals.observations |= observations || metric || observed_metric || procedure ||
+                has(&q, &[" real ", " reales ", " actual ", " observed ", " realmente ",
+                    " effect ", " efecto ", " impacto ", " impact ", " would save ",
+                    " cuanto gan", " historial ", " empirical ", " empiric"]);
             action.measure |= !predict && (repeatable || metric_plan(
                 &tokens, observed_value, metric || observed_metric, procedure, observations,
             ));
@@ -168,7 +175,16 @@ impl Objectives {
                 && has(&q, &[" actual ", " observed "])
                 || has(&q, &[" sabemos ", " podemos ", " conoce "])
                     && has(&q, &[" real ", " reales ", " observado ", " observada "]);
-            action.measure |= design && !action.verify && estimate_request(clause);
+            // A proposed change and its verification may share a clause.
+            if !predict && tokens.windows(2).any(|s|matches!(s,
+                ["proponiendo"|"implementando"|"proposing"|"implementing","un"|"una"|"a"|"an"] |
+                ["to","implement"|"fix"|"correct"|"enforce"] |
+                ["para","implementar"|"corregir"|"arreglar"] |
+                ["overlap"|"membership"|"equality"|"boundary","test"])) &&
+                !matches!(tokens.first(),Some(&("test"|"verify"|"comprueba"|"verifica"))) {
+                action.change = true;
+            }
+            action.measure |= design && !action.verify && !action.change && estimate_request(clause);
             // In "how would you test this change?" the change is the object
             // of the test. A separate request to edit it still gets its turn.
             if !predict && !action.measure && !action.verify {
@@ -349,7 +365,15 @@ impl Objectives {
                 | "cambialo"
                 | "cambiala"
                 | "ajusta"
+                | "enforce"
         );
+        // A prospective constraint is a deliverable even when the next
+        // clause requests tests. Avoid bare "require(...)" calls.
+        if (matches!(verb,"require"|"exige") && !tail.is_empty())
+           || (matches!(verb,"specify"|"define"|"especifica") &&
+               tail.iter().any(|w|matches!(*w,"check"|"predicate"|"condition"|"validation"|"condicion"|"validacion"))) {
+            self.change = true;
+        }
         self.change |= matches!(verb, "change" | "cambia")
             && !matches!(
                 tail,
@@ -456,6 +480,7 @@ impl Objectives {
                     let general = tail[..i]
                         .iter().chain(tail.get(i + 1))
                         .any(|w| matches!(*w, "general" | "minimal" | "minimo" | "minima"));
+                    if prospective && proposed { self.change = true; }
                     if prospective && (indefinite || general || !artifact) {
                         self.deliverable(tail);
                         return true;
