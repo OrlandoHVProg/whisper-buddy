@@ -1,6 +1,14 @@
 # Cambios de WhisperBuddy
 
-## 0.1.51 · En preparación
+## 0.1.52 · Validación local
+
+[Pruebas, resultados y límites](docs/validacion-mac-0.1.52.md) · [English notes and results](docs/validacion-mac-0.1.52.en.md)
+
+- **PDF de entrevista.** Se contrastan la pregunta, el objeto solicitado y las frases de cada página. Se distinguen unidades, importes, periodos y días de la semana. El buscador mantiene la referencia al archivo y a la página autorizados.
+- **Resultados.** Las comparaciones y ausencias llegaron a 105/120 en texto y 100/120 en escaneos. En las pruebas inéditas hubo cuatro falsos positivos más por formato que con la 0.1.51. Consulta las cifras por categoría antes de valorar una actualización.
+- **Interfaz.** El minuto seleccionado identifica la cita en la biblioteca. Los atajos se distinguen en el flotante y en Ajustes. Los controles de cada PDF indican qué archivo autorizas. Se han revisado la preparación, la lectura en directo, la revisión y las actualizaciones en español e inglés.
+
+## 0.1.51 · Validación local
 
 [Pruebas, resultados y límites](docs/validacion-mac-0.1.51.md) · [English notes and results](docs/validacion-mac-0.1.51.en.md)
 

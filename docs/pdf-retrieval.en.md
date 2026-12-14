@@ -2,6 +2,8 @@
 
 [Español](pdf-retrieval.md) · 2026-12-13 · Apple Silicon · 0.1.50
 
+[Search tests and interface review for local 0.1.52](validacion-mac-0.1.52.en.md)
+
 [Changes and results for local 0.1.51](validacion-mac-0.1.51.en.md)
 
 ## Interview retrieval with `03e9566`
