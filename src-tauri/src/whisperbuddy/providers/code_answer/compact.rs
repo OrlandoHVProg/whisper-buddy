@@ -107,16 +107,75 @@ fn scalar_source(p: &ProviderPrompt) -> Option<&serde_json::Value> {
     .then_some(source)
 }
 
+/// A short answer may arrive over multiple events. Only preview a complete
+/// cited sentence. A preview never satisfies the final STOP check or saves
+/// an answer. Do not accumulate a second copy of the response.
+#[derive(Default)]
+pub(in crate::whisperbuddy::providers) struct Preview {
+    checked: usize,
+}
+
+impl Preview {
+    pub(in crate::whisperbuddy::providers) fn update(
+        &mut self,
+        prompt: &ProviderPrompt,
+        raw: &str,
+    ) -> Option<String> {
+        if raw.is_empty() {
+            self.checked = 0;
+            return Some(String::new());
+        }
+        // Preview only short prose. Leave code blocks and long answers to
+        // the final renderer, including its copy and source actions.
+        if raw.len() > 4096 || raw.contains("```") || raw.contains("~~~") {
+            return None;
+        }
+        let end = raw.char_indices().rev().find_map(|(i, c)| {
+            let after = i + c.len_utf8();
+            (c == '\n'
+                || (matches!(c, '.' | '!' | '?' | '。')
+                    && raw[after..].starts_with(char::is_whitespace)))
+            .then_some(after)
+        })?;
+        if end <= self.checked {
+            return None;
+        }
+        self.checked = end;
+        let complete = raw[..end].trim_end();
+        if complete.matches('`').count() % 2 != 0 || !complete.contains("[cite ") {
+            return None;
+        }
+        validated_prose(prompt, complete).ok().map(|(text, _)| text)
+    }
+}
+
+/// Show only calculations that the bounded evaluator has already made on
+/// the Mac. Never include a path, raw source lines, or an inferred patch.
+pub(in crate::whisperbuddy::providers) fn local_preview(p: &ProviderPrompt) -> Option<String> {
+    let source = scalar_source(p)?;
+    let checks = source["input_series"]
+        .as_array()
+        .or_else(|| source["checked_examples"].as_array())?;
+    if checks.is_empty() {
+        return None;
+    }
+    let label = match super::language(p) {
+        Some(whatlang::Lang::Spa) => "Cálculo local del código actual",
+        Some(whatlang::Lang::Eng) => "Local calculation of current code",
+        _ => "ƒ",
+    };
+    let mut rows = vec![format!("**{label}**")];
+    for check in checks.iter().take(6) {
+        let call = check["call"].as_str()?;
+        let result = check["result"].as_str()?;
+        rows.push(format!("`{call}` → `{result}`"));
+    }
+    Some(rows.join("  \n"))
+}
+
 // Only explicit source tags count. A bracketed value in the output must
 // never acquire authority just because its number is in range.
-pub(in crate::whisperbuddy::providers) fn render(
-    p: &ProviderPrompt,
-    raw: &str,
-    finish: Option<&str>,
-) -> Result<String, Rejection> {
-    if finish != Some("STOP") {
-        return Err(Rejection::Incomplete);
-    }
+fn validated_prose(p: &ProviderPrompt, raw: &str) -> Result<(String, Vec<usize>), Rejection> {
     let sources = p.evidence["sources"].as_array().ok_or(Rejection::Shape)?;
     let raw = raw.trim();
     let text = technical_citations(strip_proposal(raw).unwrap_or(raw).trim(), sources.len());
@@ -164,9 +223,20 @@ pub(in crate::whisperbuddy::providers) fn render(
     if arithmetic::contradiction(checked, &ids, sources) {
         return Err(Rejection::Calculation);
     }
+    Ok((text, ids))
+}
+
+pub(in crate::whisperbuddy::providers) fn render(
+    p: &ProviderPrompt,
+    raw: &str,
+    finish: Option<&str>,
+) -> Result<String, Rejection> {
+    if finish != Some("STOP") {
+        return Err(Rejection::Incomplete);
+    }
+    let (mut text, ids) = validated_prose(p, raw)?;
     // Append a trace only when the model explicitly cited that definition,
     // the replacement is a single expression and every calculation succeeds.
-    let mut text = text;
     if let Some(src) = scalar_source(p).filter(|s| ids.iter().any(|n| s["cite"] == *n)) {
         if let Some(rows) = arithmetic::replay(src, &text) {
             let label = match super::language(p) {
@@ -254,6 +324,46 @@ mod tests {
             .unwrap()
             .iter()
             .all(|s| s.get("check_if_relevant").is_none()));
+    }
+
+    #[test]
+    fn previews_need_a_cited_sentence_and_never_relax_the_final_check() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"How would you fix fee(3) without changing the other cases?", "sources":[
+                {"kind":"git","cite":1,"text":"function fee(t) { return t+1; }","file":{"path":"fee.js"}},
+                {"kind":"obsidian","cite":2,"text":"Approved: double the input."}
+            ]}),
+        };
+        prepare(&mut p);
+        let local = local_preview(&p).unwrap();
+        assert!(local.contains("`fee(3)` → `4`"));
+        assert!(!local.contains("fee.js"));
+        for chunk in [
+            "Uncited sentence. Now",
+            "Returns 4 [cite 1",
+            "Returns 4 [cite 2]. Now",
+            "Returns 4 [cite 7]. Now",
+            "Returns `4 [cite 1]. Now",
+            "```js\nx [cite 1]. Next",
+            "Returns 4 [cite 1].5",
+        ] {
+            assert!(Preview::default().update(&p, chunk).is_none(), "{chunk}");
+        }
+        let mut preview = Preview::default();
+        let partial = "PROPOSAL: Returns 4 [cite 1]. Replace with `return t";
+        let result = preview.update(&p, partial).unwrap();
+        assert_eq!(result, "Returns 4 [cite 1].");
+        assert_eq!(preview.update(&p, partial), None);
+        assert!(render(&p, partial, None).is_err());
+        assert_eq!(preview.update(&p, ""), Some(String::new()));
+        assert!(preview.update(&p, partial).is_some());
+        let reply = render(&p, &format!("{partial}*2;` [cite 2]."), Some("STOP")).unwrap();
+        assert!(reply.contains("`4` → `6`"));
+        p.evidence["sources"][0]["kind"] = json!("obsidian");
+        assert_eq!(local_preview(&p), None);
     }
 
     #[test]

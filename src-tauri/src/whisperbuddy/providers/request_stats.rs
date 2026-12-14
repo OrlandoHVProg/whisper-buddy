@@ -1,4 +1,4 @@
-//! Count the final structured Flash payload once per logical request. Never
+//! Count the final technical Flash payload once per logical request. Never
 //! retain a body, a prompt, a passage, a provider field or a request header.
 use super::TextTiming;
 use serde::{de::IgnoredAny, Deserialize};
@@ -25,7 +25,8 @@ struct Context {
 
 #[derive(Deserialize)]
 struct SourceShape {
-    passages: Vec<IgnoredAny>,
+    passages: Option<Vec<IgnoredAny>>,
+    text: Option<IgnoredAny>,
 }
 
 impl Sizes {
@@ -35,21 +36,37 @@ impl Sizes {
         let prepared = request.try_clone()?.build().ok()?;
         let bytes = prepared.body()?.as_bytes()?;
         let body: Value = serde_json::from_slice(bytes).ok()?;
-        let schema = body.pointer("/generationConfig/responseJsonSchema")?;
-        schema.pointer("/properties/actual")?;
+        let schema = body.pointer("/generationConfig/responseJsonSchema");
+        let schema_bytes = match schema {
+            Some(schema) => {
+                schema.pointer("/properties/actual")?;
+                serde_json::to_vec(schema).ok()?.len()
+            }
+            None => 0,
+        };
         let system = body.pointer("/systemInstruction/parts/0/text")?.as_str()?;
         let parts = body.pointer("/contents/0/parts")?.as_array()?;
         let context = parts.first()?.get("text")?.as_str()?;
         let question = parts.get(1)?.get("text")?.as_str()?;
         let shape: Context = serde_json::from_str(context).ok()?;
+        if shape.sources.is_empty() {
+            return None;
+        }
+        let passage_count = shape.sources.iter().try_fold(0usize, |total, s| {
+            match (&s.passages, &s.text, schema.is_some()) {
+                (Some(spans), _, true) => Some(total + spans.len()),
+                (None, Some(_), false) => Some(total + 1),
+                _ => None,
+            }
+        })?;
         Some(Self {
             request_bytes: bytes.len(),
-            schema_bytes: serde_json::to_vec(schema).ok()?.len(),
+            schema_bytes,
             system_bytes: system.len(),
             context_bytes: context.len(),
             question_part_bytes: question.len(),
             source_count: shape.sources.len(),
-            passage_count: shape.sources.iter().map(|s| s.passages.len()).sum(),
+            passage_count,
             model_output_bytes: None,
         })
     }
@@ -132,6 +149,38 @@ mod tests {
             })
         );
         assert!(json!(timing).get("sizes").is_none());
+    }
+
+    #[test]
+    fn short_code_counts_each_inline_excerpt_without_retaining_its_text() {
+        let prompt = ProviderPrompt {
+            instructions: "Cite sources.".into(),
+            evidence: json!({"question":"How does this work?", "sources":[
+                {"kind":"git","cite":1,"text":"synthetic_private_string"},
+                {"kind":"obsidian","cite":2,"text":"two lines\none excerpt"}
+            ]}),
+            lookup: None,
+            flash_mode: Some(Mode::Trace),
+        };
+        let request = gemini_text_request(
+            &reqwest::Client::new(),
+            DEFAULT_GEMINI_FLASH_MODEL,
+            "synthetic",
+            &prompt,
+            json!({"maxOutputTokens":1024}),
+        )
+        .unwrap();
+        let sizes = Sizes::measure(&request).unwrap();
+        assert_eq!(sizes.schema_bytes, 0);
+        assert_eq!((sizes.source_count, sizes.passage_count), (2, 2));
+        let timing = TextTiming {
+            sizes: Some(sizes),
+            ..Default::default()
+        };
+        let mut stats = json!({"flashRequest":{"compactCode":true}});
+        timing.attach_sizes(&mut stats);
+        assert_eq!(stats["flashRequest"]["passageCount"], 2);
+        assert!(!stats.to_string().contains("synthetic_private_string"));
     }
 
     #[test]

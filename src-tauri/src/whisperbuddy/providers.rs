@@ -575,6 +575,10 @@ struct TextTiming {
     quick_code: bool,
     #[serde(skip)]
     sizes: Option<request_stats::Sizes>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_preview_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cited_preview_ms: Option<u64>,
     preparation_ms: Option<u64>,
     attempts: Vec<TextAttempt>,
 }
@@ -2098,12 +2102,34 @@ async fn stream_text(
             .json(&ollama_request(model, prompt, output_tokens))
     };
     timing.quick_code = code_answer::enabled(model, prompt, ask);
+    let compact = timing.quick_code && code_answer::compact::eligible(model, prompt);
+    let stream_plain = !ask.automatic && prompt.lookup.is_none() && !timing.quick_code;
+    let mut preview = code_answer::compact::Preview::default();
+    let mut cited_preview_ms = None;
+    if compact {
+        if let Some(local) = code_answer::compact::local_preview(prompt) {
+            emit_progress(app, &ask.request_id, &local);
+            timing.local_preview_ms = Some(start.elapsed().as_millis() as u64);
+        }
+    }
     let mut result = send_text_answer(
         request,
         ask.provider,
         |text| {
-            if !ask.automatic && prompt.lookup.is_none() && !code_answer::enabled(model, prompt, ask) {
+            if stream_plain {
                 emit_progress(app, &ask.request_id, text);
+            } else if compact && (text.is_empty() || cited_preview_ms.is_none()) {
+                // Check access again after the network wait. Preview once per
+                // attempt so source checks never run for every token.
+                if let Some(draft) = preview.update(prompt, text) {
+                    if draft.is_empty() || !may_retry() {
+                        cited_preview_ms = None;
+                        emit_progress(app, &ask.request_id, "");
+                    } else {
+                        cited_preview_ms = Some(start.elapsed().as_millis() as u64);
+                        emit_progress(app, &ask.request_id, &draft);
+                    }
+                }
             }
         },
         start,
@@ -2111,6 +2137,7 @@ async fn stream_text(
         || may_retry() && gate.as_ref().is_none_or(|g| g.can_retry(Instant::now())),
     )
     .await;
+    timing.cited_preview_ms = cited_preview_ms;
     if let Some(gate) = gate {
         gate.finish(result.as_mut().err(), Instant::now());
     }
@@ -2238,7 +2265,7 @@ fn flash_retry_delay(status: u16, retry_after: Option<Duration>, retries: usize,
 async fn send_text_answer(
     request: reqwest::RequestBuilder,
     provider: Provider,
-    notify: impl Fn(&str),
+    notify: impl FnMut(&str),
     start: Instant,
     timing: &mut TextTiming,
     may_retry: impl Fn() -> bool,
@@ -2253,7 +2280,7 @@ async fn send_text_answer(
 async fn send_text_with_transport<SendRequest>(
     mut request: reqwest::RequestBuilder,
     provider: Provider,
-    notify: impl Fn(&str),
+    mut notify: impl FnMut(&str),
     start: Instant,
     timing: &mut TextTiming,
     may_retry: impl Fn() -> bool,

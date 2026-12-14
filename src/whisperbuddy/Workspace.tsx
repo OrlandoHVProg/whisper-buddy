@@ -1967,6 +1967,7 @@ export function Workspace() {
                 ) : unanswered ? (
                   <p className="suggestion-warning"><strong>{t("Sin respuesta.", "No answer.")}</strong> {t("El contexto disponible no bastó para responder.", "There was not enough context to answer.")}</p>
                 ) : draft.text ? <div className={draft.answer?.proposal ? "suggestion-copy suggestion-proposal" : "suggestion-copy"}>
+                  {draft.pending && <span className="pending-copy">{t("Borrador · generando respuesta", "Draft · generating answer")}</span>}
                   {draft.answer?.proposal && !draft.answer.sources.some(s => s.kind === "git") &&
                     <span>{t("Idea para responder", "Suggested wording")}</span>}
                   <AnswerText text={draft.text} citations={citations} answer={draft.answer} language={uiLanguage} fallback={legacySources.length > 0 ? legacySources.map((source) =>

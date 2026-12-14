@@ -408,6 +408,7 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 }
 .suggestion-copy .inline-citation { font-weight: 600; }
 .compact-mode .suggestion-copy > p + p { margin-top: .55em; }
+.suggestion-copy > .pending-copy,
 .suggestion-proposal > span { display: block; margin-bottom: 4px; color: var(--accent); font-size: 12px; font-weight: 600; }
 .suggestion-copy pre { overflow-x: auto; padding: 8px 12px; border-radius: 6px; background: var(--control); font-size: 12px; }
 .suggestion-copy :is(ol, ul) { padding-inline-start: 20px; }
