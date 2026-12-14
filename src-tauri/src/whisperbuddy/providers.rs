@@ -3352,4 +3352,4 @@ mod tests;
 mod credential_tests;
 
 #[cfg(test)]
-pub(super) use tests::attachment_payloads;
+pub(super) use tests::{attachment_payloads, verify_passage_contract};

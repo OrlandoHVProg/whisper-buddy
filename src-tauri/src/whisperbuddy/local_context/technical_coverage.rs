@@ -163,6 +163,7 @@ async fn summit_replay(root: &Path, pairs: &Path) {
         assert!(sent.entry(domain).or_default().insert(id, cohort).is_none());
     }
     let mut groups = BTreeMap::<_, (Coverage, usize, Vec<String>)>::new();
+    let mut checked = 0;
     for (domain, mut ids) in sent {
         let fixture = Fixture::new();
         let index = index_pair(&fixture, &pairs.join("summit").join(domain));
@@ -175,6 +176,8 @@ async fn summit_replay(root: &Path, pairs: &Path) {
                 continue;
             };
             let sources = retrieve(&index, &case).await;
+            checked +=
+                crate::whisperbuddy::providers::verify_passage_contract(&case.question, &sources);
             let (coverage, total, missing) = groups.entry(cohort).or_default();
             coverage.record(&case, &sources);
             *total += case.sources.len();
@@ -186,6 +189,7 @@ async fn summit_replay(root: &Path, pairs: &Path) {
         }
         assert!(ids.is_empty(), "unrecognized Summit IDs: {ids:?}");
     }
+    eprintln!("summit eligible passage keys checked={checked}");
     for (cohort, (coverage, total, missing)) in groups {
         eprintln!(
             "summit cohort={cohort} anchors={}/{total} off_reference_passages={}/{} missing={missing:?} {coverage:?}",
