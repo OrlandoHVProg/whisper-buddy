@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Compare complete technical QA runs in the supplied order, without sending data."""
 
+from __future__ import annotations
+
 import argparse
+from collections import Counter
 import csv
 from dataclasses import dataclass
 from hashlib import sha256
@@ -16,6 +19,45 @@ from prepare import DOMAINS, ROOT, frozen_files, require
 
 
 @dataclass(frozen=True)
+class Observation:
+    case: str
+    engineering: bool
+    anchors: int
+    outcome: str
+    timely: bool
+    correct: bool
+    route_matches: bool | None
+
+    @property
+    def passed(self):
+        return self.outcome == "pass"
+
+
+def observe(row, anchors):
+    end, save = (int(row[k] or 0) for k in score.CLOCKS)
+    timely = not row["service_error"] and 0 < end < 5000 and 0 < save < 5000
+    correct = row["correct_with_evidence"] == "1"
+    # One primary outcome per submitted question. Routing is an independent
+    # dimension: an incorrect route can coexist with a terminal service error.
+    if row["service_error"]:
+        outcome = "service"
+    elif row["truncated"] == "1":
+        outcome = "truncated"
+    elif row.get("verification") not in (None, "", "accepted") and not row["references"]:
+        outcome = "rejected"
+    elif not correct:
+        outcome = "content_or_evidence"
+    elif not end or not save:
+        outcome = "missing_clock"
+    else:
+        outcome = "pass" if timely else "late"
+    engineering = row["task"] == "solution"
+    route = row.get("route")
+    matched = (route == "engineering") == engineering if route in ("engineering", "code_trace") else None
+    return Observation(row["case"], engineering, anchors, outcome, timely, correct, matched)
+
+
+@dataclass(frozen=True)
 class Run:
     suite: str
     config: tuple
@@ -25,12 +67,55 @@ class Run:
     combined: int
     engineering: int
     saved_ms: tuple
+    observations: tuple[Observation, ...]
+    median_anchors: float
+    valid_clocks: bool
 
     def report(self):
         middle = median(self.saved_ms) if self.saved_ms else "n/a"
         return (f"{self.suite}  correct={self.correct}/30  on_time={self.fast}/30  "
                 f"combined={self.combined}/30  engineering={self.engineering}/18  "
                 f"median_save_ms={middle} (n={len(self.saved_ms)})")
+
+    def explain(self):
+        pool = self.observations
+        eng = [o for o in pool if o.engineering]
+        routed = [o for o in pool if o.route_matches is not None]
+        outcomes = Counter(o.outcome for o in pool)
+        return (f"  engineering_correct={sum(o.correct for o in eng)}/{len(eng)}  "
+                f"engineering_late={sum(o.outcome == 'late' for o in eng)}  "
+                f"route_mismatch={sum(not o.route_matches for o in routed)}/{len(routed)}  "
+                f"median_anchors={self.median_anchors:g}\n  "
+                + "  ".join(f"{key}={value}" for key, value in sorted(outcomes.items())))
+
+
+def breakdown(runs):
+    observations = [o for run in runs for o in run.observations]
+    groups = {
+        "anchors=1-3": [o for o in observations if o.anchors <= 3],
+        "anchors=4-5": [o for o in observations if 4 <= o.anchors <= 5],
+        "anchors=6+": [o for o in observations if o.anchors >= 6],
+        "wrong_route": [o for o in observations if o.route_matches is False],
+    }
+    for label, group in groups.items():
+        if group:
+            yield (f"{label}  correct={sum(o.correct for o in group)}/{len(group)}  "
+                   f"combined={sum(o.passed for o in group)}/{len(group)}")
+
+
+def changes(before, after):
+    """Only pair the same frozen cases. Never align rows by position or task."""
+    if before.suite != after.suite:
+        return None
+    old = {o.case: o for o in before.observations}
+    new = {o.case: o for o in after.observations}
+    require(len(old) == 30 and old.keys() == new.keys(), "different case sets")
+    measures = ("correct", "timely", "passed", "route_matches")
+    return {measure: (sorted(cid for cid in old if getattr(old[cid], measure)
+                            and not getattr(new[cid], measure)),
+                      sorted(cid for cid in old if getattr(new[cid], measure)
+                            and not getattr(old[cid], measure)))
+            for measure in measures}
 
 
 def summarize(key, scores, rows, seen):
@@ -61,21 +146,16 @@ def summarize(key, scores, rows, seen):
         if source == revision and build.strip() and level.strip():
             config = (revision, model, build, level)
 
-    fast = combined = engineering = 0
-    saves = []
-    for row in rows:
-        if row["service_error"]:
-            continue
-        end, saved = (int(row[k] or 0) for k in score.CLOCKS)
-        if saved > 0:
-            saves.append(saved)
-        if 0 < end < 5000 and 0 < saved < 5000:
-            fast += 1
-            if scores[row["case"]]:
-                combined += 1
-                engineering += row["task"] == "solution"
-    return Run(suite, config, fresh, sum(r["correct_with_evidence"] == "1" for r in rows),
-               fast, combined, engineering, tuple(saves))
+    anchors = {c["id"]: len(c["sources"]) for domain in domains for c in domain["cases"]}
+    observations = tuple(observe(row, anchors[row["case"]]) for row in rows)
+    clocks = all(r["service_error"] or all(int(r[k] or 0) > 0 for k in score.CLOCKS)
+                 for r in rows)
+    saves = tuple(int(r["button_to_saved_ms"]) for r in rows
+                  if not r["service_error"] and int(r["button_to_saved_ms"] or 0) > 0)
+    return Run(suite, config, fresh, sum(o.correct for o in observations),
+               sum(o.timely for o in observations), sum(o.passed for o in observations),
+               sum(o.engineering and o.passed for o in observations), saves, observations,
+               median(anchors.values()), clocks)
 
 
 def read_file(path, seen):
@@ -91,11 +171,17 @@ def sustained(runs):
         return False
     first, last = runs[-2:]
     return (first.suite != last.suite and bool(first.config) and first.config == last.config
-            and all(r.fresh and r.combined >= 24 and r.engineering >= 15 for r in (first, last)))
+            and all(r.fresh and r.valid_clocks and r.combined >= 24 and r.engineering >= 15
+                    for r in (first, last)))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--explain", action="store_true", help="show failure types and evidence burden")
+    gate = parser.add_mutually_exclusive_group()
+    gate.add_argument("--require-sustained", action="store_true", help="exit 1 unless both fresh runs pass")
+    gate.add_argument("--require-no-loss", action="store_true",
+                      help="compare two runs of the same suite and model, fail on any lost case")
     parser.add_argument("csv", type=Path, nargs="+", help="CSV reports in execution order")
     args = parser.parse_args()
     runs, seen = [], set()
@@ -107,7 +193,33 @@ def main():
             parser.error(f"input {index} failed validation or contains an incomplete run")
     for run in runs:
         print(run.report())
-    print("Last two consecutive runs", "PASS" if sustained(runs) else "NOT CONFIRMED")
+        if args.explain:
+            print(run.explain())
+    if args.explain:
+        print("All supplied attempts (descriptive only)")
+        for line in breakdown(runs):
+            print(line)
+    if args.require_no_loss:
+        if len(runs) != 2 or not all(r.config and r.valid_clocks for r in runs):
+            parser.error("two complete configurations with both clocks required")
+        if runs[0].config[1] != runs[1].config[1]:
+            parser.error("the paired check requires the same model")
+        if runs[0].config == runs[1].config:
+            parser.error("the paired check requires two distinct configurations")
+        if any(o.route_matches is None for r in runs for o in r.observations):
+            parser.error("the paired check requires a recorded route for every case")
+        delta = changes(*runs)
+        if delta is None:
+            parser.error("different suites cannot measure case losses")
+        for measure, (lost, gained) in delta.items():
+            print(f"{measure}: lost={','.join(lost) or '-'} gained={','.join(gained) or '-'}")
+        if any(lost for lost, _ in delta.values()):
+            raise SystemExit(1)
+        return
+    confirmed = sustained(runs)
+    print("Last two consecutive runs", "PASS" if confirmed else "NOT CONFIRMED")
+    if args.require_sustained and not confirmed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

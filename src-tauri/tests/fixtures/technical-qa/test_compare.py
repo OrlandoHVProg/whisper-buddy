@@ -1,6 +1,7 @@
 """Synthetic score boundaries. No provider, app data or temporary files."""
 
 import csv
+from dataclasses import replace
 import io
 import json
 import unittest
@@ -17,6 +18,7 @@ def example(suite="atlas", solutions=15, other=9):
         ok = int(remaining[task == "solution"] >= 0)
         yield dict(suite=suite, case=cid, domain=domain, task=task, language=language,
                    revision="abc", source_revision="abc", repeat=0, model="test",
+                   route="engineering" if task == "solution" else "code_trace",
                    build="0.0.1", thinking_level="LOW", references=f"1 {next(iter(files))} L1-1",
                    complete_ms=4900, button_to_saved_ms=4999, service_error="", truncated=0,
                    correct_with_evidence=ok, combined_pass=ok)
@@ -63,7 +65,13 @@ class CompareTests(unittest.TestCase):
             self.assertFalse(compare.sustained(runs(a, altered)), field)
         b[0]["thinking_level"] = "MINIMAL"
         self.assertFalse(compare.sustained(runs(a, b)))
-        with patch.object(compare, "frozen_files", return_value=compare.frozen_files(compare.ROOT / "atlas")):
+        # A renamed copy of a project can contain new questions and case IDs.
+        original = compare.frozen_files(compare.ROOT / "atlas")
+        copied = compare.frozen_files(compare.ROOT / "boreal").copy()
+        domain = json.loads(copied["a.json"])
+        domain["files"] = json.loads(original["a.json"])["files"]
+        copied["a.json"] = json.dumps(domain)
+        with patch.object(compare, "frozen_files", side_effect=[original, copied]):
             self.assertFalse(compare.sustained(runs(a, list(example("boreal")))))
 
     def test_reused_project_with_different_questions(self):
@@ -83,6 +91,98 @@ class CompareTests(unittest.TestCase):
         rows[0]["combined_pass"] = 0
         with self.assertRaises(ValueError):
             runs(rows)
+
+    def test_primary_failures_do_not_count_the_same_case_twice(self):
+        rows = [dict(r, verification="accepted",
+                     route="engineering" if r["task"] == "solution" else "code_trace")
+                for r in example(solutions=18, other=12)]
+        for r in rows[:3]:
+            r.update(correct_with_evidence=0, combined_pass=0)
+        rows[0].update(service_error="503", verification="", references="")
+        rows[1].update(verification="inline_numeric_group", references="")
+        rows[2].update(route="code_trace" if rows[2]["task"] == "solution" else "engineering")
+        rows[3].update(complete_ms=5000, combined_pass=0)
+        rows[4].update(truncated=1, combined_pass=0)
+        run, = runs(rows)
+        self.assertEqual([o.outcome for o in run.observations[:5]],
+                         ["service", "rejected", "content_or_evidence", "late", "truncated"])
+        self.assertEqual(run.combined, 25)
+        self.assertIn("route_mismatch=1/30", run.explain())
+        self.assertIn("median_anchors=2", run.explain())
+        self.assertIn("wrong_route  correct=0/1  combined=0/1", list(compare.breakdown([run])))
+
+    def test_evidence_bands_include_every_case_once(self):
+        complete = runs(list(example(solutions=18, other=12)))
+        observations = tuple(replace(o, anchors=n)
+                             for n, o in zip([1, 3, 4, 5, 6, 8], complete[0].observations))
+        groups = list(compare.breakdown([replace(complete[0], observations=observations)]))
+        self.assertEqual(groups, [f"anchors={k}  correct=2/2  combined=2/2"
+                                  for k in ("1-3", "4-5", "6+")])
+
+    def test_paired_case_losses_are_not_offset_by_gains(self):
+        a = list(example(solutions=17, other=12))
+        b = [dict(r, revision="def", source_revision="def", repeat=1) for r in a]
+        lost = next(r for r in b if r["combined_pass"] and r["task"] == "solution")
+        gained = next(r for r in b if not r["combined_pass"])
+        lost.update(combined_pass=0, correct_with_evidence=0)
+        gained.update(combined_pass=1, correct_with_evidence=1)
+        before, after = runs(a, b)
+        # The CSV reader enforces frozen order. The comparison itself must
+        # still align by ID if its validated observations are reordered.
+        after = replace(after, observations=tuple(reversed(after.observations)))
+        self.assertEqual(before.combined, after.combined)
+        delta = compare.changes(before, after)
+        self.assertEqual(delta["passed"], ([lost["case"]], [gained["case"]]))
+        self.assertEqual(delta["timely"], ([], []))
+        self.assertFalse(compare.sustained([before, after]))
+        self.assertIsNone(compare.changes(before, runs(list(example("boreal")))[0]))
+
+    def test_cli_guards_reject_unmatched_suites_and_missing_clocks(self):
+        a, b = list(example()), list(example("boreal"))
+        def candidate(rows, **kwargs):
+            return [dict(r, source_revision="def", revision="def", repeat=1, **kwargs) for r in rows]
+
+        misrouted = candidate(a)
+        next(r for r in misrouted if r["task"] == "solution")["route"] = "code_trace"
+        with patch("sys.stdout", io.StringIO()), patch("sys.stderr", io.StringIO()):
+            for mode, second, expected in [
+                ("--require-no-loss", a, 2),
+                ("--require-no-loss", candidate(b), 2),
+                ("--require-no-loss", candidate(a, button_to_saved_ms=""), 2),
+                ("--require-no-loss", candidate(a, model="other"), 2),
+                ("--require-no-loss", candidate(a, route=""), 2),
+                ("--require-no-loss", candidate(example(solutions=14)), 1),
+                ("--require-no-loss", misrouted, 1),
+                ("--require-sustained", list(example("boreal", solutions=14)), 1),
+            ]:
+                before, = runs(a)
+                after, = runs(second)
+                with patch("sys.argv", ["compare.py", mode, "first", "second"]), \
+                        patch.object(compare, "read_file", side_effect=[[before], [after]]), \
+                        self.assertRaises(SystemExit) as result:
+                    compare.main()
+                self.assertEqual(result.exception.code, expected)
+
+    def test_cli_guards_accept_paired_gains_and_distinct_fresh_runs(self):
+        a = list(example())
+        b = [dict(r, source_revision="def", revision="def", repeat=1)
+             for r in example(solutions=16)]
+        for mode, other, marker in [
+            ("--require-no-loss", b, "route_matches: lost=-"),
+            ("--require-sustained", list(example("boreal")), "consecutive runs PASS"),
+        ]:
+            with patch("sys.argv", ["compare.py", "--explain", mode, "first", "second"]), \
+                    patch.object(compare, "read_file", side_effect=[runs(a), runs(other)]), \
+                    patch("sys.stdout", io.StringIO()) as out:
+                compare.main()
+            self.assertIn(marker, out.getvalue())
+
+    def test_missing_clock_is_not_a_latency_measurement(self):
+        a = [dict(r, button_to_saved_ms="") for r in example(solutions=18, other=12)]
+        run, = runs(a)
+        self.assertIn("missing_clock=30", run.explain())
+        self.assertNotIn("late=30", run.explain())
+        self.assertFalse(run.valid_clocks)
 
     def test_validation_error_does_not_log_file_or_citation(self):
         error = io.StringIO()

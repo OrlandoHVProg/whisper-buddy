@@ -35,6 +35,8 @@ node scripts/fetch-onnxruntime.mjs
 
 Los casos de Rust marcados `ignored` necesitan el audio, motor o servicio que indica el nombre de la prueba. Para la interfaz, sirve `dist/` con `npm run preview -- --host 127.0.0.1 --port 5314` y sigue el [guion de validación](validation.md). Para el archivo autoalojado, sigue la [prueba de Docker](self-hosted.md).
 
+Para cambios en la búsqueda técnica o las peticiones a Gemini, ejecuta también los [controles de regresión](../src-tauri/tests/fixtures/technical-qa/README.es.md#detectar-regresiones). Comparan la evidencia y el tipo de respuesta en 210 preguntas congeladas sin enviar datos. El [análisis de las ocho versiones](regresiones-gemini-2026-12-14.md) explica cómo separar ese control de las pruebas con el servicio.
+
 ## Empaquetar para Apple Silicon
 
 Usa `./build-mac.sh --bundles app,dmg` para crear el DMG en `src-tauri/target/release/bundle/dmg/`. El script sustituye la carpeta personal por `/build` en las rutas que Rust y Clang incorporan al ejecutable. La sustitución también se aplica al preparar la entrega local. Los avisos de licencia se copian a `Contents/Resources`. [Avisos y regeneración](licenses/README.md).

@@ -40,3 +40,19 @@ python3 -B "$QA/test_compare.py"
 `compare.py` validates each CSV with `score.py` and keeps the original grades. It reports correct answers with citations, on-time responses, combined passes and engineering solutions meeting both criteria. To count as on time, both the internal clock and the interval from Send to save must be between 1 and 4,999 ms. Service errors stay in the denominator and are excluded from the on-time count and median save time. The median uses only positive save times and includes the sample size.
 
 The final check considers only the last two runs. `PASS` requires at least 24/30 combined passes and 15/18 engineering passes **in each run**. Revision, build, model and thinking level must be recorded, constant and identical across both runs. The suites must be distinct, marked `repeat=0` and contain no questions seen earlier in the supplied reports. The script can verify only the recorded settings and questions. The example returns `NOT CONFIRMED`. It also checks for identical project contents and repeated questions after Unicode normalization and case folding. It cannot identify paraphrases.
+
+## Detect regressions
+
+Before spending quota, run the seven known suites from the [version comparison](../../../../docs/regresiones-gemini-2026-12-14.md) with the development dependencies installed. The offline check reports the suite and case for each lost anchor, anchor split across citation keys or unexpected response schema in the final request.
+
+```sh
+source scripts/macos-env.sh
+(cd src-tauri && WB_TECHNICAL_MODEL=gemini-3.1-flash-lite cargo test --locked --offline --lib offline_technical_regressions -- --ignored --nocapture)
+QA=src-tauri/tests/fixtures/technical-qa
+python3 -B "$QA/compare.py" --explain docs/gemini-atlas-0.1.59.csv docs/gemini-iris-0.1.65.csv
+```
+
+`--explain` separates service errors, truncation, verification rejections, content or citation errors and late correct answers. The breakdown by minimum evidence count pools all supplied attempts, including repeats. Routing is an independent measure.
+
+- `--require-no-loss baseline.csv candidate.csv` compares two distinct configurations with the same model, the same frozen suite, recorded routes and both clocks. It exits 1 on any case lost in cited correctness, timing, combined success or routing. Gains are listed separately. Invalid input exits 2. Investigate losses for both application changes and service variability.
+- `--require-sustained first.csv second.csv` exits 1 unless both final fresh runs meet the thresholds. Supply earlier reports in order to detect overlap. Mark reused cases with `repeat=1`. Run the paired comparison and fresh evaluation separately.

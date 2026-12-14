@@ -5,6 +5,8 @@
 //! under the current retriever. The recorded build labels each original cohort.
 //! To inspect the final structured requests for one frozen synthetic suite:
 //! WB_TECHNICAL_SUITE=crosscheck cargo test --lib offline_technical_requests -- --ignored --nocapture
+//! Check the 0.1.66 evidence and route baseline without calling a provider:
+//! cargo test --lib offline_technical_regressions -- --ignored --nocapture
 use super::{add, Fixture};
 use crate::whisperbuddy::{
     local_context::{Index, Kind, Scope, SearchScope},
@@ -29,6 +31,7 @@ struct Bank {
 struct Case {
     id: String,
     question: String,
+    kind: String,
     sources: Vec<Anchor>,
 }
 
@@ -210,6 +213,7 @@ async fn summit_replay(root: &Path, pairs: &Path) {
 // requests from logs, or infer that the model used the available evidence.
 #[derive(Default)]
 struct Requests {
+    losses: Vec<String>,
     counts: BTreeMap<&'static str, Vec<usize>>,
     anchors: usize,
     complete: usize,
@@ -262,6 +266,7 @@ impl Requests {
         else {
             // Count a different route as a miss, never as structured evidence.
             eprintln!("request {} outside_structured_route", case.id);
+            self.losses.push(format!("{} unstructured", case.id));
             return;
         };
         let parts = &body["contents"][0]["parts"];
@@ -280,6 +285,10 @@ impl Requests {
             .as_str()
             .unwrap_or("unset");
         eprintln!("contract {} route={route} level={level}", case.id);
+        if (case.kind == "solution") != (route == "engineering") {
+            self.losses
+                .push(format!("{} task={} route={route}", case.id, case.kind));
+        }
         let system = body["systemInstruction"]["parts"][0]["text"]
             .as_str()
             .unwrap();
@@ -330,6 +339,9 @@ impl Requests {
             }
         }
         let hits: String = hits.into_iter().collect();
+        if !hits.bytes().all(|c| c == b'1') {
+            self.losses.push(format!("{} anchors={hits}", case.id));
+        }
         self.anchors += hits.len() - hits.matches('-').count();
         self.complete += usize::from(!hits.contains('-'));
         self.single_anchors += hits.matches('1').count();
@@ -340,7 +352,7 @@ impl Requests {
         );
     }
 
-    fn report(mut self, cases: usize, total: usize) {
+    fn report(&mut self, cases: usize, total: usize) {
         eprintln!(
             "structured anchors={}/{total} complete={}/{cases} single_key_anchors={}/{total} single_key_complete={}/{cases}",
             self.anchors, self.complete, self.single_anchors, self.single_cases
@@ -364,7 +376,7 @@ impl Requests {
     }
 }
 
-async fn replay(root: &Path, pairs: &Path, suite: &str, audit: bool) {
+async fn replay(root: &Path, pairs: &Path, suite: &str, audit: bool) -> Vec<String> {
     let mut coverage = Coverage::default();
     let mut total = 0;
     let mut missing = Vec::new();
@@ -401,6 +413,7 @@ async fn replay(root: &Path, pairs: &Path, suite: &str, audit: bool) {
         assert!(requests.anchors <= coverage.anchors);
         requests.report(coverage.cases, total);
     }
+    requests.losses
 }
 
 fn prepare(work: &Fixture) -> (PathBuf, PathBuf) {
@@ -437,6 +450,23 @@ async fn offline_technical_requests() {
     assert!(pairs.join(&suite).is_dir(), "unknown synthetic suite");
     eprintln!("anchor order in sources: 1=single key, +=multiple keys, -=absent");
     replay(&root, &pairs, &suite, true).await;
+}
+
+#[tokio::test]
+#[ignore = "offline regression check of 210 frozen requests with Git and Python 3"]
+async fn offline_technical_regressions() {
+    let work = Fixture::new();
+    let (root, pairs) = prepare(&work);
+    let mut losses = Vec::new();
+    // All seven suites had the intended schema and one citable passage per
+    // anchor in 0.1.66. Never let unrelated gains conceal a lost entry.
+    for suite in [
+        "atlas", "boreal", "delta", "estela", "faro", "hiedra", "iris",
+    ] {
+        let failures = replay(&root, &pairs, suite, true).await;
+        losses.extend(failures.into_iter().map(|f| format!("{suite}/{f}")));
+    }
+    assert!(losses.is_empty(), "request regressions: {losses:?}");
 }
 
 #[tokio::test]

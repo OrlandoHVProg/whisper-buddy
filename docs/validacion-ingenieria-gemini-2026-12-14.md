@@ -4,6 +4,8 @@
 
 En la 0.1.59, **14 de 30** respuestas a preguntas nuevas fueron correctas, estuvieron respaldadas por citas y llegaron en menos de cinco segundos. En ingeniería cumplieron las tres condiciones **6 de 18**. En la 0.1.65 fueron **5/30** y **2/18** respectivamente. El objetivo sigue sin acreditarse.
 
+El [análisis de regresiones](regresiones-gemini-2026-12-14.md) separa los fallos de contenido, las respuestas tardías, los rechazos y los errores de servicio. Compara las mismas 210 preguntas en ocho versiones y detalla una pérdida de evidencia que el resultado agregado ocultaba.
+
 ## Siete tandas nuevas y una referencia anterior
 
 Cada enlace incluye el CSV por pregunta, el diagnóstico de los fallos y los datos sintéticos. Se usó Gemini 3.1 Flash-Lite con respuestas estándar. Las preguntas y proyectos variaron entre versiones. La comparación describe la experiencia de cada tanda. Para aislar un cambio habría que controlar también los datos de entrada y la variación del servicio.
