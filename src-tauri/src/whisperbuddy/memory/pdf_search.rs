@@ -11,6 +11,7 @@ const WINDOW: usize = 112;
 const MAX_CHARS: usize = 760;
 
 mod encoder;
+mod evidence;
 mod facts;
 mod lookup;
 mod semantic;
@@ -85,14 +86,29 @@ fn weight(mut mask: u32, weights: &[usize; 32]) -> usize {
     total
 }
 
+fn without_folio(text: &str, page: i64) -> &str {
+    let Some((head, last)) = text.trim_end().rsplit_once('\n') else {
+        return text;
+    };
+    if last.trim().parse::<i64>() == Ok(page) && head.trim_end().ends_with(['.', '!', '?']) {
+        head.trim_end()
+    } else {
+        text
+    }
+}
+
 fn passage(
     text: &str,
     q: &Question,
     hits: &[(usize, u32)],
     weights: &[usize; 32],
     meaning: semantic::Match,
+    compare_peers: bool,
 ) -> Option<(usize, String)> {
     let tokens: Vec<_> = text.split_whitespace().collect();
+    if tokens.is_empty() {
+        return None;
+    }
     // A concrete time is better evidence for a duration question than
     // "meeting time" in an unrelated section, especially after OCR.
     let durations: Vec<_> = if q.timed {
@@ -173,14 +189,9 @@ fn passage(
             start = start.min(tokens.len().saturating_sub(window));
         }
     }
-    let translation = q.strict
-        && !q.multi
-        && !q.facts.constrained()
-        && !q.intent.literal
-        && !q.intent.topic.is_empty()
-        && hits.is_empty()
-        && q.opposite_language(text);
-    if best.is_none() && meaning.boost < if q.multi || translation { 1 } else { 14 } {
+    // A provisional excerpt can participate in the language comparison.
+    // It still needs real lexical or semantic evidence for admission.
+    if best.is_none() && !compare_peers && meaning.boost < if q.multi { 1 } else { 14 } {
         return None;
     }
     if best.is_none() || (q.multi && window == WINDOW && meaning.boost >= 36 && score < 20) {
@@ -341,7 +352,23 @@ fn document_role(name: &str, text: &str) -> Option<&'static [&'static str]> {
             .into_iter()
             .find(|role| any(s, role))
     };
-    kind(&fold(name)).or_else(|| kind(&fold(&text.chars().take(96).collect::<String>())))
+    kind(&fold(name)).or_else(|| {
+        let header = fold(&text.chars().take(96).collect::<String>());
+        let role = kind(&header)?;
+        if role == ARCHIVE
+            && !any(
+                &header
+                    .split_whitespace()
+                    .take(4)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                ARCHIVE,
+            )
+        {
+            return [PREP, JOB, CV].into_iter().find(|r| any(&header, r));
+        }
+        Some(role)
+    })
 }
 
 // A named employer plus a specific requested field can imply the
@@ -523,8 +550,13 @@ pub(super) fn interview(
         && !q.intent.topic.is_empty()
         && !q.facts.constrained()
         && !q.intent.literal;
+    let precise = q.strict
+        && !q.multi
+        && !q.intent.literal
+        && q.intent.person.is_none()
+        && (!q.intent.topic.is_empty() || q.intent.action && !q.intent.predicates.is_empty());
     if shortlist.len() < 20
-        && (direct || (q.compare || !q.roles.is_empty()) && (!q.facts.constrained() || q.multi))
+        && (precise || (q.compare || !q.roles.is_empty()) && (!q.facts.constrained() || q.multi))
     {
         let mut extra = tx
             .prepare_cached(
@@ -671,23 +703,65 @@ pub(super) fn interview(
     } else {
         vec![semantic::Match::default(); shortlist.len()]
     };
+    // Rank the actual excerpts we can return. An employer on the
+    // preceding page or a number outside this excerpt cannot help it.
+    let mut ranked: Vec<_> = shortlist
+        .into_iter()
+        .zip(semantic)
+        .filter_map(|(((id, name, page, text), hits), meaning)| {
+            let (score, mut passage) = passage(
+                &text,
+                &q,
+                &hits,
+                &weights,
+                meaning,
+                precise || q.multi && !q.lookup,
+            )?;
+            if q.strict
+                && q.facts.constrained()
+                && text.len() > passage.len()
+                && (!q.facts.supports(&passage)
+                    || !q.matches_statement(&passage, name_terms)
+                    || !q.grounded_value(&passage, name_terms))
+            {
+                if let Some(alternate) = locate_value(&text, &q, name_terms) {
+                    passage = alternate;
+                }
+            }
+            if q.strict {
+                passage.truncate(without_folio(&passage, page).len());
+            }
+            Some(((id, name, page, text), hits, meaning, score, passage))
+        })
+        .collect();
+    if precise {
+        ranked.sort_by_key(|(_, _, m, ..)| std::cmp::Reverse(m.boost));
+    }
+    let evidence = if precise || q.multi && !q.lookup {
+        let pages = ranked
+            .iter()
+            .map(|(_, _, _, _, s)| s.as_str())
+            .collect::<Vec<_>>();
+        evidence::evaluate(&mut checks, query, &q, &pages)
+    } else {
+        vec![evidence::Evidence::default(); ranked.len()]
+    };
     let topics = q.coverage(&q.intent.topic) & !name_terms;
     let mut translation_checks = 0;
     let missing = topics & !indexed;
     let mut originals = std::collections::HashMap::new();
     let mut semantic_checks = 0;
     let mut candidates = Vec::new();
-    // Spend the limited sentence checks on the strongest candidate spans
-    // first. Leave order unchanged for tightly scoped values and comparisons.
-    let mut ranked: Vec<_> = shortlist.into_iter().zip(semantic).collect();
-    if direct {
-        ranked.sort_by_key(|(_, m)| std::cmp::Reverse(m.boost));
-    }
-    for (((id, name, page, text), hits), meaning) in ranked {
-        let Some((score, mut passage)) = passage(&text, &q, &hits, &weights, meaning) else {
+    for (((id, name, page, text), hits, meaning, score, passage), signal) in
+        ranked.into_iter().zip(evidence)
+    {
+        if hits.is_empty()
+            && meaning.boost == 0
+            && !(signal.strong || signal.measured)
+            && !(q.multi && !q.lookup && signal.boost >= 5)
+        {
             continue;
-        };
-
+        }
         let named = linked.contains(&id);
         let scoped = doc_entities.get(&id).copied().unwrap_or_default();
         let role = first_roles
@@ -710,17 +784,6 @@ pub(super) fn interview(
                     .any(|(doc, m)| first_roles.get(doc).copied() == role && *m == known))
         {
             continue;
-        }
-        if q.strict
-            && q.facts.constrained()
-            && text.len() > passage.len()
-            && (!q.facts.supports(&passage)
-                || !q.matches_statement(&passage, name_terms)
-                || !q.grounded_value(&passage, name_terms))
-        {
-            if let Some(alternate) = locate_value(&text, &q, name_terms) {
-                passage = alternate;
-            }
         }
         let page_scope = lookup::entity_mask(&text, scope);
         // Locations and employer names can be on different lines or
@@ -756,7 +819,287 @@ pub(super) fn interview(
                 && meaning.boost >= 36
                 && q.coverage(&passage) & !name_terms != 0
                 && semantic::joint_support(&mut checks, query, &q.intent.topic, &passage);
-        if q.strict && !action && !q.matches_statement(&passage, name_terms) {
+        let same = q.same_language(&passage);
+        let cross = q.opposite_language(&passage);
+        let strongest = signal
+            .statement
+            .and_then(|(a, b)| passage.get(a..b))
+            .unwrap_or_default();
+        let relevant_topic = q.coverage(strongest) & topics;
+        // This is a sentence on the original authorized page, never
+        // a result synthesized by the encoder. Check the date itself,
+        // entity and topic together before relaxing lexical thresholds.
+        let local_name = known != 0 && lookup::entity_mask(strongest, scope) == known;
+        let page_bound = known != 0
+            && named
+            && page_scope == known
+            && lookup::entity_mask(strongest, scope) == 0
+            && (signal.independent || signal.boost >= 32);
+        let exact_subject = known == 0 && names.is_empty() || local_name || page_bound;
+        // A measurement may be described with different vocabulary. A
+        // date must still refer to the named event, not just its employer.
+        let topic = relevant_topic != 0 || cross && signal.independent;
+        let scoped_value = precise
+            && signal.measured
+            && exact_subject
+            && !q.facts.requires_field()
+            && (signal.independent || signal.boost >= 25 || relevant_topic.count_ones() >= 2)
+            && (cross || relevant_topic != 0 || local_name || signal.boost >= 38);
+        let dated = precise
+            && q.facts.calendar()
+            && signal.strong
+            && (known == 0 || local_name)
+            && (signal.independent || relevant_topic != 0)
+            && (cross || relevant_topic != 0 || local_name)
+            && !signal.mismatch;
+        let matching_value = precise
+            && (q.facts.typed_measure() || q.facts.calendar())
+            && q.facts.supports(strongest);
+        let explicit = precise
+            && signal.statement.is_some()
+            && matching_value
+            && exact_subject
+            && !signal.mismatch
+            && (q.facts.typed_measure() || q.facts.calendar())
+            && (signal.independent && signal.boost >= 10 || signal.boost >= 30)
+            && (cross || relevant_topic != 0 || local_name);
+        let field = precise
+            && signal.strong
+            && exact_subject
+            && !signal.mismatch
+            && q.facts.requires_field()
+            && q.facts.supports(strongest)
+            && (cross && signal.independent || relevant_topic.count_ones() >= 2);
+        // A translated or abbreviated date can be anchored to a
+        // section heading. Require both the date and a separate match
+        // on the event in the same statement.
+        let located = precise
+            && signal.strong
+            && exact_subject
+            && !signal.mismatch
+            && q.facts.calendar()
+            && q.facts.supports(strongest)
+            && signal.independent
+            && (cross || relevant_topic != 0);
+        let aligned = dated
+            || located
+            || field
+            || explicit
+            || scoped_value
+            || precise
+                && signal.strong
+                && q.facts.ordinary_measure()
+                && (known == 0 || local_name || page_bound)
+                && (signal.independent && signal.boost >= 15
+                    || relevant_topic != 0 && signal.boost >= 22
+                    || local_name && signal.boost >= 25
+                    || cross && signal.boost >= 30)
+                && (q.roles.is_empty() || q.preferred(role) || role.is_none() || named);
+        if precise
+            && q.facts.subject_needed()
+            && signal.mismatch
+            && !aligned
+            && !q.facts.requires_field()
+            && known == 0
+        {
+            continue;
+        }
+        let bound_value = precise
+            && signal.strong
+            && q.facts.quantitative()
+            && !q.facts.requires_field()
+            && (known == 0 || local_name || page_bound && q.facts.has_unit())
+            && (topic || signal.independent && signal.boost >= 35);
+        if precise
+            && same
+            && q.missing_action(&passage)
+            && (!(aligned || bound_value)
+                || !q.facts.calendar()
+                    && !q.facts.unbound_value()
+                    && q.facts.has_unit()
+                    && known == 0
+                    && !q.preferred(role)
+                    && relevant_topic.count_ones() <= 1)
+        {
+            continue;
+        }
+        if precise && cross && q.facts.subject_needed() && signal.unrelated && !named && !aligned {
+            continue;
+        }
+        // Don't turn recognition of the employer into proof of a
+        // new property of that employer. Require the property in its
+        // own language, or independent support in a translation.
+        let described = signal.strong
+            && signal.independent
+            && q.intent.narrative
+            && q.intent.action
+            && !q.intent.instrument
+            && !q.intent.identity
+            && signal.boost >= 30;
+        if precise
+            && known != 0
+            && q.intent.attribute.is_some()
+            && !q.supports_focus(&passage)
+            && signal.statement.is_some()
+            && !(cross && q.intent.action && signal.independent && signal.distinctive)
+            && !(signal.specific && signal.strong && q.intent.action && !q.intent.instrument)
+            && !(described && (cross || relevant_topic != 0))
+            && !(q.intent.narrative
+                && !q.intent.instrument
+                && signal.strong
+                && relevant_topic.count_ones() >= 2
+                && signal.independent)
+        {
+            continue;
+        }
+        // If a known title is the only link, the question needs an
+        // independently supported action or evidence of the missing label.
+        if precise
+            && known != 0
+            && same
+            && !q.facts.constrained()
+            && q.intent.action
+            && !q.intent.narrative
+            && signal.statement.is_some()
+            && !signal.independent
+            && q.coverage(strongest) & q.coverage(&q.intent.predicates) == 0
+        {
+            continue;
+        }
+        if precise
+            && q.intent.identity
+            && !q.identifies_party(strongest)
+            && signal.statement.is_some()
+        {
+            continue;
+        }
+        if precise
+            && q.intent.instrument
+            && !q.facts.constrained()
+            && !q.supports_focus(&passage)
+            && !(cross && signal.independent && q.intent.action || signal.distinctive && !same)
+            && !(signal.specific && signal.strong && q.intent.action && signal.independent)
+            && signal.statement.is_some()
+        {
+            continue;
+        }
+        if precise
+            && !q.facts.constrained()
+            && q.intent.attribute.is_some()
+            && !q.intent.narrative
+            && signal.statement.is_some()
+            && !q.supports_focus(&passage)
+            && !(cross && signal.independent && signal.distinctive && signal.boost >= 35)
+            && !(q.intent.action
+                && !q.intent.instrument
+                && !q.intent.identity
+                && signal.independent
+                && signal.strong
+                && (cross && signal.focus || relevant_topic.count_ones() >= 2))
+        {
+            continue;
+        }
+        // A verb about the right employer can still concern a completely
+        // different object. For same-language requests, look for a noun
+        // separate from the proper name before trusting that action.
+        if precise
+            && same
+            && signal.statement.is_some()
+            && !q.facts.constrained()
+            && !q.nouns_supported(strongest, name_terms)
+            && !q.supports_focus(&passage)
+            && !described
+        {
+            continue;
+        }
+        if precise
+            && q.intent.selection
+            && signal.statement.is_some()
+            && !q.facts.constrained()
+            && !q.supports_focus(&passage)
+            && !signal.specific
+            && (q.intent.instrument
+                || !q.intent.narrative
+                || same && relevant_topic.count_ones() < 2)
+            && !(cross && signal.independent && signal.distinctive && !q.intent.instrument)
+            && !(q.intent.narrative
+                && !q.intent.instrument
+                && signal.strong
+                && q.coverage(strongest) & q.coverage(&q.intent.predicates) != 0)
+        {
+            continue;
+        }
+        let paraphrase = q.intent.narrative
+            && !q.intent.identity
+            && !q.facts.constrained()
+            && (signal.boost >= 18 || meaning.boost >= 45 || q.preferred(role))
+            && (!same || relevant_topic != 0 || meaning.boost >= 50 || signal.boost >= 40);
+        // Presence of the same unit is not enough to assign a subtask
+        // or a time interval to a project. Require the additional detail
+        // whenever it can be checked in the same language.
+        if precise
+            && same
+            && q.facts.ordinary_measure()
+            && !q.intent.predicates.is_empty()
+            && signal.statement.is_some()
+            && topics.count_ones() >= 3
+            && !q.nouns_supported(strongest, name_terms)
+            && relevant_topic.count_ones() <= 1
+            && !local_name
+        {
+            continue;
+        }
+        // A missing object accompanied only by a matching verb can
+        // otherwise pass via a topical heading. Keep open questions
+        // eligible when the verb and object are both paraphrased.
+        if precise
+            && same
+            && signal.statement.is_some()
+            && missing != 0
+            && !q.facts.constrained()
+            && !q.intent.narrative
+            && !q.nouns_supported(strongest, name_terms)
+            && !signal.distinctive
+        {
+            continue;
+        }
+        let verified = aligned
+            || precise
+                && q.intent.selection
+                && !q.facts.constrained()
+                && signal.specific
+                && signal.strong
+                && signal.independent
+                && (cross || relevant_topic != 0)
+            || precise
+                && signal.strong
+                && (paraphrase
+                    || bound_value
+                    || cross
+                        && (q.intent.attribute.is_none()
+                            || q.supports_focus(strongest)
+                            || signal.focus
+                            || q.preferred(role)
+                            || q.intent.action && signal.boost >= 16)
+                    || same
+                        && q.supports_focus(strongest)
+                        && (q.nouns_supported(strongest, name_terms) || q.facts.quantitative())
+                        && (relevant_topic.count_ones() >= 2
+                            || signal.boost >= 30 && relevant_topic != 0
+                            || q.facts.quantitative()
+                                && signal.boost >= 22
+                                && (relevant_topic != 0
+                                    || q.preferred(role)
+                                    || signal.boost >= 48)))
+                && (known == 0 || scoped != 0)
+                && (q.roles.is_empty()
+                    || q.preferred(role)
+                    || role.is_none()
+                    || named
+                    || !same
+                    || signal.boost >= 40
+                    || paraphrase && meaning.boost >= 50);
+        if q.strict && !action && !verified && !q.matches_statement(&passage, name_terms) {
             continue;
         }
         let on_topic = q.explicit_subject(&passage, name_terms, q.preferred(role));
@@ -764,7 +1107,6 @@ pub(super) fn interview(
         // text. Semantic evidence is only used for the surrounding
         // language, never as the value itself.
         let lexical_scope = q.coverage(&passage) & !name_terms;
-        let same = q.same_language(&passage);
         let translated = direct
             && !same
             && meaning.boost >= 36
@@ -774,23 +1116,24 @@ pub(super) fn interview(
                 q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
                 &passage,
             );
-        let attributed = direct
-            && !translated
-            && (!same || q.supports_focus(&passage) && q.intent.action)
-            && q.intent.person.is_none()
-            && meaning.boost >= 14
-            && (known == 0 || scoped != 0)
-            && (q.roles.is_empty() || role.is_none() || q.preferred(role))
-            && semantic_checks < 3
-            && {
-                semantic_checks += 1;
-                semantic::joint_support(
-                    &mut checks,
-                    query,
-                    q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
-                    &passage,
-                )
-            };
+        let attributed = verified
+            || direct
+                && !translated
+                && (!same || q.supports_focus(&passage) && q.intent.action)
+                && q.intent.person.is_none()
+                && meaning.boost >= 14
+                && (known == 0 || scoped != 0)
+                && (q.roles.is_empty() || role.is_none() || q.preferred(role))
+                && semantic_checks < 3
+                && {
+                    semantic_checks += 1;
+                    semantic::joint_support(
+                        &mut checks,
+                        query,
+                        q.intent.attribute.as_deref().unwrap_or(&q.intent.topic),
+                        &passage,
+                    )
+                };
         let topical_hits = topics & lexical_scope;
         let object_supported = attributed
             || (translated || on_topic || action)
@@ -804,6 +1147,7 @@ pub(super) fn interview(
         // A shared employer and a verb are not evidence of an absent
         // object. Keep open-ended prompts and comparisons out of this gate.
         if direct
+            && !verified
             && same
             && missing != 0
             && (!q.nouns_supported(&passage, name_terms)
@@ -818,7 +1162,7 @@ pub(super) fn interview(
             && !attributed
             && !translated;
         let mut supported = attributed;
-        let unanchored = direct && hits.is_empty() && meaning.boost < 14;
+        let unanchored = precise && hits.is_empty() && meaning.boost < 14 && !verified;
         if !object_supported || missing_attribute || unanchored {
             // Reserve the extra work for actual translations. A short or
             // language-neutral title alone cannot justify a missing field.
@@ -891,6 +1235,15 @@ pub(super) fn interview(
         // or supply distinct parts. Never require both to contain the
         // requested result of a calculation.
         let backed = q.grounded_value(&passage, name_terms)
+            || aligned
+            || bound_value && exact_subject
+            || verified
+                && known == 0
+                && names.is_empty()
+                && q.facts.constrained()
+                && !q.facts.requires_field()
+                && !q.facts.metric()
+                && (cross || relevant_topic != 0 || signal.boost >= 48)
             || (q.strict
                 && named
                 && role.is_some_and(|r| r == JOB || r == PREP)
@@ -932,6 +1285,10 @@ pub(super) fn interview(
             && q.roles.len() == 1
             && role.is_some()
             && !q.preferred(role)
+            && !(aligned
+                && cross
+                && known == 0
+                && !first_roles.values().any(|r| q.preferred(Some(r))))
             && !(named && role == Some(CV) && q.roles.contains(&PREP))
         {
             continue;
@@ -958,7 +1315,12 @@ pub(super) fn interview(
             && (q.facts.constrained() || q.intent.attribute.is_some())
             && backed
             && q.supports_focus(&passage);
-        let score = score + 72 * usize::from(field_evidence);
+        let score =
+            score + 72 * usize::from(field_evidence) + signal.boost + 36 * usize::from(verified);
+        let mut clauses = meaning.clauses;
+        if q.multi && !q.lookup && (signal.strong || signal.boost >= 10) {
+            clauses |= 1 << 7;
+        }
         let selected = source(id, name, page, passage);
         if (q.multi || q.strict && !q.facts.constrained() && !q.intent.literal)
             && text.len() > selected.text.len()
@@ -971,7 +1333,7 @@ pub(super) fn interview(
             selected,
             role,
             entities,
-            meaning.clauses,
+            clauses,
         ));
     }
     // Evaluate the connection in both directions, before locking in the
@@ -1049,7 +1411,7 @@ pub(super) fn interview(
                                     || related
                                     || q.roles.len() < 2),
                         )
-                    + 20 * usize::from(q.multi && new_doc && !current && *role != Some(ARCHIVE))
+                    + 65 * usize::from(q.multi && new_doc && !current && *role != Some(ARCHIVE))
                     + 38 * usize::from(new_doc && (next == 1 || q.multiple));
                 if gain > high {
                     best = i;
@@ -1101,6 +1463,7 @@ pub(super) fn interview(
                 if result.len() >= 6
                     && (counts.len() < 4
                         || clauses == 0
+                            && score < 10
                             && !(terms & !name_terms != 0
                                 && (q.preferred(role) || counts[&source.document_id] == 2)))
                 {
@@ -1117,9 +1480,13 @@ pub(super) fn interview(
             let competitive = best_by_role
                 .get(&role)
                 .is_some_and(|best| score * 4 >= *best);
-            let complementary_source = role.is_some_and(|r| r == JOB || r == CV || r == PREP)
-                && !best_by_role.contains_key(&role)
-                && score > 0;
+            let complementary_source = score > 0
+                && (!q.lookup
+                    && !result
+                        .iter()
+                        .any(|other| other.document_id == source.document_id)
+                    || role.is_some_and(|r| r == JOB || r == CV || r == PREP)
+                        && !best_by_role.contains_key(&role));
             let peer = !q.lookup
                 && result.iter().any(|other| {
                     source.document_id == other.document_id && source.page != other.page
@@ -1299,5 +1666,56 @@ mod context_tests {
         }
         assert_eq!(expand_excerpt(text, quote, 100).as_deref(), Some(text));
         assert!(expand_excerpt("Una vez. Una vez.", "… Una vez. …", 60).is_none());
+    }
+
+    #[test]
+    fn interview_an_empty_page_cannot_score_even_as_a_translation() {
+        let q = super::Question::new("¿Cómo organizamos las guardias?");
+        assert!(super::passage(
+            "  \n\t ",
+            &q,
+            &[],
+            &[1; 32],
+            super::semantic::Match::default(),
+            true
+        )
+        .is_none());
+        let provisional = super::passage(
+            "Several staff worked overnight.",
+            &q,
+            &[],
+            &[1; 32],
+            super::semantic::Match::default(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(provisional.0, 0);
+    }
+    #[test]
+    fn interview_a_past_event_in_the_body_does_not_make_an_archived_document() {
+        assert_ne!(
+            super::document_role(
+                "brief.pdf",
+                "Project brief for the new team. The former owner worked remotely."
+            ),
+            Some(super::ARCHIVE)
+        );
+        assert_eq!(
+            super::document_role("archived.pdf", "Current team"),
+            Some(super::ARCHIVE)
+        );
+    }
+
+    #[test]
+    fn interview_a_folio_is_not_a_measurement() {
+        assert_eq!(
+            super::without_folio("Capacity unknown.\n3", 3),
+            "Capacity unknown."
+        );
+        assert_eq!(super::without_folio("Capacity:\n3", 3), "Capacity:\n3");
+        assert_eq!(
+            super::without_folio("Cost confirmed.\n125", 3),
+            "Cost confirmed.\n125"
+        );
     }
 }

@@ -34,12 +34,31 @@ pub(super) enum Value {
     Rate,
     Time,
     Duration,
+    Frequency,
+    Weekday,
     Date,
 }
 
 impl Value {
     pub(super) fn requested(q: &str) -> Option<Self> {
         let has = |items: &[&str]| contains_field(q, items);
+        if has(&[
+            "cada cuanto",
+            "con que frecuencia",
+            "how often",
+            "how frequently",
+            "at what intervals",
+        ]) {
+            return Some(Self::Frequency);
+        }
+        if has(&[
+            "weekday",
+            "dia de la semana",
+            "dia semanal",
+            "day of the week",
+        ]) {
+            return Some(Self::Weekday);
+        }
         if has(&[
             "fecha",
             "date",
@@ -70,10 +89,26 @@ impl Value {
             "cuanto dura",
             "cuanto duro",
             "cuanto tiempo",
+            "how much time",
             "duration",
             "duracion",
             "cuanto tardo",
+            "cuanto duraba",
+            "cuanto durara",
+            "cuanto duraron",
+            "cuanto duraban",
+            "que duracion",
+            "cuanto tardaste",
+            "cuanto tardaron",
+            "cuanto tarde",
         ]) && !has(super::CONTRACT)
+            && !has(&[
+                "en que momento",
+                "at what point",
+                "como se mide",
+                "how is",
+                "como se calcula",
+            ])
         {
             return Some(Self::Duration);
         }
@@ -126,6 +161,12 @@ impl Value {
                 "retribu",
                 "paga",
                 "pay range",
+                "monthly pay",
+                "annual pay",
+                "hourly pay",
+                "base pay",
+                "pay per",
+                "pay rate",
                 "compensation",
                 "compensacion",
                 "incentiv",
@@ -137,6 +178,13 @@ impl Value {
                 "tarifa",
                 "fee",
             ])
+        {
+            return Some(Self::Compensation);
+        }
+        if (has(&["rate", "cuota", "tarifa"])
+            && has(&["pay", "paid", "charge", "wage", "paga", "cobr"]))
+            || has(&["how much does", "how much did", "cuanto cuesta"])
+                && has(&["cost", "price", "pagar", "cuesta"])
         {
             return Some(Self::Compensation);
         }
@@ -240,29 +288,26 @@ impl Value {
                             || s.contains(':')
                             || any(s, &["of", "de", "among", "entre", "ratio", "total"])))
             }
-            Self::Date => {
-                has_date(s)
-                    || words(s).any(year)
-                    || any(
-                        s,
-                        &[
-                            "lunes",
-                            "martes",
-                            "miercoles",
-                            "jueves",
-                            "viernes",
-                            "sabado",
-                            "domingo",
-                            "monday",
-                            "tuesday",
-                            "wednesday",
-                            "thursday",
-                            "friday",
-                            "saturday",
-                            "sunday",
-                        ],
-                    )
-            }
+            Self::Date => has_date(s) || words(s).any(year) || Self::Weekday.accepts(s),
+            Self::Weekday => any(
+                s,
+                &[
+                    "lunes",
+                    "martes",
+                    "miercoles",
+                    "jueves",
+                    "viernes",
+                    "sabado",
+                    "domingo",
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday",
+                ],
+            ),
             Self::Time => {
                 let mut words = s
                     .split_whitespace()
@@ -301,11 +346,60 @@ impl Value {
                 }
                 false
             }
+            Self::Frequency => {
+                let periodic = [
+                    "diari",
+                    "semanal",
+                    "mensual",
+                    "trimestral",
+                    "anual",
+                    "quincenal",
+                    "daily",
+                    "weekly",
+                    "monthly",
+                    "quarterly",
+                    "annually",
+                    "yearly",
+                    "fortnightly",
+                ];
+                any(s, &periodic)
+                    || (any(
+                        s,
+                        &[
+                            "cada", "every", "once", "twice", "veces", "times", "per", "por",
+                        ],
+                    ) && words(s).any(time_unit))
+            }
             Self::Duration => {
+                if contains_field(
+                    s,
+                    &[
+                        "half an hour",
+                        "half a day",
+                        "media hora",
+                        "medio dia",
+                        "a quarter of an hour",
+                        "un cuarto de hora",
+                    ],
+                ) {
+                    return true;
+                }
                 let mut tokens = words(s);
                 let mut previous = tokens.next().unwrap_or_default();
                 tokens.any(|t| {
-                    let duration = number(previous) && time_unit(t);
+                    let duration = number(previous)
+                        && (time_unit(t)
+                            || matches!(
+                                t,
+                                "mornings"
+                                    | "afternoons"
+                                    | "evenings"
+                                    | "nights"
+                                    | "noches"
+                                    | "mananas"
+                                    | "tardes"
+                                    | "jornadas"
+                            ));
                     previous = t;
                     duration
                 })
@@ -316,6 +410,64 @@ impl Value {
 
 // A figure beside a non-monetary unit is not a salary. Plain amounts in
 // salary rows and explicit zeroes remain valid, with or without a symbol.
+pub(super) fn priced(s: &str) -> bool {
+    if s.contains(['€', '$', '£'])
+        || any(
+            s,
+            &[
+                "eur",
+                "euro",
+                "dollar",
+                "dolar",
+                "usd",
+                "gbp",
+                "libra",
+                "peso",
+                "mxn",
+                "chf",
+                "free",
+                "gratis",
+                "unknown",
+                "undisclosed",
+                "pending",
+                "pendient",
+                "negociab",
+                "negotiab",
+                "unpaid",
+            ],
+        )
+    {
+        return true;
+    }
+    let tokens: Vec<_> = words(s).collect();
+    tokens.iter().enumerate().any(|(i, w)| {
+        w.chars().next().is_some_and(|c| c.is_ascii_digit())
+            && (i > 0 && any(tokens[i - 1], super::TRANSACTIONS)
+                || i > 1
+                    && matches!(tokens[i - 1], "of" | "de" | "was" | "is" | "es" | "fue")
+                    && any(tokens[i - 2], super::TRANSACTIONS))
+            && (i + 1 == tokens.len()
+                || matches!(
+                    tokens[i + 1],
+                    "a" | "per"
+                        | "por"
+                        | "al"
+                        | "for"
+                        | "para"
+                        | "each"
+                        | "cada"
+                        | "and"
+                        | "y"
+                        | "net"
+                        | "gross"
+                        | "neto"
+                        | "bruto"
+                        | "en"
+                        | "in"
+                ))
+    })
+}
+
 fn monetary_value(s: &str) -> bool {
     // Keep thousands and decimals together so both share the same unit.
     let parts: Vec<_> = s

@@ -5,7 +5,7 @@ use super::{encoder, fold};
 const WIDTH: usize = 64;
 const STRIDE: usize = 48;
 const MAX_SPANS: usize = 48;
-const GENERIC_PAGES: [&str; 2] = [
+pub(super) const GENERIC_PAGES: [&str; 2] = [
     "General information about the document.",
     "Información general sobre el documento.",
 ];
@@ -258,8 +258,7 @@ pub(super) fn sentence_support(
     }
     let mut parts = GENERIC_PAGES.to_vec();
     parts.extend(
-        passage
-            .split(['.', '!', '?', ';', '\n'])
+        super::facts::clauses(passage)
             .map(str::trim)
             .filter(|s| s.split_whitespace().count() >= 3)
             .take(8),
@@ -292,8 +291,7 @@ pub(super) fn joint_support(
     }
     let mut parts = GENERIC_PAGES.to_vec();
     parts.extend(
-        passage
-            .split(['.', '!', '?', ';', '\n'])
+        super::facts::clauses(passage)
             .map(str::trim)
             .filter(|s| s.split_whitespace().count() >= 4)
             .take(10),

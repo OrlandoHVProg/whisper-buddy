@@ -246,7 +246,7 @@ impl Question {
                     "than",
                     "sufficient",
                     "suficient",
-                    "qualif",
+                    "qualify",
                     "encaj",
                     "servir",
                     "cambiari",
@@ -265,7 +265,6 @@ impl Question {
                     "equival",
                     "similar",
                     "fit",
-                    "margen",
                     "shortfall",
                     "instead",
                     "sirve",
@@ -592,7 +591,141 @@ impl Question {
         ]
         .iter()
         .any(|s| q.contains(s));
-        let comparative = comparative || juxtaposed;
+        // A relational clause can link an observed outcome to the
+        // standard in another file without saying "compare".
+        let standards = any(
+            &scope,
+            &[
+                "threshold",
+                "umbral",
+                "minim",
+                "maxim",
+                "limit",
+                "objetiv",
+                "target",
+                "goal",
+                "standard",
+                "estandar",
+                "rango",
+                "range",
+                "plazo",
+                "permitted",
+                "permitid",
+                "allowance",
+                "tolerance",
+                "tolerancia",
+            ],
+        );
+        let relative = [
+            " that ",
+            " which ",
+            " que ",
+            " tanto ",
+            " as well as ",
+            " para ",
+            " to ",
+        ]
+        .iter()
+        .any(|marker| scope.contains(marker));
+        let applicability = any(
+            &scope,
+            &[
+                "compatible",
+                "eligib",
+                "admisib",
+                "admit",
+                "adapte",
+                "adjust",
+                "ajusta",
+                "cumpl",
+                "satisf",
+                "encaj",
+                "encuentra",
+                "cubri",
+                "cubre",
+                "bastar",
+                "overlap",
+                "within",
+                "outside",
+                "fits",
+                "meet",
+                "cover",
+                "align",
+                "valid",
+                "demostr",
+            ],
+        );
+        let norm = external
+            || any(
+                &scope,
+                &[
+                    "specif",
+                    "recomend",
+                    "recommend",
+                    "obligat",
+                    "expect",
+                    "must",
+                    "permit",
+                    "required",
+                    "request",
+                    "piden",
+                    "pida",
+                    "solicit",
+                    "requisit",
+                ],
+            );
+        let example = any(
+            &scope,
+            &[
+                "prueba",
+                "evidence",
+                "example",
+                "ejemplo",
+                "evidenc",
+                "experience",
+                "experien",
+                "trayector",
+                "portfolio",
+                "portafolio",
+            ],
+        );
+        let bridge = !scoped
+            && !asks_only_for_a_field(&request_text)
+            && ((standards
+                && (applicability
+                    || personal && external
+                    || has_word(&[
+                        "under", "above", "below", "over", "separan", "separa", "respecto",
+                    ])))
+                || (external || joint || norm)
+                    && (relative || intent.separate_predicates)
+                    && (example
+                        || applicability
+                        || has_word(&["both", "tanto", "demuestra", "acredita"]))
+                || norm
+                    && !names.is_empty()
+                    && (intent.separate_predicates
+                        || matches!(
+                            scope.split_whitespace().next(),
+                            Some("does" | "did" | "was" | "were" | "is" | "are" | "podria")
+                        ))
+                || joint
+                    && (relative && personal || example && (external || roles.contains(&PREP)))
+                || (has_word(&[
+                    "would",
+                    "deberia",
+                    "tendria",
+                    "tendriamos",
+                    "should",
+                    "must",
+                ]) && any(
+                    &scope,
+                    &[
+                        "increase", "decrease", "reduc", "add", "remove", "anadir", "quitar",
+                        "recort", "ampliar", "subir", "bajar", "adjust", "adapt",
+                    ],
+                )));
+        let comparative = comparative || juxtaposed || bridge;
         let linked = has_word(&["and", "y", "against"]) && (names.len() > 1 || joint);
         let historical_pair = historical
             && !roles.is_empty()
@@ -737,7 +870,6 @@ impl Question {
                     "fewer",
                     "less",
                     "than",
-                    "extra",
                     "additional",
                     "mas",
                     "menos",
@@ -786,21 +918,8 @@ impl Question {
             && any(
                 &q,
                 &[
-                    "more",
-                    "fewer",
-                    "less",
-                    "extra",
-                    "additional",
-                    "mas",
-                    "menos",
-                    "sobran",
-                    "sobraria",
-                    "sobra",
-                    "falt",
-                    "remain",
-                    "recort",
-                    "short",
-                    "margen",
+                    "more", "fewer", "less", "mas", "menos", "sobran", "sobraria", "sobra", "falt",
+                    "remain", "recort", "short", "margen",
                 ],
             );
         let evaluate = distinct
@@ -808,7 +927,7 @@ impl Question {
             || (joint && (external && personal || arithmetic))
             || (!direct.constrained()
                 && (linked
-                    || arithmetic && (personal || !roles.is_empty())
+                    || arithmetic && joint
                     || narrative && (external || stated > 1) && (personal || !names.is_empty())));
         let synthesis_task = !intent.literal
             && (synthesis
@@ -856,16 +975,84 @@ impl Question {
             && !multiple
             && (intent.head.is_some() || intent.literal || direct.constrained());
         let lookup = enumeration
-            || scoped_field
-            || !juxtaposed
-                && !clauses
-                && !synthesis_task
-                && (shared_field
-                    || !evaluate && (asks_for_value || direct.constrained())
-                    || !arithmetic && intent.literal && intent.attribute.is_some());
+            || !bridge
+                && (scoped_field
+                    || !juxtaposed
+                        && !clauses
+                        && !synthesis_task
+                        && (shared_field
+                            || !evaluate && (asks_for_value || direct.constrained())
+                            || !arithmetic && intent.literal && intent.attribute.is_some()));
         // A shared field has a separate burden of proof per file. A
         // comparison or a request for examples may use different units.
-        let multi = !enumeration && (clauses || evaluate || stated >= 2);
+        // "How many ... after the change" is a single quantity. An
+        // arithmetic term alone doesn't supply a second operand.
+        let quantity = has_word(&[
+            "cuanto",
+            "cuanta",
+            "cuantas",
+            "cuantos",
+            "many",
+            "much",
+            "percent",
+            "porcentaje",
+        ]);
+        let single_quantity = (quantity || direct.quantitative())
+            && !joint
+            && !juxtaposed
+            && !between
+            && !bridge
+            && !two_questions
+            && !coordinated
+            && !separate_clauses
+            && !difference
+            && !(personal && external)
+            && names.len() < 2
+            && !has_word(&[
+                "compare", "comparar", "versus", "both", "ambos", "against", "than", "each",
+            ]);
+        // An interrogative can mention a limit, employer and project
+        // without requesting arithmetic between sources.
+        let explicit_pair = has_word(&[
+            "compare",
+            "comparar",
+            "versus",
+            "against",
+            "both",
+            "ambos",
+            "ambas",
+            "than",
+            "meets",
+            "cumplo",
+            "cumple",
+            "supera",
+            "supero",
+            "respecto",
+            "relative",
+            "diferencia",
+            "difference",
+            "shortfall",
+            "exceed",
+            "exceeds",
+            "above",
+            "below",
+        ]);
+        let one_field =
+            (direct.has_unit() || direct.scalar() || direct.calendar() || direct.requires_field())
+                && !explicit_pair
+                && !juxtaposed
+                && !two_questions
+                && !coordinated
+                && !separate_clauses
+                && !between
+                && (!joint || stated < 2 && !personal)
+                && !difference
+                && names.len() <= 1
+                && (!bridge || !personal && !example && !applicability)
+                && !multiple;
+        let single_quantity = single_quantity || one_field;
+        let multi = !single_quantity && !enumeration && (clauses || evaluate || stated >= 2);
+        let lookup = lookup || single_quantity;
         let facts = if multi && !lookup {
             Facts::new(&q, true)
         } else {
@@ -897,6 +1084,27 @@ impl Question {
         facts.expand(&mut terms);
         if multi && !lookup {
             intent.person = None;
+        }
+        // "Total" can qualify a count without asking for an identifier.
+        if !multi
+            && facts.ordinary_measure()
+            && !any(
+                &request_text,
+                &[
+                    "codigo",
+                    "code",
+                    "identifi",
+                    "exact",
+                    "name",
+                    "nombre",
+                    "serial",
+                    "referencia",
+                    "credential",
+                    "id",
+                ],
+            )
+        {
+            intent.literal = false;
         }
         if facts.constrained() || (multi && !lookup) {
             intent.attribute = None;

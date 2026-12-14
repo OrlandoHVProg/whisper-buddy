@@ -1,12 +1,12 @@
 //! Separate the requested attribute from the entity and narrative.
 //! POS tags are hints, not answer data. Missing tags leave lexical search intact.
-use super::{any, fold, term_matches, Question, CV, GENERIC, JOB, PREP};
+use super::{any, facts, fold, term_matches, Question, CV, GENERIC, JOB, PREP};
 use crate::whisperbuddy::integrations::word_classes;
 
 // A missing noun is a much stronger signal when the question and
 // evidence are in the same language. Only use this with a clear
 // majority of function words. Uncertain and mixed text stay eligible.
-fn language(text: &str) -> i32 {
+pub(super) fn language(text: &str) -> i32 {
     let mut votes = 0i32;
     for token in fold(text).split(|c: char| !c.is_alphabetic()) {
         votes += match token {
@@ -26,6 +26,28 @@ fn language(text: &str) -> i32 {
     }
 }
 
+// A short question may have just one language cue. Never infer
+// language from isolated values, headings, or neutral snippets.
+fn question_language(raw: &str) -> i32 {
+    let vote = language(raw);
+    if vote != 0 {
+        return vote;
+    }
+    let lower = fold(raw);
+    match lower
+        .split(|c: char| !c.is_alphabetic())
+        .find(|s| !s.is_empty())
+    {
+        Some(
+            "que" | "cual" | "cuales" | "como" | "cuanto" | "cuanta" | "cuantos" | "cuantas"
+            | "donde" | "cuando" | "quien" | "quienes",
+        ) => -1,
+        Some("how" | "when" | "what" | "where" | "which" | "who") => 1,
+        _ if raw.contains('¿') => -1,
+        _ => 0,
+    }
+}
+
 pub(super) struct Intent {
     pub topic: String,
     nouns: String,
@@ -37,6 +59,10 @@ pub(super) struct Intent {
     pub subjects: Vec<String>,
     pub separate_predicates: bool,
     pub action: bool,
+    pub narrative: bool,
+    pub identity: bool,
+    pub instrument: bool,
+    pub selection: bool,
     pub predicates: String,
 }
 
@@ -112,6 +138,29 @@ fn broad(w: &str) -> bool {
                 "scenario",
                 "escenario",
                 "actividad",
+                "problem",
+                "problema",
+                "criterio",
+                "criterion",
+                "metodo",
+                "method",
+                "tecnica",
+                "technique",
+                "estrateg",
+                "strateg",
+                "decision",
+                "objetivo",
+                "objetiv",
+                "goal",
+                "dificultad",
+                "difficulty",
+                "solucion",
+                "solution",
+                "tarea",
+                "razon",
+                "motivo",
+                "riesgo",
+                "risk",
                 "example",
             ],
         )
@@ -343,7 +392,7 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         }
     }
     let q = fold(&bounded);
-    let person = any(
+    let person = (any(
         &q,
         &["name", "nombre", "apellido", "surname", "quien", "who"],
     ) && any(
@@ -373,8 +422,136 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
             "person",
             "persona",
         ],
-    ) && !any(&q, &["phone", "correo", "email", "telefono", "extension"]);
+    ) && !any(&q, &["phone", "correo", "email", "telefono", "extension"]))
+        || any(&q, &["who", "quien"]) && any(&q, &["name", "nombre", "apellido", "surname"])
+        || q.contains("como se llama la persona")
+        || [
+            "como se llama el ",
+            "como se llama la ",
+            "como se llamaba el ",
+            "como se llamaba la ",
+        ]
+        .iter()
+        .any(|s| q.contains(s));
+    // Distinguish an invitation to describe an action from a field
+    // lookup. A paraphrased answer need not repeat the category noun.
+    let lead = q.rsplit_once('¿').map_or(q.as_str(), |(_, s)| s).trim();
+    let narrative = (action || lead.starts_with("como ") || lead.starts_with("how "))
+        && !any(
+            lead,
+            &[
+                "exact",
+                "especific",
+                "concret",
+                "identifica",
+                "name",
+                "nombre",
+            ],
+        )
+        && ([
+            "como ",
+            "how ",
+            "por que ",
+            "why ",
+            "de donde ",
+            "donde ",
+            "where ",
+            "que ",
+            "what ",
+            "con que ",
+            "en que ",
+            "a que ",
+            "cual ",
+            "cuales ",
+        ]
+        .iter()
+        .any(|s| lead.starts_with(s))
+            || lead.contains(" did ")
+            || lead.contains(" would "));
+    let identity = [
+        "what company",
+        "which company",
+        "which organisation",
+        "which organization",
+        "que empresa",
+        "que organizacion",
+        "que entidad",
+        "quien del ",
+        "who on ",
+        "which member",
+        "que miembro",
+        "who was the",
+        "who is the",
+        "which vendor",
+        "which supplier",
+        "quien fue el",
+        "quien fue la",
+    ]
+    .iter()
+    .any(|s| lead.starts_with(s));
+    // Asking for the identity of a particular item is different
+    // from asking for a description of a procedure. In the first
+    // case the item itself needs corroboration.
+    let selection = head.is_some()
+        && (lead.starts_with("which ")
+            || lead.starts_with("cual ")
+            || lead.starts_with("cuales ")
+            || lead.starts_with("what ")
+            || lead.starts_with("que ")
+            || lead.starts_with("con que ")
+            || lead.starts_with("en que "));
     Intent {
+        selection,
+        instrument: head.is_some()
+            && (any(
+                lead,
+                &[
+                    "use",
+                    "used",
+                    "utiliz",
+                    "usaba",
+                    "empleo",
+                    "empleaba",
+                    "utilic",
+                    "eligio",
+                    "elegist",
+                    "escog",
+                    "chose",
+                    "choose",
+                    "selected",
+                    "compr",
+                    "bought",
+                    "purchase",
+                    "manufactur",
+                ],
+            ) || lead.starts_with("which ")
+                || lead.starts_with("what kind of "))
+            && !any(
+                head.as_deref().unwrap_or_default(),
+                &[
+                    "metod",
+                    "method",
+                    "tecnic",
+                    "technique",
+                    "herramient",
+                    "tool",
+                    "approach",
+                    "criteri",
+                    "recurso",
+                    "material",
+                    "ejemplo",
+                    "example",
+                    "estrateg",
+                    "strateg",
+                    "solucion",
+                    "solution",
+                    "process",
+                    "procedim",
+                    "proceso",
+                ],
+            ),
+        identity,
+        narrative,
         topic,
         nouns,
         subjects: entities(raw),
@@ -384,12 +561,104 @@ pub(super) fn analyze(raw: &str, names: &[String]) -> Intent {
         person: person.then_some(q),
         literal: words.iter().any(|(w, _)| label(&fold(w))),
         head,
-        language: language(&bounded),
+        language: question_language(&bounded),
         attribute: (!keys.is_empty()).then(|| keys.join(" ")),
     }
 }
 
 impl Question {
+    // A reference to the task alone does not identify a participant.
+    pub(super) fn identifies_party(&self, s: &str) -> bool {
+        let role = any(
+            &fold(s),
+            &[
+                "manager",
+                "director",
+                "supplier",
+                "vendor",
+                "supervisor",
+                "specialist",
+                "assist",
+                "coordinat",
+                "responsable",
+                "asistent",
+                "especialista",
+                "encargad",
+                "proveedor",
+                "coordinad",
+                "departament",
+                "department",
+                "agency",
+                "agencia",
+            ],
+        );
+        role || s.split_whitespace().skip(1).map(subject_token).any(|w| {
+            w.len() >= 3
+                && w.starts_with(char::is_uppercase)
+                && !self.intent.subjects.contains(&fold(w))
+        })
+    }
+
+    // If a question names an action, a count of the same object
+    // under another verb is not the answer. Preserve paraphrases with
+    // no clear action, and allow role or name answers to "who".
+    pub(super) fn missing_action(&self, passage: &str) -> bool {
+        if !self.facts.subject_needed() {
+            return false;
+        }
+        let verbs = self
+            .intent
+            .predicates
+            .split_whitespace()
+            .filter(|s| s.chars().count() >= 4)
+            .filter(|s| {
+                !matches!(
+                    *s,
+                    "have"
+                        | "does"
+                        | "need"
+                        | "needs"
+                        | "require"
+                        | "requires"
+                        | "required"
+                        | "include"
+                        | "includes"
+                        | "included"
+                        | "last"
+                        | "lasted"
+                        | "take"
+                        | "took"
+                        | "debe"
+                        | "debo"
+                        | "tengo"
+                        | "tiene"
+                        | "tienen"
+                        | "dura"
+                        | "duro"
+                        | "durar"
+                        | "hizo"
+                        | "haber"
+                        | "tener"
+                        | "hacer"
+                        | "exige"
+                        | "pide"
+                        | "requiere"
+                        | "permite"
+                        | "seria"
+                        | "puedo"
+                )
+            })
+            .collect::<Vec<_>>();
+        let [verb] = verbs.as_slice() else {
+            return false;
+        };
+        let wanted = self.coverage(verb);
+        if wanted == 0 {
+            return false;
+        }
+        !facts::clauses(passage).any(|s| self.coverage(s) & wanted != 0 && self.facts.supports(s))
+    }
+
     pub(super) fn nouns_supported(&self, passage: &str, names: u32) -> bool {
         let objects = self.coverage(&self.intent.nouns) & !names;
         objects == 0 || self.coverage(passage) & objects != 0
@@ -642,6 +911,9 @@ impl Question {
     pub(super) fn explicit_subject(&self, passage: &str, names: u32, preferred: bool) -> bool {
         if self.multi || !self.strict {
             return true;
+        }
+        if self.facts.requires_field() && !self.facts.mentions_field(passage) {
+            return false;
         }
         let intent = &self.intent;
         let topics = self.coverage(&intent.topic) & !names;
@@ -961,5 +1233,13 @@ mod tests {
         assert!(!q.opposite_language("The service was approved by the manager."));
         let short = super::Question::new("Costs?");
         assert!(!short.opposite_language("El precio del servicio se aprobó ayer."));
+    }
+
+    #[test]
+    fn interview_short_interrogatives_do_not_relax_ambiguous_evidence() {
+        let q = super::Question::new("¿Cuánto duró?");
+        assert!(q.opposite_language("The visit lasted for two hours."));
+        assert!(!q.opposite_language("2 h"));
+        assert!(!super::Question::new("QA?").opposite_language("The visit lasted for two hours."));
     }
 }
