@@ -85,6 +85,27 @@ impl Objectives {
             let design =
                 !predict && solution_subject(&tokens).unwrap_or_else(|| design_clause(clause));
             let mut action = Self::default();
+            // Applying a policy to examples can be a comparison. An explicit
+            // implementation constraint makes the requested edit actionable.
+            if !predict && matches!(tokens[0], "apply" | "aplica")
+                && has(&folded, &["without changing ", "without editing ", "sin modificar ", "sin tocar "])
+                && tokens.iter().any(|w| matches!(*w,
+                    "rule" | "policy" | "agreement" | "norma" | "regla" | "acuerdo"))
+            {
+                action.change = true;
+            }
+            // A requested replacement can be another item in a comma-separated
+            // list. Keep the qualifier local to its noun phrase.
+            if !predict && matches!(tokens[0], "the" | "el" | "la") {
+                let phrase = &tokens[1..tokens.len().min(5)];
+                let revised = phrase.iter().any(|w| matches!(*w,
+                    "corrected" | "revised" | "corregido" | "corregida" | "revisada" | "revisado"))
+                    || (phrase.contains(&"general") && phrase.iter().any(|w|
+                        matches!(*w, "correct" | "correcto" | "correcta")));
+                action.change |= revised && phrase.iter().any(|w| matches!(*w,
+                    "predicate" | "formula" | "algorithm" | "implementation" | "condition"
+                    | "predicado" | "algoritmo" | "implementacion" | "condicion"));
+            }
             // Share the verb in "give a fix and a regression test", but never
             // carry it into a separate sentence or an independent question.
             if part > 0 && carry_request && matches!(tokens[0], "a" | "an" | "un" | "una") {
@@ -150,12 +171,25 @@ impl Objectives {
                 action.change = false;
             }
             let procedure = (metric || observed_metric) && new_procedure(object);
+            // Requests for an empirical procedure may use a project-specific
+            // metric name. Require a prospective verb as well as a method.
+            let observations = observation_source(&tokens);
+            if !predict && (metric || observed_value || observed_metric || observations)
+                && matches!(tokens[0], "specify" | "provide" | "design" | "give" | "describe"
+                    | "define" | "especifica" | "disena" | "propone" | "indica" | "da")
+                && tokens.windows(2).any(|p| matches!(p,
+                    ["repeatable" | "reproducible", "procedure" | "method" | "measurement"]
+                    | ["measurement", "procedure" | "method"]
+                    | ["procedimiento" | "metodo", "reproducible" | "repetible"]))
+            {
+                action.measure = true;
+                goals.observations = true;
+            }
             // An explicit request for a repeatable procedure can refer
             // to a measured quantity named in the preceding sentence.
             let repeatable = procedure && object.iter().any(|w| {
                 matches!(*w, "reproducible" | "repeatable" | "repetible")
             });
-            let observations = observation_source(&tokens);
             goals.observations |= observations || metric || observed_metric || procedure ||
                 has(&q, &[" real ", " reales ", " actual ", " observed ", " realmente ",
                     " effect ", " efecto ", " impacto ", " impact ", " would save ",
@@ -919,6 +953,19 @@ fn test_noun(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Objectives;
+
+    #[test]
+    fn applying_rules_to_examples_is_distinct_from_a_constrained_edit() {
+        assert!(!Objectives::parse("Aplica la regla a estas entradas y compara con el borrador.").change);
+        assert!(Objectives::parse("Sin tocar el auxiliar, aplica la regla al llamador.").change);
+        assert!(Objectives::parse("Give the output, the corrected general formula and a test.").change);
+    }
+
+    #[test]
+    fn reproducible_method_needs_measurement_context() {
+        assert!(Objectives::parse("Can we know actual use? Specify a repeatable procedure.").measure);
+        assert!(!Objectives::parse("Describe a reproducible method to sort a list.").measure);
+    }
 
     #[test]
     fn constrained_rules_and_edits_are_distinct_from_reading_current_policy() {

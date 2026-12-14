@@ -544,6 +544,29 @@ fn inline_file_reference_survives_the_meeting_merge() {
 }
 
 #[test]
+fn short_names_need_a_matching_declaration_and_a_request_to_execute_it() {
+    let (fixture, repo, _) = graph_repo();
+    let index = fixture.index();
+    fixture.write("repo/src/net.ts", "export function net(x:number){ return x+1; }");
+    fixture.write("repo/src/netPrice.ts", "export function netPrice(x:number){ return x-1; }");
+    git(&repo, &["add", "src"]);
+    commit_graph_fixture(&repo);
+    add(&index, Kind::Git, repo, Scope::Meeting("trace".into()), true);
+    for query in ["Trace net on 8 and 13. Explain the results.",
+                  "¿Qué devuelve net con los valores 8 y 13?"] {
+        let terms = files::SearchTerms::new(query).unwrap();
+        let hits = index.search(meeting("trace"), query, true, 5).unwrap();
+        let hit = hits.iter().find(|h| h.heading.as_deref() == Some("net")).unwrap();
+        assert!(terms.exact_score(hit) >= 6);
+        let mut unrelated = hit.clone();
+        unrelated.text = "let total = net(3);".into();
+        assert!(terms.exact_score(&unrelated) < 6);
+        assert!(files::SearchTerms::new("What is the net revenue for April?").unwrap()
+            .exact_score(hit) < 6);
+    }
+}
+
+#[test]
 fn integer_width_requires_an_explicit_bit_unit() {
     let typed = files::SearchTerms::new("¿Cómo se guarda un entero de 16 bits?").unwrap();
     let counted = files::SearchTerms::new("¿Cómo se guardan 16 enteros?").unwrap();

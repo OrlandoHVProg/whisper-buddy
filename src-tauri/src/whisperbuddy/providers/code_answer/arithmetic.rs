@@ -622,6 +622,13 @@ pub(super) fn add_series(evidence: &mut Value) {
         .collect::<Option<Vec<_>>>();
     let Some(mapped) = mapped else { return };
     if let Some(values) = labels(&arguments, expression, helper, &mapped) {
+        // This is a direct return. Bind exactly the same computed result to
+        // both calls, with each declaration's own arguments and cite index.
+        let mut caller = values.clone();
+        for (row, inputs) in caller.iter_mut().zip(&rows) {
+            row["call"] = json!(call_label(name, inputs));
+        }
+        evidence["sources"][index]["input_series"] = json!(caller);
         evidence["sources"][target]["input_series"] = json!(values);
     }
 }
@@ -841,8 +848,51 @@ fn first_result(text: &str) -> Option<&str> {
     .then_some(first)
 }
 
+// An opening "`call` returns `n` by calling ..." makes a concrete claim.
+// Never scan arbitrary substrings: the same words following a negation,
+// counterexample or proposed change need not refer to current code.
+fn opening_claim(text: &str) -> Option<(&str, &str)> {
+    let (intro, rest) = text.trim_start().split_once('`')?;
+    if !matches!(
+        intro.trim().trim_end_matches(':').to_lowercase().as_str(),
+        "" | "currently" | "current" | "actualmente" | "hoy" | "actual"
+    ) {
+        return None;
+    }
+    let (call, rest) = rest.split_once('`')?;
+    let (verb, rest) = rest.split_once('`')?;
+    if !matches!(
+        verb.trim(),
+        "returns" | "produces" | "yields" | "devuelve" | "produce" | "da"
+    ) {
+        return None;
+    }
+    let (result, suffix) = rest.split_once('`')?;
+    let tail = suffix.trim_start();
+    if tail.is_empty()
+        || tail.starts_with(". ")
+        || tail == "."
+        || [
+            " by calling ",
+            " invoking ",
+            " via ",
+            " al llamar ",
+            " invocando ",
+            " mediante ",
+        ]
+        .iter()
+        .any(|phrase| suffix.starts_with(phrase))
+    {
+        return Some((call, result));
+    }
+    None
+}
+
 pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bool {
     let wrong = |(a, b)| contradicts(a, b, refs, sources);
+    if opening_claim(text).is_some_and(wrong) {
+        return true;
+    }
     if first_result(text).and_then(assertion).is_some_and(wrong) {
         return true;
     }
@@ -863,6 +913,22 @@ pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bo
             && assertion(body).is_some_and(|(a, b)| contributions(a).is_some() && wrong((a, b)))
         {
             return true;
+        }
+    }
+    // A standalone arithmetic result attributed to a rule can still be
+    // impossible. Never compare a rule's hypothetical function result to Git.
+    for sentence in text.split(['.', '\n']) {
+        if let Some((_, body)) = sentence.split_once(':').filter(|(label, _)| {
+            matches!(
+                label.trim().to_lowercase().as_str(),
+                "policy" | "rule" | "regla" | "norma" | "arithmetic" | "cálculo"
+            )
+        }) {
+            if let Some((a, b)) = assertion(body) {
+                if contradicts(a, b, &[], &[]) {
+                    return true;
+                }
+            }
         }
     }
     let statements = text
@@ -1099,6 +1165,27 @@ mod tests {
             "No es `delta(7,-3) = 2`",
         ] {
             assert!(!contradiction(text, &[1], sources), "{text}");
+        }
+    }
+
+    #[test]
+    fn rejects_inconsistent_opening_trace_but_not_qualified_claims() {
+        let refs = [json!({"input_series":[{"call":"read(4)","result":"16"}]})];
+        for s in [
+            "`read(4)` returns `8` by calling `area(4)`. The trace gives 16.",
+            "`read(4)` da `8` invocando `area(4)`.",
+            "Rule: `12-4=3`. Different.",
+        ] {
+            assert!(contradiction(s, &[1], &refs), "{s}");
+        }
+        for s in [
+            "After: `read(4)` returns `8`.",
+            "`read(4)` returns `8` only after the fix.",
+            "Incorrect: `read(4)` returns `8`.",
+            "Rule: `read(4)=8`.",
+            "`read(4)` returns `16` via `area(4)`.",
+        ] {
+            assert!(!contradiction(s, &[1], &refs), "{s}");
         }
     }
 

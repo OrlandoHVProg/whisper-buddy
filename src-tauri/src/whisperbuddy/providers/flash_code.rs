@@ -573,10 +573,10 @@ Only explicit approval establishes policy. State missing evidence briefly. Never
 
 const COMPACT_MEASURE: &str = "\
 State exactly what the function returns [cite N]. Without observations the actual value is unknown. Do not infer whether records exist. \
-Give a reproducible procedure. Cite the applicable rule [cite M] if present. Label missing definitions as unknown. Specify which timestamp, interval with inclusive start and exclusive end, zone, eligible population, exclusions, formula, units and empty case. No code change unless requested. ";
+Give a reproducible procedure. Cite the applicable rule [cite M] if present. Name the event field used for time filtering, then give [start, end) with zone, eligible population, exclusions, formula, units and empty case. Flag only gaps that prevent calculation. No code change unless requested. ";
 
 const COMPACT_DESIGN: &str = "\
-Current: show actual outputs in given input order using the existing expression [cite N], including bugs. \
+First line: existing expression and actual results in given input order [cite N]. A Git citation here is mandatory. \
 State the violated rule [cite M] if documented. Give one actionable recommendation as a precise fix. \
 Verify the expected result after the change on the same inputs and what must stay unchanged. ";
 
@@ -587,7 +587,7 @@ Cite implementation [cite N]. For requested rules, cite the matching note separa
 Only explicit approval establishes policy. State missing evidence briefly. Never cite unrelated text to prove absence. ";
 
 const TRACE: &str = "\
-Give every result with the decisive expression. Keep units, equality, order and side effects. For comparisons compute from code alone first, then evaluate the same input under the note. Separate proposals from approvals with citations. Do not volunteer unrelated policies. ";
+Report each result once with the decisive expression. Keep units, equality, order and side effects. For comparisons compute from code alone first, then evaluate the same input under the note. Separate proposals from approvals with citations. Do not volunteer unrelated policies. ";
 
 const DESIGN: &str = "\
 First execute the existing function in given input order. Show each actual output and the responsible expression [cite N]. \
@@ -642,6 +642,12 @@ fn verify_examples(intent: &str, output: &mut String) {
     }
     if has(&q, &[" percent", " porcent", " ratio", " tasa", " average", " media ", " promedio", " fraction", " rate "]) {
         output.push_str("Show numerator and denominator separately before and after filtering. ");
+    }
+    if has(&q, &[" single pass", " one pass", " linear", " lineal", " una pasada", " un recorrido"]) {
+        output.push_str("Justify the requested time bound. Repeated linear searches inside a loop are quadratic. ");
+    }
+    if has(&q, &[" input order", " original", " mutate", " muta", " efecto", " side effect", " caller", " entrada"]) {
+        output.push_str("State any input mutation or explicitly say unchanged. ");
     }
     output.push_str("Check exceptions and alternative scenarios. ");
 }

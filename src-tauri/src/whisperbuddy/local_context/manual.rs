@@ -368,7 +368,7 @@ pub(in crate::whisperbuddy) fn manual_hits(query: &str, hits: Vec<ContextHit>) -
             };
             h.kind == Kind::Git
                 && files::is_code(&h.relative_path)
-                && name.len() >= 4
+                && (name.len() >= 4 || terms.exact_score(h) >= 6)
                 && h.heading.as_deref() == Some(name)
                 && query.split(|c: char| !c.is_alphanumeric() && c != '_')
                     .any(|token| token.eq_ignore_ascii_case(name))

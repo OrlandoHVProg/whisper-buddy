@@ -2958,7 +2958,10 @@ fn measurement_intent_survives_missing_policy_notes() {
             let mut p = flash_code::prompt(flash_code::Mode::Design, &ask, question, &prompt_test_meeting(), refs, None);
             code_answer::compact::prepare(&mut p);
             assert!(p.instructions.contains("Give a reproducible procedure"), "{question}");
-            assert!(p.instructions.contains("missing definitions as unknown"));
+            assert!(p.instructions.contains("Without observations the actual value is unknown"));
+            assert!(p.instructions.contains("Flag only gaps that prevent calculation"));
+            assert!(p.instructions.contains("event field used for time filtering"));
+            assert!(p.instructions.contains("[start, end) with zone"));
             assert!(!p.instructions.contains("precise fix"));
         }
     }

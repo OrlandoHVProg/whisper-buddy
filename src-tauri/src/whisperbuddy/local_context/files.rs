@@ -2785,6 +2785,26 @@ impl SearchTerms {
         {
             return 7;
         }
+        // A plain identifier may also be a common noun. Require an exact
+        // filename, declaration and an execution request before promoting it.
+        if self.descriptive && !self.prefers_tests() && candidate.kind == Kind::Git
+            && heading.len() >= 3
+            && candidate.relative_path.file_stem().and_then(|v| v.to_str())
+                .is_some_and(|stem| stem.eq_ignore_ascii_case(&heading))
+            && self.exact.windows(2).any(|p| p[1] == heading && matches!(p[0].as_str(),
+                "trace" | "run" | "execute" | "call" | "does" | "invoke" | "evaluate"
+                | "función" | "function" | "devuelve" | "retorna" | "hace" | "muestra"
+                | "marca" | "da" | "calcula" | "produce" | "ejecuta" | "evalúa"
+                | "aplica" | "invoca" | "ejecutar" | "llamar"))
+            && candidate.text.lines().any(|line| {
+                let Some((before, after)) = line.split_once(candidate.heading.as_deref().unwrap_or_default())
+                    else { return false };
+                matches!(before.split_whitespace().last(), Some("function" | "fn" | "def" | "func" | "fun"))
+                    && after.trim_start().starts_with(['(', '<'])
+            })
+        {
+            return 6;
+        }
         // Inline code is a stronger reference to a file than sharing its
         // extension or mentioning the same words elsewhere in the note.
         if candidate.kind == Kind::Obsidian && self.exact.iter().any(|term| {

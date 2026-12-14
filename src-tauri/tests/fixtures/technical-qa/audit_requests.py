@@ -82,7 +82,7 @@ def inspect(case, hits, contract, raw):
         task = "trace" if contract["route"] == "code_trace" else "other"
     return dict(
         kind=case["kind"], task=task, anchors=len(rank), retrieved=hits["retrieved"].count("1"),
-        selected=hits["selected"].count("1"), sent=mask.count("1"),
+        selected=hits["selected"].count("1"), sent=mask.count("1"), sent_mask=mask,
         changed=(hits["retrieved"] != hits["selected"] or hits["selected"] != mask),
         wrong_route=(contract["route"] == "engineering") != (case["kind"] == "solution"),
         depth=max(rank) if all(rank) else None, first=1 in rank,

@@ -31,6 +31,7 @@ class RequestAudit(unittest.TestCase):
                       {"route": "engineering"}, raw)
         self.assertTrue(row["changed"])
         self.assertEqual(row["sent"], 1)
+        self.assertEqual(row["sent_mask"], "-1")
         self.assertIsNone(row["depth"])
         self.assertEqual(row["outside"], {"named_code": 1})
         self.assertFalse(row["first"])
