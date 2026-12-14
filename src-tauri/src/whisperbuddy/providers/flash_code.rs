@@ -1076,6 +1076,7 @@ pub(super) fn prompt(
         == super::DEFAULT_GEMINI_FLASH_MODEL && !ask.automatic && ask.focus_segment_id.is_none()
         && ask.response_length == ResponseLength::Standard && previous.is_none()
         && sources.iter().all(|s| matches!(s.kind, SourceKind::Git | SourceKind::Obsidian));
+    let mut patch = false;
     let mut instructions = String::from(if compact { COMPACT_BASE } else { BASE });
     if ask.focus_segment_id.is_some() {
         instructions.push_str("Use the selected turn [cite 1] for its premises and preceding turns for context. The question is not evidence for the answer. ");
@@ -1094,13 +1095,19 @@ pub(super) fn prompt(
                 "Start the ENTIRE response with exactly PROPUESTA: then answer the question. "
             });
             let goals = Objectives::parse(intent);
-            let measure = estimate_request(intent) || (compact && goals.measure && !goals.change
+            let estimate = estimate_request(intent);
+            let measure = estimate || (compact && goals.measure && !goals.change
                 && sources.iter().any(|s| s.kind == SourceKind::Obsidian));
-            if compact && goals.verify && !goals.change && !measure {
-                instructions.push_str("Cite current behavior. Give setup, inputs and expected results. Do not prescribe a patch or claim execution. ");
+            let tests_only = compact && goals.verify && !goals.change && !measure;
+            if tests_only {
+                instructions.push_str("Cite current behavior. Give setup, test inputs and expected results. Distinguish observed outputs from assertions required by the specification. Do not prescribe a patch or claim execution. ");
             } else if measure {
                 instructions.push_str("Give one actionable recommendation for measuring the requested outcome. State what is known [cite N] and unknown. Preserve the eligible population and exceptions. Do not propose code changes unless asked. ");
+                if compact {
+                    instructions.push_str("Without observations the actual value is unknown. Cite the applicable rule [cite M]. Give event time, inclusive start, exclusive end, zone, formula, units and empty case. ");
+                }
             } else {
+                patch = true;
                 instructions.push_str(if compact { COMPACT_DESIGN } else { DESIGN });
                 let code = sources
                     .iter()
@@ -1109,10 +1116,9 @@ pub(super) fn prompt(
                 review_operations(intent, code, &mut instructions);
                 verify_examples(intent, &mut instructions);
             }
-            if measure && !estimate_request(intent) {
-                instructions.push_str("For observed quantities, check availability of records. Specify population, interval boundaries, units and the empty case. ");
+            if !tests_only && (!measure || estimate) {
+                design_checks(intent, estimate, &mut instructions);
             }
-            design_checks(intent, estimate_request(intent), &mut instructions);
         }
         Mode::Trace => {
             instructions.push_str(TRACE);
@@ -1126,8 +1132,11 @@ pub(super) fn prompt(
     instructions.push_str(match (ask.response_length, mode) {
         (ResponseLength::Brief, _) => "Use at most 50 words. ",
         (ResponseLength::Standard, Mode::Trace) => "At most 65 words. Use compact equations. ",
-        (ResponseLength::Standard, Mode::Design) if compact => {
+        (ResponseLength::Standard, Mode::Design) if compact && patch => {
             "At most 85 words in three short sentences: current result, precise fix, verification. Use compact expressions. Omit preambles, headings, boilerplate and unrelated guarantees. "
+        }
+        (ResponseLength::Standard, Mode::Design) if !patch => {
+            "Aim for 85 words. Include every requested case. "
         }
         (ResponseLength::Standard, Mode::Design) => {
             "Target 85 words. Three short lines: today, precise fix, replay. Use plain arithmetic. No LaTeX or headings. Include all requested cases. "

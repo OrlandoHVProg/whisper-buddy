@@ -1940,8 +1940,7 @@ fn gemini_generation_config(prompt: &ProviderPrompt, output_tokens: u32) -> Valu
 }
 
 // A stand-alone code question already has numbered, file-backed excerpts.
-// Reserve the extra thinking time for integrating several kinds of evidence
-// (including a meeting or a previous turn) and for explicit detailed review.
+// Exclude mixed contexts from the file-only citation formats.
 fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
     let data = &prompt.evidence;
     prompt.flash_mode.is_some()
@@ -1977,14 +1976,14 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
     // A live request needs the first useful sentence promptly. Standard
     // technical answers have a shorter budget than a detailed review.
     if flash_lite(model) && prompt.flash_mode.is_some() {
+        let needs_schema = code_answer::enabled(model, prompt, ask)
+            && !code_answer::compact::eligible(model, prompt);
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
-            // The compact route supplies checked examples and a task-specific
-            // contract. Keep room for the entire answer, including tests.
-            (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask)
-                && code_answer::compact::eligible(model, prompt) => ("LOW", 1536),
-            (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask) => ("LOW", 1024),
+            // Schema responses have their own budget. Short prose uses the
+            // original policy below: distinguish direct reads from design.
+            (ResponseLength::Standard, _) if needs_schema => ("LOW", 1024),
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
             // high enough to include reasoning even when the answer is short.
@@ -1997,7 +1996,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         };
         config["thinkingConfig"] = json!({"thinkingLevel": level});
         config["maxOutputTokens"] = json!(tokens + extra);
-        if code_answer::enabled(model, prompt, ask) && !code_answer::compact::eligible(model, prompt) {
+        if needs_schema {
             config["responseMimeType"] = json!("application/json");
             config["responseJsonSchema"] = code_answer::schema(prompt);
         }
@@ -2992,7 +2991,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":30,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":31,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
