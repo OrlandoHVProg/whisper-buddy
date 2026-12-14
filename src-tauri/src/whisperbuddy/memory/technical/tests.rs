@@ -536,6 +536,23 @@ fn prefer_a_single_implementation_over_an_isolated_header_comment() {
 }
 
 #[test]
+fn a_plain_declared_symbol_outranks_an_incidental_operation_but_not_a_path() {
+    let pick = |question: &str| {
+        let mut rows = vec![
+            source(Kind::Git, "other", "src/cart.ts", "cart", "function cart(charge) { return charge * 2; }"),
+            source(Kind::Git, "entry", "src/toll.ts", "toll", "function toll(n) { return n; }"),
+            source(Kind::Obsidian, "rule", "rules/toll.md", "Rule", "Only crossings on weekdays qualify."),
+        ];
+        super::select_technical_sources(question, &mut rows);
+        rows.into_iter().map(|s| s.id).collect::<Vec<_>>()
+    };
+    let ids = pick("How should toll calculate the charge?");
+    assert_eq!(ids[0], "entry");
+    assert!(ids.iter().any(|id| id == "rule"));
+    assert_eq!(pick("Read src/cart.ts and compare it to toll.")[0], "other");
+}
+
+#[test]
 fn measurement_can_need_a_note_even_when_the_question_asks_for_actual_results() {
     let select = |question: &str| {
         let mut rows = vec![

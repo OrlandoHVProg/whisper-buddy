@@ -76,6 +76,7 @@ fn concepts(topic: &FocusTopic, text: &str) -> u32 {
 struct Ranked<'a> {
     item: Excerpt<'a>,
     explicit: bool,
+    named: bool,
     strength: u32,
     executable: bool,
 }
@@ -316,6 +317,7 @@ impl Subject {
         Ranked {
             item,
             explicit,
+            named: self.named_entry(item),
             strength: score,
             executable,
         }
@@ -323,8 +325,9 @@ impl Subject {
 
     fn ranked<'a>(&self, code: &[Excerpt<'a>]) -> Vec<Ranked<'a>> {
         let mut ranked: Vec<_> = code.iter().map(|&item| self.rank(item)).collect();
-        // Keep the original ranking when the evidence ties.
-        ranked.sort_by_key(|r| std::cmp::Reverse((r.explicit, r.strength, r.executable)));
+        // Direct paths and code syntax win. A plain name backed by a
+        // declaration is stronger than shared words in an unrelated file.
+        ranked.sort_by_key(|r| std::cmp::Reverse((r.explicit, r.named, r.strength, r.executable)));
         ranked
     }
 
@@ -488,7 +491,7 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
     let body = implementation(&ranked);
     let links = call_hints(&code);
     let execution_only = subject.execution_only();
-    let named = subject.named_entry(lead);
+    let named = ranked[0].named;
     // Keep the broad shortlist when no note can be tied to the entry point
     // (e.g. a policy in another language). Once linked, prefer that topic,
     // preserving decisions and drafts about the same operation or a helper.

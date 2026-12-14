@@ -571,6 +571,10 @@ Match the operation and data fields across languages. Follow helpers. Ignore unr
 Cite decisive implementation [cite N] and relevant decisions or drafts separately [cite M] using real source numbers. Never wrap citations in code or links. \
 Only explicit approval establishes policy. State missing evidence briefly. Never cite unrelated text to prove absence. ";
 
+const COMPACT_MEASURE: &str = "\
+State exactly what the function returns [cite N]. Without observations the actual value is unknown. Do not infer whether records exist. \
+Give a reproducible procedure under the rule [cite M]: which timestamp, interval with inclusive start and exclusive end, zone, eligible population, exclusions, formula, units and empty case. No code change unless requested. ";
+
 const COMPACT_DESIGN: &str = "\
 Trace the existing function in given input order [cite N]. State the exact violated condition [cite M] when documented. \
 Give one actionable recommendation. Specify the minimal change in the right function as precise logic. Preserve every other behavior. \
@@ -1102,10 +1106,9 @@ pub(super) fn prompt(
             if tests_only {
                 instructions.push_str("Cite current behavior. Give setup, test inputs and expected results. Distinguish observed outputs from assertions required by the specification. Do not prescribe a patch or claim execution. ");
             } else if measure {
-                instructions.push_str("Give one actionable recommendation for measuring the requested outcome. State what is known [cite N] and unknown. Preserve the eligible population and exceptions. Do not propose code changes unless asked. ");
-                if compact {
-                    instructions.push_str("Without observations the actual value is unknown. Cite the applicable rule [cite M]. Give event time, inclusive start, exclusive end, zone, formula, units and empty case. ");
-                }
+                instructions.push_str(if compact { COMPACT_MEASURE } else {
+                    "Give one actionable recommendation for measuring the requested outcome. State what is known [cite N] and unknown. Preserve the eligible population and exceptions. Do not propose code changes unless asked. "
+                });
             } else {
                 patch = true;
                 instructions.push_str(if compact { COMPACT_DESIGN } else { DESIGN });

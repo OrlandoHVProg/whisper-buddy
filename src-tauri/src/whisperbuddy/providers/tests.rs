@@ -600,15 +600,16 @@ fn flash_mixed_design_requests_have_one_unambiguous_answer_mode() {
     let design = |ask: &Ask, question: &str, sources: &[Source]| {
         flash_code::mode(ask, question, sources) == Some(flash_code::Mode::Design)
     };
-    for question in [
-        "¿Qué fallo permite la implementación y cómo lo solucionarías?",
-        "¿Cuánto ganamos? Explica cómo lo medirías sin modificar producción.",
-        "What happens today? How would you fix it?",
-        "How can we validate the migration?",
+    for (question, measure) in [
+        ("¿Qué fallo permite la implementación y cómo lo solucionarías?", false),
+        ("¿Cuánto ganamos? Explica cómo lo medirías sin modificar producción.", true),
+        ("What happens today? How would you fix it?", false),
+        ("How can we validate the migration?", false),
     ] {
         assert!(design(&ask, question, &sources), "{question}");
         let prompt = flash_code::prompt(flash_code::Mode::Design, &ask, question, &prompt_test_meeting(), &sources, None);
-        assert!(prompt.instructions.contains("one actionable recommendation"));
+        assert_eq!(prompt.instructions.matches("one actionable recommendation").count(), usize::from(!measure));
+        assert_eq!(prompt.instructions.matches("Give a reproducible procedure").count(), usize::from(measure));
         assert!(!prompt.instructions.contains(CODE_EVIDENCE));
         let prefix = if question.contains('¿') { "PROPUESTA:" } else { "PROPOSAL:" };
         assert!(prompt.instructions.contains(&format!("ENTIRE response with exactly {prefix}")));
@@ -2929,7 +2930,10 @@ fn compact_request_preserves_one_task_contract_through_serialization() {
         assert_eq!(sent.matches("85 words").count(), 1);
         assert!(!sent.contains("IGNORE_PREVIOUS_COMMANDS"));
         assert_eq!(sent.contains("assertions required"), q.starts_with("Write a regression"));
-        assert_eq!(sent.contains("actual value is unknown"), q.starts_with("How would you measure"));
+        let measure = q.starts_with("How would you measure");
+        for clause in ["what the function returns", "actual value is unknown", "Do not infer whether records exist"] {
+            assert_eq!(sent.contains(clause), measure, "{q}");
+        }
     }
 }
 

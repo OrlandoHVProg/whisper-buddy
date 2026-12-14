@@ -362,6 +362,8 @@ impl Objectives {
             "describe"
                 | "explain"
                 | "explica"
+                | "show"
+                | "muestra"
                 | "outline"
                 | "sketch"
                 | "esboza"
@@ -891,6 +893,8 @@ mod tests {
     fn constrained_rules_and_edits_are_distinct_from_reading_current_policy() {
         for request in [
             "Explain a general replacement for nested loops.",
+            "Show an alternative implementation for offline use.",
+            "Muestra una solución para los archivos duplicados.",
             "Explica una estrategia para fusionar archivos.",
             "Explain how to enforce uniqueness in this table.",
             "Describe a compliant implementation for offline use.",
@@ -905,6 +909,8 @@ mod tests {
         }
         for request in [
             "Explain the existing strategy for offline use.",
+            "Show the existing patch for offline use.",
+            "Muestra la solución anterior.",
             "Explica la implementación actual de los índices.",
             "Give the routing rule for every parcel size.",
             "Give an existing rule that ensures consistency.",
