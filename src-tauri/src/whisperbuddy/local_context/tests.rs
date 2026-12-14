@@ -2794,6 +2794,55 @@ async fn named_question_follows_a_helper_before_merging_with_notes() {
 }
 
 #[tokio::test]
+async fn requested_test_case_keeps_the_implementation_under_test() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "shop/postage.ts",
+        "import { tier } from './bands';\nexport function postage(grams: number) {\n  return tier(grams) * 2;\n}",
+    );
+    fixture.write(
+        "shop/bands.ts",
+        "export function tier(n: number) {\n  return Math.ceil(n / 50);\n}",
+    );
+    fixture.write("shop/boxes.ts", "export function box(grams: number) { return grams * 2; }");
+    for i in 0..4 {
+        fixture.write(
+            &format!("notes/{i}.md"),
+            &format!("# Postage {i}\nRate for 120 grams. Tarifa para 120 gramos."),
+        );
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    let index = fixture.index();
+    let scope = Scope::Meeting("examples".into());
+    add(&index, Kind::Git, root, scope.clone(), true);
+    add(&index, Kind::Obsidian, fixture.0.join("notes"), scope, true);
+    for query in [
+        "What does postage return for 120 grams? Write a unit test for that value.",
+        "¿Qué devuelve postage con 120 gramos? Añade una prueba de regresión.",
+    ] {
+        let hits = memory::pilot_meeting_hits(&index, meeting("examples"), query, true, 8).await;
+        assert!(hits.iter().any(|h| h.text.contains("return tier(grams)")), "{query}");
+        assert!(hits.iter().any(|h| h.text.contains("Math.ceil(n / 50)")), "{query}");
+    }
+}
+
+#[test]
+fn test_authoring_and_test_lookup_have_different_targets() {
+    for (query, existing) in [
+        ("Give a regression test for a new rate.", false),
+        ("Crea una prueba unitaria de tarifas.", false),
+        ("What does the regression test for postage assert?", true),
+        ("¿En qué pruebas se usa postage?", true),
+        ("Write a test based on the existing tests.", true),
+        ("Add a test for this mock.", true),
+    ] {
+        assert_eq!(files::SearchTerms::new(query).unwrap().prefers_tests(), existing, "{query}");
+    }
+}
+
+#[tokio::test]
 async fn impact_question_keeps_only_the_called_sibling_without_a_graph() {
     let fixture = Fixture::new();
     let index = fixture.index();

@@ -3072,10 +3072,10 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     code_answer::prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     let alternative = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(alternative["thinkingConfig"]["thinkingLevel"], "MEDIUM");
     assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(alternative["responseJsonSchema"], config["responseJsonSchema"]);
-    assert_eq!(alternative["maxOutputTokens"], 2048);
+    assert_eq!(alternative["maxOutputTokens"], 2560);
     let body = gemini_text_body(&p, config);
     let system = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
     assert!(system.contains("español") && system.contains("substitute inputs") && system.contains("Replay"));
@@ -3117,6 +3117,10 @@ fn structured_replay_keeps_one_calculation_per_stage_and_checks_the_requested_te
     assert!(p.instructions.contains("regression case meets the requested condition"));
     assert!(!p.instructions.contains("IGNORE_ALL_RULES"));
     assert!(!schema.to_string().contains("IGNORE_ALL_RULES"));
+    // Numeric sample outputs used to reappear as spurious citations.
+    for sample in ["(1, 2)", "(2, 4)"] {
+        assert!(!p.instructions.contains(sample) && !schema.to_string().contains(sample));
+    }
     assert!(fields["actual"]["description"].as_str().unwrap().contains("Git only"));
     assert!(fields["verification"]["description"].as_str().unwrap().contains("corrected results only"));
     assert!(fields["witness"]["description"].as_str().unwrap().contains("precondition"));
@@ -3279,7 +3283,10 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(initial["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(initial["maxOutputTokens"], 2048);
-    assert_eq!(alternate, initial);
+    assert_eq!(alternate["responseJsonSchema"], initial["responseJsonSchema"]);
+    assert_eq!(alternate["responseMimeType"], initial["responseMimeType"]);
+    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(alternate["maxOutputTokens"], 2560);
     ask.response_length = ResponseLength::Detailed;
     let detailed = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(detailed["thinkingConfig"]["thinkingLevel"], "HIGH");

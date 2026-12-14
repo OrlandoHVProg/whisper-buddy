@@ -1969,7 +1969,9 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
-            // Leave room to work through the example before proposing a change.
+            // Extra reasoning for the explicitly selected 3.1 model. Keep the
+            // live, PDF and default 3.5 paths on their independent budgets.
+            (ResponseLength::Standard, _) if model == ALTERNATE_FLASH_LITE && code_answer::enabled(model, prompt, ask) => ("MEDIUM", 1536),
             (ResponseLength::Standard, _) if code_answer::enabled(model, prompt, ask) => ("LOW", 1024),
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
@@ -2961,7 +2963,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":22,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
+                "revision":23,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

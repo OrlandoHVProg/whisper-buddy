@@ -269,6 +269,17 @@ impl Requests {
         let evidence: Value = serde_json::from_str(context).unwrap();
         let rows = evidence["sources"].as_array().unwrap();
         let schema = &body["generationConfig"]["responseJsonSchema"];
+        // Count the contract the provider actually receives, independently
+        // of retrieval success or the task label in the synthetic fixture.
+        let route = if schema["properties"].get("proposal").is_some() {
+            "engineering"
+        } else {
+            "code_trace"
+        };
+        let level = body["generationConfig"]["thinkingConfig"]["thinkingLevel"]
+            .as_str()
+            .unwrap_or("unset");
+        eprintln!("contract {} route={route} level={level}", case.id);
         let system = body["systemInstruction"]["parts"][0]["text"]
             .as_str()
             .unwrap();

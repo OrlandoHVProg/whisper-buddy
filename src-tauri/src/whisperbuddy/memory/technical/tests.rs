@@ -395,6 +395,9 @@ fn explicit_execution_and_rule_requests_keep_distinct_evidence() {
         ("What does sendNotice return today?", false),
         ("¿Qué devuelve sendNotice ahora?", false),
         ("¿Qué devuelve sendNotice según la regla definida?", true),
+        ("¿Qué devuelve sendNotice y qué piden las pautas?", true),
+        ("¿Qué devuelve sendNotice y qué dice la directriz?", true),
+        ("¿Qué devuelve sendNotice y qué piden los lineamientos?", true),
         (
             "What does sendNotice return today and how would you change it?",
             true,

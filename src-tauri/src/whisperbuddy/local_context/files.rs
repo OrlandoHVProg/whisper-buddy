@@ -1182,6 +1182,27 @@ enum CodeIntent {
     Tests,
 }
 
+// A test requested as a deliverable does not identify a source file. Keep
+// searching for the implementation and its helpers unless there is a separate
+// reference to an existing test, mock or fixture.
+fn references_tests(words: &[String]) -> bool {
+    words.iter().enumerate().any(|(i, word)| match word.as_str() {
+        "mock" | "mocks" | "fixture" | "fixtures" => true,
+        "test" | "tests" | "prueba" | "pruebas" => {
+            let verb = words[..i].iter().rev().take(4).map(String::as_str)
+                .find(|w| !matches!(*w,
+                    "a" | "an" | "one" | "new" | "unit" | "regression" | "integration"
+                    | "una" | "unas" | "nueva" | "nuevas"));
+            !matches!(verb, Some(
+                "write" | "add" | "create" | "give" | "propose" | "include" | "suggest"
+                | "escribe" | "añade" | "anade" | "crea" | "da" | "propón" | "propon"
+                | "incluye" | "sugiere" | "dame"
+            ))
+        }
+        _ => false,
+    })
+}
+
 pub(super) struct SearchTerms {
     operations: super::semantic::Operations,
     pub expression: String,
@@ -1284,12 +1305,7 @@ impl SearchTerms {
                 "prod" | "producción" | "produccion" | "production"
             )
         });
-        let tests = literal_words.iter().any(|word| {
-            matches!(
-                word.as_str(),
-                "test" | "tests" | "mock" | "mocks" | "fixture" | "fixtures" | "prueba" | "pruebas"
-            )
-        });
+        let tests = references_tests(&literal_words);
         let code_intent = match (production, tests) {
             (true, false) => Some(CodeIntent::Production),
             (false, true) => Some(CodeIntent::Tests),

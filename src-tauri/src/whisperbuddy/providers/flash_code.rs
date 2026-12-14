@@ -901,7 +901,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
     }
     if p.flash_mode != Some(Mode::Design) {
         numeric_cases(intent, &mut checks);
-        checks.push_str("Check equality and side effects. No fix. ");
+        checks.push_str("Check equality and side effects. Address every requested part. ");
         return checks;
     }
     if goals.measure {

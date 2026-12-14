@@ -234,7 +234,7 @@ impl Objectives {
                 self.verify = true;
                 break;
             }
-            if design_noun(word) || revision(tail, i) {
+            if design_noun(word) || revision(tail, i) || construction(tail, i) {
                 self.change = true;
                 let rest = &tail[i + 1..];
                 self.verify |= rest
@@ -297,22 +297,94 @@ impl Objectives {
             );
         // A request to outline a possible solution differs from asking for
         // a description of a specific implementation that already exists.
-        if matches!(verb, "describe" | "outline" | "sketch" | "esboza" | "detalla")
-            && matches!(tail.first(), Some(&("a" | "an" | "un" | "una")))
-        {
-            for word in tail.iter().take(7) {
-                if matches!(*word,
-                    "current" | "existing" | "previous" | "deployed" | "old" | "present" |
-                    "actual" | "vigente" | "anterior" | "existente" | "desplegado" | "desplegada" |
-                    "of" | "de" | "del" | "from"
-                ) || test_noun(word) {
+        if matches!(
+            verb,
+            "describe"
+                | "outline"
+                | "sketch"
+                | "esboza"
+                | "detalla"
+                | "derive"
+                | "deriva"
+                | "deduce"
+        ) && matches!(
+            tail.first(),
+            Some(&("a" | "an" | "un" | "una" | "the" | "la" | "el"))
+        ) {
+            let indefinite = matches!(tail[0], "a" | "an" | "un" | "una");
+            let prospective = !tail.iter().any(|w| {
+                matches!(
+                    *w,
+                    "current"
+                        | "existing"
+                        | "actual"
+                        | "vigente"
+                        | "existente"
+                        | "previous"
+                        | "anterior"
+                        | "implemented"
+                        | "applied"
+                        | "aplicado"
+                        | "implementado"
+                        | "aplicada"
+                        | "implementada"
+                        | "shipped"
+                        | "merged"
+                        | "introducido"
+                        | "introducida"
+                        | "last"
+                        | "ultimo"
+                        | "ultima"
+                )
+            });
+            for (i, word) in tail.iter().take(7).enumerate() {
+                if matches!(
+                    *word,
+                    "current"
+                        | "existing"
+                        | "previous"
+                        | "deployed"
+                        | "old"
+                        | "present"
+                        | "actual"
+                        | "vigente"
+                        | "anterior"
+                        | "existente"
+                        | "desplegado"
+                        | "desplegada"
+                        | "of"
+                        | "de"
+                        | "del"
+                        | "from"
+                ) || test_noun(word)
+                {
                     break;
                 }
-                if matches!(*word,
-                    "implementation" | "algorithm" | "approach" | "solution" | "replacement" |
-                    "implementacion" | "algoritmo" | "solucion" | "enfoque" | "sustitucion"
-                ) {
-                    if !tail.iter().any(|w| matches!(*w, "actual" | "vigente" | "existente" | "existing" | "current")) {
+                let artifact = matches!(
+                    *word,
+                    "implementation"
+                        | "algorithm"
+                        | "approach"
+                        | "solution"
+                        | "replacement"
+                        | "implementacion"
+                        | "algoritmo"
+                        | "solucion"
+                        | "enfoque"
+                        | "sustitucion"
+                        | "fix"
+                        | "modification"
+                        | "patch"
+                        | "change"
+                        | "cambio"
+                        | "correccion"
+                        | "ajuste"
+                );
+                if artifact || construction(tail, i) || revision(tail, i) {
+                    let general = tail[..i]
+                        .iter().chain(tail.get(i + 1))
+                        .any(|w| matches!(*w, "general" | "minimal" | "minimo" | "minima"));
+                    if prospective && (indefinite || general || !artifact) {
                         self.deliverable(tail);
                         return true;
                     }
@@ -424,6 +496,38 @@ impl Objectives {
     pub fn needs_proposal(&self) -> bool {
         self.change || self.measure || self.verify
     }
+}
+
+// A formula becomes a design request when the caller asks for a general
+// construction subject to constraints. A concrete evaluation remains a trace.
+fn construction(words: &[&str], i: usize) -> bool {
+    if !matches!(
+        words[i],
+        "formula"
+            | "calculation"
+            | "calculo"
+            | "transformation"
+            | "transformacion"
+            | "mapping"
+            | "mapeo"
+    ) {
+        return false;
+    }
+    words[..i]
+        .iter()
+        .any(|w| matches!(*w, "general" | "minimal" | "minimo" | "minima"))
+        || words[i + 1..]
+            .iter()
+            .any(|w| matches!(*w, "general" | "satisfying" | "ensuring" | "garantizando"))
+        || words[i + 1..].windows(2).any(|p| {
+            matches!(
+                p,
+                ["for", "all" | "any" | "every"]
+                    | ["para", "todo" | "toda" | "cualquier"]
+                    | ["que", "cumpla" | "garantice" | "permita"]
+                    | ["that", "satisfies" | "ensures"]
+            )
+        })
 }
 
 // Asking for an existing formula or an arithmetic result is a read. A
@@ -676,6 +780,29 @@ fn test_noun(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Objectives;
+
+    #[test]
+    fn design_artifacts_with_constraints_differ_from_historical_changes() {
+        for q in [
+            "Describe a change that keeps the cache bounded.",
+            "Describe la corrección mínima para el contador.",
+            "Derive a formula for any non-empty list.",
+            "Da el mapeo de identificadores para cualquier tabla.",
+            "Deduce una fórmula que garantice el límite.",
+            "Outline the general fix for quoted delimiters.",
+        ] {
+            assert!(Objectives::parse(q).change, "{q}");
+        }
+        for q in [
+            "Describe the change from the previous release.",
+            "Describe un cambio aplicado ayer.",
+            "Give the calculation for two calls.",
+            "Describe la transformación actual de fechas.",
+            "Derive the result of scale(7).",
+        ] {
+            assert!(!Objectives::parse(q).needs_proposal(), "{q}");
+        }
+    }
 
     #[test]
     fn distinguishes_a_possible_design_from_documentation_of_existing_code() {
