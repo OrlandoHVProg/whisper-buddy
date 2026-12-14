@@ -6,6 +6,7 @@ use super::{design_clause, estimate_request, has, words};
 pub(super) struct Objectives {
     pub change: bool,
     pub measure: bool,
+    pub observations: bool,
     pub verify: bool,
     pub compare: bool,
 }
@@ -150,8 +151,10 @@ impl Objectives {
             let repeatable = procedure && object.iter().any(|w| {
                 matches!(*w, "reproducible" | "repeatable" | "repetible")
             });
+            let observations = observation_source(&tokens);
+            goals.observations |= observations || metric || observed_metric || procedure;
             action.measure |= !predict && (repeatable || metric_plan(
-                &tokens, observed_value, metric || observed_metric, procedure,
+                &tokens, observed_value, metric || observed_metric, procedure, observations,
             ));
             observed_metric |= (metric || tokens.iter().any(|w| matches!(
                 *w, "seconds" | "minutes" | "hours" | "segundos" | "minutos" | "horas"
@@ -728,11 +731,8 @@ fn new_procedure(words: &[&str]) -> bool {
 
 // A metric name by itself often belongs to an ordinary code trace. Require
 // a request for a procedure or for the observations needed to obtain it.
-fn metric_plan(tokens: &[&str], observed_value: bool, metric: bool, procedure: bool) -> bool {
-    // Let an explicit source of observations establish a measurement task
-    // even when the requested quantity has a domain-specific name. A data
-    // source alone must not trigger the route without a method request.
-    let observations = tokens.iter().enumerate().any(|(i, word)| {
+fn observation_source(tokens: &[&str]) -> bool {
+    tokens.iter().enumerate().any(|(i, word)| {
         matches!(
             *word,
             "observations"
@@ -751,7 +751,13 @@ fn metric_plan(tokens: &[&str], observed_value: bool, metric: bool, procedure: b
         ) && tokens[..i]
             .iter()
             .any(|t| matches!(*t, "from" | "using" | "con" | "usando" | "de"))
-    });
+    })
+}
+
+fn metric_plan(tokens: &[&str], observed_value: bool, metric: bool, procedure: bool, observations: bool) -> bool {
+    // Let an explicit source of observations establish a measurement task
+    // even when the requested quantity has a domain-specific name. A data
+    // source alone must not trigger the route without a method request.
     if procedure && observations {
         return true;
     }

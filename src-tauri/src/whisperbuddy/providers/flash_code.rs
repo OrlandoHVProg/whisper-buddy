@@ -573,7 +573,7 @@ Only explicit approval establishes policy. State missing evidence briefly. Never
 
 const COMPACT_MEASURE: &str = "\
 State exactly what the function returns [cite N]. Without observations the actual value is unknown. Do not infer whether records exist. \
-Give a reproducible procedure under the rule [cite M]: which timestamp, interval with inclusive start and exclusive end, zone, eligible population, exclusions, formula, units and empty case. No code change unless requested. ";
+Give a reproducible procedure. Cite the applicable rule [cite M] if present. Label missing definitions as unknown. Specify which timestamp, interval with inclusive start and exclusive end, zone, eligible population, exclusions, formula, units and empty case. No code change unless requested. ";
 
 const COMPACT_DESIGN: &str = "\
 Trace the existing function in given input order [cite N]. State the exact violated condition [cite M] when documented. \
@@ -1100,8 +1100,10 @@ pub(super) fn prompt(
             });
             let goals = Objectives::parse(intent);
             let estimate = estimate_request(intent);
+            // A calculation on given inputs needs no observation window.
+            // A request to measure from records still does, even without notes.
             let measure = estimate || (compact && goals.measure && !goals.change
-                && sources.iter().any(|s| s.kind == SourceKind::Obsidian));
+                && (goals.observations || sources.iter().any(|s| s.kind == SourceKind::Obsidian)));
             let tests_only = compact && goals.verify && !goals.change && !measure;
             if tests_only {
                 instructions.push_str("Cite current behavior. Give setup, test inputs and expected results. Distinguish observed outputs from assertions required by the specification. Do not prescribe a patch or claim execution. ");

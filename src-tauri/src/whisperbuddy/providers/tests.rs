@@ -2938,6 +2938,30 @@ fn compact_request_preserves_one_task_contract_through_serialization() {
 }
 
 #[test]
+fn measurement_intent_survives_missing_policy_notes() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
+    let mut repo = transcript("r", "function delay(rows) { return rows.length; }", 0);
+    repo.kind = SourceKind::Git;
+    let mut note = transcript("n", "Approved: use completion time.", 0);
+    note.kind = SourceKind::Obsidian;
+    let sources = [repo, note];
+    for question in [
+        "How would you measure duration from the logs?",
+        "Explica qué devuelve delay y cómo medir la duración con registros.",
+    ] {
+        ask.question = question.into();
+        for refs in [&sources[..1], &sources[..]] {
+            let mut p = flash_code::prompt(flash_code::Mode::Design, &ask, question, &prompt_test_meeting(), refs, None);
+            code_answer::compact::prepare(&mut p);
+            assert!(p.instructions.contains("Give a reproducible procedure"), "{question}");
+            assert!(p.instructions.contains("missing definitions as unknown"));
+            assert!(!p.instructions.contains("precise fix"));
+        }
+    }
+}
+
+#[test]
 fn technical_examples_only_get_relevant_review_checks() {
     let ask = policy_test_ask(Provider::GeminiFlash, false);
     let mut repo = transcript("r", "function combine(a,b) { return [...a,...b]; }", 0);
