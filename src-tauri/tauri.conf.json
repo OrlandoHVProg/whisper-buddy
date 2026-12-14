@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "WhisperBuddy",
-  "version": "0.1.56",
+  "version": "0.1.57",
   "identifier": "com.orlandohurtado.whisperbuddy",
   "build": {
     "beforeDevCommand": "node scripts/fetch-onnxruntime.mjs && npm run dev",
@@ -15,6 +15,8 @@
       {
         "label": "launcher",
         "title": "WhisperBuddy",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
         "width": 1210,
         "height": 800,
         "minWidth": 760,

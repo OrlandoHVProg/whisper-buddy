@@ -92,6 +92,8 @@ export const providers: Record<Provider, readonly [string, string]> = {
 export function providerLabel(provider: Provider, t: Translate) {
   return t(...providers[provider]);
 }
+export const alternateFlashLite = "gemini-3.1-flash-lite";
+
 export const modelDefaults: Record<Exclude<Provider, "demo">, string> = {
   ollama: "gemma3:4b",
   gemini_flash: "gemini-3.5-flash-lite",
@@ -182,6 +184,7 @@ export function ResponseModelSetting({ provider, value, label, onChange }: {
           "Use up to 100 characters. Only ASCII letters, numbers, periods, colons, hyphens and underscores are allowed.")}</p>}
         {provider === "gemini_flash" && <datalist id={listId}>
           <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+          <option value={alternateFlashLite}>Gemini 3.1 Flash-Lite</option>
           <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
         </datalist>}
         {value.trim() && <button type="button" onClick={() => onChange("")}>{t("Usar modelo predeterminado", "Use default model")}</button>}

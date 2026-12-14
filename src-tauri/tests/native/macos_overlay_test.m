@@ -3,6 +3,7 @@
 #import <objc/runtime.h>
 
 bool wb_native_set_overlay_mode(void *window, bool enabled);
+void wb_native_install_main_titlebar(void *window);
 NSRect wb_native_overlay_resize_rect(NSRect start, NSRect bounds, NSSize minimum,
                                     NSPoint delta, bool upper, bool resizeHeight);
 extern int CGSMainConnectionID(void);
@@ -28,6 +29,16 @@ static bool check_state(const char *stage, NSWindow *window, bool nonactivating)
            class_getName(object_getClass(window)), (unsigned long)window.sharingType);
     return window.sharingType == NSWindowSharingNone && status == kCGErrorSuccess && tagged == nonactivating
         && window.canBecomeKeyWindow != nonactivating && window.canBecomeMainWindow != nonactivating;
+}
+
+static bool check_main_titlebar(NSWindow *window) {
+    const NSWindowStyleMask required = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+        | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView;
+    return (window.styleMask & required) == required && window.titleVisibility == NSWindowTitleHidden
+        && window.titlebarAppearsTransparent
+        && [window standardWindowButton:NSWindowCloseButton].hidden
+        && [window standardWindowButton:NSWindowMiniaturizeButton].hidden
+        && [window standardWindowButton:NSWindowZoomButton].hidden;
 }
 
 static bool check_resize_geometry(void) {
@@ -69,9 +80,12 @@ int main(void) {
         bool referencePassed = check_state("AppKit reference panel", reference, true);
         [reference orderOut:nil];
 
-        WBProbeWindow *window = [[WBProbeWindow alloc] initWithContentRect:rect
-                                                          styleMask:NSWindowStyleMaskBorderless
+        const NSWindowStyleMask mainStyle = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+            | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView;
+        WBProbeWindow *window = [[WBProbeWindow alloc] initWithContentRect:NSMakeRect(0, 0, 240, 100)
+                                                          styleMask:mainStyle
                                                             backing:NSBackingStoreBuffered defer:NO];
+        wb_native_install_main_titlebar((__bridge void *)window);
         window.alphaValue = 0.01;
         window.sharingType = NSWindowSharingNone;
         window.focusable = YES;
@@ -81,14 +95,17 @@ int main(void) {
         printf("AppKit selector encoding=%s; BOOL=%s\n", method ? method_getTypeEncoding(method) : "missing", @encode(BOOL));
         Class original = object_getClass(window);
         NSWindowCollectionBehavior originalBehavior = window.collectionBehavior;
-        bool normal = check_state("Normal", window, false);
+        bool normal = check_state("Normal", window, false) && check_main_titlebar(window);
+        NSWindowStyleMask originalStyle = window.styleMask;
         bool changed = wb_native_set_overlay_mode((__bridge void *)window, true);
         window.focusable = NO;
-        bool compact = check_state("Floating", window, true) && object_getClass(window) == original;
+        bool compact = check_state("Floating", window, true) && object_getClass(window) == original
+            && !(window.styleMask & NSWindowStyleMaskTitled) && (window.styleMask & NSWindowStyleMaskResizable);
         bool restored = wb_native_set_overlay_mode((__bridge void *)window, false);
         window.focusable = YES;
         bool back = check_state("Restored", window, false) && object_getClass(window) == original
-            && window.collectionBehavior == originalBehavior;
+            && window.collectionBehavior == originalBehavior && window.styleMask == originalStyle
+            && check_main_titlebar(window);
         bool sameForeground = foreground == NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
         printf("Foreground retained=%d\n", sameForeground);
         return !(referencePassed && normal && changed && compact && restored && back && sameForeground && check_resize_geometry());

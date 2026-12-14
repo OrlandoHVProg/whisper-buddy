@@ -23,7 +23,10 @@ pub(crate) fn show_launcher(app: &tauri::AppHandle) {
 pub fn run() {
     logging::init();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.append_invoke_initialization_script(";window.__WB_MAC_TITLEBAR__ = true;");
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_launcher(app)
         }))
@@ -35,6 +38,8 @@ pub fn run() {
             let window = app.get_webview_window("launcher").ok_or_else(|| {
                 std::io::Error::new(std::io::ErrorKind::NotFound, "Missing WhisperBuddy window")
             })?;
+            #[cfg(target_os = "macos")]
+            whisperbuddy::overlay::install_main_titlebar(&window)?;
             app.manage(privacy::WindowPrivacy::restore(&window, &data));
             match app.path().app_log_dir() {
                 Ok(dir) => logging::open_dir(dir, false),

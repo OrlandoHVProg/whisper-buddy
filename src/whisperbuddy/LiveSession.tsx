@@ -29,6 +29,7 @@ import {
 import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { Channel, Provider } from "./api";
 import { BrandIcon } from "./BrandIcon";
+import type { MainTitlebar } from "./WindowControls";
 import { useI18n } from "./i18n";
 import type { LiveTracks } from "./liveCapture";
 import "./liveAssistance.css";
@@ -44,6 +45,7 @@ export function toggleLivePanel(panel: LivePanel, target: "assistant" | "transcr
 
 type LiveSessionProps = {
   title: string;
+  titlebar?: MainTitlebar;
   startedAt?: number | null;
   tracks: LiveTracks;
   auto: boolean;
@@ -150,7 +152,7 @@ export function AudioTrack({ channel, tracks, onRetry, compact = false }: { chan
 }
 
 export function LiveSession({
-  title, startedAt, tracks, auto, muted, privacyOff, compact, pinned, showExcerpt, chatActivity, panel, shellRef, excerpt, busy,
+  title, titlebar, startedAt, tracks, auto, muted, privacyOff, compact, pinned, showExcerpt, chatActivity, panel, shellRef, excerpt, busy,
   blockedReason, route, provider, audioConsent, targetTime, waiting, onOptions, opacity, onOpacity,
   onPanel, onAnswer, onScreenshot, onPause, onFinish, finishArmed, onCompact, onPin, onExcerpt, onDrag, onMove, onSettings, onToggleAutoMute, onRetryTranscription,
 }: LiveSessionProps) {
@@ -182,7 +184,7 @@ export function LiveSession({
 
   return (
     <header className="live-shell" ref={shellRef} data-low-opacity={compact && opacity < 72 || undefined}>
-      <div className="live-toolbar" onMouseDown={(event) => {
+      <div className="live-toolbar" data-tauri-drag-region={titlebar?.dragRegion} onMouseDown={(event) => {
         if (!compact || event.button !== 0 || event.detail !== 1 || event.ctrlKey) return;
         if (!(event.target instanceof Element)) return;
         const control = event.target.closest("button, a, input, select, textarea, summary, [role='button'], [contenteditable], [tabindex]");
@@ -191,6 +193,7 @@ export function LiveSession({
         onDrag();
       }}>
         <div className="live-identity">
+          {titlebar?.controls}
           {compact && <button type="button" className="live-action overlay-drag" title={t("Arrastra o usa las flechas para mover la ventana", "Drag or use the arrow keys to move the window")} aria-label={t("Mover la ventana", "Move window")}
             aria-keyshortcuts="ArrowLeft ArrowUp ArrowRight ArrowDown"
             onKeyDown={(event) => {
@@ -240,7 +243,9 @@ export function LiveSession({
             <SlidersHorizontal size={15} aria-hidden="true" /><span>{t("Vista", "View")}</span>
           </button>}
           <button type="button" ref={windowControl} className="live-action live-icon live-window"
-            aria-label={t("Modo compacto", "Compact mode")} title={compact ? t("Volver a la vista completa para escribir", "Return to full view to type") : t("Abrir vista flotante", "Open floating view")}
+            aria-label={t("Modo compacto", "Compact mode")} disabled={titlebar?.fullscreen}
+            title={titlebar?.fullscreen ? t("Sal de pantalla completa para abrir el flotante", "Exit full screen to open the floating view")
+              : compact ? t("Volver a la vista completa para escribir", "Return to full view to type") : t("Abrir vista flotante", "Open floating view")}
             aria-pressed={compact} onClick={onCompact}>
             {compact ? <Maximize2 size={16} aria-hidden="true" /> : <Minimize2 size={16} aria-hidden="true" />}
             {!compact && <span>{t("Flotante", "Float")}</span>}

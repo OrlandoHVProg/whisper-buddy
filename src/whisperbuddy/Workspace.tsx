@@ -15,6 +15,7 @@ import { ConsultedFiles, NextQuestionFiles } from "./ConsultedFiles";
 import { eligibleSource, focusForQuestion, updateFileFocus, type FocusOption } from "./fileFocus";
 import { PinAnswer } from "./PinnedAnswers";
 import { BrandIcon } from "./BrandIcon";
+import { customTitlebar, useMainTitlebar } from "./WindowControls";
 import { WhisperDevLink } from "./WhisperDevLink";
 import { CalendarPicker } from "./CalendarPicker";
 import { GeminiLocalStorageSetting } from "./GeminiLocalStorageSetting";
@@ -31,7 +32,7 @@ import { SummaryReview } from "./SummaryReview";
 import { AudioTrack, LiveSession, toggleLivePanel, type LivePanel } from "./LiveSession";
 import { applyConfirmedTurn, createLiveTracks } from "./liveCapture";
 import { countLocalSources, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources } from "./LocalSources";
-import { effectiveTranscriptionLanguage, validateCaptureSource, CaptureModelDownload, CaptureModelOptions, ResponseModelSetting, SessionSetup, captureModelFor, captureModels, modelDefaults, modelDownloadActive, providerLabel, providers, transcriptionLanguageLabel, type CaptureModel, type SessionDraft } from "./SessionSetup";
+import { effectiveTranscriptionLanguage, validateCaptureSource, CaptureModelDownload, CaptureModelOptions, ResponseModelSetting, SessionSetup, captureModelFor, captureModels, alternateFlashLite, modelDefaults, modelDownloadActive, providerLabel, providers, transcriptionLanguageLabel, type CaptureModel, type SessionDraft } from "./SessionSetup";
 
 type ConfigurableProvider = Exclude<Provider, "demo">;
 const responseLengthLabels = (t: Translate): Record<ResponseLength, string> => ({
@@ -171,6 +172,7 @@ interface Suggestion {
   pending: boolean;
   arrived?: boolean;
   usedFileFocus?: boolean;
+  failedFlashModel?: string;
   retryContext?: { question: string; focusSegmentId?: string; focusedQuestion?: boolean; turnAction?: "clarify" | "compare"; previousReplyId?: string; retryOf?: string };
 }
 
@@ -358,8 +360,9 @@ export function Workspace() {
   const auto = Boolean(selected && !record?.meeting.endedAt && meetingOptions.autoAnswer);
   const { sources: localSources, listError: localSourceError } = useMeetingLocalSources(selected, sourceRevision, modal === "local-sources");
   const focusSources = localSourceError ? undefined : localSources;
+  const selectedFlash = responseModel?.trim() || modelDefaults.gemini_flash;
   const canFocusFiles = provider === "gemini_flash" && responseLength === "standard"
-    && (!responseModel?.trim() || responseModel.trim() === modelDefaults.gemini_flash) && record?.meeting.brief == null;
+    && [modelDefaults.gemini_flash, alternateFlashLite].includes(selectedFlash) && record?.meeting.brief == null;
   const filesBlocked = fileChoices.length > 0 && (!canFocusFiles || fileChoices.some((entry) => !eligibleSource(entry, focusSources)));
   useEffect(() => { setFileChoices([]); }, [selected, provider, responseModel, responseLength, sourceRevision]);
   function chooseFile(file: Pick<FileFocus, "sourceId" | "path">, option: FocusOption) {
@@ -389,6 +392,7 @@ export function Workspace() {
   autoCaptureStartedMs.current = currentAuto.current && !reconnectSource
     ? autoAnswerClock(provider, record?.meeting.captureStartedMs) : undefined;
   const report = useCallback((error: unknown) => setFailure(errorText(error)), []);
+  const titlebar = useMainTitlebar(compact, report);
   const requestLatestReply = useCallback((meetingId: string) => {
     answerLatest.current?.(meetingId);
   }, []);
@@ -639,7 +643,7 @@ export function Workspace() {
           const focus = focusOnExpand.current;
           focusOnExpand.current = false;
           await commands.overlayMode(false, focus);
-          await window.setDecorations(true);
+          if (!customTitlebar) await window.setDecorations(true);
           await window.setShadow(true);
           const previous = previousWindow.current;
           if (previous) await window.setSize(previous.size);
@@ -661,7 +665,7 @@ export function Workspace() {
             previousWindow.current = { size: size.toLogical(scale), position: position.toLogical(scale) };
             appliedWindow.current = true;
             await window.setMinSize(overlayWindowMinimum);
-            await window.setDecorations(false);
+            if (!customTitlebar) await window.setDecorations(false);
             await window.setShadow(false);
             await commands.overlayMode(true);
           }
@@ -1317,7 +1321,12 @@ export function Workspace() {
         if (automatic) setChatActivity(true);
       }
     }).catch((error) => {
-      if (request.current?.id === id) setDrafts((previous) => previous.map((draft) => draft.id === id ? { ...draft, text: "", pending: false, error: errorText(error) } : draft));
+      if (request.current?.id === id) {
+        const message = errorText(error);
+        const failedFlashModel = provider === "gemini_flash" && message.includes("(503)") ? selectedFlash : undefined;
+        setDrafts((previous) => previous.map((draft) => draft.id === id
+          ? { ...draft, text: "", pending: false, error: message, failedFlashModel } : draft));
+      }
     }).finally(() => {
       if (request.current?.id === id) {
         request.current = undefined;
@@ -1689,7 +1698,7 @@ export function Workspace() {
         void commands.startOverlayResize(edge === "top", overlayResizeHeight).catch(report);
       }} />)}
     <section className="main-area">
-      {live && record ? <LiveSession title={record.meeting.title} startedAt={record.meeting.captureStartedMs} tracks={liveTracks}
+      {live && record ? <LiveSession title={record.meeting.title} titlebar={titlebar} startedAt={record.meeting.captureStartedMs} tracks={liveTracks}
         onRetryTranscription={(channel) => void commands.retryTranscription(record.meeting.id, channel).catch(report)}
         auto={auto} muted={muted} compact={compact} pinned={overlayPinned} showExcerpt={showExcerpt} chatActivity={chatActivity} panel={panel} shellRef={liveShell} busy={Boolean(busy)}
         route={route} provider={provider} audioConsent={audioConsent}
@@ -1713,9 +1722,10 @@ export function Workspace() {
         onDrag={() => { if (isTauri()) void getCurrentWindow().startDragging().catch(report); }}
         onMove={moveFloatingWindow}
         onSettings={() => void settings().catch(report)} /> :
-        <header className="topbar" data-record={Boolean(record)}>
+        <header className="topbar" data-record={Boolean(record)} data-tauri-drag-region={titlebar?.dragRegion}>
           <div className="topbar-heading">
             <div className="topbar-context">
+              {titlebar?.controls}
               <div className="brand"><BrandIcon className="brand-icon" /><span>Whisper<span className="brand-end">Buddy</span></span></div>
               {!record && <WhisperDevLink compact />}
               {record && <button type="button" className="library-return" onClick={() => {
@@ -1941,6 +1951,11 @@ export function Workspace() {
               {visibleDrafts.map((draft) => {
                 const unanswered = draft.answer?.automaticOutcome === "unanswered";
                 const completedRetry = unanswered ? completedRetries.get(draft.id) : undefined;
+                const latestError = Boolean(draft.error && draft.retryContext && (draft.automatic || draft === latestManualSuggestion));
+                const editFocused = draft.error && draft.usedFileFocus && draft === latestManualSuggestion;
+                const canRetry = !completedRetry && draft.retryContext && !draft.usedFileFocus && (unanswered || latestError);
+                const switchFlash = latestError && provider === "gemini_flash" && draft.failedFlashModel === selectedFlash;
+                const useAlternate = selectedFlash === modelDefaults.gemini_flash;
                 const citations = new Map((draft.answer?.sources ?? []).flatMap((source) => source.citationNumber === undefined ? [] : [[source.citationNumber, { label: sourceLabel(source, t), open: () => jump(source, draft.id) }] as const]));
                 const legacySources = draft.answer?.sources.filter((source) => source.citationNumber === undefined) ?? [];
                 return <article id={`suggestion-${draft.id}`} aria-labelledby={`suggestion-question-${draft.id}`} tabIndex={-1} key={draft.id} className="suggestion"
@@ -1977,18 +1992,24 @@ export function Workspace() {
                   setReadingFrom(drafts[0]?.id);
                   focusSuggestion(completedRetry);
                 }}>{t("Ver respuesta", "View answer")}</button>}
-                {draft.error && draft.usedFileFocus && draft === latestManualSuggestion && <>
-                  <p className="suggestion-warning">{t("Vuelve a elegir los archivos en Detalles de una respuesta anterior antes de enviar.", "Select files again in the Details of an earlier answer before sending.")}</p>
-                  {!compact && !question && <button type="button" onClick={() => {
+                {editFocused && <p className="suggestion-warning">{t("Vuelve a elegir los archivos en Detalles de una respuesta anterior antes de enviar.", "Select files again in the Details of an earlier answer before sending.")}</p>}
+                {(canRetry || latestError || (editFocused && !compact && !question)) && <div className="suggestion-actions">
+                  {editFocused && !compact && !question && <button type="button" onClick={() => {
                     setQuestion(draft.question);
                     assistantQuestion.current?.focus();
                   }}>{t("Editar pregunta", "Edit question")}</button>}
-                </>}
-                {!completedRetry && draft.retryContext && !draft.usedFileFocus && (unanswered || (draft.error && (draft.automatic || draft === latestManualSuggestion))) && <button type="button" onClick={() => {
-                  submit(draft.question, false, draft.retryContext?.focusSegmentId, draft);
-                }}>{t("Reintentar", "Retry")}</button>}
-                {draft.error && draft.retryContext && (draft.automatic || draft === latestManualSuggestion) &&
-                  <button type="button" disabled={savingOptions} onClick={() => responseProviderSelect.current?.focus()}>{t("Cambiar proveedor", "Switch provider")}</button>}
+                  {canRetry && <button type="button" disabled={savingOptions} onClick={() => {
+                    submit(draft.question, false, draft.retryContext?.focusSegmentId, draft);
+                  }}>{t("Reintentar", "Retry")}</button>}
+                  {latestError && <button type="button" disabled={savingOptions} onClick={() => responseProviderSelect.current?.focus()}>{t("Cambiar proveedor", "Switch provider")}</button>}
+                  {switchFlash && <button type="button" disabled={savingOptions || Boolean(request.current)}
+                    title={t("Cambia el modelo de esta reunión sin reenviar la pregunta.", "Change this meeting’s model without resending the question.")}
+                    onClick={() => saveOptions({ responseModel: useAlternate ? alternateFlashLite : modelDefaults.gemini_flash })}>
+                    {useAlternate ? t("Usar Gemini 3.1 Flash-Lite", "Use Gemini 3.1 Flash-Lite") : t("Usar Gemini 3.5 Flash-Lite", "Use Gemini 3.5 Flash-Lite")}
+                  </button>}
+                </div>}
+                {latestError && draft.failedFlashModel && provider === "gemini_flash" && draft.failedFlashModel !== selectedFlash &&
+                  <p role="status" className="suggestion-meta">{t("Modelo de esta reunión", "Model for this meeting")} · {selectedFlash}</p>}
                 {draft.pending && <button onClick={() => { void commands.cancel(draft.id).catch(report); request.current = undefined; automaton.current?.settled(); setDrafts((items) => items.filter((item) => item.id !== draft.id)); }}>{t("Cancelar consulta", "Cancel request")}</button>}
                 </article>;
               })}

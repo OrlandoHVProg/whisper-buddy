@@ -24,12 +24,14 @@ mod flash_code;
 mod code_answer;
 mod file_focus;
 mod request_stats;
+mod availability;
 
 #[derive(Default)]
 pub struct Requests {
     active: Mutex<HashMap<String, ActiveRequest>>,
     proposals: Mutex<VecDeque<PreviousReply>>,
     flash_http: BlockingMutex<Option<reqwest::Client>>,
+    flash_availability: availability::Availability,
 }
 
 struct ActiveRequest {
@@ -875,6 +877,12 @@ pub(super) fn http() -> Result<reqwest::Client, String> {
 }
 
 const DEFAULT_GEMINI_FLASH_MODEL: &str = "gemini-3.5-flash-lite";
+const ALTERNATE_FLASH_LITE: &str = "gemini-3.1-flash-lite";
+
+fn flash_lite(model: &str) -> bool {
+    matches!(model, DEFAULT_GEMINI_FLASH_MODEL | ALTERNATE_FLASH_LITE)
+}
+
 const DEFAULT_GEMINI_LIVE_MODEL: &str = "gemini-3.8-live";
 
 pub(super) fn response_model(provider: Provider, value: Option<&str>) -> Result<String, String> {
@@ -939,7 +947,7 @@ fn factual_lookup_prompt(
     }
     match provider {
         Provider::Ollama => ollama_lookup_prompt(question, sources, whole_turn),
-        Provider::GeminiFlash if model == DEFAULT_GEMINI_FLASH_MODEL && !whole_turn => {
+        Provider::GeminiFlash if flash_lite(model) && !whole_turn => {
             factual::asks_for_confirmed_decision(question).then(|| factual::prompt(question, sources))
         }
         _ => None,
@@ -1943,7 +1951,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
     let mut config = gemini_generation_config(prompt, tokens);
     // Interview synthesis can include an incidental Git hit. Keep it ahead of
     // the code policy and leave room for both the reasoning and the citations.
-    if interview_mode && matches!(model, DEFAULT_GEMINI_FLASH_MODEL | "gemini-3.8-flash")
+    if interview_mode && matches!(model, DEFAULT_GEMINI_FLASH_MODEL | ALTERNATE_FLASH_LITE | "gemini-3.8-flash")
         && prompt.evidence["sources"].as_array().is_some_and(|sources| sources.iter().any(|s| s["kind"] == "pdf"))
     {
         let extra = match (ask.response_length, ask.automatic) {
@@ -1957,7 +1965,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
     }
     // A live request needs the first useful sentence promptly. Standard
     // technical answers have a shorter budget than a detailed review.
-    if model == DEFAULT_GEMINI_FLASH_MODEL && prompt.flash_mode.is_some() {
+    if flash_lite(model) && prompt.flash_mode.is_some() {
         let (level, extra) = match (ask.response_length, ask.automatic) {
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
@@ -1979,11 +1987,11 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         }
         return config;
     }
-    if matches!(model, DEFAULT_GEMINI_FLASH_MODEL | "gemini-3.8-flash")
+    if matches!(model, DEFAULT_GEMINI_FLASH_MODEL | ALTERNATE_FLASH_LITE | "gemini-3.8-flash")
         && !ask.automatic && prompt.lookup.is_none() && prompt.includes_git()
         && !matches!(ask.response_length, ResponseLength::Brief)
     {
-        let lite = model == DEFAULT_GEMINI_FLASH_MODEL;
+        let lite = flash_lite(model);
         config["thinkingConfig"] = json!({"thinkingLevel": if lite { "HIGH" } else { "LOW" }});
         config["maxOutputTokens"] = json!(tokens + if lite { 3072 } else { 1024 });
     }
@@ -2057,6 +2065,11 @@ async fn stream_text(
         return Err(TextFailure::new(tr("Cambió la configuración o el acceso a las fuentes. Vuelve a pedir la respuesta.", "Settings or source access changed. Ask again."),
             "authorization", 0));
     }
+    let gate = if ask.provider == Provider::GeminiFlash {
+        Some(state.flash_availability.begin(model, Instant::now())?)
+    } else {
+        None
+    };
     let client = if ask.provider == Provider::GeminiFlash { state.flash_http() } else { http() }
         .map_err(|message| TextFailure::new(message, "configuration", 0))?;
     let output_tokens = ask.response_length.output_tokens(ask.automatic);
@@ -2070,7 +2083,7 @@ async fn stream_text(
             .json(&ollama_request(model, prompt, output_tokens))
     };
     timing.quick_code = code_answer::enabled(model, prompt, ask);
-    send_text_answer(
+    let mut result = send_text_answer(
         request,
         ask.provider,
         |text| {
@@ -2080,9 +2093,13 @@ async fn stream_text(
         },
         start,
         timing,
-        may_retry,
+        || may_retry() && gate.as_ref().is_none_or(|g| g.can_retry(Instant::now())),
     )
-    .await
+    .await;
+    if let Some(gate) = gate {
+        gate.finish(result.as_mut().err(), Instant::now());
+    }
+    result
 }
 
 const ASK_TIMEOUT: Duration = Duration::from_secs(45);
@@ -2095,6 +2112,7 @@ struct TextFailure {
     kind: &'static str,
     http_status: Option<u16>,
     provider_status: Option<u16>,
+    retry_after: Option<Duration>,
     retries: usize,
 }
 
@@ -2105,7 +2123,7 @@ impl TextFailure {
     }
 
     fn new(message: impl Into<String>, kind: &'static str, retries: usize) -> Self {
-        Self { message: message.into(), kind, http_status: None, provider_status: None, retries }
+        Self { message: message.into(), kind, http_status: None, provider_status: None, retry_after: None, retries }
     }
 
     fn http(provider: Provider, status: reqwest::StatusCode, retries: usize) -> Self {
@@ -2153,7 +2171,8 @@ fn gemini_failure_message(status: u16) -> String {
         401 | 403 => tr("Gemini no pudo autorizar la consulta. Revisa la clave y los permisos del proyecto en Ajustes.", "Gemini could not authorize the request. Check the key and project permissions in Settings.").into(),
         404 => tr("El modelo seleccionado no está disponible en Gemini. Puedes elegir otro en Ajustes.", "The selected model is unavailable in Gemini. Choose another model in Settings.").into(),
         429 => tr("Gemini alcanzó un límite de uso. Revisa la cuota o vuelve a intentarlo en unos minutos.", "Gemini reached a usage limit. Check your quota or try again in a few minutes.").into(),
-        500 | 502 | 503 | 504 => tr("Gemini no está disponible temporalmente. Vuelve a intentarlo en unos segundos.", "Gemini is temporarily unavailable. Try again in a few seconds.").into(),
+        503 => tr("Gemini no está disponible temporalmente (503). Reintenta en unos segundos.", "Gemini is temporarily unavailable (503). Try again in a few seconds.").into(),
+        500 | 502 | 504 => tr("Gemini no está disponible temporalmente. Vuelve a intentarlo en unos segundos.", "Gemini is temporarily unavailable. Try again in a few seconds.").into(),
         code => tr_format!("Gemini no completó la consulta (código {code}).", "Gemini did not complete the request (code {code})."),
     }
 }
@@ -2258,6 +2277,7 @@ where
         let status = response.status();
         attempt.http_status = Some(status.as_u16());
         let wait_hint = retry_after(response.headers());
+        let hint_received = wait_hint.map(|delay| (Instant::now(), delay));
         let mut failure = if status.is_success() {
             match read_text_response(response, provider, |text| {
                 attempt.first_text_ms.get_or_insert_with(|| start.elapsed().as_millis() as u64);
@@ -2285,6 +2305,9 @@ where
             TextFailure::http(provider, status, retries)
         };
         failure.retries = retries;
+        if provider == Provider::GeminiFlash && failure.unavailable() {
+            failure.retry_after = hint_received.map(|(at, delay)| delay.saturating_sub(at.elapsed()));
+        }
         attempt.provider_status = failure.provider_status;
         // A failed attempt can leave a provisional draft on screen even
         // when there is no budget or authorization for another request.
@@ -2804,7 +2827,7 @@ pub async fn wb_ask(
         let capture = memory::capture_context(&app, &ask.meeting_id, precise_text, ask.provider.cloud())?;
         let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused);
         sources.extend(capture);
-        if ask.provider == Provider::GeminiFlash && model == DEFAULT_GEMINI_FLASH_MODEL
+        if ask.provider == Provider::GeminiFlash && flash_lite(&model)
             && !ask.automatic && !focused && previous.is_none() && record.brief.is_none()
             && ask.response_length == ResponseLength::Standard
         {
@@ -2876,7 +2899,7 @@ pub async fn wb_ask(
         };
         let live_fact = spoken_fact.filter(|_| ask.provider == Provider::GeminiLive);
         let lookup = if design || interview.is_some() { None } else if let Some(fact) = spoken_fact.filter(|_| ask.provider == Provider::GeminiFlash
-            && model == DEFAULT_GEMINI_FLASH_MODEL)
+            && flash_lite(&model))
         {
             Some(factual::prompt_excluding_turn(fact, &sources, ask.focus_segment_id.as_deref()))
         } else if focused && ask.turn_action.is_some() && !ask.automatic {
@@ -2932,7 +2955,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":15,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
+                "revision":16,"structuredCode":structured_code,"hasGuide":!structured_code && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3013,6 +3036,7 @@ pub async fn wb_ask(
                         "textTiming":&text_timing,"contextByKind":&context_by_kind,
                         "citedByKind":SourceCounts::default(),
                         "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
+                    failure.audit_pause(&mut audit, text_timing.attempts.is_empty());
                     text_timing.attach_sizes(&mut audit);
                     if let Err(error) = audit_result(&app, &ask.meeting_id, audit) {
                         log::warn!("Could not record provider metrics: {error}");

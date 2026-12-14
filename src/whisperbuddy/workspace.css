@@ -121,6 +121,47 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
   border-bottom: 1px solid var(--line);
 }
 .topbar-heading { min-width: 0; max-width: 100%; }
+.topbar[data-tauri-drag-region], .live-toolbar[data-tauri-drag-region] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.window-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-inline: -4px 4px;
+}
+/* Keep the familiar small lights, with larger, separate click targets. */
+.window-controls button, .window-controls button:hover:not(:disabled) {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  color: var(--bg);
+  background: transparent;
+  outline-offset: -1px;
+}
+.window-controls .window-close { --light: #ff746c; }
+.window-controls .window-minimize { --light: #ffc457; }
+.window-controls .window-zoom { --light: #65d58b; }
+.window-controls button::before, .window-controls svg { grid-area: 1 / 1; }
+.window-controls button::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--light);
+}
+.window-controls button:active:not(:disabled)::before { filter: brightness(.8); }
+.window-controls button:disabled::before { background: var(--muted); }
+.window-controls svg { width: 10px; height: 10px; stroke-width: 3; opacity: 0; }
+.window-controls:is(:hover, :focus-within) svg { opacity: 1; }
+@media (prefers-contrast: more), (forced-colors: active), (hover: none) {
+  .window-controls svg { opacity: 1; }
+}
 .topbar h1 { font-size: 28px; line-height: 1.16; font-weight: 600; overflow-wrap: anywhere; }
 .topbar[data-record="true"] h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .meeting-heading-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--muted); font-size: 12px; }
@@ -361,6 +402,23 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .next-question-files li button { color: var(--accent); background: var(--accent-soft); }
 .next-question-files li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .suggestion > button { margin-top: 8px; }
+.suggestion-actions:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.suggestion-actions button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.compact-mode .suggestion-actions button {
+  min-height: 30px;
+  padding: 4px 7px;
+  font-size: 12px;
+}
 .suggestion p.suggestion-warning { margin: 6px 0 0; color: var(--warning); font-size: 12px; white-space: normal; }
 .citations { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .citations button { min-height: 25px; max-width: 100%; color: var(--accent); background: var(--accent-soft); border-color: #584768; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 11px; }

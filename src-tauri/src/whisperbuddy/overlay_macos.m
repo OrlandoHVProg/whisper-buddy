@@ -4,6 +4,7 @@
 
 @interface WBOverlayWindowState : NSObject
 @property(nonatomic) NSWindowCollectionBehavior collectionBehavior;
+@property(nonatomic) NSWindowStyleMask styleMask;
 @property(nonatomic, strong) id resizeMonitor;
 - (void)stopResize;
 @end
@@ -22,6 +23,33 @@
 @end
 
 static char overlayStateKey;
+
+// Keep a titled NSWindow under the web toolbar. AppKit needs that style for
+// native zoom on the current display, the Window menu and full-screen Spaces.
+static void hideNativeControls(NSWindow *window) {
+    window.titleVisibility = NSWindowTitleHidden;
+    window.titlebarAppearsTransparent = YES;
+    [window standardWindowButton:NSWindowCloseButton].hidden = YES;
+    [window standardWindowButton:NSWindowMiniaturizeButton].hidden = YES;
+    [window standardWindowButton:NSWindowZoomButton].hidden = YES;
+}
+
+void wb_native_install_main_titlebar(void *handle) {
+    NSWindow *window = (__bridge NSWindow *)handle;
+    if (window == nil) return;
+    hideNativeControls(window);
+    // AppKit can recreate the native titlebar when leaving a Space.
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidExitFullScreenNotification
+        object:window queue:nil usingBlock:^(NSNotification *event) {
+            hideNativeControls(event.object);
+        }];
+}
+
+static void setWindowStyle(NSWindow *window, NSWindowStyleMask style) {
+    NSResponder *responder = window.firstResponder;
+    window.styleMask = style;
+    if (responder != nil) [window makeFirstResponder:responder];
+}
 
 NSRect wb_native_overlay_resize_rect(NSRect start, NSRect bounds, NSSize minimum,
                                     NSPoint delta, bool upper, bool resizeHeight) {
@@ -85,20 +113,26 @@ bool wb_native_set_overlay_mode(void *handle, bool enabled) {
     WBOverlayWindowState *state = objc_getAssociatedObject(window, &overlayStateKey);
     SEL preventsActivation = NSSelectorFromString(@"_setPreventsActivation:");
     if (enabled && state == nil) {
-        if (![window respondsToSelector:preventsActivation]) {
+        if (![window respondsToSelector:preventsActivation] || (window.styleMask & NSWindowStyleMaskFullScreen)) {
             return false;
         }
         state = [WBOverlayWindowState new];
         state.collectionBehavior = window.collectionBehavior;
+        state.styleMask = window.styleMask;
         objc_setAssociatedObject(window, &overlayStateKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        // Toggling Tauri decorations would discard FullSizeContentView on return.
+        setWindowStyle(window, NSWindowStyleMaskBorderless | NSWindowStyleMaskResizable);
         ((void (*)(id, SEL, BOOL))objc_msgSend)(window, preventsActivation, YES);
-        window.collectionBehavior = (state.collectionBehavior & ~NSWindowCollectionBehaviorMoveToActiveSpace)
+        window.collectionBehavior = (state.collectionBehavior & ~(NSWindowCollectionBehaviorMoveToActiveSpace
+            | NSWindowCollectionBehaviorFullScreenPrimary))
             | NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
         [window orderFrontRegardless];
     } else if (!enabled && state != nil) {
         [state stopResize];
         ((void (*)(id, SEL, BOOL))objc_msgSend)(window, preventsActivation, NO);
         window.collectionBehavior = state.collectionBehavior;
+        setWindowStyle(window, state.styleMask);
+        hideNativeControls(window);
         objc_setAssociatedObject(window, &overlayStateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return true;

@@ -67,6 +67,8 @@ impl Objectives {
                     " would you see ",
                     " would you get ",
                     " what would you measure ",
+                    " what would you compute ",
+                    " what would you calculate ",
                     " what would you test ",
                     " devolverias ",
                     " registrarias ",
@@ -105,6 +107,7 @@ impl Objectives {
                     action.method(&tokens[i..], imperative);
                 }
             }
+            action.measure |= !predict && metric_plan(&tokens);
             action.measure |= design && !action.verify && estimate_request(clause);
             // In "how would you test this change?" the change is the object
             // of the test. A separate request to edit it still gets its turn.
@@ -283,6 +286,73 @@ impl Objectives {
     }
 }
 
+// A metric name by itself often belongs to an ordinary code trace. Require
+// a request for a procedure or for the observations needed to obtain it.
+fn metric_plan(tokens: &[&str]) -> bool {
+    if !tokens.iter().any(|&word| {
+        matches!(
+            word.strip_suffix('s').unwrap_or(word),
+            "metric"
+                | "metrica"
+                | "kpi"
+                | "tasa"
+                | "rate"
+                | "ratio"
+                | "proporcion"
+                | "porcentaje"
+                | "percentage"
+                | "promedio"
+                | "average"
+                | "media"
+                | "mean"
+                | "mediana"
+                | "median"
+                | "percentil"
+                | "percentile"
+                | "frecuencia"
+                | "frequency"
+                | "latencia"
+                | "latency"
+                | "rendimiento"
+                | "throughput"
+                | "duracion"
+                | "duration"
+        )
+    }) {
+        return false;
+    }
+    tokens.iter().enumerate().any(|(i, &verb)| {
+        let stem = verb
+            .strip_suffix("ias")
+            .or_else(|| verb.strip_suffix("iamos"))
+            .unwrap_or(verb);
+        if !matches!(
+            stem,
+            "calculate" | "compute" | "derive" | "collect" | "record" | "gather" | "log"
+                | "capture" | "obtain" | "aggregate" | "calcular" | "estimar" | "obtener" | "obtendr"
+                | "registrar" | "recoger" | "recopilar" | "recolectar" | "capturar" | "agregar"
+        ) {
+            return false;
+        }
+        match &tokens[..i] {
+            [.., "how" | "what", "to"]
+            | [.., "how", "can" | "could" | "should" | "would", "we" | "you" | "i"]
+            | [.., "what", "should" | "would", "we" | "you" | "i"]
+            | [.., "como"]
+            | [.., "como", "podemos" | "podriamos" | "deberiamos" | "puedo" | "podria"]
+            | [.., "como", "se", "puede" | "debe" | "podria" | "deberia"] => true,
+            [.., "que", data] | [.., "que", data, "hay" | "habria", "que"]
+            | [.., "what" | "which", data, "to"]
+            | [.., "what" | "which", data, "can" | "could" | "should" | "would", "we" | "you" | "i"] => matches!(
+                *data,
+                "datos" | "registros" | "eventos" | "campos" | "muestras" | "valores"
+                    | "data" | "records" | "events" | "fields" | "samples" | "values"
+            ),
+            _ => false,
+        }
+    })
+}
+
 // In “qué diseño soportaría …” the design is the requested subject. In
 // “qué valor devolvería el diseño …” it follows the verb and is just context.
 // Leave modal predicates (podría/debería + infinitive) to interrogative().
@@ -354,6 +424,49 @@ fn test_noun(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Objectives;
+
+    #[test]
+    fn requesting_a_metric_procedure_or_its_observations_is_a_measurement_task() {
+        for request in [
+            "Describe how to compute an agreed metric.",
+            "Explain how to calculate the monthly error rate.",
+            "Which records should we collect to derive the median?",
+            "Describe what events to log for the latency percentiles.",
+            "How would you aggregate the samples for the average?",
+            "Explica cómo calcular la métrica.",
+            "¿Qué registros recoger para obtener el promedio real?",
+            "¿Qué datos habría que registrar para calcular la mediana?",
+            "¿Cómo calcularías la tasa de abandono?",
+            "¿Cómo se puede obtener el porcentaje de sesiones válidas?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.measure && !g.change && !g.verify, "{request}");
+        }
+        let both = Objectives::parse(
+            "Corrige el contador y explica cómo calcular el porcentaje según el acuerdo.",
+        );
+        assert!(both.change && both.measure && both.compare);
+    }
+
+    #[test]
+    fn metric_traces_predictions_and_direct_arithmetic_do_not_ask_for_a_plan() {
+        for request in [
+            "Describe how the existing method computes the average.",
+            "What records does the current function collect to calculate the rate?",
+            "Can we compute the real median from the code alone?",
+            "What would you compute today with the current metric?",
+            "Which percentage would the function return for a sample of 20?",
+            "Calculate the mean of 10 and 12.",
+            "Explain how to compute the checksum.",
+            "Explica cómo calcula hoy la función la métrica.",
+            "¿Qué registros recoge el programa para obtener el promedio?",
+            "¿Qué porcentaje devolvería la implementación actual?",
+            "Calcula el promedio de 10 y 12.",
+            "¿Cómo calcular el tamaño de un archivo?",
+        ] {
+            assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
 
     #[test]
     fn a_conditional_can_describe_the_requested_solution() {

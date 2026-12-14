@@ -1,6 +1,6 @@
 //! Ephemeral controls over the already authorized shortlist. Paths supplied
 //! by the UI are only compared for equality. They never reach a filesystem API.
-use super::{Ask, Provider, ResponseLength, Source, SourceKind, DEFAULT_GEMINI_FLASH_MODEL};
+use super::{Ask, Provider, ResponseLength, Source, SourceKind};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -40,7 +40,7 @@ pub(super) fn allowed(ask: &Ask, model: &str) -> bool {
     ask.file_focus.is_empty()
         || (ask.file_focus.len() <= 8
             && ask.provider == Provider::GeminiFlash
-            && model == DEFAULT_GEMINI_FLASH_MODEL
+            && super::flash_lite(model)
             && !ask.automatic
             && ask.focus_segment_id.is_none()
             && ask.response_length == ResponseLength::Standard

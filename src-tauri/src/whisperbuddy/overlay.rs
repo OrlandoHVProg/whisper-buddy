@@ -1,4 +1,17 @@
 use crate::whisperbuddy::localization::tr;
+
+#[cfg(target_os = "macos")]
+pub fn install_main_titlebar(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    extern "C" {
+        fn wb_native_install_main_titlebar(window: *mut std::ffi::c_void);
+    }
+
+    let native = window.ns_window()?;
+    // SAFETY: called once from Tauri setup on AppKit's main thread.
+    unsafe { wb_native_install_main_titlebar(native) };
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn wb_set_overlay_mode(
     window: tauri::WebviewWindow,

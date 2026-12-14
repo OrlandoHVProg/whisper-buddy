@@ -347,10 +347,7 @@ pub(super) fn mode_for_context(
         && !ask.automatic
         && ask.focus_segment_id.is_none()
         && !has_prior
-        && matches!(
-            ask.model.as_deref(),
-            None | Some(super::DEFAULT_GEMINI_FLASH_MODEL)
-        )
+        && ask.model.as_deref().is_none_or(super::flash_lite)
         && ask.response_length == ResponseLength::Standard
         && sources
             .iter()
@@ -901,7 +898,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         return checks;
     }
     if goals.measure {
-        checks.push_str("Describe the code in actual even without observations. Specify what to record, eligible population and how to compute the metric. Never infer observations from code. ");
+        checks.push_str("Describe the code in actual. Explicitly say in missing if real samples are absent. Specify what to record, eligible population and how to compute the metric. ");
         if !goals.change {
             if estimate_request(intent) {
                 checks.push_str("For deterministic savings replay identical events under both rules. For causal impact compare with a control. ");
@@ -915,7 +912,40 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         numeric_cases(intent, &mut checks);
         return checks;
     }
-    checks.push_str("Replay the new logic on the same inputs. ");
+    checks.push_str("Replay the new logic on the same inputs. Check the unchanged cases too. ");
+    let q = format!(" {} ", words(intent));
+    if has(
+        &q,
+        &[
+            " lineal",
+            " linear",
+            " compleji",
+            " complexity",
+            " o n ",
+            " single pass",
+            " one pass",
+            " una pasada",
+        ],
+    ) {
+        checks.push_str("Account for preprocessing, lookups and updates. Name the data structures and justify the bound. ");
+    }
+    if has(
+        &q,
+        &[
+            " preserve",
+            " conserv",
+            " sin ",
+            " without ",
+            " avoid ",
+            " intact",
+            " remain ",
+            " keep ",
+        ],
+    ) {
+        checks.push_str(
+            "Spell out guard conditions, including when to return the original unchanged. ",
+        );
+    }
     if goals.verify {
         checks.push_str("Include a discriminating boundary assertion. ");
     }
@@ -940,7 +970,7 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
             || code.contains("new Map")
             || code.contains("Object.fromEntries(")
         {
-            hints.push("Trace the actual keys in order, overwrites and surviving entries. If proposing a composite key, ensure distinct tuples cannot collide.");
+            hints.push("Trace each actual key, overwrite and surviving entry in order. Check that the proposed outputs satisfy every stated constraint.");
         }
         if code.contains(".sort(") {
             hints.push("JS Array.sort is stable and mutates its receiver. Track copies, ties and the comparator.");

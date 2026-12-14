@@ -2,7 +2,7 @@
 //! No model-supplied Markdown is trusted as a citation or a source identifier.
 use super::{
     flash_code::{self, Mode},
-    Ask, ProviderPrompt, ResponseLength, DEFAULT_GEMINI_FLASH_MODEL,
+    Ask, ProviderPrompt, ResponseLength,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 mod arithmetic;
 
 pub(super) fn enabled(model: &str, p: &ProviderPrompt, ask: &Ask) -> bool {
-    model == DEFAULT_GEMINI_FLASH_MODEL
+    super::flash_lite(model)
         && ask.response_length == ResponseLength::Standard
         && !ask.automatic
         && ask.focus_segment_id.is_none()
@@ -30,11 +30,11 @@ pub(super) fn prepare(p: &mut ProviderPrompt) {
          Group cases sharing evidence. Skip unrelated files. Put passage keys only in refs. No labels or citations in prose. Use backticks for code and arrays. ",
     );
     if has_notes(p) {
-        system.push_str("Then compare only rules for this operation, across languages. Check exceptions and approval in the note itself. Separate drafts. ");
+        system.push_str("Only cite notes that govern THIS operation. Check scope, approval and exceptions in the note. Separate drafts and skip them unless asked. Never attribute your own algorithm to a note. ");
     }
     system.push_str(&flash_code::structured_checks(p));
     if p.flash_mode == Some(Mode::Design) {
-        system.push_str("Keep supported facts even when data is missing. Leave both plan fields empty only if a plan cannot be justified. Aim for 85 words. ");
+        system.push_str("Check your algorithm against every requirement and a counterexample before answering. Include each step needed to implement it. A missing measurement belongs in missing, not in place of a method. Aim for 95 words. ");
     } else {
         system.push_str("Aim for 65 words. ");
     }
@@ -175,7 +175,7 @@ pub(super) fn schema(p: &ProviderPrompt) -> Value {
             )
         } else {
             (
-                "Minimal implementable change preserving unaffected behavior.",
+                "Implementable algorithm including initialization, updates and edge conditions. Preserve unaffected behavior.",
                 "Concrete expected outputs after the change. Include requested tests.",
             )
         };

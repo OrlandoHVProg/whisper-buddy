@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 MOCK = r"""
-({turns, controls, savedMeetings = [], localSources = []}) => {
+({turns, controls, savedMeetings = [], localSources = [], macTitlebar = false}) => {
   const callbacks = new Map();
   const listeners = new Map();
   const calls = [];
@@ -43,6 +43,8 @@ MOCK = r"""
   let setupPdf = "/tmp/requirements.pdf";
   let windowSize = {width:1280,height:900};
   let windowPosition = {x:84,y:52};
+  let maximized = false;
+  let fullscreen = false;
   let screen = {name:"Desktop fixture",scaleFactor:1,position:{x:0,y:0},size:{width:1440,height:1000},
     workArea:{position:{x:0,y:28},size:{width:1440,height:972}}};
   const scaleGeometry = (geometry, scale) =>
@@ -386,6 +388,7 @@ MOCK = r"""
     },
     wb_ask: ({ask}) => {
       if (offline) throw new Error("Proveedor simulado sin conexión");
+      if (window.fixture.askError) throw new Error(window.fixture.askError);
       return new Promise((resolve, reject) => {
         const finish = () => {
           waiting.delete(ask.requestId);
@@ -419,6 +422,7 @@ MOCK = r"""
     },
   };
   window.isTauri = true;
+  if (macTitlebar) window.__WB_MAC_TITLEBAR__ = true;
   window.__TAURI_INTERNALS__ = {
     metadata: {currentWindow:{label:"launcher"}, currentWebview:{label:"launcher"}},
     invoke: async (name, args) => {
@@ -429,6 +433,16 @@ MOCK = r"""
       }
       if (name === "plugin:event|unlisten") {listeners.get(args.event)?.delete(args.eventId); return;}
       calls.push({name,args:args && JSON.parse(JSON.stringify(args))});
+      if (name === "plugin:window|is_maximized") return maximized;
+      if (name === "plugin:window|is_fullscreen") return fullscreen;
+      if (name === "plugin:window|toggle_maximize") {
+        maximized = !maximized;
+        window.dispatchEvent(new Event("resize"));
+      }
+      if (name === "plugin:window|set_fullscreen") {
+        fullscreen = args.value;
+        window.dispatchEvent(new Event("resize"));
+      }
       if (name === "plugin:window|inner_size" || name === "plugin:window|outer_size") return scaleGeometry(windowSize, screen.scaleFactor);
       if (name === "plugin:window|outer_position") return scaleGeometry(windowPosition, screen.scaleFactor);
       if (name === "plugin:window|current_monitor") return screen;
@@ -536,6 +550,7 @@ def check_whisperdev_credit(browser, url, artifacts, results):
                 page.add_init_script(f"({MOCK})({json.dumps(data)})")
                 page.goto(url, wait_until="networkidle")
                 expect(page.locator(".library-list" if saved else ".first-meeting")).to_be_visible()
+                expect(page.locator(".window-controls")).to_have_count(0)
                 link = page.get_by_role("link", name=re.compile("^WhisperDev"))
                 expect(link).to_be_in_viewport(ratio=1)
                 assert page.locator(".topbar").evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -568,6 +583,130 @@ def check_whisperdev_credit(browser, url, artifacts, results):
             finally:
                 page.close()
     check(results, "WhisperDev credit, keyboard, fixed destination and retry in both languages at 760 × 580", start)
+
+
+def check_mac_window_and_recovery(browser, url, artifacts, results):
+    meeting = {"id": "window-probe", "title": "Project Pavo", "profile": "interview",
+               "language": "auto", "createdAt": "2026-11-27T14:00:00Z",
+               "options": {"captureModel": "parakeet-ultra", "provider": "gemini_flash",
+                           "responseModel": "gemini-3.5-flash-lite"}}
+    other = {**meeting, "id": "other", "title": "Other project"}
+    manifest = {"turns": [], "controls": [], "macTitlebar": True, "savedMeetings": [meeting, other]}
+    for locale in ("es-ES", "en-US"):
+        start = perf_counter()
+        spanish = locale == "es-ES"
+        size = {"width": 760, "height": 580}
+        page = browser.new_page(locale=locale, viewport=size)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        try:
+            page.set_default_timeout(5000)
+            page.add_init_script(f"({MOCK})({json.dumps(manifest)}); fixture.setGeminiAccess('ready');")
+            page.goto(url, wait_until="networkidle")
+            controls = page.get_by_role("group", name="Controles de ventana" if spanish else "Window controls")
+            close = controls.get_by_role("button", name="Cerrar ventana" if spanish else "Close window")
+            minimize = controls.get_by_role("button", name="Minimizar ventana" if spanish else "Minimize window")
+            zoom = controls.get_by_role("button", name="Maximizar ventana" if spanish else "Maximize window")
+            restore = controls.get_by_role("button", name="Restaurar ventana" if spanish else "Restore window")
+            exit_full = controls.get_by_role("button", name="Salir de pantalla completa" if spanish else "Exit full screen")
+            expect(page.locator(".topbar")).to_have_attribute("data-tauri-drag-region", "deep")
+            expect(controls).to_have_attribute("data-tauri-drag-region", "false")
+            expect(controls.get_by_role("button")).to_have_count(3)
+            for button in (close, minimize, zoom):
+                expect(button).to_be_in_viewport(ratio=1)
+                assert button.get_attribute("title").startswith(button.get_attribute("aria-label"))
+                assert button.bounding_box()["width"] >= 24 and button.bounding_box()["height"] >= 24
+            assert page.locator(".topbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+            if artifacts:
+                page.screenshot(path=artifacts / f"mac-titlebar-{locale}.png")
+            close.focus()
+            page.keyboard.press("Tab")
+            expect(minimize).to_be_focused()
+            minimize.press("Space")
+            page.keyboard.press("Tab")
+            expect(zoom).to_be_focused()
+            zoom.press("Enter")
+            expect(restore).to_be_visible()
+            restore.click()
+            expect(zoom).to_be_visible()
+            assert page.evaluate("fixture.calls.filter(c=>c.name==='plugin:window|minimize').length") == 1
+            assert page.evaluate("fixture.calls.filter(c=>c.name==='plugin:window|toggle_maximize').length") == 2
+            page.get_by_role("button", name=meeting["title"]).click()
+            expect(controls).to_be_visible()
+            page.get_by_role("button", name="Iniciar captura" if spanish else "Start capture").click()
+            toolbar = page.locator(".live-toolbar")
+            expect(toolbar).to_have_attribute("data-tauri-drag-region", "deep")
+            assert toolbar.evaluate("el => el.scrollWidth <= el.clientWidth")
+            compact = toolbar.get_by_role("button", name="Modo compacto" if spanish else "Compact mode")
+            zoom.click(modifiers=["Alt"])
+            expect(exit_full).to_be_visible()
+            expect(minimize).to_be_disabled()
+            expect(compact).to_be_disabled()
+            assert toolbar.get_attribute("data-tauri-drag-region") is None
+            exit_full.press("Enter")
+            expect(zoom).to_be_visible()
+            expect(compact).to_be_enabled()
+
+            failure = "Gemini no está disponible (503). Espera 30 s o cambia de modelo." if spanish else "Gemini is unavailable (503). Wait 30 s or switch models."
+            page.evaluate("error => fixture.askError = error", failure)
+            composer = page.locator(".ask input")
+            composer.fill("What happens when this operation is repeated?")
+            composer.press("Enter")
+            card = page.locator(".suggestion").first
+            expect(card.get_by_role("alert")).to_have_text(failure)
+            actions = card.locator(".suggestion-actions")
+            retry = actions.get_by_role("button", name="Reintentar" if spanish else "Retry")
+            change = actions.get_by_role("button", name="Cambiar proveedor" if spanish else "Switch provider")
+            alternate = actions.get_by_role("button", name="Usar Gemini 3.1 Flash-Lite" if spanish else "Use Gemini 3.1 Flash-Lite")
+
+            def check_action_spacing(count):
+                expect(actions.get_by_role("button")).to_have_count(count)
+                assert actions.evaluate("""group => {
+                    const boxes = Array.from(group.children, button => button.getBoundingClientRect());
+                    return group.scrollWidth <= group.clientWidth && boxes.every((box, i) =>
+                        box.width > 0 && box.height > 0 && boxes.slice(i+1).every(next =>
+                            next.left - box.right >= 7.9 || next.top - box.bottom >= 7.9));
+                }""")
+
+            check_action_spacing(3)
+            change.press("Enter")
+            expect(page.locator(".provider-select select")).to_be_focused()
+            compact.click()
+            page.wait_for_function("fixture.size().width === 690")
+            page.set_viewport_size({"width": 510, "height": 400})
+            expect(controls).to_have_count(0)
+            assert toolbar.get_attribute("data-tauri-drag-region") is None
+            check_action_spacing(3)
+            assert actions.evaluate("""group => group.getBoundingClientRect().bottom <=
+                group.closest('.suggestions').getBoundingClientRect().bottom + 1""")
+            if artifacts:
+                page.screenshot(path=artifacts / f"mac-overlay-503-{locale}.png")
+            compact.click()
+            page.set_viewport_size(size)
+            page.wait_for_function("fixture.size().width === 1280")
+            expect(controls).to_be_visible()
+            assert not page.evaluate("fixture.calls.some(c=>c.name==='plugin:window|set_decorations')")
+            alternate.press("Enter")
+            expect(card.get_by_role("status")).to_contain_text("gemini-3.1-flash-lite")
+            check_action_spacing(2)
+            requests = "fixture.calls.filter(c=>c.name==='wb_ask').map(c=>c.args.ask)"
+            assert len(page.evaluate(requests)) == 1
+            assert page.evaluate("fixture.state.meetings.find(m=>m.id==='other').options.responseModel") == "gemini-3.5-flash-lite"
+            assert page.evaluate("fixture.state.meetings.find(m=>m.id==='window-probe').options.responseModel") == "gemini-3.1-flash-lite"
+            page.evaluate("fixture.askError = 'Quota (429)'")
+            retry.press("Enter")
+            expect(card.get_by_role("alert")).to_have_text("Quota (429)")
+            check_action_spacing(2)
+            sent = page.evaluate(requests)
+            assert len(sent) == 2 and sent[0]["question"] == sent[1]["question"]
+            assert sent[1]["provider"] == "gemini_flash" and sent[1]["model"] == "gemini-3.1-flash-lite"
+            close.press("Enter")
+            assert page.evaluate("fixture.calls.filter(c=>c.name==='plugin:window|close').length") == 1
+            assert not page.evaluate("fixture.calls.some(c=>c.name==='plugin:window|destroy')")
+            assert not errors, errors
+            check(results, f"macOS titlebar, full screen, overlay and explicit Flash recovery · {locale}", start)
+        finally:
+            page.close()
 
 
 def check_ui_languages(browser, manifest, url, artifacts, results):
@@ -2718,6 +2857,7 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         try:
             check_whisperdev_credit(browser, args.url, args.artifacts, results)
+            check_mac_window_and_recovery(browser, args.url, args.artifacts, results)
             check_ui_languages(browser, manifest, args.url, args.artifacts, results)
             check_live_capture_context(browser, manifest, args.url, args.artifacts, results)
             check_audio_preferences(browser, manifest, args.url, results)

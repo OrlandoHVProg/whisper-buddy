@@ -3124,3 +3124,29 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(question: &str, sources: 
     }
     count
 }
+
+#[test]
+fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.response_length = ResponseLength::Standard;
+    ask.question = "How would you fix the lookup in linear time without losing entries?".into();
+    let mut p = ProviderPrompt {
+        flash_mode: Some(flash_code::Mode::Design),
+        lookup: None,
+        instructions: String::new(),
+        evidence: json!({"question":ask.question,"sources":[
+            {"kind":"git","text":"return items[0]","file":{"lines":[1,1],"path":"lib.ts"}}
+        ]}),
+    };
+    code_answer::prepare(&mut p);
+    assert!(p.instructions.contains("data structures") && p.instructions.contains("guard conditions"));
+    let initial = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
+    ask.model = Some(ALTERNATE_FLASH_LITE.into());
+    assert!(code_answer::enabled(ALTERNATE_FLASH_LITE, &p, &ask));
+    let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
+    assert_eq!(initial, alternate);
+    assert_eq!(response_model(Provider::GeminiFlash,None).unwrap(), DEFAULT_GEMINI_FLASH_MODEL);
+    assert!(!code_answer::enabled("gemini-unknown", &p, &ask));
+    ask.automatic = true;
+    assert!(!code_answer::enabled(ALTERNATE_FLASH_LITE, &p, &ask));
+}
