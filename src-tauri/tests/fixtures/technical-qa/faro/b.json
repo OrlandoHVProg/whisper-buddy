@@ -1,0 +1,275 @@
+{
+  "files": {
+    "repo/modelo/escala.ts": "import { factor } from './porcentaje';\n\nexport function escalarCaja(lados: number[], porcentaje: number) {\n  return lados.map(mm => mm * factor(porcentaje));\n}\n",
+    "repo/modelo/porcentaje.ts": "export function factor(p: number) {\n  return 1 + p / 100;\n}\n",
+    "notes/pautas/escala.md": "# Escala del modelo · acordada\n\nEl porcentaje es el tamaño de destino respecto al original. Una escala del 100 % conserva el modelo. Aplicar el mismo factor a todas las dimensiones sin redondearlas.\n",
+    "repo/queue/preview.ts": "export function sharePreview(owner: boolean, team: boolean, draft: boolean) {\n  return (owner || team) && !draft;\n}\n",
+    "notes/policy/preview.md": "# Model preview · approved\n\nThe owner can always preview the model. Other team members can preview it only after it leaves draft. Everyone else is excluded.\n",
+    "notes/ideas/preview.md": "# Model preview · draft proposal\n\nLet any team member see unfinished models too. Keep the owner’s preview and exclude outsiders.\n",
+    "repo/modelo/pausas.ts": "export function pausas(capas: number[], intervalo: number) {\n  let pendientes = 0;\n  const cortes: number[] = [];\n  for (const [i, ms] of capas.entries()) {\n    pendientes += ms;\n    if (pendientes >= intervalo) {\n      cortes.push(i);\n      pendientes = 0;\n    }\n  }\n  return cortes;\n}\n",
+    "repo/spool/pick.ts": "type Reel = { id: string; grams: number };\n\nexport function pickReel(reels: Reel[], need: number) {\n  return reels.find(r => r.grams >= need)?.id;\n}\n",
+    "notes/policy/pick.md": "# Picking filament · approved\n\nChoose one reel that covers the entire job with the smallest leftover weight. Break ties in favor of the earlier reel in the input. Return null if no single reel is sufficient.\n",
+    "repo/taller/fallos.ts": "type Trabajo = { fin: string; lote: string; terminado: boolean; rechazos: number };\n\nexport function fallosTotales(trabajos: Trabajo[]) {\n  return trabajos.reduce((suma, t) => suma + t.rechazos, 0);\n}\n",
+    "notes/pautas/fallos.md": "# Lotes con rechazos · decisión vigente\n\nEn cada trimestre UTC, incluir los lotes con al menos un trabajo terminado en el periodo. Informar el porcentaje de esos lotes con algún rechazo en sus trabajos terminados en ese trimestre. Sin lotes elegibles devolver null.\n",
+    "repo/slicer/plane.ts": "import { heightAt } from './layers';\n\nexport function planeMicrons(index: number) {\n  return Math.round(1000 * heightAt(index));\n}\n",
+    "repo/slicer/layers.ts": "export function heightAt(index: number) {\n  return index < 2 ? (index + 1) * 0.3 : 0.6 + (index - 1) * 0.15;\n}\n",
+    "repo/modelo/limites.ts": "export function anchoModelo(xs: number[]) {\n  return Math.max(0, ...xs);\n}\n",
+    "notes/pautas/limites.md": "# Caja del modelo · aprobada\n\nEl ancho es la diferencia entre las coordenadas extremas del eje horizontal. Desplazar el modelo no altera su tamaño. Sin vértices, devolver null.\n",
+    "repo/queue/jobs.ts": "type Task = { id: string; needs: string[] };\n\nexport function schedulable(tasks: Task[], done: Set<string>) {\n  return tasks.filter(t => t.needs.some(id => done.has(id))).map(t => t.id);\n}\n",
+    "notes/policy/jobs.md": "# Ready tasks · approved\n\nPreserve queue order. Offer only unfinished tasks for which all listed requirements are already complete. A task without requirements is eligible immediately if unfinished. Do not mark anything complete as part of this check.\n",
+    "repo/taller/bandeja.ts": "export function cabeEnBandeja(ancho: number, fondo: number) {\n  return ancho * fondo <= 200 * 150;\n}\n",
+    "notes/pautas/bandeja.md": "# Ajuste en bandeja · aprobado\n\nAceptar modelos de hasta 200 mm de ancho y 150 mm de fondo, incluidos ambos límites. Evaluar las dimensiones en la orientación recibida. No girar.\n",
+    "repo/slicer/time.ts": "export function remainingSeconds(stamps: number[], end: number) {\n  return end - stamps[stamps.length - 1];\n}\n",
+    "notes/policy/time.md": "# Remaining time · approved\n\nEach stamp is elapsed seconds since the job started. Events may arrive out of order. Use the most advanced elapsed time received and never show a negative countdown. With no events return the full estimate. All times are nonnegative.\n"
+  },
+  "cases": [
+    {
+      "id": "Q01",
+      "question": "¿Qué dimensiones devuelve escalarCaja para lados de 20, 40 y 10 mm con porcentaje 75? Explica cómo corregir el auxiliar según la pauta y da los lados resultantes. Incluye una prueba de escala neutra con entrada y salida.",
+      "expected": "El código calcula el factor 1,75 y multiplica, con resultado 35,70,17,5 mm. Cambiar factor a p/100, que aquí vale 0,75 y deja 15,30,7,5 mm. Una prueba válida es un cubo de lados 10 al 100 %, que conserva tres lados de 10 en vez de duplicarlos.",
+      "sources": [
+        {
+          "path": "modelo/escala.ts",
+          "contains": "mm * factor(porcentaje)"
+        },
+        {
+          "path": "modelo/porcentaje.ts",
+          "contains": "1 + p / 100"
+        },
+        {
+          "path": "pautas/escala.md",
+          "contains": "tamaño de destino"
+        },
+        {
+          "path": "pautas/escala.md",
+          "contains": "100 % conserva"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Q02",
+      "question": "Consider an owner previewing a draft, a non-owner team member previewing a draft, and an outsider previewing a finished model. How does sharePreview compare with the approved policy and the draft proposal on each case?",
+      "expected": "Código no, no, no porque bloquea todo borrador y exige propietario o equipo incluso en final. Aprobada sí, no, no al permitir siempre al propietario. Propuesta sí, sí, no porque amplía a los miembros del equipo los modelos sin terminar.",
+      "sources": [
+        {
+          "path": "queue/preview.ts",
+          "contains": "(owner || team) && !draft"
+        },
+        {
+          "path": "policy/preview.md",
+          "contains": "owner can always"
+        },
+        {
+          "path": "policy/preview.md",
+          "contains": "only after it leaves draft"
+        },
+        {
+          "path": "ideas/preview.md",
+          "contains": "any team member"
+        },
+        {
+          "path": "ideas/preview.md",
+          "contains": "exclude outsiders"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Q03",
+      "question": "Para capas de 6, 6, 8, 2 y 9 ms con intervalo de 10 ms, ¿qué índices devuelve pausas contando desde cero? Detalla el acumulador después de cada capa y qué pasa con los milisegundos que sobran.",
+      "expected": "Devuelve 1 y 3. Tras cada iteración quedan 6,0,8,0,9. Se alcanzan 12 y luego 10 antes del reinicio. El umbral es inclusivo y al superarlo se pone a cero, descartando los dos milisegundos sobrantes.",
+      "sources": [
+        {
+          "path": "modelo/pausas.ts",
+          "contains": "capas.entries()"
+        },
+        {
+          "path": "modelo/pausas.ts",
+          "contains": "pendientes += ms"
+        },
+        {
+          "path": "modelo/pausas.ts",
+          "contains": "pendientes >= intervalo"
+        },
+        {
+          "path": "modelo/pausas.ts",
+          "contains": "cortes.push(i)"
+        },
+        {
+          "path": "modelo/pausas.ts",
+          "contains": "pendientes = 0;"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Q04",
+      "question": "A job needs 48 g. Reels in order are A with 70 g, B with 50 g, C with 50 g and D with 47 g. Which does pickReel select now? Give a one-pass replacement under the approved rule, including ties and no match, and state the corrected reel and leftover weight.",
+      "expected": "Hoy find elige A por ser la primera que alcanza 48. En una pasada descartar las insuficientes, mantener la primera válida y reemplazar solo si el sobrante es estrictamente menor. Sin candidata devolver null. Gana B por empate anterior con C y sobran 2 g.",
+      "sources": [
+        {
+          "path": "spool/pick.ts",
+          "contains": "reels.find(r => r.grams >= need)?.id"
+        },
+        {
+          "path": "policy/pick.md",
+          "contains": "smallest leftover weight"
+        },
+        {
+          "path": "policy/pick.md",
+          "contains": "earlier reel"
+        },
+        {
+          "path": "policy/pick.md",
+          "contains": "Return null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Q05",
+      "question": "¿Podemos informar del porcentaje real de lotes con rechazos del tercer trimestre de 2026 a partir de fallosTotales y las pautas? Explica el cálculo actual y diseña la medición acordada sin contar un lote dos veces. Incluye el caso sin lotes elegibles.",
+      "expected": "Faltan trabajos observados. Hoy suma los rechazos de todas las entradas sin agrupar ni filtrar. Tomar trabajos terminados con fin de julio a septiembre de 2026 incluidos en UTC. Agrupar por lote y marcar si alguno tiene rechazos positivos. Dividir el número de lotes marcados entre los distintos con trabajos elegibles y multiplicar por 100. Si no hay lotes elegibles, null.",
+      "sources": [
+        {
+          "path": "taller/fallos.ts",
+          "contains": "suma + t.rechazos"
+        },
+        {
+          "path": "pautas/fallos.md",
+          "contains": "trimestre UTC"
+        },
+        {
+          "path": "pautas/fallos.md",
+          "contains": "trabajo terminado"
+        },
+        {
+          "path": "pautas/fallos.md",
+          "contains": "porcentaje de esos lotes"
+        },
+        {
+          "path": "pautas/fallos.md",
+          "contains": "null"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Q06",
+      "question": "What exact values in microns does planeMicrons return for zero-based indices 0, 1, 2 and 4? Show how the helper switches layer height and how the units change.",
+      "expected": "Para índices menores que dos la altura en mm es (índice + 1) por 0,3. A partir de dos se parte de 0,6 y se agrega 0,15 por (índice - 1). Son 0,3, 0,6, 0,75 y 1,05 mm. Se multiplica por 1000 y redondea para obtener 300,600,750,1050 micras.",
+      "sources": [
+        {
+          "path": "slicer/plane.ts",
+          "contains": "Math.round(1000 * heightAt(index))"
+        },
+        {
+          "path": "slicer/layers.ts",
+          "contains": "index < 2"
+        },
+        {
+          "path": "slicer/layers.ts",
+          "contains": "(index + 1) * 0.3"
+        },
+        {
+          "path": "slicer/layers.ts",
+          "contains": "0.6 + (index - 1) * 0.15"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "Q07",
+      "question": "¿Cuánto devuelve anchoModelo para las coordenadas -8, -3, -5 y para las mismas desplazadas 10 unidades a la derecha? Propón un cálculo de una pasada con memoria constante que respete la pauta, da ambos anchos corregidos y trata el caso vacío.",
+      "expected": "Hoy toma máximo con cero. Para las negativas devuelve 0 y al moverlas a 2,7,5 devuelve 7. Para entrada vacía devolver null. Si no, iniciar mínimo y máximo en la primera coordenada, actualizarlos en un recorrido y devolver máximo menos mínimo. El ancho correcto es 5 en ambos.",
+      "sources": [
+        {
+          "path": "modelo/limites.ts",
+          "contains": "Math.max(0, ...xs)"
+        },
+        {
+          "path": "pautas/limites.md",
+          "contains": "diferencia entre las coordenadas extremas"
+        },
+        {
+          "path": "pautas/limites.md",
+          "contains": "Sin vértices"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Q08",
+      "question": "The queue has four tasks. A needs nothing, B needs both A and X, C needs only A, and D needs nothing. Only A is done. What list does schedulable return now? Propose a filter that implements the approved policy without changing the done set, and give the corrected list.",
+      "expected": "El uso de some excluye las tareas sin requisitos y admite B y C porque tienen A. Debe exigir que la tarea no esté en done y que cada requisito esté en done, por ejemplo con every, que es verdadero ante lista vacía. Conservar orden sin marcar resultados. Quedan C y D.",
+      "sources": [
+        {
+          "path": "queue/jobs.ts",
+          "contains": "t.needs.some(id => done.has(id))"
+        },
+        {
+          "path": "policy/jobs.md",
+          "contains": "only unfinished tasks"
+        },
+        {
+          "path": "policy/jobs.md",
+          "contains": "all listed requirements"
+        },
+        {
+          "path": "policy/jobs.md",
+          "contains": "without requirements"
+        },
+        {
+          "path": "policy/jobs.md",
+          "contains": "Do not mark"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "Q09",
+      "question": "¿Cuándo coincide cabeEnBandeja con la regla aprobada para piezas de 200 por 150, 210 por 100 y 150 por 200 mm, dando primero el ancho? Explica los resultados en el mismo orden y si cabe girarlas.",
+      "expected": "Código sí, sí, sí al comparar áreas de 30000, 21000 y 30000 con el máximo inclusivo de 30000. Pauta sí, no, no por exceder ancho en la segunda y fondo en la tercera. Solo coincide la primera y no se permiten giros.",
+      "sources": [
+        {
+          "path": "taller/bandeja.ts",
+          "contains": "ancho * fondo <= 200 * 150"
+        },
+        {
+          "path": "pautas/bandeja.md",
+          "contains": "200 mm de ancho y 150 mm de fondo"
+        },
+        {
+          "path": "pautas/bandeja.md",
+          "contains": "No girar"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "Q10",
+      "question": "For a 60-second estimate, what does remainingSeconds return on stamps 12, 46, 30 in that order and on an empty list? How would you meet the policy for late and missing events? Give both corrected results and a test for a job past its estimate with expected output.",
+      "expected": "Hoy resta el último valor y da 30 segundos. Sin entradas resta undefined y da NaN. Calcular el máximo con valor inicial 0, restarlo de la estimación y acotar el resultado inferiormente en cero. Salen 14 y 60 segundos. Una marca 65 para una estimación 60 devuelve 0, frente al actual -5.",
+      "sources": [
+        {
+          "path": "slicer/time.ts",
+          "contains": "end - stamps[stamps.length - 1]"
+        },
+        {
+          "path": "policy/time.md",
+          "contains": "most advanced elapsed time"
+        },
+        {
+          "path": "policy/time.md",
+          "contains": "never show a negative"
+        },
+        {
+          "path": "policy/time.md",
+          "contains": "no events"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

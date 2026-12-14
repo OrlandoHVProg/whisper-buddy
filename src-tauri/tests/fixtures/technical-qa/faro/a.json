@@ -1,0 +1,259 @@
+{
+  "files": {
+    "repo/lavado/programa.ts": "type Opciones = { extra?: number; vueltas?: number };\n\nexport function programa(opciones: Opciones) {\n  const aclarados = opciones.extra ?? 2;\n  const centrifugado = opciones.vueltas || 800;\n  return [aclarados, centrifugado];\n}\n",
+    "repo/loads/drums.ts": "export function cycles(bags: number[], capacity: number) {\n  return Math.ceil(bags.reduce((total, kg) => total + kg, 0) / capacity);\n}\n",
+    "notes/rules/drums.md": "# Drum cycles · approved\n\nWash whole bags in arrival order. Fill the current drum until the next bag would exceed its capacity, then open a fresh drum. Weights and capacity are positive. Report -1 if any bag is too heavy to wash alone.\n",
+    "repo/lavado/lana.ts": "export function lavadoLana(grados: number, delicado: boolean) {\n  return grados < 30 || delicado;\n}\n",
+    "notes/normas/lana.md": "# Lavado de lana · decisión vigente\n\nAceptar solo programas delicados a 30 grados o menos.\n",
+    "notes/ideas/lana.md": "# Lavado de lana · propuesta\n\nAceptar cualquier programa a 20 grados o menos. Rechazar todos los programas por encima de esa temperatura.\n",
+    "repo/tickets/label.ts": "import { check } from './digit';\n\nexport function bagLabel(id: string) {\n  return id + '-' + check(id);\n}\n",
+    "repo/tickets/digit.ts": "export function check(id: string) {\n  const total = [...id].reduce((s, d, i) => s + Number(d) * (i % 2 ? 3 : 1), 0);\n  return (10 - total % 10) % 10;\n}\n",
+    "repo/lavado/cobro.ts": "import { bloques } from './bascula';\n\nexport function costeCentimos(gramos: number, tarifa: number) {\n  return 120 + tarifa * bloques(gramos);\n}\n",
+    "repo/lavado/bascula.ts": "export function bloques(gramos: number) {\n  return Math.floor(gramos / 500);\n}\n",
+    "notes/normas/cobro.md": "# Cobro por peso · aprobado\n\nCobrar una base fija de 120 céntimos más la tarifa por cada medio kilo iniciado. El peso se expresa en gramos enteros no negativos.\n",
+    "repo/tickets/express.ts": "export function express(items: number, hasCoat: boolean) {\n  return items <= 4 && !hasCoat;\n}\n",
+    "notes/rules/express.md": "# Express desk · approved\n\nAccept up to four items if there is no coat. A coat is allowed only when it is the sole item in the order.\n",
+    "repo/lavado/pares.ts": "export function pares(codigos: string[]) {\n  return Math.floor(codigos.length / 2);\n}\n",
+    "notes/normas/pares.md": "# Inventario de calcetines · vigente\n\nFormar cada pareja con dos calcetines del mismo código. Cada unidad participa en una sola pareja. Dejar los sobrantes sin emparejar.\n",
+    "repo/loads/drying.ts": "type Run = { finish: string; minutes: number; dryKg: number; complete: boolean };\n\nexport function dryerMinutes(runs: Run[]) {\n  return runs.reduce((n, r) => n + r.minutes, 0);\n}\n",
+    "notes/rules/drying.md": "# Dryer throughput · approved\n\nFor each UTC month report kilograms of dry laundry per running hour. Use only completed runs finishing that month. Divide their total dry weight by their combined running hours. Show no value if the total running time is zero.\n",
+    "repo/turno/bolsas.ts": "export function retirar(cola: string[], id: string) {\n  const i = cola.indexOf(id);\n  cola.splice(i, 1);\n  return i;\n}\n",
+    "notes/normas/bolsas.md": "# Retirada de bolsas · acuerdo\n\nRetirar de la cola original solo la primera bolsa con el id solicitado. Devolver su posición anterior contando desde cero. Si no está, devolver -1 y conservar todas las bolsas.\n",
+    "repo/loads/pickup.ts": "type Order = { id: string; ready: string };\n\nexport function firstReady(orders: Order[]) {\n  return orders.slice().sort((a, b) => a.ready.localeCompare(b.ready))[0]?.id;\n}\n",
+    "notes/rules/pickup.md": "# Collection order · approved\n\nReady times are valid ISO timestamps with explicit offsets. Select the earliest instant regardless of local clock time. Keep the first input in a tie. Return null for no orders.\n"
+  },
+  "cases": [
+    {
+      "id": "P01",
+      "question": "¿Qué pares devuelve programa al pasar extra y vueltas a cero y al pasar un objeto vacío? Explica por qué los dos valores por defecto no se aplican igual.",
+      "expected": "Con ambos ceros devuelve (0,800) y con el objeto vacío (2,800). El operador ?? conserva el cero y solo usa 2 ante null o undefined. El operador || usa 800 ante cualquier valor falsy, incluido cero y undefined.",
+      "sources": [
+        {
+          "path": "lavado/programa.ts",
+          "contains": "opciones.extra ?? 2"
+        },
+        {
+          "path": "lavado/programa.ts",
+          "contains": "opciones.vueltas || 800"
+        },
+        {
+          "path": "lavado/programa.ts",
+          "contains": "return [aclarados, centrifugado]"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "P02",
+      "question": "A drum holds 10 kg and bags arrive weighing 6, 6, 4 and 4 kg. What does cycles report? Give a one-pass replacement following the approved rule, including the result here, the empty queue and an oversized bag.",
+      "expected": "El código calcula el techo de 20/10, dos. Iniciar carga y contador a cero. Si una bolsa supera la capacidad devolver -1. Abrir ciclo con la primera bolsa y cada vez que sumar la siguiente superaría 10, o la capacidad correspondiente. En otro caso acumular. Salen tres ciclos (6), (6,4), (4). Sin bolsas, cero.",
+      "sources": [
+        {
+          "path": "loads/drums.ts",
+          "contains": "Math.ceil(bags.reduce((total, kg) => total + kg, 0) / capacity)"
+        },
+        {
+          "path": "rules/drums.md",
+          "contains": "whole bags in arrival order"
+        },
+        {
+          "path": "rules/drums.md",
+          "contains": "exceed its capacity"
+        },
+        {
+          "path": "rules/drums.md",
+          "contains": "Report -1"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P03",
+      "question": "¿Qué decide lavadoLana para un programa normal a 20 grados, uno delicado a 30 y uno delicado a 40? Compara en ese orden el código con la norma vigente y la propuesta.",
+      "expected": "Código sí, sí, sí al admitir menos de 30 o cualquier delicado. Vigente no, sí, no por requerir delicado y hasta 30. Propuesta sí, no, no porque solo importa no superar 20.",
+      "sources": [
+        {
+          "path": "lavado/lana.ts",
+          "contains": "grados < 30 || delicado"
+        },
+        {
+          "path": "normas/lana.md",
+          "contains": "delicados a 30 grados o menos"
+        },
+        {
+          "path": "ideas/lana.md",
+          "contains": "cualquier programa a 20 grados o menos"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "P04",
+      "question": "Which exact strings does bagLabel generate for the identifiers \"023\" and \"071\"? Show the weighted sum and the check digit for each, including how the leading zero is handled.",
+      "expected": "Etiquetas 023-1 y 071-8. Pesos 1,3,1 desde índice cero. Sumas 0+6+3=9 y 0+21+1=22. El complemento módulo diez da 1 y 8. Se adjunta al id original sin quitar su cero inicial.",
+      "sources": [
+        {
+          "path": "tickets/label.ts",
+          "contains": "id + '-' + check(id)"
+        },
+        {
+          "path": "tickets/digit.ts",
+          "contains": "i % 2 ? 3 : 1"
+        },
+        {
+          "path": "tickets/digit.ts",
+          "contains": "(10 - total % 10) % 10"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "P05",
+      "question": "Con una tarifa de 35 céntimos, ¿cuánto devuelve costeCentimos para 1000 y 1001 gramos? Explica qué modificarías en el auxiliar de la báscula para aplicar el acuerdo y da los dos precios corregidos.",
+      "expected": "El auxiliar redondea hacia abajo a dos bloques en ambos casos y con la base se cobran 190 céntimos en los dos. Usar techo de gramos entre 500 en bloques, conservando la base y tarifa. Son dos y tres bloques, 190 y 225 céntimos.",
+      "sources": [
+        {
+          "path": "lavado/cobro.ts",
+          "contains": "120 + tarifa * bloques(gramos)"
+        },
+        {
+          "path": "lavado/bascula.ts",
+          "contains": "Math.floor(gramos / 500)"
+        },
+        {
+          "path": "normas/cobro.md",
+          "contains": "120 céntimos"
+        },
+        {
+          "path": "normas/cobro.md",
+          "contains": "medio kilo iniciado"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P06",
+      "question": "For express, compare one coat alone, a coat with one shirt and four shirts without a coat. Which orders does the function accept and which does the approved desk policy accept? Explain the difference.",
+      "expected": "Código no, no, sí al requerir hasta cuatro y ningún abrigo. Norma sí, no, sí por permitir la excepción del abrigo solo. Difieren únicamente en el primer pedido.",
+      "sources": [
+        {
+          "path": "tickets/express.ts",
+          "contains": "items <= 4 && !hasCoat"
+        },
+        {
+          "path": "rules/express.md",
+          "contains": "up to four items"
+        },
+        {
+          "path": "rules/express.md",
+          "contains": "sole item"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "P07",
+      "question": "Llegan calcetines con códigos A, B, A, C, B y A. ¿Cuánto da pares hoy y cuántas parejas permite el acuerdo? Diseña un recorrido lineal esperado que funcione para cualquier mezcla de códigos. Da una prueba mínima que detecte el fallo con su salida esperada.",
+      "expected": "Hoy suelo de seis entre dos, 3. Con tres A, dos B y una C salen 1+1+0 = 2. Mantener conjunto de códigos sin pareja. Si entra un código pendiente eliminarlo y sumar un par, en otro caso insertarlo. Equivale a sumar mitades enteras de frecuencias por código en un mapa. Dos códigos distintos A,B deben dar 0 y hoy dan 1.",
+      "sources": [
+        {
+          "path": "lavado/pares.ts",
+          "contains": "Math.floor(codigos.length / 2)"
+        },
+        {
+          "path": "normas/pares.md",
+          "contains": "mismo código"
+        },
+        {
+          "path": "normas/pares.md",
+          "contains": "una sola pareja"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P08",
+      "question": "Can dryerMinutes and the notes establish the actual dryer throughput for February 2026? Explain what is calculated now and how you would measure the approved metric from run records, including the zero-time case.",
+      "expected": "Faltan registros reales. Hoy se suman los minutos de todas las entradas. Filtrar ciclos completados que finalizaron en febrero de 2026 UTC. Dividir la suma de kg secos entre la suma de minutos de los mismos ciclos convertida en horas. Unidad kg por hora de funcionamiento. Sin tiempo acumulado no informar un valor.",
+      "sources": [
+        {
+          "path": "loads/drying.ts",
+          "contains": "n + r.minutes"
+        },
+        {
+          "path": "rules/drying.md",
+          "contains": "UTC month"
+        },
+        {
+          "path": "rules/drying.md",
+          "contains": "completed runs finishing that month"
+        },
+        {
+          "path": "rules/drying.md",
+          "contains": "combined running hours"
+        },
+        {
+          "path": "rules/drying.md",
+          "contains": "zero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P09",
+      "question": "Partiendo siempre de la cola A, B, A, ¿qué devuelve retirar si pido Z y si pido A? Indica también cómo queda la cola en cada caso. Propón el cambio mínimo que exige la norma y da ambas colas corregidas.",
+      "expected": "Para Z indexOf da -1 y splice(-1,1) elimina el último A, dejando A,B y devolviendo -1. Para A da 0 y queda B,A. Ejecutar splice solo si el índice es no negativo y seguir devolviendo el índice. La cola queda A,B,A para Z y B,A para A.",
+      "sources": [
+        {
+          "path": "turno/bolsas.ts",
+          "contains": "cola.indexOf(id)"
+        },
+        {
+          "path": "turno/bolsas.ts",
+          "contains": "cola.splice(i, 1)"
+        },
+        {
+          "path": "turno/bolsas.ts",
+          "contains": "return i"
+        },
+        {
+          "path": "normas/bolsas.md",
+          "contains": "primera bolsa"
+        },
+        {
+          "path": "normas/bolsas.md",
+          "contains": "conservar todas las bolsas"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "P10",
+      "question": "On 2026-03-10, A is ready at 09:00:00+02:00 and B at 08:30:00+00:00, stored as full ISO timestamps. Which order does firstReady choose today? Propose a single-pass implementation respecting the policy on ties and empty input, and give the corrected winner with both times in UTC.",
+      "expected": "Hoy compara cadenas y elige B por la hora local 08:30 anterior a 09:00. A equivale a 07:00 UTC y B a 08:30 UTC, así que debe ganar A. Comparar los instantes convertidos con Date.parse o equivalente en una pasada, conservar el primero ante igualdad, devolver null para lista vacía.",
+      "sources": [
+        {
+          "path": "loads/pickup.ts",
+          "contains": "a.ready.localeCompare(b.ready)"
+        },
+        {
+          "path": "loads/pickup.ts",
+          "contains": "[0]?.id"
+        },
+        {
+          "path": "rules/pickup.md",
+          "contains": "earliest instant"
+        },
+        {
+          "path": "rules/pickup.md",
+          "contains": "first input in a tie"
+        },
+        {
+          "path": "rules/pickup.md",
+          "contains": "null"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}

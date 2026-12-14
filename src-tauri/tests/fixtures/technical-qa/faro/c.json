@@ -1,0 +1,267 @@
+{
+  "files": {
+    "repo/campo/conteo.ts": "type Foto = { flor: string; abejas: number };\n\nexport function contarAbejas(fotos: Foto[]) {\n  return fotos.reduce((suma, f) => suma + f.abejas, 0);\n}\n",
+    "notes/criterios/conteo.md": "# Conteo por flor · aprobado\n\nEn una visita hay varias fotos por flor, con recuentos no negativos. Usar solo el mayor recuento de cada flor y sumar esos máximos. Si no hay fotos, el total es cero.\n",
+    "repo/survey/window.ts": "import { minute } from './time';\n\nexport function sampleWindow(second: number) {\n  const m = minute(second);\n  return m % 15 === 0 ? 'mark' : 'between';\n}\n",
+    "repo/survey/time.ts": "export function minute(second: number) {\n  return Math.floor(second / 60);\n}\n",
+    "repo/campo/ficha.ts": "export function publicarFicha(foto: boolean, revisores: number) {\n  return foto || revisores >= 2;\n}\n",
+    "notes/criterios/ficha.md": "# Publicación de fichas de campo · vigente\n\nExigir fotografía y al menos una revisión para publicar una ficha.\n",
+    "notes/debate/ficha.md": "# Publicación de fichas de campo · borrador\n\nExigir siempre dos revisiones como mínimo. La fotografía es opcional.\n",
+    "repo/survey/visits.ts": "export function visitCount(times: number[]) {\n  return new Set(times).size;\n}\n",
+    "notes/rules/visits.md": "# Flower visits · approved\n\nDetection times are sorted nondecreasing seconds for a single flower. Start a new visit only if the gap from the previous detection exceeds 30 seconds. The first detection opens a visit. No detections means zero visits.\n",
+    "repo/campo/ultima.ts": "export function ultimaLectura(valores: (number | null)[]) {\n  let ultima = -1;\n  let cambios = 0;\n  for (const v of valores) {\n    if (v === null || v === ultima) continue;\n    ultima = v;\n    cambios++;\n  }\n  return { ultima, cambios };\n}\n",
+    "repo/survey/arrival.ts": "type Watch = { opened: string; delaySec: number | null; valid: boolean };\n\nexport function firstArrival(watches: Watch[]) {\n  return watches.find(w => w.delaySec !== null)?.delaySec ?? null;\n}\n",
+    "notes/rules/arrival.md": "# First bee arrival · approved\n\nReport mean minutes to the first arrival across valid watches opened during the UTC month. Omit watches without an arrival but include zero delays. With no qualifying watches display “not observed”.\n",
+    "repo/campo/parcelas.ts": "import { bloque } from './coordenada';\n\nexport function parcela(x: number, y: number) {\n  return [bloque(x), bloque(y)];\n}\n",
+    "repo/campo/coordenada.ts": "export function bloque(metros: number) {\n  return Math.trunc(metros / 10);\n}\n",
+    "notes/criterios/parcelas.md": "# Parcelas de observación · acuerdo\n\nEl bloque de índice k ocupa desde 10k metros inclusive hasta 10(k+1) metros exclusive en cada eje. Se permiten coordenadas negativas.\n",
+    "repo/survey/species.ts": "export function retainSpecies(total: number, sites: number) {\n  return total >= 5 && sites >= 2;\n}\n",
+    "notes/rules/species.md": "# Species summary · approved\n\nRetain a species with sightings at three or more sites regardless of total. With exactly two sites require at least eight sightings. Do not retain species found at just one site.\n",
+    "repo/campo/especies.ts": "export function nombres(ids: string[], catalogo: Map<string, string>) {\n  return ids.map(id => catalogo.get(id) || id);\n}\n",
+    "notes/criterios/especies.md": "# Catálogo de especies · vigente\n\nPara un identificador ausente usar el identificador original. Una entrada con nombre vacío significa que se ha suprimido esa etiqueta y debe omitirse. Conservar orden y repeticiones de las restantes.\n",
+    "repo/survey/peak.ts": "export function earliestPeak(counts: number[]) {\n  return counts.indexOf(Math.max(...counts));\n}\n",
+    "notes/rules/peak.md": "# Earliest activity peak · approved\n\nReturn the zero-based index of the first interior sample strictly larger than each immediate neighbor. Endpoints and flat plateaus are not peaks. If no such sample exists, return -1.\n"
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "question": "Las fotos de una visita registran por orden A con 2 abejas, B con 3, A con 5 y B con 1. ¿Qué da contarAbejas? Propón un método de tiempo lineal esperado que aplique el criterio incluso si las fotos de la misma flor no son consecutivas. Da el total corregido y el caso vacío.",
+      "expected": "Hoy suma todos los valores y da 11. Mantener un mapa de flor a recuento máximo, actualizando en cada foto. Al final sumar los máximos de todas las flores con base cero. A aporta 5 y B 3, total 8. Sin fotos el resultado es 0.",
+      "sources": [
+        {
+          "path": "campo/conteo.ts",
+          "contains": "suma + f.abejas"
+        },
+        {
+          "path": "criterios/conteo.md",
+          "contains": "mayor recuento de cada flor"
+        },
+        {
+          "path": "criterios/conteo.md",
+          "contains": "total es cero"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R02",
+      "question": "For elapsed times of 899, 900, 959 and 960 seconds, what strings does sampleWindow return in order? Explain how the helper affects the length of the marked window.",
+      "expected": "Los minutos completos son 14,15,15,16 al dividir entre 60 y redondear hacia abajo. Solo los múltiplos de 15 dan mark. Secuencia between, mark, mark, between. Queda marcado el minuto completo, 60 segundos.",
+      "sources": [
+        {
+          "path": "survey/window.ts",
+          "contains": "const m = minute(second)"
+        },
+        {
+          "path": "survey/window.ts",
+          "contains": "m % 15 === 0"
+        },
+        {
+          "path": "survey/time.ts",
+          "contains": "Math.floor(second / 60)"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "R03",
+      "question": "Para una ficha con foto y cero revisiones, otra sin foto con dos y otra con foto y una, ¿qué secuencia da publicarFicha? Compara con el criterio de publicación vigente y con el borrador explicando el papel de la foto.",
+      "expected": "Código sí, sí, sí por aceptar foto o dos revisiones. Vigente no, no, sí porque exige a la vez foto y una revisión al menos. Borrador no, sí, no por requerir dos revisiones sin obligar a tener foto.",
+      "sources": [
+        {
+          "path": "campo/ficha.ts",
+          "contains": "foto || revisores >= 2"
+        },
+        {
+          "path": "criterios/ficha.md",
+          "contains": "fotografía y al menos una revisión"
+        },
+        {
+          "path": "debate/ficha.md",
+          "contains": "dos revisiones"
+        },
+        {
+          "path": "debate/ficha.md",
+          "contains": "opcional"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "R04",
+      "question": "With sorted detections at 0, 0, 30, 55, 86 and 87 seconds, what does visitCount say? Design a single-pass replacement with constant extra space under the visit rule, give the corrected count and a boundary test at exactly 30 seconds with its expected result.",
+      "expected": "Set cuenta 5 tiempos distintos. Para la primera detección contar una visita y después incrementar solo con diferencias entre registros consecutivos mayores que 30, actualizando el tiempo anterior siempre. Sin detecciones son cero. El único salto superior a 30 es de 55 a 86, resultado 2. Por ejemplo 0 y 30 deben dar 1.",
+      "sources": [
+        {
+          "path": "survey/visits.ts",
+          "contains": "new Set(times).size"
+        },
+        {
+          "path": "rules/visits.md",
+          "contains": "previous detection exceeds 30 seconds"
+        },
+        {
+          "path": "rules/visits.md",
+          "contains": "first detection opens a visit"
+        },
+        {
+          "path": "rules/visits.md",
+          "contains": "zero visits"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R05",
+      "question": "¿Qué objeto devuelve ultimaLectura para la secuencia null, 0, 0, null, 3, 0 y para una lista vacía? Explica cuándo cambia el contador y si un null reinicia el estado.",
+      "expected": "Los valores aceptados son 0, 3 y 0. Se descartan null y repeticiones del último valor guardado sin reiniciar. Resultado ultima 0, cambios 3. En vacío quedan ultima -1 y cambios 0.",
+      "sources": [
+        {
+          "path": "campo/ultima.ts",
+          "contains": "let ultima = -1"
+        },
+        {
+          "path": "campo/ultima.ts",
+          "contains": "let cambios = 0"
+        },
+        {
+          "path": "campo/ultima.ts",
+          "contains": "v === null || v === ultima"
+        },
+        {
+          "path": "campo/ultima.ts",
+          "contains": "ultima = v"
+        },
+        {
+          "path": "campo/ultima.ts",
+          "contains": "cambios++"
+        }
+      ],
+      "kind": "code"
+    },
+    {
+      "id": "R06",
+      "question": "Can firstArrival and the notes give us the actual approved first-arrival time for May 2026? Explain what the code returns, then describe how to measure the required statistic from observation logs, including zero and missing delays.",
+      "expected": "Faltan registros reales. Hoy devuelve el primer retraso no nulo en segundos por orden de entrada o null sin él, sin filtrar por fecha ni validez. Tomar observaciones válidas abiertas en mayo de 2026 UTC con retraso no nulo, incluyendo cero. Sumar segundos y dividir entre el número de esas observaciones y entre 60. Media en minutos. Si no hay elegibles indicar not observed.",
+      "sources": [
+        {
+          "path": "survey/arrival.ts",
+          "contains": "find(w => w.delaySec !== null)"
+        },
+        {
+          "path": "survey/arrival.ts",
+          "contains": "delaySec ?? null"
+        },
+        {
+          "path": "rules/arrival.md",
+          "contains": "mean minutes"
+        },
+        {
+          "path": "rules/arrival.md",
+          "contains": "valid watches opened during the UTC month"
+        },
+        {
+          "path": "rules/arrival.md",
+          "contains": "include zero"
+        },
+        {
+          "path": "rules/arrival.md",
+          "contains": "not observed"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R07",
+      "question": "¿Qué pares de índices calcula parcela para (-1, 10) y (-11, -10) metros? Explica el fallo en el auxiliar y propón una fórmula acorde al criterio para ambos lados del origen. Da los pares corregidos.",
+      "expected": "Se aplica truncamiento hacia cero después de dividir por 10. Hoy se obtiene (0,1), con primer componente -0 en JavaScript, y (-1,-1). Se admite representar -0 como 0. Usar floor de cada coordenada dividida por 10 para respetar el extremo inferior incluido. Quedan (-1,1) y (-2,-1).",
+      "sources": [
+        {
+          "path": "campo/parcelas.ts",
+          "contains": "bloque(x), bloque(y)"
+        },
+        {
+          "path": "campo/coordenada.ts",
+          "contains": "Math.trunc(metros / 10)"
+        },
+        {
+          "path": "criterios/parcelas.md",
+          "contains": "10k metros inclusive"
+        },
+        {
+          "path": "criterios/parcelas.md",
+          "contains": "10(k+1) metros exclusive"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R08",
+      "question": "Take species with 3 sightings across 3 sites, 5 sightings across 2 sites, and 8 sightings across 2 sites. What does retainSpecies decide for each, and where does the approved summary differ?",
+      "expected": "Código no, sí, sí porque exige mínimo de 5 y de 2 sitios simultáneamente. Aprobada sí, no, sí al admitir siempre 3 sitios y exigir al menos 8 avistamientos en dos. Difieren los dos primeros.",
+      "sources": [
+        {
+          "path": "survey/species.ts",
+          "contains": "total >= 5 && sites >= 2"
+        },
+        {
+          "path": "rules/species.md",
+          "contains": "three or more sites"
+        },
+        {
+          "path": "rules/species.md",
+          "contains": "at least eight sightings"
+        }
+      ],
+      "kind": "contrast"
+    },
+    {
+      "id": "R09",
+      "question": "El catálogo asocia A con \"Apis\", B con la cadena vacía y no incluye C. ¿Qué lista devuelve nombres para A, B, C, A? ¿Cómo distinguirías una etiqueta suprimida de una ausente para cumplir la pauta? Da la lista corregida.",
+      "expected": "Hoy || sustituye tanto vacío como undefined por el id y devuelve Apis,B,C,Apis. Recorrer en orden, si falta el id añadirlo tal cual. Si está y el nombre es vacío omitirlo, de lo contrario añadir el nombre. Conservar repeticiones, resultado Apis,C,Apis.",
+      "sources": [
+        {
+          "path": "campo/especies.ts",
+          "contains": "catalogo.get(id) || id"
+        },
+        {
+          "path": "criterios/especies.md",
+          "contains": "identificador ausente"
+        },
+        {
+          "path": "criterios/especies.md",
+          "contains": "nombre vacío"
+        },
+        {
+          "path": "criterios/especies.md",
+          "contains": "orden y repeticiones"
+        }
+      ],
+      "kind": "solution"
+    },
+    {
+      "id": "R10",
+      "question": "For counts 9, 2, 5, 5, 1, 4, 3, how does earliestPeak behave? Give a linear algorithm under the approved peak definition, state the corrected index and include a plateau-only test with its expected return.",
+      "expected": "Ahora busca el primer índice del máximo global, devuelve 0 por el 9. Recorrer índices de 1 a longitud menos 2 inclusive. Devolver el primero cuyo valor supere estrictamente a ambos vecinos, o -1 sin tal punto. Los dos cincos no valen por igualdad. Gana 4 en el índice 5. Una prueba 1,5,5,1 debe devolver -1.",
+      "sources": [
+        {
+          "path": "survey/peak.ts",
+          "contains": "counts.indexOf(Math.max(...counts))"
+        },
+        {
+          "path": "rules/peak.md",
+          "contains": "first interior sample strictly larger"
+        },
+        {
+          "path": "rules/peak.md",
+          "contains": "flat plateaus"
+        },
+        {
+          "path": "rules/peak.md",
+          "contains": "return -1"
+        }
+      ],
+      "kind": "solution"
+    }
+  ]
+}
