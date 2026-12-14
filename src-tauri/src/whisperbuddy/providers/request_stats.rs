@@ -90,7 +90,7 @@ mod tests {
         let prompt = ProviderPrompt {
             instructions: "Una línea\ncon acentos y \"comillas\".".into(),
             evidence: json!({"question":"¿Qué incluye?", "sources":[
-                {"kind":"git","text":"uno\ndos\ntres\ncuatro","path":"private-source.rs"},
+                {"kind":"git","text":"uno\ndos\ntres\ncuatro\n".repeat(4),"path":"private-source.rs"},
                 {"kind":"obsidian","text":"nota de ejemplo"}
             ]}),
             lookup: None,
@@ -128,7 +128,7 @@ mod tests {
                 "systemBytes":"Una línea\ncon acentos y \"comillas\".".len(),
                 "contextBytes":body["contents"][0]["parts"][0]["text"].as_str().unwrap().len(),
                 "questionPartBytes":"\nQuestion:\n¿Qué incluye?".len(),
-                "sourceCount":2,"passageCount":3
+                "sourceCount":2,"passageCount":5
             })
         );
         assert!(json!(timing).get("sizes").is_none());

@@ -96,7 +96,7 @@ fn explicit_gap_never_needs_a_fake_citation_or_proposal() {
         );
     }
     assert!(Rejection::Json.message(&p).contains("incompleta"));
-    for key in ["actual", "missing", "decisions", "proposal", "verification"] {
+    for key in ["actual", "decisions", "proposal", "verification"] {
         let mut v = response();
         v.as_object_mut().unwrap().remove(key);
         assert_eq!(parse(&p, &v), Err(Rejection::Shape));
@@ -281,7 +281,7 @@ fn comparison_cites_the_rule_and_its_application_together() {
     let sc = schema(&p);
     assert_eq!(
         sc["properties"]["decisions"]["items"]["required"],
-        json!(["refs", "text", "outcomes"])
+        json!(["fact", "outcomes", "refs"])
     );
     let mut reply = json!({
         "actual":[{"refs":["S2.1"],"text":"11 y 12 dan cero."}],
@@ -306,27 +306,74 @@ fn comparison_cites_the_rule_and_its_application_together() {
 fn outgoing_dependency_hints_only_target_visible_code_passages() {
     let mut p = prompt(Mode::Design);
     p.evidence["sources"][1]["text"] = json!("function title() { return label().trim() }");
-    p.evidence["sources"][2]["text"] = json!("// Heading\n// Public\n// docs\nfunction label() { return 'welcome' }");
+    p.evidence["sources"][2]["text"] =
+        json!("// Heading\n// Public\n// docs\nfunction label() { return 'welcome' }");
     p.evidence["sources"].as_array_mut().unwrap().push(json!({
         "kind":"git", "cite":4, "text":"import { label } from './label';\n",
         "file":{"path":"title.ts","lines":[1,1]}
     }));
-    p.evidence["guide"] = json!({"check_calls":[[2,3],[2,3],[2,1],[2,0],[2,2],[9,3],[2,8],[3,2],["2",3]]});
+    p.evidence["guide"] =
+        json!({"check_calls":[[2,3],[2,3],[2,1],[2,0],[2,2],[9,3],[2,8],[3,2],["2",3]]});
     let mut outgoing = p.evidence.clone();
     bind_passages(&mut outgoing);
     let sources = &outgoing["sources"];
-    assert_eq!(sources[1]["check_helper_definitions"], json!(["S3.2"]));
-    assert_eq!(sources[2]["passages"][1]["key"], "S3.2");
+    assert_eq!(sources[1]["check_helper_definitions"], json!(["S3.1"]));
+    assert_eq!(sources[2]["passages"][0]["key"], "S3.1");
     assert_eq!(sources[3]["imports_only"], true);
     assert!(sources[2].get("check_helper_definitions").is_none());
     assert!(sources[0].get("check_helper_definitions").is_none());
     assert!(sources[1].get("imports_only").is_none());
     assert!(outgoing.get("guide").is_none());
-    assert!(p.evidence["sources"][1].get("check_helper_definitions").is_none());
+    assert!(p.evidence["sources"][1]
+        .get("check_helper_definitions")
+        .is_none());
     assert!(imports_only("from .ui import format_label\nimport re"));
     assert!(!imports_only("import x; run()"));
     assert!(!imports_only("import x\nrun()"));
     assert!(!imports_only(" "));
     p.evidence["sources"][2]["cite"] = json!(2);
     assert!(helper_candidates(&p.evidence).is_empty());
+}
+
+#[test]
+fn short_bodies_are_whole_and_evidence_gaps_are_conditional() {
+    let mut p = prompt(Mode::Design);
+    let code = "function keep(name) {\n if (!name) {\n  return false;\n }\n return true;\n}\n";
+    p.evidence["sources"][1]["text"] = json!(code);
+    let contract = schema(&p);
+    assert_eq!(
+        passages(2, &p.evidence["sources"][1]),
+        vec![("S2.1".into(), code)]
+    );
+    assert!(!contract["required"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("missing")));
+    let mut v = response();
+    v.as_object_mut().unwrap().remove("missing");
+    v["actual"] = json!([{"fact":"Devuelve false para el nombre vacío.","refs":["S2.1"]}]);
+    assert!(parse(&p, &v).unwrap().contains("nombre vacío. [cite 2]"));
+    v["actual"][0]["refs"] = json!(["S2.2"]);
+    assert_eq!(parse(&p, &v), Err(Rejection::Anchor));
+    v["actual"] = json!([]);
+    assert_eq!(parse(&p, &v), Err(Rejection::MissingRefs));
+}
+
+#[test]
+fn empirical_methods_need_filtering_criteria_without_fabricated_observations() {
+    for q in [
+        "¿Cómo podríamos calcular los indicadores de calidad con telemetría?",
+        "How would you derive the service indicator from production records?",
+    ] {
+        let mut p = prompt(Mode::Design);
+        p.evidence["question"] = json!(q);
+        prepare(&mut p);
+        assert!(flash_code::measurement(&p), "{q}");
+        assert!(p.instructions.contains("observations"));
+        assert!(!p.instructions.contains("Example only"));
+        assert!(schema(&p)["properties"]["proposal"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("filters"));
+    }
 }

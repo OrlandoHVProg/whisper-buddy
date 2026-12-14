@@ -898,12 +898,12 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         return checks;
     }
     if goals.measure {
-        checks.push_str("Describe the code in actual. Explicitly say in missing if real samples are absent. Specify what to record, eligible population and how to compute the metric. ");
+        checks.push_str("If observations are absent say so in missing. Specify eligible records and how to compute the metric. ");
         if !goals.change {
             if estimate_request(intent) {
                 checks.push_str("For deterministic savings replay identical events under both rules. For causal impact compare with a control. ");
             }
-            checks.push_str("Propose the measurement method and how to validate it. Avoid changing the product rule. ");
+            checks.push_str("Give the measurement method, not a product change. ");
             return checks;
         }
     }
@@ -912,7 +912,7 @@ pub(super) fn structured_checks(p: &ProviderPrompt) -> String {
         numeric_cases(intent, &mut checks);
         return checks;
     }
-    checks.push_str("Replay the new logic on the same inputs. Check the unchanged cases too. ");
+    checks.push_str("Replay the new logic on the same inputs before any extra test. Preserve return type, order and side effects unless asked to change them. ");
     let q = format!(" {} ", words(intent));
     if has(
         &q,

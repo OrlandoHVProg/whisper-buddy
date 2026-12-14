@@ -325,8 +325,14 @@ fn metric_plan(tokens: &[&str]) -> bool {
     if !observations
         && !tokens.iter().any(|&word| {
             matches!(
-                word.strip_suffix('s').unwrap_or(word),
+                if word == "indicadores" {
+                    "indicador"
+                } else {
+                    word.strip_suffix('s').unwrap_or(word)
+                },
                 "metric"
+                    | "indicator"
+                    | "indicador"
                     | "metrica"
                     | "kpi"
                     | "tasa"

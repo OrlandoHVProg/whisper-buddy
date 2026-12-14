@@ -3162,7 +3162,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
                 answer["proposal"] = json!("");
                 answer["verification"] = json!("");
             }
-            answer[field] = json!([{"refs":[key],"text":"Example"}]);
+            answer[field] = json!([{"fact":"Example","refs":[key]}]);
             if fields[field]["items"]["properties"].get("outcomes").is_some() {
                 answer[field][0]["outcomes"] = json!("Example result");
             }

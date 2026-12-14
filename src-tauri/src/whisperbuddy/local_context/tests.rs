@@ -2744,6 +2744,55 @@ fn manual_search_preserves_symbol_and_graph_queries() {
     assert!(manual_enabled("¿Cómo funciona la cola de facturas pendientes?"));
 }
 
+#[tokio::test]
+async fn named_question_follows_a_helper_before_merging_with_notes() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let query = "What does shippingFee return for two parcels on the express route?";
+    assert!(manual_enabled(query));
+    assert!(manual_enabled(
+        "¿Qué devuelve shippingFee al enviar dos paquetes?"
+    ));
+    assert!(!manual_enabled("Who calls shippingFee from other modules?"));
+    assert!(!manual_enabled("How is src/shippingFee.ts used?"));
+
+    fixture.write(
+        "service/orders.ts",
+        "import { roundUp } from './calc';\nexport function shippingFee(parcels: number) {\n  return roundUp(parcels * 3);\n}",
+    );
+    fixture.write(
+        "service/calc.ts",
+        "export function roundUp(x: number) { return Math.ceil(x / 4) * 4; }",
+    );
+    fixture.write(
+        "other/calc.ts",
+        "export function roundUp(x: number) { return 99; }",
+    );
+    let scope = Scope::Meeting("manual".into());
+    for (name, cloud) in [("service", true), ("other", false)] {
+        let root = fixture.0.join(name);
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "."]);
+        add(&index, Kind::Git, root, scope.clone(), cloud);
+    }
+    for i in 0..6 {
+        fixture.write(
+            &format!("notes/{i}.md"),
+            &format!("# Express route shippingFee {i}\nTwo parcels on the express route."),
+        );
+    }
+    add(&index, Kind::Obsidian, fixture.0.join("notes"), scope, true);
+    let hits = memory::pilot_meeting_hits(&index, meeting("manual"), query, true, 8).await;
+    assert!(hits.len() <= 8);
+    assert!(hits.iter().any(|h| h.kind == Kind::Obsidian));
+    assert!(hits.iter().any(|h| h.text.contains("return roundUp")));
+    let definition = hits.iter().find(|h| h.text.contains("Math.ceil")).unwrap();
+    assert!(hits.iter().all(|h| !h.text.contains("return 99")));
+    let citation = index.resolve(meeting("manual"), &definition.id).unwrap();
+    assert!(!citation.changed);
+    assert_eq!(citation.hit.text, definition.text);
+}
+
 #[test]
 fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     let (fixture, root, _) = graph_repo();

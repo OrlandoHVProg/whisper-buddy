@@ -12,7 +12,12 @@ pub(in crate::whisperbuddy) fn manual_enabled(query: &str) -> bool {
 }
 
 pub(super) fn allow_expansion(query: &str, terms: &SearchTerms) -> bool {
-    (terms.descriptive && !terms.prefers_tests()) || asks_policy(query)
+    // A named entry point makes the lexical search precise, but a full
+    // question may still need a helper whose name the user never said.
+    let named_question = query.split_whitespace().count() >= 4
+        && !query.contains('/')
+        && identifiers(query).next().is_some();
+    ((terms.descriptive || named_question) && !terms.prefers_tests()) || asks_policy(query)
 }
 
 const CUES: &[&str] = &[
@@ -121,9 +126,8 @@ fn policy_score(query: Option<&PolicyTerms>, hit: &ContextHit) -> u32 {
 
 // Compound identifiers survive translation. Require a whole token, so a
 // common suffix like "Record" cannot join unrelated projects.
-fn symbols(hit: &ContextHit) -> HashSet<&str> {
-    hit.text
-        .split(|c: char| !c.is_alphanumeric() && c != '_')
+fn identifiers(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '_')
         .filter(|s| {
             s.len() >= 6
                 && (s.contains('_')
@@ -131,7 +135,10 @@ fn symbols(hit: &ContextHit) -> HashSet<&str> {
                         .windows(2)
                         .any(|w| w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase()))
         })
-        .collect()
+}
+
+fn symbols(hit: &ContextHit) -> HashSet<&str> {
+    identifiers(&hit.text).collect()
 }
 
 fn link(anchor: &ContextHit, names: &HashSet<&str>, hit: &ContextHit) -> bool {
