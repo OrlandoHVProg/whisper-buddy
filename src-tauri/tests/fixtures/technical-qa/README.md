@@ -54,5 +54,9 @@ python3 -B "$QA/compare.py" --explain docs/gemini-atlas-0.1.59.csv docs/gemini-i
 
 `--explain` separates service errors, truncation, verification rejections, content or citation errors and late correct answers. The breakdown by minimum evidence count pools all supplied attempts, including repeats. Routing is an independent measure.
 
+The `clock_source` column identifies the start of the external timer. Use `observed_save` for the interval from button press to confirmed save and `native_command_to_observed_save` for a test starting at the native command. The latter excludes earlier UI work and provides exploratory results only. Paired comparisons require the same timer in both builds. Only button timings qualify for the sustained target. Service failures without a save stay in the denominator and are excluded when identifying the timer.
+
 - `--require-no-loss baseline.csv candidate.csv` compares two distinct configurations with the same model, the same frozen suite, recorded routes and both clocks. It exits 1 on any case lost in cited correctness, timing, combined success or routing. Gains are listed separately. Invalid input exits 2. Investigate losses for both application changes and service variability.
 - `--require-sustained first.csv second.csv` exits 1 unless both final fresh runs meet the thresholds. Supply earlier reports in order to detect overlap. Mark reused cases with `repeat=1`. Run the paired comparison and fresh evaluation separately.
+
+To compare two prompts on three known projects, run `python3 -B paired_pilot.py ../../../../docs/gemini-piloto-pareado-0.1.66.csv` here. Each pair consists of consecutive `old` and `new` submissions of the same case. Alternate the order within each project. The tool checks recorded routes, clocks, sizes and counts. Equal byte counts do not guarantee identical text. The gains and losses help diagnose regressions. Mark all these cases as repeats.

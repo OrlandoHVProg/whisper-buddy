@@ -70,12 +70,13 @@ class Run:
     observations: tuple[Observation, ...]
     median_anchors: float
     valid_clocks: bool
+    clock_source: str
 
     def report(self):
         middle = median(self.saved_ms) if self.saved_ms else "n/a"
         return (f"{self.suite}  correct={self.correct}/30  on_time={self.fast}/30  "
                 f"combined={self.combined}/30  engineering={self.engineering}/18  "
-                f"median_save_ms={middle} (n={len(self.saved_ms)})")
+                f"median_save_ms={middle} (n={len(self.saved_ms)})  clock={self.clock_source}")
 
     def explain(self):
         pool = self.observations
@@ -148,14 +149,20 @@ def summarize(key, scores, rows, seen):
 
     anchors = {c["id"]: len(c["sources"]) for domain in domains for c in domain["cases"]}
     observations = tuple(observe(row, anchors[row["case"]]) for row in rows)
-    clocks = all(r["service_error"] or all(int(r[k] or 0) > 0 for k in score.CLOCKS)
+    # Provider failures have no saved answer. They still consume a case.
+    # A native benchmark excludes the UI before the command is invoked.
+    origins = {r.get("clock_source") for r in rows if not r["service_error"]}
+    origin = next(iter(origins)) if len(origins) == 1 else None
+    if origin not in ("observed_save", "native_command_to_observed_save"):
+        origin = "unknown_or_mixed"
+    clocks = origin != "unknown_or_mixed" and all(r["service_error"] or all(int(r[k] or 0) > 0 for k in score.CLOCKS)
                  for r in rows)
     saves = tuple(int(r["button_to_saved_ms"]) for r in rows
                   if not r["service_error"] and int(r["button_to_saved_ms"] or 0) > 0)
     return Run(suite, config, fresh, sum(o.correct for o in observations),
                sum(o.timely for o in observations), sum(o.passed for o in observations),
                sum(o.engineering and o.passed for o in observations), saves, observations,
-               median(anchors.values()), clocks)
+               median(anchors.values()), clocks, origin)
 
 
 def read_file(path, seen):
@@ -171,7 +178,8 @@ def sustained(runs):
         return False
     first, last = runs[-2:]
     return (first.suite != last.suite and bool(first.config) and first.config == last.config
-            and all(r.fresh and r.valid_clocks and r.combined >= 24 and r.engineering >= 15
+            and all(r.fresh and r.valid_clocks and r.clock_source == "observed_save"
+                    and r.combined >= 24 and r.engineering >= 15
                     for r in (first, last)))
 
 
@@ -202,6 +210,8 @@ def main():
     if args.require_no_loss:
         if len(runs) != 2 or not all(r.config and r.valid_clocks for r in runs):
             parser.error("two complete configurations with both clocks required")
+        if runs[0].clock_source != runs[1].clock_source:
+            parser.error("the paired check requires the same timer origin")
         if runs[0].config[1] != runs[1].config[1]:
             parser.error("the paired check requires the same model")
         if runs[0].config == runs[1].config:

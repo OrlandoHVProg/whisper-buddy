@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import compare
+import paired_pilot
 import score
 
 
@@ -19,7 +20,7 @@ def example(suite="atlas", solutions=15, other=9):
         yield dict(suite=suite, case=cid, domain=domain, task=task, language=language,
                    revision="abc", source_revision="abc", repeat=0, model="test",
                    route="engineering" if task == "solution" else "code_trace",
-                   build="0.0.1", thinking_level="LOW", references=f"1 {next(iter(files))} L1-1",
+                   build="0.0.1", thinking_level="LOW", clock_source="observed_save", references=f"1 {next(iter(files))} L1-1",
                    complete_ms=4900, button_to_saved_ms=4999, service_error="", truncated=0,
                    correct_with_evidence=ok, combined_pass=ok)
 
@@ -36,6 +37,32 @@ def runs(*groups, seen=None):
 
 
 class CompareTests(unittest.TestCase):
+    def test_pilot_audits_mixed_projects_without_certifying_new_questions(self):
+        rows = []
+        for i, row in enumerate(example()):
+            for j in range(2):
+                new = bool((i + j) % 2)
+                rows.append(dict({k: str(v) for k, v in row.items()},
+                                 variant="new" if new else "old", repeat="1",
+                                 revision="def" if new else "abc", context_bytes="800",
+                                 question_part_bytes="42", schema_bytes="202",
+                                 source_count="2", passage_count="4"))
+        base, trial = paired_pilot.paired(rows)
+        self.assertEqual(len(base), 30)
+        self.assertEqual(base, trial)
+        rows[1].update(complete_ms="5000", combined_pass="0")
+        summary = list(paired_pilot.report(rows))
+        self.assertIn("lost=atlas/" + rows[0]["case"], summary[-1])
+        for field in ("model", "clock_source", "route", "context_bytes", "schema_bytes",
+                      "passage_count", "case", "repeat", "variant"):
+            changed = [dict(r) for r in rows]
+            changed[0][field] = "different"
+            with self.assertRaises(ValueError, msg=field):
+                paired_pilot.paired(changed)
+        for altered in (rows[:-1], rows[:2] * 30, rows[:2] + [rows[3], rows[2]] + rows[4:]):
+            with self.assertRaises(ValueError):
+                paired_pilot.paired(altered)
+
     def test_exact_limits_and_order(self):
         a, b = list(example()), list(example("boreal"))
         self.assertTrue(compare.sustained(runs(a, b)))
@@ -57,6 +84,31 @@ class CompareTests(unittest.TestCase):
         legacy = [dict(r, button_to_saved_ms="") for r in example()]
         run, = runs(legacy)
         self.assertEqual((run.fast, run.combined, run.saved_ms), (0, 0, ()))
+
+    def test_native_timing_is_exploratory_and_cannot_replace_button_timing(self):
+        def native(suite):
+            return [dict(r, clock_source="native_command_to_observed_save") for r in example(suite)]
+        a, b = native("atlas"), native("boreal")
+        measured = runs(a, b)
+        self.assertEqual(measured[0].combined, 24)
+        self.assertTrue(measured[0].valid_clocks)
+        self.assertFalse(compare.sustained(measured))
+        ui, = runs(list(example()))
+        for origin in ("observed_save", "", "provider"):
+            mixed = [dict(r) for r in a]
+            mixed[0]["clock_source"] = origin
+            self.assertFalse(runs(mixed)[0].valid_clocks)
+        failed = list(example(solutions=18, other=12))
+        failed[0].update(clock_source="provider", service_error="503", combined_pass=0,
+                         correct_with_evidence=0, button_to_saved_ms="")
+        self.assertTrue(compare.sustained(runs(failed, list(example("boreal")))))
+        with patch("sys.argv", ["compare.py", "--require-no-loss", "a", "b"]), \
+                patch.object(compare, "read_file", side_effect=[[ui], [measured[0]]]), \
+                patch("sys.stderr", io.StringIO()) as err, patch("sys.stdout", io.StringIO()), \
+                self.assertRaises(SystemExit) as result:
+            compare.main()
+        self.assertEqual(result.exception.code, 2)
+        self.assertIn("timer origin", err.getvalue())
 
     def test_repeat_config_and_overlap(self):
         a, b = list(example()), list(example("boreal"))
