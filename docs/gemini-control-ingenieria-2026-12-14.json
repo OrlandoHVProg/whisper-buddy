@@ -1,0 +1,114 @@
+{
+  "files": {
+    "repo/src/horas.ts": "export function horas(minutos:number[]){\n  return minutos.length;\n}\n",
+    "notes/rules/horas.md": "# horas · Approved\n\nWorkshop throughput in April 2026 UTC: sum valid minutes and divide by 60 by repair completion time. Exclude returns. An empty set is unavailable.\n",
+    "repo/src/parcel.ts": "export function parcel(kg:number){\n  return Math.floor(kg / 8);\n}\n",
+    "notes/rules/parcel.md": "# parcel · Approved\n\nEach started group of eight kilograms requires one crate. Empty shipments require zero.\n",
+    "repo/src/entregas.ts": "export function entregas(ok:boolean[]){\n  return ok.filter(Boolean).length;\n}\n",
+    "notes/rules/entregas.md": "# entregas · Approved\n\nPorcentaje de paquetes sin retraso entre los entregados en febrero de 2026 UTC, salvo anulados. Fecha de entrega. Sin paquetes elegibles no se informa.\n",
+    "repo/src/pressure.ts": "export function pressure(kpa:number[]){\n  return kpa[0];\n}\n",
+    "notes/rules/pressure.md": "# pressure · Approved\n\nLowest valid pressure in kPa by sensor reading time in July 2025 UTC. Ignore simulated readings. No valid measurements means unavailable.\n",
+    "repo/src/lote.ts": "export function lote(unidades:number){\n  return unidades % 6;\n}\n",
+    "notes/rules/lote.md": "# lote · Approved\n\nEl importe de lote es tres euros por cada unidad sobrante tras envasar grupos completos de seis.\n",
+    "repo/src/draft.ts": "export function draft(xs:string[]){\n  return xs.reverse();\n}\n",
+    "notes/rules/draft.md": "# draft · Draft\n\nThe preview must reverse a separate copy and leave the input unchanged.\n"
+  },
+  "cases": [
+    {
+      "id": "Y01",
+      "kind": "solution",
+      "question": "¿Conocemos las horas reales de taller de abril de 2026? Explica qué devuelve horas y cómo medirlas con registros fechados. Indica los límites y qué hacer sin reparaciones.",
+      "expected": "Desconocidas, cuenta registros. Por finalización UTC [abril, mayo), excluye devoluciones, suma minutos válidos y divide por sesenta, horas y sin dato si vacío.",
+      "sources": [
+        {
+          "path": "src/horas.ts",
+          "contains": "return minutos.length;"
+        },
+        {
+          "path": "rules/horas.md",
+          "contains": "sum valid minutes and divide by 60"
+        }
+      ]
+    },
+    {
+      "id": "Y02",
+      "kind": "solution",
+      "question": "What does parcel return for loads of 0, 9 and 16 kilograms? Show an alternative implementation fulfilling the rule and verify all three.",
+      "expected": "Suelo actual 0,1,2. Techo de kg/8 da 0,2,2.",
+      "sources": [
+        {
+          "path": "src/parcel.ts",
+          "contains": "return Math.floor(kg / 8);"
+        },
+        {
+          "path": "rules/parcel.md",
+          "contains": "Each started group of eight kilograms"
+        }
+      ]
+    },
+    {
+      "id": "Y03",
+      "kind": "solution",
+      "question": "¿Cuál fue el porcentaje real de entregas en plazo en febrero de 2026? Explica la función entregas y da un procedimiento reproducible con límites de fecha y grupo vacío.",
+      "expected": "Faltan datos. Cuenta verdaderos. Por entrega UTC [febrero, marzo), excluye anulados, cien por entregados a tiempo entre entregados elegibles, vacío sin dato.",
+      "sources": [
+        {
+          "path": "src/entregas.ts",
+          "contains": "return ok.filter(Boolean).length;"
+        },
+        {
+          "path": "rules/entregas.md",
+          "contains": "Porcentaje de paquetes sin retraso"
+        }
+      ]
+    },
+    {
+      "id": "Y04",
+      "kind": "solution",
+      "question": "Do we know the actual July 2025 minimum pressure? Explain the current result of pressure and how you would measure the indicator, with a precise time window, exclusions and missing data.",
+      "expected": "Unknown. Returns first item. UTC reading time [July, August), minimum valid kPa excluding simulations, unavailable for empty.",
+      "sources": [
+        {
+          "path": "src/pressure.ts",
+          "contains": "return kpa[0];"
+        },
+        {
+          "path": "rules/pressure.md",
+          "contains": "Lowest valid pressure"
+        }
+      ]
+    },
+    {
+      "id": "Y05",
+      "kind": "solution",
+      "question": "¿Cuánto devuelve lote para 8 y 12 unidades? Muestra una solución para calcular el importe correcto y verifica las dos entradas.",
+      "expected": "Dos y cero por resto, tres por el resto da seis y cero.",
+      "sources": [
+        {
+          "path": "src/lote.ts",
+          "contains": "return unidades % 6;"
+        },
+        {
+          "path": "rules/lote.md",
+          "contains": "tres euros por cada unidad sobrante"
+        }
+      ]
+    },
+    {
+      "id": "Y06",
+      "kind": "solution",
+      "question": "Write a regression test for draft with two distinct labels. State the actual behavior and both assertions required by the rule. No implementation change.",
+      "expected": "Invierte el original. Usar dos etiquetas reconocibles, resultado invertido e input aún en orden inicial con valores concretos.",
+      "sources": [
+        {
+          "path": "src/draft.ts",
+          "contains": "return xs.reverse();"
+        },
+        {
+          "path": "rules/draft.md",
+          "contains": "reverse a separate copy"
+        }
+      ]
+    }
+  ]
+}
