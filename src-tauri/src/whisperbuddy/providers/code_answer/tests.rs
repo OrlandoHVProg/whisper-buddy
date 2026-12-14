@@ -126,3 +126,52 @@ fn a_direct_read_does_not_demand_notes_or_a_fix() {
     v["proposal"] = json!("invented");
     assert_eq!(parse(&p, &v), Err(Rejection::Shape));
 }
+
+#[test]
+fn keep_a_partial_finding_but_never_manufacture_a_solution_for_missing_rules() {
+    let p = prompt(Mode::Design);
+    let mut v = response();
+    v["proposal"] = json!("");
+    v["verification"] = json!("");
+    assert_eq!(parse(&p, &v), Err(Rejection::Empty));
+    v["missing"] = json!("No hay requisitos para cancelaciones.");
+    let answer = parse(&p, &v).unwrap();
+    assert!(answer.contains("fee(12) = 0"));
+    assert!(answer.contains("Falta evidencia"));
+    assert!(!answer.contains("PROPUESTA"));
+    v["verification"] = json!("Verificar la tarifa.");
+    assert_eq!(parse(&p, &v), Err(Rejection::Empty));
+}
+
+#[test]
+fn a_repeated_label_or_tag_cannot_override_the_bound_sources() {
+    let p = prompt(Mode::Design);
+    let mut v = response();
+    let expected = parse(&p, &v).unwrap();
+    v["proposal"] = json!("PROPOSAL: Usar `>=`.");
+    v["actual"][0]["text"] = json!("Ahora `fee(12) = 0`. [cite 2]");
+    assert_eq!(parse(&p, &v).unwrap(), expected);
+    for marker in [
+        "[cite 3]",
+        "[cite 2, 1]",
+        "[cite 2] extra",
+        "[2]",
+        "[cite 2] [cite 2]",
+    ] {
+        v["actual"][0]["text"] = json!(format!("Un hecho. {marker}"));
+        assert_eq!(parse(&p, &v), Err(Rejection::Embedded), "{marker}");
+    }
+    v["actual"][0]["text"] = json!("Un hecho. [cite 2]");
+    v["actual"][0]["refs"][0]["anchor"] = json!(";");
+    assert_eq!(parse(&p, &v), Err(Rejection::Anchor));
+}
+
+#[test]
+fn citations_follow_a_closed_code_block_and_remain_visible_to_the_reader() {
+    let p = prompt(Mode::Design);
+    let mut v = response();
+    v["actual"][0]["text"] = json!("Devuelve cero.\n```ts\nfee(12)\n```");
+    assert!(parse(&p, &v).unwrap().contains("```\n[cite 2]"));
+    v["actual"][0]["text"] = json!("```ts\nfee(12)");
+    assert_eq!(parse(&p, &v), Err(Rejection::Layout));
+}

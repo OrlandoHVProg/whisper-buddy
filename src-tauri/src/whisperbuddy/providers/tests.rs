@@ -1707,6 +1707,11 @@ fn flash_event(text: &str, usage: Option<usize>) -> String {
     format!("data: {value}\r\n\r\n")
 }
 
+fn flash_completed(text: &str, usage: Option<usize>) -> String {
+    let stop = json!({"candidates":[{"finishReason":"STOP"}]});
+    format!("{}data: {stop}\r\n\r\n", flash_event(text, usage))
+}
+
 #[tokio::test]
 async fn gemini_flash_streams_fragmented_sse_and_reports_transport_loss() {
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -1770,7 +1775,7 @@ async fn gemini_flash_records_preparation_headers_and_first_text() {
         let server = tokio::spawn(async move {
             let (mut connection, _) = accept_http_request(&listener).await;
             tokio::time::sleep(Duration::from_millis(25)).await;
-            let event = flash_event("Respuesta de prueba [1].", None);
+            let event = flash_completed("Respuesta de prueba [1].", None);
             let header = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", event.len());
             connection.write_all(header.as_bytes()).await.unwrap();
             tokio::time::sleep(Duration::from_millis(45)).await;
@@ -1811,7 +1816,7 @@ async fn gemini_flash_reuses_http_connections_across_queries() {
             let listener = fixture_listener().await;
             let url = format!("http://{}", listener.local_addr().unwrap());
             let server = tokio::spawn(async move {
-                let event = flash_event("Respuesta de prueba [1].", None);
+                let event = flash_completed("Respuesta de prueba [1].", None);
                 let response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{event}", event.len());
                 let mut requests = 0;
                 let mut sockets = 0;
@@ -1865,7 +1870,7 @@ async fn flash_http_fixture(responses: Vec<String>) -> (String, tokio::task::Joi
 #[tokio::test]
 async fn gemini_flash_retries_unavailability_before_continuing_stream() {
     tokio::time::timeout(Duration::from_secs(5), async {
-        let event = flash_event("Se acordaron 30 días [1].", Some(12));
+        let event = flash_completed("Se acordaron 30 días [1].", Some(12));
         let success = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{event}", event.len());
         let (url, server) = flash_http_fixture(vec![FLASH_UNAVAILABLE.into(), FLASH_UNAVAILABLE.into(), success]).await;
         let received = SyncMutex::new(Vec::new());
@@ -1970,7 +1975,7 @@ async fn gemini_flash_replays_a_temporary_failure_inside_a_started_stream() {
             flash_event("Respuesta que quedó a medias", None),
             json!({"error":{"status":"UNAVAILABLE","message":"Texto privado"}}),
         ));
-        let complete = flash_sse_response(&flash_event("La validación de la entrega requiere CI [1].", Some(16)));
+        let complete = flash_sse_response(&flash_completed("La validación de la entrega requiere CI [1].", Some(16)));
         let (url, server) = flash_http_fixture(vec![interrupted.clone(), complete]).await;
         let start = Instant::now();
         let mut timing = TextTiming::default();
@@ -2027,9 +2032,7 @@ async fn gemini_flash_stream_surfaces_sanitized_nonretryable_errors() {
             assert!(!error.message.contains("Texto privado"));
             assert!(!error.message.contains("UNEXPECTED_PRIVATE_VALUE"));
             assert_eq!(timing.attempts.len(), 1);
-            if kind == "content_blocked" {
-                assert_eq!(*progress.lock().unwrap(), ["Parcial", ""]);
-            }
+            assert_eq!(*progress.lock().unwrap(), ["Parcial", ""]);
         }
     }).await.expect("Flash terminal error fixture timed out");
 }
@@ -2790,7 +2793,7 @@ fn flash_metadata_retains_model_version_without_recording_arbitrary_strings() {
     let mut generated = Generation::default();
     for version in ["unrelated data", "gemini-secret/path", "gemini-3.5-flash-lite"] {
         record_text_value(&mut generated, &json!({"modelVersion":version}),
-            Provider::GeminiFlash, &mut |_| {}, Instant::now());
+            Provider::GeminiFlash, &mut |_| {}, Instant::now()).unwrap();
         assert_eq!(generated.model_version.is_some(), version == "gemini-3.5-flash-lite");
     }
 }

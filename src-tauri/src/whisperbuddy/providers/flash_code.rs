@@ -861,6 +861,12 @@ fn execution_checks(path: &str, code: &str) -> Vec<&'static str> {
         path.rsplit('.').next(),
         Some("js" | "ts" | "jsx" | "tsx" | "cjs" | "mjs" | "mts" | "cts")
     ) {
+        if code.contains("||") || code.contains("&&") {
+            hints.push("Evaluate each branch with the original grouping. Negation binds before &&, then ||. A false operand does not settle a disjunction.");
+        }
+        if code.contains("new Set") || code.contains("new Map") || code.contains("Object.fromEntries(") {
+            hints.push("Trace the actual keys in order, overwrites and surviving entries. If proposing a composite key, ensure distinct tuples cannot collide.");
+        }
         if code.contains(".sort(") {
             hints.push("JS Array.sort is stable and mutates its receiver. Track copies, ties and the comparator.");
         }

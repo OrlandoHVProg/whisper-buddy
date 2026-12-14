@@ -101,7 +101,7 @@ async fn retries_reuse_authorized_body_and_clear_partial_output() {
     let mut responses = VecDeque::from([
         status(503),
         stream(vec![Ok(partial.into_bytes())]),
-        stream(vec![Ok(flash_event("Completa [1].", None).into_bytes())]),
+        stream(vec![Ok(flash_completed("Completa [1].", None).into_bytes())]),
     ]);
     let mut previous = None;
     let progress = RefCell::new(Vec::new());
@@ -277,4 +277,146 @@ async fn quick_code_never_spends_an_attempt_on_a_late_retry_or_a_rate_limit() {
         assert_eq!(timing.attempts.len(), count);
         assert_eq!(failure.retries, count-1);
     }
+}
+
+#[tokio::test]
+async fn quick_code_handles_sse_unavailable_after_first_text_with_one_shared_clock() {
+    // Split a multi-line error across HTTP chunks, including a split CRLF.
+    // The failed draft must be cleared before the permission check or exit.
+    for (elapsed, retry) in [(0, true), (980, false)] {
+        let partial = stream(vec![
+            Ok(flash_event("partial", None).into_bytes()),
+            Ok(b"event: error\r\ndata: {\"error\":\r".to_vec()),
+            Ok(b"\n: heartbeat\r\ndata: {\"code\":503,\"message\":\"private\"}}\r\n\r\n".to_vec()),
+        ]);
+        let mut responses = VecDeque::from([
+            partial,
+            stream(vec![Ok(flash_completed("complete", None).into_bytes())]),
+        ]);
+        let mut timing = TextTiming { quick_code: true, ..Default::default() };
+        let progress = RefCell::new(Vec::new());
+        let result = send_text_with_transport(
+            request(),
+            Provider::GeminiFlash,
+            |text| progress.borrow_mut().push(text.to_owned()),
+            Instant::now() - Duration::from_millis(elapsed),
+            &mut timing,
+            || {
+                assert_eq!(*progress.borrow(), ["partial", ""]);
+                true
+            },
+            |_| std::future::ready(Ok(responses.pop_front().unwrap())),
+        ).await;
+        assert_eq!(timing.attempts[0].http_status, Some(200));
+        assert_eq!(timing.attempts[0].provider_status, Some(503));
+        assert!(timing.attempts[0].first_text_ms.is_some());
+        if retry {
+            let answer = result.unwrap();
+            assert_eq!(answer.retries, 1);
+            assert_eq!(answer.text, "complete");
+            assert_eq!(timing.attempts.len(), 2);
+            assert_eq!(progress.into_inner(), ["partial", "", "complete"]);
+        } else {
+            let failure = result.err().unwrap();
+            assert_eq!(failure.provider_status, Some(503));
+            assert_eq!(failure.retries, 0);
+            assert!(!failure.message.contains("private"));
+            assert_eq!(timing.attempts.len(), 1);
+            assert_eq!(progress.into_inner(), ["partial", ""]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn flash_does_not_accept_a_truncated_or_overlong_answer() {
+    for tail in [
+        String::new(),
+        "data: [DONE]\n\n".into(),
+        "data: {\"candidates\":[{\"finishReason\":\"MAX_TOKENS\"}]}\n\n".into(),
+        flash_completed(&"x".repeat(MAX_REPLY_BYTES), None),
+    ] {
+        let progress = RefCell::new(Vec::new());
+        let mut response = Some(stream(vec![
+            Ok(flash_event("partial", None).into_bytes()),
+            Ok(tail.into_bytes()),
+        ]));
+        let failure = send_text_with_transport(
+            request(),
+            Provider::GeminiFlash,
+            |text| progress.borrow_mut().push(text.to_owned()),
+            Instant::now(),
+            &mut TextTiming::default(),
+            || true,
+            |_| std::future::ready(Ok(response.take().expect("incomplete response retried"))),
+        ).await.err().unwrap();
+        assert_eq!(failure.kind, "incomplete_stream");
+        assert_eq!(failure.retries, 0);
+        assert_eq!(progress.into_inner(), ["partial", ""]);
+    }
+}
+
+#[tokio::test]
+async fn flash_joins_data_fields_and_keeps_ollama_line_based() {
+    let response = stream(vec![
+        Ok(b"\xef\xbb\xbfdata: {\"candidates\":[\r: comment\rdata: {\"content\":{\"parts\":[{\"text\":\"ok\"}]},\r".to_vec()),
+        Ok(b"data: \"finishReason\":\"STOP\"}]}\r\r".to_vec()),
+    ]);
+    let answer = read_text_response(response, Provider::GeminiFlash, |_| {}, Instant::now()).await.unwrap();
+    assert_eq!(answer.text, "ok");
+    assert_eq!(answer.finish.as_deref(), Some("STOP"));
+    let ollama = stream(vec![Ok(
+        b"{\"message\":{\"content\":\"a\"}}\n{\"message\":{\"content\":\"b\"},\"done\":true}".to_vec()
+    )]);
+    let result = read_text_response(ollama, Provider::Ollama, |_| {}, Instant::now()).await.unwrap();
+    assert_eq!(result.text, "ab");
+    assert_eq!(result.finish.as_deref(), Some("stop"));
+}
+
+#[test]
+fn quick_code_replays_the_41_public_field_attempts_on_a_manual_clock() {
+    // The diagnostic CSV lists the 29 resumed questions. The earlier 429
+    // belongs to a different build. Both files report times from wb_ask.
+    let diagnostic = include_str!("../../../../docs/diagnostico-gemini-0.1.52.csv");
+    let results = include_str!("../../../../docs/gemini-field-0.1.52.csv");
+    let mut attempts = 0;
+    let mut unavailable = 0;
+    let mut questions = 0;
+    let mut bounds = [0, 0];
+    let mut completed = [0, 0];
+    for line in diagnostic.lines().filter(|row| row.starts_with("field,")) {
+        let case = line.split(',').nth(2).unwrap();
+        let last_ms = line.rsplit(',').next().unwrap().parse::<u64>().unwrap();
+        let row = results.lines().find(|r| r.split(',').nth(4) == Some(case)).unwrap();
+        // These fields are outside the quoted, comma-containing grading text.
+        let end_ms = row.split(',').nth(10).unwrap().parse::<u64>().unwrap();
+        let statuses: Vec<u16> = row.rsplit(',').nth(2).unwrap().split_whitespace()
+            .map(|code| code.parse().unwrap()).collect();
+        let retries = row.split(',').nth(14).unwrap().parse::<usize>().unwrap();
+        assert_eq!(statuses.len(), retries + 1);
+        assert!(last_ms <= end_ms && retries <= 2);
+        assert!(statuses[..retries].iter().all(|&s| s == 503));
+        assert!(matches!(statuses[retries], 200 | 503));
+        questions += 1;
+        attempts += statuses.len();
+        unavailable += statuses.iter().filter(|&&s| s == 503).count();
+
+        // The last start is known. When there were three attempts the
+        // intermediate timestamp is absent. Bound it by the earliest possible
+        // backoff and the last start minus the next backoff. Neither bound
+        // claims an observed time. Quick code never sends a third request.
+        let last = Duration::from_millis(last_ms);
+        let clocks = if retries == 2 {
+            [last - FLASH_RETRY_DELAYS[1], FLASH_RETRY_DELAYS[0]]
+        } else {
+            [last, last]
+        };
+        for (scenario, now) in clocks.into_iter().enumerate() {
+            let retry = retries > 0 && code_retry_fits(now, Duration::ZERO);
+            bounds[scenario] += 1 + usize::from(retry);
+            completed[scenario] += usize::from(statuses[usize::from(retry)] == 200);
+        }
+    }
+    assert_eq!((questions, attempts, unavailable), (29, 41, 13));
+    assert_eq!(bounds, [29, 34]);
+    assert_eq!(completed, [22, 22]);
 }

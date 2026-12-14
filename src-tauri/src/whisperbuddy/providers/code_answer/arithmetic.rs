@@ -228,45 +228,97 @@ pub(super) fn add_examples(evidence: &mut Value) {
     }
 }
 
-// Inspect only explicit assertions, not a quoted condition (which may be
-// false by design), free text, an assignment or an example of a future rule.
+fn scalar_label(s: &str) -> Option<Scalar> {
+    match s.trim() {
+        "true" | "verdadero" => Some(Scalar::Bool(true)),
+        "false" | "falso" => Some(Scalar::Bool(false)),
+        rhs => integer(rhs).map(Scalar::Int),
+    }
+}
+
+// Only compare a known expression with a result of the same type. Arrows are
+// often input/output pairs, state transitions or before/after examples.
 fn false_equation(s: &str, refs: &[usize], sources: &[Value]) -> bool {
-    let Some((left, right)) = s
-        .split_once(" = ")
-        .or_else(|| s.split_once(" → "))
-        .or_else(|| s.split_once(" => "))
+    let Some((left, right)) = s.split_once(" = ") else {
+        return false;
+    };
+    let Some(expected) = scalar_label(right) else {
+        return false;
+    };
+    let differs = |value| match (value, expected) {
+        (Scalar::Bool(a), Scalar::Bool(b)) => a != b,
+        (Scalar::Int(a), Scalar::Int(b)) => a != b,
+        _ => false,
+    };
+    // A bare pair of literals can be a key/value association or a predicate.
+    if scalar_label(left).is_some() {
+        return false;
+    }
+    if let Some(value) = eval(left, None) {
+        return differs(value);
+    }
+    let Some((name, input)) = left
+        .trim()
+        .strip_suffix(')')
+        .and_then(|s| s.split_once('('))
     else {
         return false;
     };
-    let expected = match right.trim() {
-        "true" | "verdadero" => "true".into(),
-        "false" | "falso" => "false".into(),
-        rhs => match integer(rhs) {
-            Some(n) => n.to_string(),
-            None => return false,
-        },
+    let Some(arg) = integer(input) else {
+        return false;
     };
-    if let Some(value) = eval(left, None) {
-        return value.label() != expected;
-    }
-    let call = left.split_whitespace().collect::<String>();
+    let call = format!("{}({arg})", name.trim());
     refs.iter()
-        .filter_map(|n| sources.get(n - 1))
+        .filter_map(|n| sources.get(n.checked_sub(1)?))
         .filter_map(|s| s["checked_examples"].as_array())
         .flatten()
-        .any(|ex| ex["call"] == call && ex["result"] != expected)
+        .filter(|ex| ex["call"] == call)
+        .filter_map(|ex| scalar_label(ex["result"].as_str()?))
+        .any(differs)
+}
+
+// Backticks delimit code, not an assertion. A counterexample or a negated
+// equation can contain the very same code as an asserted result. Inspect
+// standalone calculations and unambiguous result labels, never prose fragments.
+fn assertion(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let line = line.strip_suffix('.').unwrap_or(line).trim_end();
+    if let Some((intro, rest)) = line.split_once('`') {
+        let label = intro
+            .trim_end()
+            .trim_end_matches(':')
+            .trim_end()
+            .to_lowercase();
+        if !matches!(
+            label.as_str(),
+            "" | "ahora"
+                | "hoy"
+                | "actualmente"
+                | "resultado"
+                | "salida"
+                | "now"
+                | "today"
+                | "currently"
+                | "result"
+                | "output"
+        ) {
+            return None;
+        }
+        let code = rest.strip_suffix('`')?;
+        return (!code.contains('`')).then_some(code);
+    }
+    Some(line)
 }
 
 pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bool {
-    text.lines().any(|line| {
-        let line = line.trim().trim_end_matches('.');
-        false_equation(line, refs, sources)
-            || line
-                .split('`')
-                .skip(1)
-                .step_by(2)
-                .any(|code| false_equation(code, refs, sources))
-    })
+    // Don't detach a multiline example from a qualifying lead-in or verdict.
+    let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    if !lines.clone().all(|line| line.contains(" = ")) {
+        return false;
+    }
+    lines
+        .filter_map(assertion)
+        .any(|s| false_equation(s, refs, sources))
 }
 
 #[cfg(test)]
@@ -298,6 +350,42 @@ mod tests {
         }
     }
     #[test]
+    fn transformations_predicates_and_counterexamples_are_not_assertions() {
+        for text in [
+            "12 → 0",
+            "`3 => 6`",
+            "2 + 3 → 9",
+            "3 = 6",
+            "1 + 1 = true",
+            "2 > 3 = 0",
+            "1 + 2 = 3 = 4",
+            "Es falso que `1 + 1 = 3`.",
+            "`1 + 1 = 3` is incorrect.",
+            "Si `1 + 1 = 3`, falla la prueba.",
+            "Don't return `2 * 3 = 7`.",
+            "Counterexample:\n`2 + 2 = 5`",
+            "`2 + 2 = 5`\nes incorrecto.",
+            "La condición `3 = 6` resulta falsa.",
+            "x = 5",
+        ] {
+            assert!(!contradiction(text, &[], &[]), "{text}");
+        }
+    }
+
+    #[test]
+    fn affirmative_equations_still_detect_wrong_results() {
+        for text in [
+            "2 + 2 = 5",
+            "Resultado: `3 + 6 = 8`.",
+            "Currently `3 > 2 = false`.",
+            "4 + 2 = 6\n`4 * 3 = 11`",
+            "`-2 > 0 = verdadero`",
+        ] {
+            assert!(contradiction(text, &[], &[]), "{text}");
+        }
+    }
+
+    #[test]
     fn restricted_calls_and_false_equations() {
         let mut e = json!({"question":"fee(12) fee(13) otherfee(1) fee(a) x.fee(7)","sources":[
             {"kind":"git","text":"export function fee(n: number) { return n > 12 ? 4 : 0; }","file":{"path":"a.ts"}},
@@ -309,6 +397,17 @@ mod tests {
             json!([{"call":"fee(12)","result":"0"},{"call":"fee(13)","result":"4"}])
         );
         assert!(contradiction("Ahora `fee(12) = 4`.", &[1], sources));
+        assert!(contradiction("Now `fee( 12 ) = 4`.", &[1], sources));
+        for text in [
+            "Ahora no se cumple `fee(12) = 4`.",
+            "We must avoid `fee(12) = 4`.",
+            "`fee(12) = 4` would be the intended change.",
+            "`fee(12) → 4`",
+            "fee(1 2) = 4",
+            "f ee(12) = 4",
+        ] {
+            assert!(!contradiction(text, &[1], sources), "{text}");
+        }
         assert!(contradiction("`50 > 50 = true`", &[], sources));
         assert!(!contradiction(
             "`50 > 50` es falso. `50 + 5 = 55`",

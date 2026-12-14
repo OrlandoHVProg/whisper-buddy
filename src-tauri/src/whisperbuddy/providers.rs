@@ -2093,6 +2093,11 @@ struct TextFailure {
 }
 
 impl TextFailure {
+    fn incomplete() -> Self {
+        Self::new(tr("Gemini no terminó la respuesta. Vuelve a pedirla.", "Gemini did not finish the answer. Ask again."),
+            "incomplete_stream", 0)
+    }
+
     fn new(message: impl Into<String>, kind: &'static str, retries: usize) -> Self {
         Self { message: message.into(), kind, http_status: None, provider_status: None, retries }
     }
@@ -2233,6 +2238,11 @@ where
                 attempt.first_text_ms.get_or_insert_with(|| start.elapsed().as_millis() as u64);
                 notify(text);
             }, start).await {
+                // A summary may reuse complete JSON at the token limit. A
+                // conversational answer must have its own normal terminator.
+                Ok(generated) if provider == Provider::GeminiFlash && generated.finish.as_deref() != Some("STOP") => {
+                    TextFailure::incomplete()
+                }
                 Ok(mut generated) => {
                     generated.retries = retries;
                     return Ok(generated);
@@ -2245,7 +2255,9 @@ where
         };
         failure.retries = retries;
         attempt.provider_status = failure.provider_status;
-        if failure.kind == "content_blocked" && attempt.first_text_ms.is_some() {
+        // A failed attempt can leave a provisional draft on screen even
+        // when there is no budget or authorization for another request.
+        if provider == Provider::GeminiFlash && attempt.first_text_ms.is_some() {
             notify("");
         }
         let Some((next, delay)) = replay.and_then(|next| {
@@ -2265,10 +2277,6 @@ where
         if quick && !code_retry_fits(start.elapsed(), Duration::ZERO) {
             return Err(failure);
         }
-        // Progress carries the whole draft. Clear any partial text before replaying.
-        if attempt.first_text_ms.is_some() {
-            notify("");
-        }
         request = next;
         retries += 1;
     }
@@ -2287,40 +2295,77 @@ async fn read_text_response(
     let mut stream = response.bytes_stream();
     let mut pending = Vec::new();
     let mut generated = Generation::default();
+    let sse = provider == Provider::GeminiFlash;
+    let mut after_cr = false;
+    let mut event = String::new();
+    let mut first_line = true;
+    const MAX_EVENT_BYTES: usize = 2_000_000;
+    let mut consume = |line: &[u8]| -> Result<(), TextFailure> {
+        if !sse {
+            return read_text_record(&mut generated, &String::from_utf8_lossy(line), provider, &mut notify, start);
+        }
+        let line = std::str::from_utf8(line)
+            .map_err(|_| TextFailure::new(tr("Respuesta del proveedor no válida", "Invalid provider response"), "stream", 0))?;
+        let line = if std::mem::take(&mut first_line) {
+            line.strip_prefix('\u{feff}').unwrap_or(line)
+        } else {
+            line
+        };
+        // A blank line dispatches an SSE event. Several data fields can
+        // encode one JSON value, with comments or metadata between them.
+        if line.is_empty() {
+            read_text_record(&mut generated, &event, provider, &mut notify, start)?;
+            event.clear();
+        } else if let Some(data) = line.strip_prefix("data:").or_else(|| (line == "data").then_some("")) {
+            let data = data.strip_prefix(' ').unwrap_or(data);
+            if event.len() + data.len() + 1 > MAX_EVENT_BYTES {
+                return Err(TextFailure::new(tr("Respuesta demasiado grande", "Response too large"), "stream", 0));
+            }
+            event.push_str(data);
+            event.push('\n');
+        }
+        Ok(())
+    };
     while let Some(chunk) = stream.next().await {
         pending.extend_from_slice(&chunk.map_err(|_| TextFailure::new(tr("Se cortó la conexión con el proveedor", "The connection to the provider was interrupted"), "stream", 0))?);
-        if pending.len() > 2_000_000 {
+        if pending.len() > MAX_EVENT_BYTES {
             return Err(TextFailure::new("Respuesta demasiado grande", "stream", 0));
         }
         let mut read = 0;
-        while let Some(end) = pending[read..].iter().position(|&byte| byte == b'\n') {
+        while let Some(end) = pending[read..].iter().position(|&byte| byte == b'\n' || (sse && byte == b'\r')) {
             let line = &pending[read..read + end];
             read += end + 1;
-            read_text_line(&mut generated, line, provider, &mut notify, start)?;
+            let cr = pending[read - 1] == b'\r';
+            if !(after_cr && !cr && line.is_empty()) {
+                consume(line)?;
+            }
+            after_cr = cr;
         }
         pending.drain(..read);
     }
     if !pending.is_empty() {
-        read_text_line(&mut generated, &pending, provider, &mut notify, start)?;
+        consume(&pending)?;
+    }
+    if sse {
+        // A final data line may end right at EOF. Inspect it for an error
+        // before deciding whether the stream completed.
+        consume(b"")?;
+        if generated.finish.is_none() {
+            return Err(TextFailure::incomplete());
+        }
     }
     Ok(generated)
 }
 
-fn read_text_line(
+fn read_text_record(
     generated: &mut Generation,
-    line: &[u8],
+    record: &str,
     provider: Provider,
     notify: &mut impl FnMut(&str),
     start: Instant,
 ) -> Result<(), TextFailure> {
-    let line = String::from_utf8_lossy(line);
-    let line = line.trim();
-    let data = if provider == Provider::Ollama {
-        Some(line)
-    } else {
-        line.strip_prefix("data:").map(str::trim)
-    };
-    if let Some(data) = data.filter(|line| !line.is_empty() && *line != "[DONE]") {
+    let data = record.trim();
+    if !data.is_empty() && data != "[DONE]" {
         let value: Value = serde_json::from_str(data)
             .map_err(|_| TextFailure::new(tr("Respuesta del proveedor no válida", "Invalid provider response"), "stream", 0))?;
         if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
@@ -2335,7 +2380,7 @@ fn read_text_line(
                 return Err(TextFailure::new(tr("El filtro de Gemini bloqueó esta respuesta.", "Gemini's filter blocked this response."), "content_blocked", 0));
             }
         }
-        record_text_value(generated, &value, provider, notify, start);
+        record_text_value(generated, &value, provider, notify, start)?;
     }
     Ok(())
 }
@@ -2346,8 +2391,15 @@ fn record_text_value(
     provider: Provider,
     notify: &mut impl FnMut(&str),
     start: Instant,
-) {
+) -> Result<(), TextFailure> {
     let (text, usage) = response_value(value, provider);
+    // push() is shared with other providers and drops oversized pieces.
+    // A later STOP cannot turn that partial Flash result into a success.
+    if provider == Provider::GeminiFlash && !text.is_empty()
+        && (generated.finish.is_some() || generated.text.len() + text.len() > MAX_REPLY_BYTES)
+    {
+        return Err(TextFailure::incomplete());
+    }
     if provider == Provider::GeminiFlash && generated.model_version.is_none() {
         generated.model_version = value.get("modelVersion").and_then(Value::as_str)
             .filter(|s| s.starts_with("gemini-") && s.len() <= 100
@@ -2368,6 +2420,7 @@ fn record_text_value(
         generated.finish = Some(finish.into());
     }
     push(generated, &text, notify, start);
+    Ok(())
 }
 
 async fn stream_live(
@@ -2847,7 +2900,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":12,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":13,"structuredCode":structured_code,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
