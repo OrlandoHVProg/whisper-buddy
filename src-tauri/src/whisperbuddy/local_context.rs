@@ -1929,7 +1929,21 @@ fn graph_direction(query: &str) -> Option<(graphify::Direction, usize)> {
         && !["stack trace", "trace id", "request id", " span", "service", " request", " path"]
             .iter().any(|cue| query.contains(cue));
 
-    if ["quién llama", "quien llama", "quiénes llaman", "quien invoca", "quién invoca", "quién usa", "quien usa", "who calls", "callers", "called by"]
+    // Match graph vocabulary as words. A caller in a proposed edit, an
+    // invoice amount ("importe") or an identifier such as "callbackFlow"
+    // should not switch off the extra evidence slots for a manual question.
+    let structural = query.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| {
+        matches!(word,
+            "arquitectura" | "architecture" | "flujo" | "flujos" | "flow" | "flows" |
+            "recorrido" | "recorridos" | "llama" | "llaman" | "llamada" | "llamadas" |
+            "llamar" | "llamando" | "llamado" | "llamados" | "importar" | "importado" |
+            "calls" | "import" | "imports" | "importa" | "importan" | "imported" |
+            "importación" | "importacion" | "importaciones" | "importing" | "dependency" | "dependencies" |
+            "dependencia" | "dependencias" | "depends" | "depende" | "dependen")
+            || word.starts_with("interact")
+    });
+
+    if ["quién llama", "quien llama", "quiénes llaman", "quien invoca", "quién invoca", "quién usa", "quien usa", "who calls", "callers", "called by", "llamadores de", "es el llamador de"]
         .iter().any(|phrase| query.contains(phrase))
     {
         Some((Direction::Incoming, 1))
@@ -1942,8 +1956,7 @@ fn graph_direction(query: &str) -> Option<(graphify::Direction, usize)> {
     {
         Some((Direction::Outgoing, 2))
     } else if (query.contains("trace") && !concrete_trace)
-        || ["arquitectura", "architecture", "flujo", "flow", "recorrido", "interact", "import", "llama", " calls", "call graph", "dependen"]
-        .iter().any(|phrase| query.contains(phrase))
+        || structural || query.contains("call graph")
     {
         Some((Direction::Both, 2))
     } else {

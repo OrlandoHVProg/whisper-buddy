@@ -2785,6 +2785,25 @@ fn tracing_values_preserves_code_search_and_explicit_graph_requests() {
 
 #[test]
 fn manual_search_preserves_symbol_and_graph_queries() {
+    for question in [
+        "¿Cómo ajustarías el llamador de tarifa para convertir las unidades?",
+        "Verifica el importe para dos cajas en el cálculo de tarifa.",
+        "Check callbackFlow with a negative input.",
+        "What is important when adjusting this formula?",
+    ] {
+        assert!(!requests_graph(question), "{question}");
+    }
+    for question in [
+        "¿Qué funciones llaman al agregador?",
+        "Lista los llamadores de calcularPrecio.",
+        "¿Cuál es el llamador de calcularPrecio?",
+        "¿Cuáles son las dependencias de tarifa?",
+        "Show the flow of a request.",
+        "How does the parser interact with the reader?",
+        "Which files import this function?",
+    ] {
+        assert!(requests_graph(question), "{question}");
+    }
     assert!(!manual_enabled("retryInvoice"));
     assert!(!manual_enabled("src/invoices.ts"));
     assert!(!manual_enabled("Who calls retryInvoice?"));
@@ -2829,15 +2848,21 @@ async fn named_question_follows_a_helper_before_merging_with_notes() {
         );
     }
     add(&index, Kind::Obsidian, fixture.0.join("notes"), scope, true);
-    let hits = memory::pilot_meeting_hits(&index, meeting("manual"), query, true, 8).await;
-    assert!(hits.len() <= 8);
-    assert!(hits.iter().any(|h| h.kind == Kind::Obsidian));
-    assert!(hits.iter().any(|h| h.text.contains("return roundUp")));
-    let definition = hits.iter().find(|h| h.text.contains("Math.ceil")).unwrap();
-    assert!(hits.iter().all(|h| !h.text.contains("return 99")));
-    let citation = index.resolve(meeting("manual"), &definition.id).unwrap();
-    assert!(!citation.changed);
-    assert_eq!(citation.hit.text, definition.text);
+    for question in [
+        query,
+        "¿Qué importe da shippingFee para dos paquetes express si cambio solo el llamador?",
+    ] {
+        assert!(manual_enabled(question), "{question}");
+        let hits = memory::pilot_meeting_hits(&index, meeting("manual"), question, true, 8).await;
+        assert!(hits.len() <= 8);
+        assert!(hits.iter().any(|h| h.kind == Kind::Obsidian));
+        assert!(hits.iter().any(|h| h.text.contains("return roundUp")));
+        let definition = hits.iter().find(|h| h.text.contains("Math.ceil")).unwrap();
+        assert!(hits.iter().all(|h| !h.text.contains("return 99")));
+        let citation = index.resolve(meeting("manual"), &definition.id).unwrap();
+        assert!(!citation.changed);
+        assert_eq!(citation.hit.text, definition.text);
+    }
 }
 
 #[tokio::test]
