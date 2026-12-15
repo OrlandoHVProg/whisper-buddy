@@ -1,5 +1,19 @@
 # Cambios de WhisperBuddy
 
+## [0.1.68](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.68) · 2026-12-15
+
+[Resultados y límites](docs/validacion-mac-0.1.68.md) · [English release report](docs/validacion-mac-0.1.68.en.md) · [Comparar con la 0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.52...v0.1.68)
+
+Esta versión de [WhisperDev](https://whisperdev.es/#whisperbuddy) reúne los cambios de las compilaciones locales 0.1.53 a 0.1.67 y las correcciones de la 0.1.68.
+
+- **Fuentes.** La búsqueda bilingüe sigue funciones importadas y conserva tanto la implementación como los requisitos de las notas autorizadas. Distingue entre explicar código, proponer un cambio, decidir una arquitectura y medir un resultado.
+- **Respuestas.** Los párrafos, listas, citas y bloques de código se conservan al leer la respuesta. Puedes copiar un bloque completo. La ventana integra los botones de cerrar, minimizar y ampliar. Reintentar y cambiar de proveedor tienen controles separados.
+- **Fiabilidad.** Flash distingue los errores 503 iniciales de los recibidos durante la respuesta. Se limitan los reintentos y se conserva la espera del proveedor. Las mediciones separan la búsqueda local, la llegada del primer texto y el guardado final.
+- **Ejemplos de ingeniería.** Se admiten grupos de ejemplos con entradas distintas y referencias a una regla que ya figura en la respuesta. El cálculo local detecta contradicciones verificables y recupera resultados actuales cuando una función llama a otra en expresiones compatibles.
+- **Actualización.** Termina la captura antes de actualizar desde la biblioteca de la edición comunitaria 0.1.50 o 0.1.52. [Instalación manual y paquetes con firma propia](docs/whisperbuddy.md#actualizar-whisperbuddy).
+
+En la comparación de 65 consultas, la búsqueda corregida cubrió las 65 frente a las 60 de la 0.1.52. En el último ensayo con Gemini fallaron 15 de 30 solicitudes por indisponibilidad. Queda por medir el rendimiento en vivo de la 0.1.68 con preguntas inéditas.
+
 ## [0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.52) · 2026-12-14
 
 [Pruebas, resultados y límites](docs/validacion-mac-0.1.52.md) · [English notes and results](docs/validacion-mac-0.1.52.en.md)

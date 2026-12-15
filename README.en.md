@@ -4,7 +4,7 @@
 
 **[WhisperDev](https://whisperdev.es/#whisperbuddy)** builds this open-source meeting and interview assistant for Apple Silicon Macs. Transcribe the microphone and system audio separately in English and Spanish. Ask a question during a call and open the citation to check what was agreed, review a PDF page or read the original line of code.
 
-[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.52) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
+[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.68](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.68) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
 
 ![A sample meeting with the live transcript alongside an answer citing the agreed 30 days and a pending proposal for 90](docs/media/whisperbuddy-live.webp)
 
@@ -18,17 +18,19 @@
 
 Transcription runs on your Mac. For AI answers, choose a local model through Ollama or configure Gemini with your own key. You control which sources may send excerpts to Gemini. Gemini Live requires separate permission for audio. [Data and permissions](docs/whisperbuddy.en.md#answer-providers-and-permissions) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
 
-## What's new in 0.1.52
+## What's new in 0.1.68
 
-If you're upgrading from 0.1.50, you can now attach PDFs at either setup step and see which file each permission applies to, even when the names match. In the floating window, you can retry each audio track separately. The transcript and reply still get equal space.
+Ask what a function returns and how to fix it. WhisperBuddy follows calls to helpers, checks the code against your notes and separates the current result from the proposed change. Open the cited lines or copy individual code blocks. Architecture questions can get a plain-language answer.
 
-Local bilingual search checks amounts, units and time periods for each project. On 60 previously unseen comparisons across text PDFs, it found both citations in 59 cases, up from 49 in the 0.1.51 test build. **Open the cited page to confirm the detail.** Search also returned passages more often when the requested information was missing, both in text PDFs and in scans. [PDF search results and limits](docs/validacion-mac-0.1.52.en.md) · [Previous test build](docs/validacion-mac-0.1.51.en.md)
+The window has integrated controls. The floating panel separates the retry and switch-provider actions. Replies keep their paragraphs, lists and examples.
+
+In a local comparison of 65 questions, corrected search supplied all required sources in all 65 cases, up from 60 in 0.1.52. Gemini accuracy and latency are measured separately. [Test results and limits](docs/validacion-mac-0.1.68.en.md) · [PDF search](docs/validacion-mac-0.1.52.en.md) · [Changelog](CHANGELOG.md)
 
 ## Updating WhisperBuddy
 
 Finish any active capture before updating. [Update guide](docs/whisperbuddy.en.md#update-whisperbuddy)
 
-- **Community build 0.1.50.** Open the app and choose **Review update** in the library, then **Install and restart**. The app verifies the package signature. Use **Settings → Updates** to check manually or turn off startup checks.
+- **Community build 0.1.50 and 0.1.52.** Open the app and choose **Review update** in the library, then **Install and restart**. The app verifies the package signature. Use **Settings → Updates** to check manually or turn off startup checks.
 - **0.1.48 or earlier.** Back up your data, quit the app and install the new DMG once. Refresh linked repositories to include the new search terms.
 - **Older scans.** If the only text extracted from a PDF was the page number, attach the original again so OCR can check for text near the margins.
 
