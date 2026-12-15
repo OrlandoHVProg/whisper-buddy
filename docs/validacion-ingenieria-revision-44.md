@@ -77,3 +77,39 @@ La revisión 47 (`894d678`) limita la instrucción sobre tasas a su significado 
 La 47 pasó las 584 pruebas de biblioteca ejecutadas, las dos auditorías explícitas y la comprobación de las 2.466 referencias en 810 casos. Se compiló la aplicación normal y se verificó la firma local. Los ejercicios de la 46 no se repitieron con el proveedor. La 47 carece de puntuación en vivo.
 
 El próximo ensayo debe comparar en desarrollo los mismos problemas alternando el orden por bloques pequeños, con revisión de pérdidas por pregunta. Antes de validar se debe fijar una única candidata. Se mantienen los fallos de servicio en el denominador y la exigencia de dos series inéditas consecutivas. Si la disponibilidad del proveedor vuelve a caer, se conservará el registro de lo ya enviado para evitar reintentos o sustituciones.
+
+## Auditoría de pérdidas entre revisiones
+
+La revisión 44 es la referencia de rendimiento observado en las series exclusivas de ingeniería. Es la que más aciertos conjuntos obtuvo en una serie. Se desconoce cómo habrían contestado la 44 y la 46 a las mismas 60 preguntas en las mismas condiciones. La 47 sigue como candidata local.
+
+### Comparación de las mismas preguntas en vivo
+
+En las 12 parejas de desarrollo de la 44 y la 45 se conservaron el enunciado, los archivos y la rúbrica. Se comparó cada cuerpo de solicitud como JSON. En diez parejas solo cambiaron las instrucciones del sistema. En P10 cambiaron también los contenidos y la configuración al pasar de lectura a solución. En P07 el cuerpo enviado fue idéntico.
+
+| Condición | Aciertos conservados | Ganancias de la 45 | Pérdidas de la 45 |
+| --- | ---: | --- | --- |
+| Correcta con citas | 7 | P01, P10, P12 | P07 |
+| Correcta con citas en menos de 5 s | 4 | P01, P05, P10, P12 | P02, P07, P08 |
+
+P02 pasó de 4.695 a 5.259 ms y P08 de 3.283 a 5.718 ms. Ambas conservaron el contenido correcto. P05 hizo el recorrido inverso, de 5.279 a 2.813 ms. P07 omitió explicar la implementación actual en la segunda respuesta. Como el cuerpo de P07 era el mismo, atribuir esa pérdida a un cambio de instrucciones carecería de fundamento. El piloto se ejecutó por versión, en momentos distintos. El aumento de 7 a 8 aciertos conjuntos no acredita ausencia de regresiones.
+
+### Reproducción sin red
+
+Se compilaron por separado los lectores de las revisiones 44 a 47. Los cuatro procesaron los mismos 118 textos completos de Gemini de la ruta de implementación con la misma pregunta y los mismos pasajes enviados originalmente. Se recalcularon las ayudas locales y se comparó el texto final retirando el prefijo interno de propuesta. De los 144 intentos quedaron fuera 14 errores HTTP y 12 respuestas de otras rutas. El control incluye los dos intentos de desarrollo cuando pertenecen a la ruta de implementación. No representa 118 preguntas inéditas.
+
+| Lector | Respuestas admitidas | Correctas originales con texto conservado | Recuperadas respecto al lector anterior |
+| --- | ---: | ---: | --- |
+| 44 | 110/118 | 98/98 | Referencia |
+| 45 | 111/118 | 98/98 | U29 |
+| 46 | 113/118 | 98/98 | D06 y D27 |
+| 47 | 113/118 | 98/98 | Ninguna |
+
+[Resultado de cada lectura](comparacion-lectores-44-47.csv) · [Calificación original y tiempos](validacion-ingenieria-revision-44.csv)
+
+Las 110 salidas que admitía el lector de la 44 conservaron su texto en las otras revisiones, incluidas las 12 que habían fallado en contenido o atribución. Los lectores de la 46 y la 47 produjeron resultados idénticos en los 118 casos. Los tres casos recuperados prueban mejoras concretas de formato. Este control no vuelve a ejecutar la recuperación de fuentes ni demuestra cómo respondería el modelo a una nueva petición. Se mantienen los resultados en vivo originales.
+
+### Criterio para consolidar cambios
+
+La referencia de generación y la referencia de lectura pueden ser distintas. Para estudiar una modificación de instrucciones hay que mantener el lector fijo, conservar las preguntas de desarrollo y alternar el orden de las variantes. El informe debe identificar las pérdidas y ganancias por caso en contenido, citas, tiempo y selección de ruta. Se debe distinguir la variación con una solicitud idéntica de los casos donde cambió la petición. La confirmación sigue requiriendo dos series nuevas con el mismo ejecutable. Las parejas de diagnóstico no se suman a esa confirmación.
+
+El [control histórico](validacion-gemini-7e489c6.md) ya documenta la recuperación de las instrucciones de ingeniería y del razonamiento medio para diseño. De los diez aciertos históricos de ingeniería seleccionados de la rama 0.1.50, nueve conservaron calidad y citas, y solo dos conservaron también el plazo en aquel control. La [evaluación de la 0.1.59](validacion-gemini-atlas-0.1.59.md) utilizó otro modelo. Ninguna de las dos permite deducir la velocidad de la candidata actual.
