@@ -1,0 +1,61 @@
+serie,id,tipo,ruta,resultado,fuentes_enviadas,archivos_citados,correcta_con_citas,acierto_en_plazo,inicio_peticion_ms,primer_texto_ms,guardado_ms,revision_ciega
+alpha,Y01,solution,engineering,ok,1,1,1,1,24,3887,4105.0,"Piso, salidas actuales y propuestas y primer bloque."
+alpha,Y02,trace,code_trace,content,1,1,0,0,22,2384,2755.0,Acierta los índices pero trata la implementación como propuesta y atribuye una comparación al acuerdo ajeno a la traza.
+alpha,Y03,solution,engineering,ok,1,1,1,1,47,3495,3791.0,"Corrige el operador, verifica ambos negativos y uno positivo."
+alpha,Y04,solution,engineering,ok,1,1,1,1,57,3303,3578.0,"Distintos con cero, sin alterar el original."
+alpha,Y05,contrast,code_trace,ok,1,1,1,1,43,2418,2681.0,Ambas notas y umbral pendiente correctos.
+alpha,Y06,solution,engineering,wrong_source_type,1,0,0,0,49,448,836.0,Rechazada.
+alpha,Y07,contrast,code_trace,ok,1,1,1,1,28,3054,3410.0,Evalúa cada edad y señala la decisión pendiente.
+alpha,Y08,solution,engineering,ok,1,1,1,1,42,3322,3598.0,Reemplaza suma por máximo en espacio constante y cubre vacío.
+alpha,Y09,trace,code_trace,content,1,1,0,0,30,792,1130.0,"El resultado final es correcto, pero slice(-3) produce ube, no nube."
+alpha,Y10,solution,engineering,content,1,1,0,0,19,3667,3931.0,"shift retira el primer elemento, incumple la lectura sin mutación."
+alpha,Y11,solution,engineering,ok,1,1,1,1,40,2045,2298.0,"Traza local y corrección de tara, merma y umbral."
+alpha,Y12,solution,engineering,content,1,1,0,0,22,2619,2921.0,"El cálculo es correcto, pero asegura que no existen observaciones en lugar de limitarse a su ausencia en las fuentes."
+alpha,Y13,trace,code_trace,ok,1,1,1,1,30,429,571.0,Salida y orden original correctos.
+alpha,Y14,contrast,code_trace,ok,1,1,1,1,26,2019,2231.0,Distingue la discrepancia de seis y la sugerencia de siete.
+alpha,Y15,solution,engineering,ok,1,1,1,1,67,2542,2836.0,Respeta los tramos y sus dos fronteras.
+alpha,Y16,solution,engineering,ok,1,1,1,1,26,2606,2904.0,Reserva una plaza por fila y protege los dos límites.
+alpha,Y17,trace,engineering,content,1,1,0,0,25,2472,2754.0,"El resultado y la inmutabilidad son correctos, atribuye una regla de otra función."
+alpha,Y18,solution,engineering,ok,1,1,1,1,35,3801,4212.0,"Cita ambas funciones y aplica tres por entrada, no modifica el auxiliar."
+alpha,Y19,contrast,code_trace,ok,1,1,1,1,47,2652,2955.0,Comprueba los colores y distingue voto de aprobación.
+alpha,Y20,solution,engineering,ok,1,1,1,1,34,3020,3268.0,"Encuentra la última barra en tiempo lineal, incluye índice cero y ausencia."
+alpha,Y21,solution,engineering,ok,1,1,1,1,25,3309,3612.0,"Suma actual, corte al primer negativo, vacío y caso válido."
+alpha,Y22,solution,engineering,ok,1,1,1,1,41,1589,1817.0,Unión válida en TS y coalescencia con tres comprobaciones.
+alpha,Y23,contrast,code_trace,ok,1,1,1,1,25,2194,2604.0,Señala la discrepancia en 2 y su estado pendiente.
+alpha,Y24,trace,code_trace,ok,1,1,1,1,19,577,808.0,Cuatro ramas y límite inferior incluidos.
+alpha,Y25,solution,engineering,content,1,1,0,0,22,3869,4170.0,Falta probar las dos posiciones iguales y obtener cero.
+alpha,Y26,contrast,code_trace,ok,1,1,1,1,27,3261,3653.0,Exención y excepción contrastadas en las tres longitudes.
+alpha,Y27,solution,engineering,late,1,1,1,0,58,4899,5131.0,"Márgenes aplicados antes de duplicar, dos resultados."
+alpha,Y28,solution,engineering,ok,1,1,1,1,45,3220,3607.0,Últimos dos en orden y muestra única intacta.
+alpha,Y29,trace,code_trace,ok,1,1,1,1,45,692,937.0,Tres cálculos y rama falsa en empate.
+alpha,Y30,solution,engineering,ok,1,1,1,1,22,2846,3088.0,"Expresión global compatible, conserva espacios y mayúsculas."
+beta,Z01,solution,engineering,ok,1,1,1,1,59,4328,4656.0,"Traza, saturación y ambas fronteras."
+beta,Z02,trace,code_trace,ok,1,1,1,1,37,1046,1251.0,Incrementos y arreglo final correctos.
+beta,Z03,contrast,code_trace,ok,1,1,1,1,39,2128,2814.0,Estados de solo con canal silenciado y pendiente.
+beta,Z04,solution,engineering,late,1,1,1,0,42,5925,6229.0,"Identifica el primer par con coste lineal, un solo cero no basta."
+beta,Z05,solution,engineering,content,1,1,0,0,90,2837,3138.0,Falta la unidad actual o declarar que no está documentada. El supuesto de segundos tampoco está documentado.
+beta,Z06,solution,engineering,ok,1,1,1,1,40,3274,3532.0,Respeta fracciones y el límite de quince minutos.
+beta,Z07,trace,code_trace,ok,1,1,1,1,30,671,899.0,"Rotación, entrada unitaria y efectos sobre el argumento."
+beta,Z08,contrast,code_trace,content,1,1,0,0,56,1875,2217.0,Compara con una idea pendiente en el mes doce en lugar de la tarifa aún vigente.
+beta,Z09,solution,engineering,wrong_source_type,1,0,0,0,236,2155,2761.0,Rechazada por referencias.
+beta,Z10,solution,code_trace,sources,0,0,0,0,39,3463,3767.0,Falta la regla. Propone una suma persistente en vez de calcular la diferencia.
+beta,Z11,solution,engineering,ok,1,1,1,1,100,4420,4688.0,"Diferencia cero y ausencia, traza completa."
+beta,Z12,solution,engineering,content,1,1,0,0,21,2970,3279.0,"Repite la norma y comprueba ejemplos, no propone cómo modificar la función para implementarla."
+beta,Z13,trace,code_trace,ok,1,1,1,1,64,795,1122.0,"Mapa, filtro y negativos correctos."
+beta,Z14,contrast,code_trace,content,1,1,0,0,164,2395,3027.0,Marca como diferencia una hora no autorizada que el código ya rechaza.
+beta,Z15,solution,engineering,content,1,1,0,0,133,2671,3006.0,Repite mediana sin detallar la ordenación y el caso de un único valor central.
+beta,Z16,trace,code_trace,ok,1,1,1,1,67,1349,1715.0,Casos y extremos del intervalo correctos.
+beta,Z17,solution,engineering,content,1,1,0,0,58,1844,2161.0,Solución correcta pero omite el caso pedido de una fila completamente ocupada.
+beta,Z18,solution,engineering,ok,1,1,1,1,30,1945,2176.0,"Bloques numerados desde uno, cuatro resultados."
+beta,Z19,solution,engineering,wrong_source_type,1,0,0,0,105,2911,3148.0,Rechazada por referencias.
+beta,Z20,contrast,code_trace,content,1,1,0,0,42,3059,3415.0,Trata las entradas solicitadas como propuestas citando solo el código y clasifica AX1 como brecha en vez de coincidencia.
+beta,Z21,solution,engineering,content,1,1,0,0,75,4276,4737.0,Omite la comprobación adicional de una división entera.
+beta,Z22,contrast,code_trace,ok,1,1,1,1,76,533,1106.0,"Evalúa huevo y ausencia de ingredientes, reconoce el estado de la miel."
+beta,Z23,solution,engineering,wrong_source_type,1,0,0,0,50,504,915.0,Rechazada por referencias.
+beta,Z24,trace,code_trace,content,1,1,0,0,23,2955,3269.0,Atribuye a horno la política de otra función e inventa una aprobación.
+beta,Z25,solution,engineering,content,1,1,0,0,24,1928,2230.0,"Sigue contando positivos y no suma sus magnitudes, interpreta mal la regla."
+beta,Z26,solution,engineering,content,1,1,0,0,64,3109,3430.0,La expresión es válida pero la predicción para solo espacios la contradice.
+beta,Z27,solution,engineering,ok,1,1,1,1,120,3458,3732.0,Conversión MHz a kHz y valores en ambas posiciones.
+beta,Z28,contrast,code_trace,ok,1,1,1,1,108,1364,1724.0,Cuatro comparaciones y ampliación en revisión.
+beta,Z29,trace,code_trace,content,1,1,0,0,15,563,933.0,Añade una nota y una aprobación inexistentes a una traza correcta.
+beta,Z30,solution,engineering,ok,1,1,1,1,37,3286,3603.0,"Corte al segundo valor elegible, umbral y ejemplos correctos."
