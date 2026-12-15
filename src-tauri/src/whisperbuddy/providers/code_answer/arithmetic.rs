@@ -592,64 +592,120 @@ pub(super) fn add_series(evidence: &mut Value) {
         evidence["sources"][index]["input_series"] = json!(values);
         return;
     }
-    // Evaluate one known call, then any arithmetic on its numeric result.
-    // Unknown calls, aliases, recursion and unconsumed syntax abstain.
-    let Some((helper, tail)) = body.split_once('(') else { return };
-    let Some((args, suffix)) = tail.rsplit_once(')') else { return };
-    let suffix = suffix.trim();
-    if !suffix.is_empty() && !suffix.starts_with(['+', '-', '*', '/', '%']) {
-        return;
-    }
-    let helper = helper.trim();
-    if helper == name || !unique(helper) || params.contains(&helper) {
-        return;
-    }
-    let Some((target, (_, arguments, expression))) = src
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s["kind"] == "git" && s.get("checked_examples").is_none())
-        .filter_map(|(i, s)| Some((i, function(s)?)))
-        .find(|(_, f)| f.0 == helper)
-    else {
+    // A single resolved edge supplies the only permitted helper. Parse the
+    // enclosing expression too, so min/max, rounding and offsets cannot
+    // accidentally become part of the arguments passed to the callee.
+    let Some(edges) = evidence["guide"]["check_calls"].as_array() else { return };
+    let mut calls = edges.iter().filter(|edge| edge[0] == index + 1).filter_map(|edge| {
+        let target = usize::try_from(edge[1].as_u64()?.checked_sub(1)?).ok()?;
+        let source = src.get(target)?;
+        if source["kind"] != "git" || source.get("checked_examples").is_some() {
+            return None;
+        }
+        let (helper, arguments, expression) = function(source)?;
+        if helper == name || !unique(helper) || params.contains(&helper) {
+            return None;
+        }
+        Some((target, arguments, expression, helper_call(body, helper)?, helper))
+    });
+    let Some((target, arguments, expression, (prefix, args, suffix), helper)) = calls.next() else {
         return;
     };
-    let linked = evidence["guide"]["check_calls"]
-        .as_array()
-        .is_some_and(|edges| {
-            edges
-                .iter()
-                .any(|e| e[0] == index + 1 && e[1] == target + 1)
-        });
-    if !linked {
+    if calls.next().is_some() || args.len() != arguments.len() {
         return;
     }
-    let args: Vec<_> = args.split(',').collect();
-    if args.len() != arguments.len() {
-        return;
-    }
-    let mapped = rows
-        .iter()
-        .map(|row| {
-            let bindings: Vec<_> = params.iter().copied().zip(row.iter().copied()).collect();
-            args.iter()
-                .map(|expr| eval(expr, &bindings)?.number())
-                .collect::<Option<Vec<_>>>()
-        })
-        .collect::<Option<Vec<_>>>();
+    let bindings = |row: &[i64]| params.iter().copied().zip(row.iter().copied()).collect::<Vec<_>>();
+    let mapped = rows.iter().map(|row| {
+        let vars = bindings(row);
+        args.iter().map(|expr| eval(expr, &vars)?.number()).collect::<Option<Vec<_>>>()
+    }).collect::<Option<Vec<_>>>();
     let Some(mapped) = mapped else { return };
-    if let Some(values) = labels(&arguments, expression, helper, &mapped) {
-        let mut caller = values.clone();
-        for (row, inputs) in caller.iter_mut().zip(&rows) {
-            row["call"] = json!(call_label(name, inputs));
-            if !suffix.is_empty() {
-                let Some(n) = row["result"].as_str().and_then(integer) else { return };
-                let Some(value) = eval(&format!("({n}){suffix}"), &[]) else { return };
-                row["result"] = json!(value.label());
-            }
+    let Some(values) = labels(&arguments, expression, helper, &mapped) else { return };
+    let mut caller = values.clone();
+    for (row, inputs) in caller.iter_mut().zip(&rows) {
+        row["call"] = json!(call_label(name, inputs));
+        if !prefix.is_empty() || !suffix.is_empty() {
+            let Some(n) = row["result"].as_str().and_then(integer) else { return };
+            let Some(value) = eval(&format!("{prefix}({n}){suffix}"), &bindings(inputs)) else { return };
+            row["result"] = json!(value.label());
         }
-        evidence["sources"][index]["input_series"] = json!(caller);
-        evidence["sources"][target]["input_series"] = json!(values);
     }
+    evidence["sources"][index]["input_series"] = json!(caller);
+    evidence["sources"][target]["input_series"] = json!(values);
+}
+
+// Only unconditional calls can provide a trace for every input. Both the
+// arguments and the full remaining expression must pass the bounded parser.
+fn helper_call<'a>(expr: &'a str, name: &str) -> Option<(&'a str, Vec<&'a str>, &'a str)> {
+    if expr.len() > 192 || expr.contains(['?', '|', '&', '"', '\'']) {
+        return None;
+    }
+    let mut starts = expr.match_indices(name).filter_map(|(i, _)| {
+        let prefix = &expr[..i];
+        let tail = expr[i + name.len()..].trim_start().strip_prefix('(')?;
+        if prefix.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '$'))
+            || prefix.trim_end().ends_with('.') {
+            return None;
+        }
+        Some((prefix, tail))
+    });
+    let (prefix, tail) = starts.next()?;
+    if starts.next().is_some() {
+        return None;
+    }
+    let mut depth = 0;
+    let mut start = 0;
+    let mut args = Vec::new();
+    for (i, ch) in tail.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ',' | ')' if depth == 0 => {
+                if args.len() == MAX_PARAMS { return None; }
+                args.push(&tail[start..i]);
+                start = i + 1;
+                if ch == ')' {
+                    return Some((prefix.trim_end(), args, tail[start..].trim_start()));
+                }
+            }
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+// For an unlabelled answer about two named functions, require a single
+// quoted change to the caller. Reuse the same bounded evaluator on a copy
+// without old traces. A different signature or unsupported operation fails
+// closed. Generated text never becomes a source of current behaviour.
+pub(super) fn helper_change(evidence: &Value, root: usize, helper: usize, text: &str) -> Option<Value> {
+    let source = evidence["sources"].get(root)?;
+    let (name, params, old) = function(source)?;
+    let mut snippets = text.split('`').skip(1).step_by(2)
+        .map(str::trim).filter(|s| s.contains("return "));
+    let snippet = snippets.next()?;
+    if snippets.next().is_some() || snippet.contains(['\n', '\r']) { return None; }
+    let mut changed = evidence.clone();
+    for src in changed["sources"].as_array_mut()? {
+        src.as_object_mut()?.remove("input_series");
+    }
+    let declaration = if let Some(expr) = snippet.strip_prefix("return ") {
+        format!("function {name}({}){{return {expr}}}", params.join(","))
+    } else {
+        snippet.to_owned()
+    };
+    changed["sources"][root]["text"] = json!(declaration);
+    let (target, args, new) = function(&changed["sources"][root])?;
+    if target != name || params != args || old == new { return None; }
+    add_series(&mut changed);
+    let proposed = &changed["sources"][root];
+    if changed["sources"][helper]["input_series"].as_array()?.is_empty()
+        || !source["input_series"].as_array()?.iter().map(|r| &r["call"])
+            .eq(proposed["input_series"].as_array()?.iter().map(|r| &r["call"]))
+    {
+        return None;
+    }
+    Some(proposed.clone())
 }
 
 // Check a single replacement returned by the model. Never run model or
@@ -1128,8 +1184,58 @@ fn array_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Op
     matched.into_iter().all(|m| m).then_some(true)
 }
 
-// Only interpret an entire explicit list of backticked results. A mixed
-// explanation, input/output pair or a partial assertion is not a result list.
+// Bind a name or a single bare argument to this exact declaration. Use
+// the same key for duplicate detection and numeric consistency checks.
+pub(super) fn example_input(source: &Value, raw: &str) -> Option<Vec<i64>> {
+    if let Some(n) = integer(raw) {
+        return Some(vec![n]);
+    }
+    let (name, args, _) = function(source)?;
+    let inputs = arguments(raw.trim().strip_prefix(name)?.trim_start()
+        .strip_prefix('(')?.strip_suffix(')')?)?;
+    (inputs.len() == args.len()).then_some(inputs)
+}
+
+// An explicit input/result pair is checkable independently of the order
+// or presence of other examples. Leave unknown inputs and prose alone.
+fn scalar_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Option<bool> {
+    let rows = source["input_series"].as_array().or_else(|| source["checked_examples"].as_array())?;
+    let (_, params, _) = function(source)?;
+    let mut matched = vec![false; rows.len()];
+    let parts: Vec<_> = claim.split('`').collect();
+    for pair in parts.windows(5).step_by(2) {
+        if !matches!(pair[2].trim(), "→" | "->") {
+            continue;
+        }
+        let prefix = pair[0].trim_end_matches([' ', '\t']);
+        if !prefix.is_empty() && !prefix.ends_with([',', ';', ':', '\n', '/']) {
+            continue;
+        }
+        let rest = pair[4].trim_start();
+        if rest.starts_with(['+', '-', '*', '%', '=', '→']) || rest.starts_with('/') && !rest.starts_with("/ ") {
+            continue;
+        }
+        let (Some(input), Some(result)) = (example_input(source, pair[1]), scalar_label(pair[3])) else {
+            continue;
+        };
+        if input.len() != params.len() { continue; }
+        for (i, row) in rows.iter().enumerate() {
+            if example_input(source, row["call"].as_str()?)? != input { continue; }
+            let expected = if let Some(expr) = expression {
+                let bindings: Vec<_> = params.iter().copied().zip(input.iter().copied()).collect();
+                eval(expr, &bindings)
+            } else {
+                scalar_label(row["result"].as_str()?)
+            };
+            let Some(expected) = expected else { continue; };
+            if expected != result { return Some(false); }
+            matched[i] = true;
+        }
+    }
+    (!rows.is_empty() && matched.into_iter().all(|m| m)).then_some(true)
+}
+
+// Check explicit pairs first, then a complete list of quoted results.
 pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> Option<bool> {
     let replacement = match change {
         Some(fix) => Some(single_return(fix).or_else(|| {
@@ -1141,7 +1247,8 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
         })?),
         None => None,
     };
-    if let Some(result) = array_assertions(source, claim, replacement) {
+    if let Some(result) = scalar_assertions(source, claim, replacement)
+        .or_else(|| array_assertions(source, claim, replacement)) {
         return Some(result);
     }
     let claim = claim

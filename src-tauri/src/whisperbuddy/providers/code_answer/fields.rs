@@ -198,6 +198,30 @@ fn without_echo<'a>(body: &'a str, facts: &[usize], sources: &[Value]) -> std::b
     }
 }
 
+// A comparison may end with the same rule already identified in RULE.
+// Keep both clauses and their citations visible. Only validate the second
+// as policy when the boundary, prior Git citation and rule ID are explicit.
+fn implementation_clause<'a>(p: &ProviderPrompt, body: &'a str, rule: &str, sources: &[Value]) -> Option<&'a str> {
+    let ids = citation_indices(rule, sources.len());
+    let [id] = ids.as_slice() else { return None };
+    if sources.get(*id - 1)?["kind"] != "obsidian"
+        || p.evidence["guide"]["check_policy"].as_array()?.as_slice() != [*id]
+    {
+        return None;
+    }
+    let end = body.trim_end_matches('.').strip_suffix(&format!(" [cite {id}]"))?;
+    let (fact, contrast) = [" instead of ", " rather than ", " en lugar de ", " en vez de "]
+        .iter().find_map(|sep| end.rsplit_once(sep))?;
+    if !fact.ends_with(']') || fact.matches('`').count() % 2 != 0
+        || contrast.contains(['[', ']', '\n', ';']) || contrast.contains(". ")
+        || !["per rule", "per the rule", "as required", "según la regla", "según el acuerdo"]
+            .iter().any(|cue| contrast.ends_with(cue))
+    {
+        return None;
+    }
+    Some(fact)
+}
+
 fn check_fact(
     p: &ProviderPrompt,
     field: Field,
@@ -402,7 +426,8 @@ fn group_examples(
             for (_, body) in &fields[i..i + count] {
                 let (input, rest) = body.strip_prefix('`').and_then(|s| s.split_once('`'))
                     .ok_or(Rejection::Shape)?;
-                let input = input.parse::<i64>().map_err(|_| Rejection::Shape)?;
+                let root = contracts::entry(p).ok_or(Rejection::Scope)?;
+                let input = super::arithmetic::example_input(root, input).ok_or(Rejection::Shape)?;
                 let rest = rest.trim_start();
                 let result = rest.strip_prefix('→').or_else(|| rest.strip_prefix("->"))
                     .and_then(|s| s.trim_start().strip_prefix('`'))
@@ -419,6 +444,32 @@ fn group_examples(
         i += 1;
     }
     Ok(())
+}
+
+// A free-form proposal can omit the original values even when it cites
+// both definitions. Only add the verified trace when the cited caller and
+// callee are unique and the proposed change can also be evaluated.
+fn traced_proposal(p: &ProviderPrompt, text: &str, es: bool, sources: &[Value]) -> Option<String> {
+    let guide = &p.evidence["guide"];
+    let [_, _] = guide["named_code"].as_array()?.as_slice() else { return None };
+    let [edge] = guide["check_calls"].as_array()?.as_slice() else { return None };
+    let root = contracts::entry(p)?["cite"].as_u64()? as usize;
+    let helper = usize::try_from(edge[1].as_u64()?).ok()?;
+    let ids = citation_indices(text, sources.len());
+    if !ids.contains(&root) || !ids.contains(&helper)
+        || guide["check_policy"].as_array().is_some_and(|notes| {
+            notes.iter().any(|id| !ids.iter().any(|n| id == *n))
+        })
+        || text.lines().any(|line| line.split_once(':').is_some_and(|(key,_)| Field::parse(key).is_some()))
+    {
+        return None;
+    }
+    let changed = super::arithmetic::helper_change(&p.evidence, root.checked_sub(1)?, helper.checked_sub(1)?, text)?;
+    if super::arithmetic::check_list(&changed, text, None) == Some(false) {
+        return None;
+    }
+    let trace = local_trace(p, es, text)?;
+    Some(format!("{trace}\n\n{text}"))
 }
 
 pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<String, Rejection> {
@@ -462,6 +513,11 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
         let (_, body) = fields.last_mut().ok_or(Rejection::Shape)?;
         body.push('\n');
         body.push_str(line);
+    }
+    if complete && !metric && matches!(fields.as_slice(), [(Field::Now, _)]) {
+        if let Some(answer) = traced_proposal(p, text, es, sources) {
+            return Ok(answer);
+        }
     }
     // A cited result list can precede the labelled explanation of the
     // same function. Prove the whole list before joining the two facts.
@@ -511,7 +567,7 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
         let body = body.trim();
         let clean;
         let body = if matches!(field, Field::Fix | Field::Check | Field::Measure)
-            && !rule_ids.is_empty()
+            && !fact_ids.is_empty()
         {
             clean = without_echo(body, &fact_ids, sources);
             clean.as_ref()
@@ -526,9 +582,16 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
         {
             return Err(Rejection::Empty);
         }
-        check_fact(p, field, body, sources, &rule_ids)?;
+        let claim = if field == Field::Now {
+            fields.iter().find(|(k, _)| *k == Field::Rule)
+                .and_then(|(_, rule)| implementation_clause(p, body, rule, sources))
+                .unwrap_or(body)
+        } else {
+            body
+        };
+        check_fact(p, field, claim, sources, &rule_ids)?;
         if field == Field::Now {
-            fact_ids = citation_indices(body, sources.len());
+            fact_ids = citation_indices(claim, sources.len());
         } else if field == Field::Rule {
             rule_ids = citation_indices(body, sources.len());
             fact_ids.extend_from_slice(&rule_ids);
@@ -620,6 +683,84 @@ mod tests {
         assert!(show(&raw.replace("`4` [cite 1]", "`4` [cite 2]")).is_err());
         assert!(show(&raw.replace("CHECK: `3`", "CHECK: text")).is_err());
         assert!(show(&raw.replace("RULE:", "RULE: More [cite 2]\nRULE:")).is_err());
+    }
+
+    #[test]
+    fn named_examples_can_repeat_fields_but_not_inputs_or_symbols() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Fix charge for 2 and 4 cases.",
+            "guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":"function charge(x){return x*3;}","file":{"path":"charge.js"}},
+            {"kind":"obsidian","cite":2,"text":"Bill at twice the count."}]}),
+        };
+        compact::prepare(&mut p);
+        let raw = "NOW: `charge(2)` → `6` [cite 1]\nNOW: `charge(4)` → `12` [cite 1]\nRULE: Double [cite 2]\nFIX: `return 2*x;`\nCHECK: `charge(2)` → `4`\nCHECK: `charge(4)` → `8`";
+        let show = |v: &str| compact::render(&p, v, Some("STOP"));
+        assert!(show(raw).is_ok());
+        assert!(show(&raw.replace("charge(4)", "other(4)")).is_err());
+        assert!(show(&raw.replace("charge(4)", "2")).is_err());
+        assert!(show(&raw.replace("`12` [cite 1]", "`12`")).is_err());
+        assert_eq!(show(&raw.replace("`8`", "`9`")), Err(Rejection::Calculation));
+        let flat = raw.replace("\nCHECK: `charge(4)`", ", `4`");
+        assert_eq!(show(&flat.replace("`8`", "`9`")), Err(Rejection::Calculation));
+    }
+
+    #[test]
+    fn comparison_needs_separate_implementation_and_confirmed_policy_citations() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":"Fix bill for 2 and 4 cases.",
+            "guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":"function bill(n){return n;}","file":{"path":"bill.js"}},
+            {"kind":"obsidian","cite":2,"text":"Double the amount."},
+            {"kind":"obsidian","cite":3,"text":"Draft: triple the amount."}]}),
+        };
+        compact::prepare(&mut p);
+        let raw = "NOW: Copies n [cite 1] instead of doubling per rule [cite 2].\nRULE: Double [cite 2].\nFIX: `return 2*n;`\nCHECK: `2` → `4`, `4` → `8`";
+        let show = |v: &str| compact::render(&p, v, Some("STOP"));
+        assert!(show(raw).unwrap().contains("per rule [cite 2]"));
+        assert!(show(&raw.replace("instead of doubling per rule","en vez de duplicar según la regla")).is_ok());
+        assert!(show(&raw.replace("[cite 1] ", "")).is_err());
+        assert!(show(&raw.replace("rule [cite 2]", "rule [cite 3]")).is_err());
+        assert!(show(&raw.replace("cite 2","cite 3")).is_err());
+        assert!(show(&raw.replace(" [cite 1] instead of", " instead of")).is_err());
+        assert!(show(&raw.replace("instead of doubling per rule", "and copies n")).is_err());
+    }
+
+    #[test]
+    fn named_nested_helper_preserves_current_results_even_when_the_model_omits_them() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":"Calculate fee for 1 and 5 items. Correct fee without changing price.",
+            "guide":{"named_code":[2,1],"check_calls":[[1,2]]},
+            "sources":[{"kind":"git","cite":1,"text":"function fee(k){return Math.max(0,price(k)-4);}","file":{"path":"fee.js"}},
+            {"kind":"git","cite":2,"text":"function price(x){return 6*x;}","file":{"path":"price.js"}}]}),
+        };
+        let original = p.evidence.clone();
+        compact::prepare(&mut p);
+        assert!(p.instructions.contains("NOW:"));
+        let answer = "NOW: Subtracts credits after pricing [cite 1, 2].\nFIX: Deduct the allowance before pricing.\nCHECK: `1` → `0`, `5` → `6`";
+        let shown = compact::render(&p, answer, Some("STOP")).unwrap();
+        assert!(shown.contains("`fee(1)` = `2`") && shown.contains("`fee(5)` = `26`"));
+        assert!(shown.contains("[cite 1, 2]"));
+        let prose = "Discount the count before pricing [cite 1, 2].\nUse `return Math.max(0,price(k-4));`. For 1 expect 0, for 5 expect 6.";
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        let recovered = show(prose).unwrap();
+        assert!(recovered.contains("`fee(5)` = `26`") && recovered.contains(prose));
+        assert!(show(&prose.replace("1, 2", "1")).is_err());
+        assert!(show(&prose.replace("price(k-4)", "other(k-4)")).is_err());
+        assert!(show(&prose.replace("price(k-4)", "price(k)-4")).is_err());
+        assert!(show(&format!("NOW: {prose}")).is_err());
+        for expr in ["Math.max(0,price(k))+unknown()", "price(k)+price(k)", "k>0?price(k):0",
+            "other.price(k)", "price(k)/0", "Math.abs(price(k)"] {
+            p.evidence = original.clone();
+            p.evidence["sources"][0]["text"] = json!(format!("function fee(k){{return {expr};}}"));
+            compact::prepare(&mut p);
+            assert!(contracts::entry(&p).is_none(), "{expr}");
+        }
     }
 
     #[test]
