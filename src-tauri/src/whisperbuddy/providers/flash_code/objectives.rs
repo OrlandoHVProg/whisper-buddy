@@ -369,7 +369,8 @@ impl Objectives {
             self.measure = true;
             return true;
         }
-        self.change |= crate::whisperbuddy::memory::edit_command(verb);
+        self.change |= crate::whisperbuddy::memory::edit_command(verb)
+            || matches!(verb, "adapta" | "adaptalo" | "adaptala");
         // A prospective constraint is a deliverable even when the next
         // clause requests tests. Avoid bare "require(...)" calls.
         if (matches!(verb,"require"|"exige") && !tail.is_empty())

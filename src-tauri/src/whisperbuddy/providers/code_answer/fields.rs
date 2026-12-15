@@ -48,18 +48,18 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
     let notes = super::has_notes(p);
     let mut format = String::from("Exact keys, one line each. NOW: behavior [cite N]. ");
     if notes {
-        format.push_str("RULE: documented requirement [cite M] (omit if irrelevant). ");
+        format.push_str("RULE: applicable requirement [cite M] if any. ");
     }
     if metric {
         format.push_str("MEASURE: reproducible procedure. GAP: unavailable observations or actual value. Example of specificity: received vs processed. Never invent field names. ");
     } else {
-        format.push_str("FIX: exact logic. CHECK: new outputs in order. ");
+        format.push_str("FIX: exact logic. CHECK: expected outputs in order. Stop there. ");
         if arrays {
-            format.push_str("Use array_cases. Example format: `[7,1]` → `[1,7]`, input intact. ");
+            format.push_str("Use array_cases: `input` → `output`. State mutation. ");
         }
     }
     format.push_str(if notes {
-        "Cite Git only in NOW, notes only in RULE. "
+        "Cite only NOW (Git) and RULE (note). "
     } else {
         "Cite Git only in NOW. "
     });
@@ -222,14 +222,12 @@ fn local_trace(p: &ProviderPrompt, es: bool, current: &str) -> Option<String> {
             // Complete a prose-only explanation with the local return values.
             // Avoid repeating a trace when the cited sentence already lists them.
             let mut trace = Vec::new();
-            let mut missing = false;
+            if super::arithmetic::check_list(source, current, None) == Some(true) {
+                return None;
+            }
             for row in rows {
                 let result = super::arithmetic::trace_result(row)?;
-                missing |= !current.contains(&result);
                 trace.push(format!("`{}` → `{}`", row["input"], result));
-            }
-            if !missing {
-                return None;
             }
             let label = if es {
                 "Resultados locales del código actual"
@@ -382,6 +380,14 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
             let (_, trace) = fields.remove(0);
             fields[0].1.push('\n');
             fields[0].1.push_str(&trace);
+        }
+    }
+    if complete && !metric && requires_policy(p) {
+        if let [(Field::Now, now), (Field::Fix, fix), (Field::Check, check)] = fields.as_slice() {
+            if let Some((rule, change)) = super::recovery::split_rule(p, now, fix, check) {
+                fields[1].1 = change;
+                fields.insert(1, (Field::Rule, rule));
+            }
         }
     }
     let mut order = vec![Field::Now];

@@ -23,6 +23,12 @@ mod technical;
 mod flash_code;
 mod code_answer;
 mod file_focus;
+
+// Shared by the UI and the offline request audit, after user exclusions
+// and before preferred files are restored.
+pub(super) fn select_technical_sources(question: &str, sources: &mut Vec<Source>) {
+    memory::select_technical_sources(question, sources, flash_code::note_scope(question));
+}
 mod request_stats;
 mod availability;
 
@@ -1360,7 +1366,7 @@ fn prefer_interview_pages(task: &str, mode: flash_code::Mode, sources: &[Source]
     {
         return true;
     }
-    if mode == flash_code::Mode::Design {
+    if mode.proposes() {
         return false;
     }
     memory::FocusTopic::from_turn(task).is_none_or(|topic| {
@@ -2976,7 +2982,7 @@ pub async fn wb_ask(
         };
         let interview = interview_pdf_prompt(&ask, question, &record, &sources);
         let flash_mode = if interview.is_some() { None } else { flash_code::mode_for_context(&ask, question, &sources, previous.is_some()) };
-        let design = flash_mode == Some(flash_code::Mode::Design);
+        let design = flash_mode.is_some_and(flash_code::Mode::proposes);
         let spoken_fact = if !design && ask.automatic && previous.is_none()
             && !matches!(ask.response_length, ResponseLength::Detailed)
             && sources.first().is_some_and(|s| s.kind == SourceKind::Transcript
@@ -3047,7 +3053,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":41,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":42,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

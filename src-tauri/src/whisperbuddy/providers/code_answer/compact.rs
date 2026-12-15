@@ -79,15 +79,29 @@ fn scope_hints(evidence: &mut serde_json::Value) {
 pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     // Specialize only after the local evaluator has checked every input.
     // Keep instructions out of the evidence cited as implementation.
+    if matches!(p.flash_mode, Some(Mode::Discussion(_))) {
+        return;
+    }
     scope_hints(&mut p.evidence);
     arithmetic::add_examples(&mut p.evidence);
     arithmetic::add_series(&mut p.evidence);
     arithmetic::add_collections(&mut p.evidence);
+    if scalar_source(p).is_some_and(|s| super::contracts::entry(p) == Some(s)) {
+        // Only delegate values that will also appear in the final answer.
+        p.instructions = p.instructions
+            .replace(
+                super::flash_code::CURRENT_OUTPUTS,
+                "Explain current logic [cite N]. Client shows checked values. Add any missing outputs. ",
+            )
+            .replace(super::flash_code::NUMERIC_CASES, "");
+    }
     super::fields::instruct(p);
     p.instructions
-        .push_str("Use backticks for code and arrays. Only [cite N] for citations. ");
+        .push_str("Backtick code and arrays. Cite as [cite N]. ");
     if scalar_source(p).is_some() {
-        p.instructions.push_str("For a replacement expression use one inline `return expression;` with the same parameters. Give expected outputs. Never restate a computed value differently. ");
+        p.instructions.push_str(
+            "For a replacement expression use `return expression;` with original parameters. ",
+        );
     }
 }
 
@@ -160,7 +174,10 @@ impl Preview {
 /// Show only calculations that the bounded evaluator has already made on
 /// the Mac. Never include a path, raw source lines, or an inferred patch.
 pub(in crate::whisperbuddy::providers) fn local_preview(p: &ProviderPrompt) -> Option<String> {
-    let source = scalar_source(p)?;
+    current_trace(p, scalar_source(p)?, false)
+}
+
+fn current_trace(p: &ProviderPrompt, source: &serde_json::Value, cite: bool) -> Option<String> {
     let checks = source["input_series"]
         .as_array()
         .or_else(|| source["checked_examples"].as_array())?;
@@ -172,7 +189,11 @@ pub(in crate::whisperbuddy::providers) fn local_preview(p: &ProviderPrompt) -> O
         Some(whatlang::Lang::Eng) => "Local calculation of current code",
         _ => "ƒ",
     };
-    let mut rows = vec![format!("**{label}**")];
+    let mut heading = format!("**{label}**");
+    if cite {
+        heading.push_str(&format!(" [cite {}]", source["cite"].as_u64()?));
+    }
+    let mut rows = vec![heading];
     for check in checks.iter().take(6) {
         let call = check["call"].as_str()?;
         let result = check["result"].as_str()?;
@@ -187,6 +208,9 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
     let sources = p.evidence["sources"].as_array().ok_or(Rejection::Shape)?;
     let raw = raw.trim();
     let mut text = technical_citations(strip_proposal(raw).unwrap_or(raw).trim(), sources.len());
+    if let Some(quoted) = super::recovery::quote_inputs(p, &text) {
+        text = quoted;
+    }
     let mut prose = String::new();
     let mut ids = Vec::new();
     let mut rest = text.as_str();
@@ -219,7 +243,7 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
     if ids.is_empty() || citation_indices(&text, usize::MAX) != ids {
         return Err(Rejection::Layout);
     }
-    if !ids.iter().any(|&n| {
+    if !matches!(p.flash_mode, Some(Mode::Discussion(_))) && !ids.iter().any(|&n| {
         let s = &sources[n - 1];
         s["kind"] == "git" && s["text"].as_str().is_some_and(|t| !imports_only(t))
     }) {
@@ -246,6 +270,16 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
                 _ => "ƒ · A → B",
             };
             text.push_str(&format!("\n\n**{label}** [cite {}]\n\n{rows}", src["cite"]));
+        } else if final_answer && super::contracts::entry(p) == Some(src) {
+            let now = super::fields::field_lines(checked).first().copied().unwrap_or_default();
+            if arithmetic::check_list(src, now.split_once(':').map_or(now, |(_, body)| body.trim()), None)
+                != Some(true)
+            {
+                if let Some(rows) = current_trace(p, src, true) {
+                    text.push_str("\n\n");
+                    text.push_str(&rows);
+                }
+            }
         }
     }
     Ok(text)
@@ -260,7 +294,7 @@ pub(in crate::whisperbuddy::providers) fn render(
         return Err(Rejection::Incomplete);
     }
     let text = validated_prose(p, raw, true)?;
-    Ok(if p.flash_mode == Some(Mode::Design) {
+    Ok(if p.flash_mode.is_some_and(Mode::proposes) {
         format!("PROPUESTA: {text}")
     } else {
         text

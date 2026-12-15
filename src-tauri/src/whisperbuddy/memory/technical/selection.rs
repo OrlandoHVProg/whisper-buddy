@@ -512,7 +512,15 @@ impl Subject {
 }
 
 /// Keep the selected implementation alongside its declaration and helpers.
-pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources: &mut Vec<Source>) {
+pub(in crate::whisperbuddy) enum NoteScope {
+    Automatic,
+    Linked,
+    CodeOnly,
+}
+
+pub(in crate::whisperbuddy) fn select_technical_sources(
+    question: &str, sources: &mut Vec<Source>, scope: NoteScope,
+) {
     if sources.iter().any(|s| {
         !matches!(s.kind, SourceKind::Git | SourceKind::Obsidian)
             || s.meeting_id.is_some()
@@ -554,8 +562,12 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
     let lead = ranked[0].item;
     let body = implementation(&ranked);
     let links = call_hints(&code);
-    let execution_only = subject.execution_only();
     let named = ranked[0].named;
+    let execution_only = match scope {
+        NoteScope::Automatic => subject.execution_only(),
+        NoteScope::Linked => false,
+        NoteScope::CodeOnly => named || subject.execution_only(),
+    };
     // Keep the broad shortlist when no note can be tied to the entry point
     // (e.g. a policy in another language). Once linked, prefer that topic,
     // preserving decisions and drafts about the same operation or a helper.

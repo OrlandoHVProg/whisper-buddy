@@ -2680,7 +2680,7 @@ fn engineering_routing_preserves_the_request_and_keeps_facts_separate() {
         "What invariant would you enforce when moving the balance?",
         "What guarantees should the new implementation provide?",
     ] {
-        assert_eq!(flash_code::mode(&ask, text, &sources), design, "{text}");
+        assert!(flash_code::mode(&ask, text, &sources).is_some_and(flash_code::Mode::proposes), "{text}");
     }
     for text in ["¿Cómo funciona el importador hoy?", "What would the code return?",
         "¿Qué valor devuelve el código con este estado?", "¿Qué solución se acordó?",
@@ -3344,7 +3344,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
     let mut meeting = prompt_test_meeting();
     meeting.profile = memory::Profile::Interview;
     let mode = flash_code::mode(&ask, question, sources)?;
-    if mode != flash_code::Mode::Design
+    if !mode.proposes()
         && factual_lookup_prompt(ask.provider, model, question, sources, false).is_some()
     {
         return None;
@@ -3358,7 +3358,7 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
     let config = flash_answer_config(model, &p, &ask, false);
     let body = gemini_text_body(&p, config);
     let refs: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
-    let design = mode == flash_code::Mode::Design;
+    let design = mode.proposes();
     if compact {
         assert!(body["generationConfig"].get("responseJsonSchema").is_none());
         let rows = refs["sources"].as_array().unwrap();
@@ -3544,4 +3544,90 @@ fn measurement_calendar_is_separate_from_policy_and_missing_observations() {
     assert!(code_answer::compact::render(&p, &no_rule, Some("STOP")).is_err());
     assert_eq!(citation_indices(&result,2), vec![1,2]);
     assert!(code_answer::compact::render(&p,&text.replace("cite 2","cite 1"),Some("STOP")).is_err());
+}
+
+#[test]
+fn engineering_discussion_follows_the_requested_deliverable() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
+    let mut repo = transcript("r", "function queue(x) { return x * 2; }", 0);
+    repo.kind = SourceKind::Git;
+    let mut note = transcript("n", "Approved: retain events offline.", 0);
+    note.kind = SourceKind::Obsidian;
+    let sources = [repo, note];
+    for (q, topic, propose, code) in [
+        ("¿Qué arquitectura recomiendas en Rust para queue?", "architecture", true, false),
+        ("Explain the architecture at a high level and then implement the worker.", "architecture", true, true),
+        ("Dame dos ideas para queue. Cita la regla aprobada.", "ideas", true, false),
+        ("Suggest alternatives for queue. Include the approved requirements.", "ideas", true, false),
+        ("Quiero rediseñar los workers. ¿Qué enfoque recomiendas?", "ideas", true, false),
+        ("¿Qué arquitectura se aprobó para queue?", "architecture", false, false),
+        ("¿Qué ideas se discutieron para queue?", "ideas", false, false),
+        ("Propon una arquitectura para queue con 3 nodos.", "architecture", true, false),
+        ("Dame dos ideas para mejorar queue sin código.", "ideas", true, false),
+        ("How would you structure queue and then implement the worker?", "architecture", true, true),
+        ("Define acceptance criteria for queue without writing code.", "requirements", true, false),
+        ("Which requirements are documented for queue?", "requirements", false, false),
+        ("Explica queue en palabras. No quiero código.", "explanation", false, false),
+        ("Discuss architectural trade-offs with code.", "architecture", true, true),
+        ("Describe la arquitectura y escribe una función en Rust.", "architecture", true, true),
+    ] {
+        ask.question = q.into();
+        let mode = flash_code::mode(&ask, q, &sources).unwrap();
+        assert_eq!((mode.label(), mode.proposes()), (topic, propose), "{q}");
+        let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None);
+        code_answer::compact::prepare(&mut p);
+        let wire = gemini_text_body(&p, json!({}));
+        let sent = wire["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+        assert_eq!(sent.contains("explicitly requested implementation"), code, "{q}");
+        assert_eq!(sent.contains("Answer in prose"), !code, "{q}");
+        assert!(
+            !sent.contains("precise fix") && !sent.contains("NOW:") && !sent.contains("return expression")
+        );
+        assert!(p.evidence.get("guide").is_none());
+        let reply = "Retain events offline [cite 2].";
+        assert_eq!(
+            code_answer::compact::render(&p, reply, Some("STOP")).unwrap().starts_with("PROPUESTA:"),
+            propose
+        );
+        assert!(code_answer::compact::render(&p, "Assume anything [cite 9].", Some("STOP")).is_err());
+        code_answer::prepare(&mut p);
+        let schema = code_answer::schema(&p);
+        assert!(schema["properties"].get("goal").is_none());
+        assert_eq!(schema["properties"].get("proposal").is_some(), propose);
+        let mut long =
+            json!({"actual":[],"decisions":[{"fact":"Retain events offline.","refs":["S2.1"]}],"missing":""});
+        if propose {
+            long["proposal"] = json!("Use a durable queue.");
+            long["verification"] = json!("Check recovery after reconnection.");
+        }
+        let answer = code_answer::render(&p, &long.to_string(), Some("STOP")).unwrap();
+        assert_eq!(citation_indices(&answer, 2), vec![2]);
+        assert_eq!(answer.starts_with("PROPUESTA:"), propose);
+    }
+    for q in ["Corrige queue según los criterios de aceptación.", "Adapta la cola y prueba los dos casos."]
+    {
+        assert_eq!(flash_code::mode(&ask, q, &sources), Some(flash_code::Mode::Design), "{q}");
+    }
+}
+
+#[test]
+fn execution_excludes_incidental_notes_only_for_unmixed_requests() {
+    for q in [
+        "Trace removeFirst for [2,3].",
+        "Sin aplicar ninguna política, ¿qué devuelve items para 3?",
+        "¿Qué devuelve el código de price?",
+    ] {
+        assert!(flash_code::execution_only(q), "{q}");
+    }
+    for q in [
+        "Trace price and compare to policy.",
+        "Trace price versus the documented rule.",
+        "Corrige el código y comprueba la salida.",
+        "¿Qué devuelve el código según el contrato?",
+        "Trace these requirements.",
+        "Trace the code. What does the note say?",
+    ] {
+        assert!(!flash_code::execution_only(q), "{q}");
+    }
 }

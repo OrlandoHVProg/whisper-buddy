@@ -443,6 +443,10 @@ fn series(q: &str, name: &str) -> Option<Vec<i64>> {
             | "with"
             | "on"
             | "inputs"
+            | "recibir"
+            | "recibe"
+            | "passing"
+            | "pasar"
             | "values"
             | "valores"
             | "entradas"
@@ -649,7 +653,14 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, supe
     if answer.contains("``") || answer.contains("\\`") || answer.matches('`').count() % 2 != 0 {
         return None;
     }
-    let mut expressions = answer
+    let fields = super::fields::field_lines(answer);
+    let mut fixes = fields.iter().filter_map(|line| {
+        let (key, body) = line.split_once(':')?;
+        key.trim().eq_ignore_ascii_case("FIX").then_some(body)
+    });
+    let fix = fixes.next().unwrap_or(answer);
+    if fixes.next().is_some() {return None;}
+    let mut expressions = fix
         .split('`')
         .skip(1)
         .step_by(2)
@@ -666,7 +677,6 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, supe
     let examples = source["input_series"]
         .as_array()
         .or_else(|| source["checked_examples"].as_array())?;
-    let fields = super::fields::field_lines(answer);
     for c in examples {
         let call = c["call"].as_str()?;
         let inputs = arguments(
@@ -947,8 +957,49 @@ fn wrong_opening_series(text: &str, refs: &[usize], sources: &[Value]) -> Option
     }
 }
 
+// A complete labelled list of pure equations. Keep the decimal point in
+// Math.* and avoid interpreting a quoted mistake, question or conditional.
+fn wrong_equations(line: &str) -> Option<bool> {
+    let (label, body) = line.split_once(':')?;
+    if !matches!(
+        label.trim().to_lowercase().as_str(),
+        "codigo"
+            | "código"
+            | "code"
+            | "cálculo"
+            | "calculation"
+            | "actual"
+            | "current"
+            | "now"
+            | "rule"
+            | "regla"
+            | "nota"
+            | "policy"
+            | "note"
+            | "resultado"
+            | "output"
+    ) {
+        return None;
+    }
+    let mut tail = body.trim().trim_end_matches('.').trim();
+    let mut wrong = false;
+    loop {
+        let (expr, rest) = tail.strip_prefix('`')?.split_once('`')?;
+        let (lhs, rhs) = assertion(expr)?;
+        eval(lhs, &[])?;
+        scalar_label(rhs)?;
+        wrong |= contradicts(lhs, rhs, &[], &[]);
+        if rest.is_empty() {
+            return Some(wrong);
+        }
+        tail = rest.trim_start().strip_prefix([',', ';'])?.trim_start();
+    }
+}
+
 pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bool {
-    if wrong_opening_series(text, refs, sources) == Some(true) {
+    if text.lines().any(|line| wrong_equations(line) == Some(true))
+        || wrong_opening_series(text, refs, sources) == Some(true)
+    {
         return true;
     }
     let wrong = |(a, b)| contradicts(a, b, refs, sources);
@@ -1072,7 +1123,13 @@ fn array_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Op
 // explanation, input/output pair or a partial assertion is not a result list.
 pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> Option<bool> {
     let replacement = match change {
-        Some(fix) => Some(single_return(fix)?),
+        Some(fix) => Some(single_return(fix).or_else(|| {
+            // A single quoted array expression is also unambiguous. The
+            // bounded evaluator must consume its entire contents.
+            let (_, rest) = fix.split_once('`')?;
+            let (expr, end) = rest.split_once('`')?;
+            (source["array_cases"].is_array() && !end.contains('`')).then_some(expr)
+        })?),
         None => None,
     };
     if let Some(result) = array_assertions(source, claim, replacement) {
@@ -1096,7 +1153,11 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
     }
     let rows = source["array_cases"]
         .as_array()
-        .or_else(|| source["input_series"].as_array())?;
+        .or_else(|| source["input_series"].as_array())
+        .or_else(|| source["checked_examples"].as_array())?;
+    if source["checked_examples"].is_array() && values.len() != rows.len() {
+        return None;
+    }
     let mut expected = Vec::new();
     for row in rows {
         let value = match replacement {

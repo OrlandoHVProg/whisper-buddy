@@ -1,4 +1,5 @@
 use super::{technical_context, Source, SourceKind};
+use crate::whisperbuddy::providers::select_technical_sources;
 use crate::whisperbuddy::local_context::{ContextHit, Kind};
 use crate::whisperbuddy::memory::{blend_context, FocusTopic};
 use serde_json::json;
@@ -290,7 +291,7 @@ fn manual_selection_prioritizes_the_named_operation_and_its_dependency() {
     );
     let mut list = vec![extra, noise, helper(), caller()];
     let question = "Which call does publish.ts make when publishing a notice?";
-    super::select_technical_sources(question, &mut list);
+    select_technical_sources(question, &mut list);
     let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
     assert_eq!(ids, ["main", "helper", "timer"]);
     assert_eq!(
@@ -317,7 +318,7 @@ fn draft_in_decisions_directory_does_not_count_as_approved() {
     );
     let mut list = vec![caller(), unknown, helper(), draft, policy()];
     let question = "¿Qué se aprobó sobre sendNotice y qué propone el borrador?";
-    super::select_technical_sources(question, &mut list);
+    select_technical_sources(question, &mut list);
     let guide = technical_context(question, &list).unwrap();
     assert_eq!(list[0].id, "helper");
     for (key, id) in [
@@ -356,7 +357,7 @@ fn cross_language_operation_selects_code_before_a_matching_project_name() {
     );
     let mut list = vec![other, agreement, queue];
     let question = "¿Qué hacemos al fusionar las colas del proyecto?";
-    super::select_technical_sources(question, &mut list);
+    select_technical_sources(question, &mut list);
     assert_eq!(list[0].id, "queue");
     assert_eq!(
         technical_context(question, &list).unwrap()["check_policy"],
@@ -372,7 +373,7 @@ fn manual_selection_does_not_reorder_mixed_old_or_numbered_context() {
     old.meeting_id = Some("old".into());
     for first in [old, numbered, turn()] {
         let mut list = vec![first, helper()];
-        super::select_technical_sources("What does sendNotice return?", &mut list);
+        select_technical_sources("What does sendNotice return?", &mut list);
         assert_eq!(list[1].id, "helper");
     }
 }
@@ -385,7 +386,7 @@ fn same_range_different_text_or_grant_stays_citable() {
     let mut c = a.clone();
     c.local.as_mut().unwrap().source_id = "another".into();
     let mut list = vec![a.clone(), b, c, a];
-    super::select_technical_sources("What does publish() do?", &mut list);
+    select_technical_sources("What does publish() do?", &mut list);
     assert_eq!(list.len(), 3);
 }
 
@@ -418,7 +419,7 @@ fn explicit_execution_and_rule_requests_keep_distinct_evidence() {
         ("What does sendNotice return according to the policy?", true),
     ] {
         let mut sources = vec![helper(), policy()];
-        super::select_technical_sources(q, &mut sources);
+        select_technical_sources(q, &mut sources);
         assert!(sources.iter().any(|s| s.kind == SourceKind::Git));
         assert_eq!(
             sources.iter().any(|s| s.kind == SourceKind::Obsidian),
@@ -452,7 +453,7 @@ fn prioritize_the_function_using_a_matched_type_without_losing_its_fields() {
         "export function report(r: Rental) { return r.cycle; }",
     );
     let mut list = vec![model, other, body];
-    super::select_technical_sources(
+    select_technical_sources(
         "What happens to the deposit for a premium Rental during the current cycle?",
         &mut list,
     );
@@ -489,7 +490,7 @@ fn strong_topic_match_keeps_helpers_and_constants_but_skips_unrelated_files() {
         "export function days(date: Date) { return date.getDay(); }",
     );
     let mut list = vec![noise, helper, constant, caller];
-    super::select_technical_sources(
+    select_technical_sources(
         "What does eligibleVoucher return for a premium voucher with a count of six?",
         &mut list,
     );
@@ -512,7 +513,7 @@ fn weak_question_keeps_alternate_implementations() {
             "export function clock() { return 100; }",
         ),
     ];
-    super::select_technical_sources("What does this return?", &mut list);
+    select_technical_sources("What does this return?", &mut list);
     assert_eq!(list.len(), 3);
 }
 
@@ -527,7 +528,7 @@ fn prefer_a_single_implementation_over_an_isolated_header_comment() {
     );
     header.local.as_mut().unwrap().heading = None;
     let mut list = vec![header, helper()];
-    super::select_technical_sources(
+    select_technical_sources(
         "When does the warning publish a critical notice?",
         &mut list,
     );
@@ -543,7 +544,7 @@ fn a_plain_declared_symbol_outranks_an_incidental_operation_but_not_a_path() {
             source(Kind::Git, "entry", "src/toll.ts", "toll", "function toll(n) { return n; }"),
             source(Kind::Obsidian, "rule", "rules/toll.md", "Rule", "Only crossings on weekdays qualify."),
         ];
-        super::select_technical_sources(question, &mut rows);
+        select_technical_sources(question, &mut rows);
         rows.into_iter().map(|s| s.id).collect::<Vec<_>>()
     };
     let ids = pick("How should toll calculate the charge?");
@@ -559,7 +560,7 @@ fn measurement_can_need_a_note_even_when_the_question_asks_for_actual_results() 
             source(Kind::Git, "code", "src/rating.ts", "rating", "export function rating(n) { return n; }"),
             source(Kind::Obsidian, "note", "rules/rating.md", "Accepted", "Rating is the monthly mean for active readers."),
         ];
-        super::select_technical_sources(question, &mut rows);
+        select_technical_sources(question, &mut rows);
         rows.len()
     };
     assert_eq!(select("What is the actual rating? Describe a procedure for measuring it from logs."), 2);
@@ -573,7 +574,7 @@ fn corrections_are_not_pure_execution_traces() {
             source(Kind::Git,"entry","src/postage.ts","postage","export function postage(n) { return n * 2; }"),
             source(Kind::Obsidian,"rule","rules/postage.md","Approved","Postage includes the first unit for free."),
         ];
-        super::select_technical_sources(&format!("¿Cuánto devuelve postage para dos unidades? {verb} el cálculo."),&mut list);
+        select_technical_sources(&format!("¿Cuánto devuelve postage para dos unidades? {verb} el cálculo."),&mut list);
         assert_eq!(list.len(),2,"{verb}");
     }
 }
@@ -616,7 +617,7 @@ fn named_routine_keeps_its_helper_and_both_rules_without_unrelated_files() {
         "Retain delivery logs for a month.",
     );
     let mut list = vec![other, entry, helper(), rule, draft, policy(), unrelated];
-    super::select_technical_sources(
+    select_technical_sources(
         "Which rule and draft apply to scheduleNotice and how should we fix it?",
         &mut list,
     );
@@ -638,7 +639,7 @@ fn named_routine_retains_unresolved_policies_across_languages() {
         "Solo se admite un envío al día.",
     );
     let mut list = vec![helper(), rule];
-    super::select_technical_sources(
+    select_technical_sources(
         "Does sendNotice meet the approved policy on delivery?",
         &mut list,
     );
@@ -671,7 +672,7 @@ fn the_entry_point_owns_the_policy_even_when_the_edited_helper_is_camel_case() {
         "Trace publish with one message. Keep its flow but change only sendNotice to avoid duplicates.",
     ] {
         let mut sources = vec![helper(), caller(), note.clone()];
-        super::select_technical_sources(q, &mut sources);
+        select_technical_sources(q, &mut sources);
         assert!(sources[0].text.contains("function publish"));
         let guide = technical_context(q, &sources).unwrap();
         assert_eq!(guide["check_calls"], json!([[1, 2]]));

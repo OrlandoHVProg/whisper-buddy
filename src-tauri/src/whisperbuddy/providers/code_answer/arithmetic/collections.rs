@@ -62,6 +62,14 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
     let result = match op {
         "" => show(xs),
         ".length" => xs.len().to_string(),
+        _ if op.starts_with('[') => {
+            let raw = op.strip_prefix('[')?.strip_suffix(']')?.trim();
+            let index = raw.parse::<usize>().ok()?;
+            if index.to_string() != raw || index > 4_294_967_294 {
+                return None;
+            }
+            xs.get(index).map_or_else(|| "undefined".to_string(), ToString::to_string)
+        }
         ".reverse()" => {
             after.reverse();
             show(&after)
@@ -147,6 +155,20 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
 /// In particular, JS `xs.length && ...` returns a number for empty arrays.
 pub(super) fn evaluate(xs: &[i64], arg: &str, expression: &str) -> Option<(String, Vec<i64>)> {
     let op = expression.trim().strip_prefix(arg)?.trim_start();
+    if let Some((filter, condition)) = op.rsplit_once(".length") {
+        let condition = condition.trim();
+        if filter.starts_with(".filter(") && !condition.is_empty() {
+            let cmp =
+                ["===", "!==", "<=", ">=", "<", ">"].into_iter().find(|cmp| condition.starts_with(cmp))?;
+            integer(&condition[cmp.len()..])?;
+            let (count, after) = calculate(xs, &format!("{filter}.length"))?;
+            let size = integer(&count)?;
+            let Scalar::Bool(value) = eval(&format!("size {condition}"), &[("size", size)])? else {
+                return None;
+            };
+            return Some((value.to_string(), after));
+        }
+    }
     if let Some((guard, predicate)) = op.split_once("&&").or_else(|| op.split_once("||")) {
         if !guard.starts_with(".length") || predicate.contains("&&") || predicate.contains("||") {
             return calculate(xs, op);

@@ -102,7 +102,7 @@ pub(in crate::whisperbuddy) fn edit_command(verb: &str) -> bool {
 }
 
 mod selection;
-pub(in crate::whisperbuddy) use selection::select_technical_sources;
+pub(in crate::whisperbuddy) use selection::{select_technical_sources, NoteScope};
 
 type Excerpt<'a> = (usize, &'a Source, &'a LocalCitation);
 

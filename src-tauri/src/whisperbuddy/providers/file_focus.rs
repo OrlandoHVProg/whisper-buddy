@@ -64,7 +64,7 @@ pub(super) fn select(question: &str, choices: &[Choice], sources: &mut Vec<Sourc
         .filter(|s| matches(s, Action::Prefer))
         .cloned()
         .collect();
-    super::memory::select_technical_sources(question, sources);
+    super::select_technical_sources(question, sources);
     for s in preferred {
         if !sources.iter().any(|other| other.id == s.id) {
             sources.push(s)

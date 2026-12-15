@@ -145,7 +145,7 @@ async fn retrieve(index: &Index, case: &Case) -> Vec<Source> {
             .collect()
     };
     let retrieved = audit.then(|| matches(&sources));
-    memory::select_technical_sources(&case.question, &mut sources);
+    crate::whisperbuddy::providers::select_technical_sources(&case.question, &mut sources);
     if let Some(retrieved) = retrieved {
         let terms = super::files::SearchTerms::new(&case.question);
         eprintln!(
