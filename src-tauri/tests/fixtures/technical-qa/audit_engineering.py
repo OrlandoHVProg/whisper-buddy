@@ -2,7 +2,8 @@
 """Check an anonymized engineering CSV and separate service, quality and time losses.
 
 This checks the accounting, not the underlying citations or human judgments.
-The input contains one development panel followed by two held-out series.
+By default the input contains an optional pilot and two held-out series.
+Use --compare-revisions for interleaved development trials on the same questions.
 """
 
 import argparse
@@ -42,6 +43,33 @@ def validate(row):
     if saved is not None:
         return "quality"
     return row["resultado"]
+
+
+def compare_revisions(rows):
+    """Audit complete interleaved blocks without treating a pilot as a release test."""
+    arms = {}
+    seen = set()
+    level = None
+    for position, row in enumerate(rows, 1):
+        require(int(row["orden"]) == position, "missing or reordered attempt")
+        level = level or row["nivel"]
+        require(level and row["nivel"] == level, "different reasoning levels")
+        rev, question = row["revision"], row["id"]
+        require(rev and question and (rev, question) not in seen, "missing or duplicate pair")
+        seen.add((rev, question))
+        outcome = validate(row)
+        if row["resultado"] in {"ok", "late"} or row["correcta_con_citas"] == "1":
+            expected = "ok" if outcome == "ok" else "late"
+            require(row["correcta_con_citas"] == "1" and row["resultado"] == expected,
+                    "inconsistent quality or time label")
+        arms.setdefault(rev, []).append((question, outcome, position))
+    require(len(arms) >= 2, "need multiple revisions")
+    reference = [q for q, _, _ in next(iter(arms.values()))]
+    for arm in arms.values():
+        require([q for q, _, _ in arm] == reference, "different questions or order")
+        require(all((pos - 1) // len(arms) == i for i, (_, _, pos) in enumerate(arm)),
+                "non-interleaved trials")
+    return {rev: Counter(result for _, result, _ in arm) for rev, arm in arms.items()}
 
 
 def report(rows):
@@ -88,10 +116,18 @@ def report(rows):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_path", type=Path)
-    parser.add_argument("--require-target", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--require-target", action="store_true")
+    mode.add_argument("--compare-revisions", action="store_true")
     args = parser.parse_args()
     with args.csv_path.open(encoding="utf-8", newline="") as source:
-        success = report(csv.DictReader(source))
+        rows = csv.DictReader(source)
+        if args.compare_revisions:
+            for revision, counts in compare_revisions(rows).items():
+                print(revision, sum(counts.values()), dict(counts))
+            print("Development comparison only")
+            raise SystemExit(0)
+        success = report(rows)
     print("Target reached" if success else "Below target")
     if args.require_target and not success:
         raise SystemExit(1)
