@@ -1,0 +1,85 @@
+serie,id,bloque,orden,revision,nivel,ruta,http,resultado,fuentes_enviadas,archivos_citados,correcta_con_citas,acierto_en_plazo,inicio_peticion_ms,primer_texto_ms,fin_ms,guardado_ms,revision_manual
+panel,C03,1,1,9add0c3,MEDIUM,engineering,200,late,1,1,1,0,70,6506,6783.0,6786.0,Extrae dos letras y conserva el nombre corto
+panel,C04,1,2,9add0c3,MEDIUM,engineering,503,http_503,1,0,0,0,25,,2573.0,,Sin respuesta válida
+panel,C12,1,3,9add0c3,MEDIUM,engineering,200,late,1,1,1,0,30,7425,7681.0,7692.0,Explica y evita la mutación en la entrada normal y la vacía
+panel,C03,2,1,9add0c3,LOW,engineering,200,ok,1,1,1,1,134,780,1262.0,1265.0,Ambas salidas y conversión a mayúscula
+panel,C04,2,2,9add0c3,LOW,engineering,200,invalid_fields,1,0,0,0,23,454,703.0,,Sin respuesta válida
+panel,C12,2,3,9add0c3,LOW,engineering,200,content,1,1,0,0,74,509,824.0,836.0,Falta indicar que hoy invierte la lista original
+panel,C05,3,1,9add0c3,LOW,architecture,200,ok,1,1,1,1,95,3996,4877.0,4881.0,Inserción con unicidad compuesta y coste de contención
+panel,C09,3,2,9add0c3,LOW,engineering,200,event_503,1,0,0,0,23,1086,1737.0,,Sin respuesta válida
+panel,C01,3,3,9add0c3,LOW,engineering,200,ok,1,1,1,1,29,769,1068.0,1073.0,Traza el auxiliar y corrige solo la función llamante
+panel,C05,4,1,9add0c3,MEDIUM,architecture,200,late,1,1,1,0,73,5933,6459.0,6466.0,Unicidad por fecha y plaza con prueba concurrente
+panel,C09,4,2,9add0c3,MEDIUM,engineering,200,ok,1,1,1,1,61,2141,2529.0,2543.0,Suma solo positivos en una pasada sin mutar
+panel,C01,4,3,9add0c3,MEDIUM,engineering,200,grounding,1,1,0,0,33,4498,4838.0,4841.0,Atribuye al código actual el orden de la operación propuesta
+panel,C07,5,1,9add0c3,MEDIUM,engineering,200,invalid_fields,1,0,0,0,73,5379,5592.0,,Sin respuesta válida
+panel,C11,5,2,9add0c3,MEDIUM,engineering,200,ok,1,1,1,1,26,4384,4668.0,4677.0,Fracciones y porcentajes pendientes correctos
+panel,C10,5,3,9add0c3,MEDIUM,engineering,503,http_503,1,0,0,0,19,,807.0,,Sin respuesta válida
+panel,C07,6,1,9add0c3,LOW,engineering,200,wrong_source_type,1,0,0,0,58,11583,11866.0,,Sin respuesta válida
+panel,C11,6,2,9add0c3,LOW,engineering,200,content,1,1,0,0,13,2299,2772.0,2775.0,Invierte los numeradores del antes y el después al recapitular
+panel,C10,6,3,9add0c3,LOW,engineering,200,invalid_fields,1,0,0,0,23,5948,6268.0,,Sin respuesta válida
+panel,C08,7,1,9add0c3,LOW,requirements,200,late,1,1,1,0,65,11352,11781.0,11784.0,Cubre casos válidos y vacíos y el límite aún sin decidir
+panel,C02,7,2,9add0c3,LOW,engineering,200,late,1,1,1,0,15,5478,5793.0,5796.0,Rechaza vacío y entradas mixtas y conserva la válida
+panel,C06,7,3,9add0c3,LOW,engineering,200,invalid_fields,1,0,0,0,22,685,886.0,,Sin respuesta válida
+panel,C08,8,1,9add0c3,MEDIUM,requirements,200,late,1,1,1,0,58,4967,5323.0,5326.0,Distingue el requisito del máximo pendiente
+panel,C02,8,2,9add0c3,MEDIUM,engineering,200,ok,1,1,1,1,23,3451,3694.0,3696.0,Exige valores positivos y lista no vacía
+panel,C06,8,3,9add0c3,MEDIUM,engineering,200,late,1,1,1,0,37,4874,5111.0,5117.0,Condición inclusiva y seis resultados correctos
+alpha48,A19,,1,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,45,6219,6444.0,6447.0,Implementa el ciclo y comprueba la medianoche exacta
+alpha48,A14,,2,d9811b4,MEDIUM,engineering,200,ok,1,1,1,1,19,2765,3019.0,3021.0,Calcula el máximo en una pasada sin ordenar
+alpha48,A12,,3,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,25,,1610.0,,Sin respuesta válida
+alpha48,A03,,4,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,24,7012,7289.0,7292.0,Mantiene ambos extremos y excluye las temperaturas exteriores
+alpha48,A09,,5,d9811b4,MEDIUM,engineering,200,wrong_source_type,1,0,0,0,26,1774,1991.0,,Sin respuesta válida
+alpha48,A22,,6,d9811b4,MEDIUM,engineering,200,content,1,1,0,0,23,6225,6427.0,6429.0,Aplica el descuento al número de cartas en lugar de al coste
+alpha48,A21,,7,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,21,13924,14126.0,14128.0,Sustituye resto por cociente entero y comprueba tres casos
+alpha48,A13,,8,d9811b4,MEDIUM,engineering,200,content,1,1,0,0,14,5183,5402.0,5405.0,El punto de la expresión regular omite saltos de línea admitidos por el dominio ASCII
+alpha48,A17,,9,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,22,14633,14826.0,14829.0,Proporción y cero sin registros
+alpha48,A10,,10,d9811b4,MEDIUM,architecture,200,late,1,1,1,0,15,10138,10658.0,10661.0,Actualización condicional con un ganador y coste de contención
+alpha48,A16,,11,d9811b4,MEDIUM,requirements,200,ok,1,1,1,1,19,3378,3798.0,3801.0,Explicita notas válidas y la decisión de asistencia pendiente
+alpha48,A05,,12,d9811b4,MEDIUM,engineering,200,incomplete_stream,1,0,0,0,22,8293,8492.0,,Sin respuesta válida
+alpha48,A18,,13,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,17,5181,5482.0,5485.0,Distingue el orden léxico y evita el cambio en el original
+alpha48,A30,,14,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,28,4967,5255.0,5258.0,Corrige el orden de operaciones con ambas medias
+alpha48,A27,,15,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,24,14199,14441.0,14445.0,Solo cambia la inicial y admite vacío
+alpha48,A29,,16,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,19,10935,11286.0,11290.0,Preserva el original y descarta exactamente los dos últimos
+alpha48,A28,,17,d9811b4,MEDIUM,engineering,200,ok,1,1,1,1,18,4591,4781.0,4784.0,Comprueba pérdida empate y victoria
+alpha48,A20,,18,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,22,9312,9523.0,9527.0,Extrae la primera palabra y contempla el caso sin nombre
+alpha48,A08,,19,d9811b4,MEDIUM,engineering,200,invalid_fields,1,0,0,0,21,4112,4389.0,,Sin respuesta válida
+alpha48,A24,,20,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,26,7567,7808.0,7811.0,Distingue existencia de universalidad y prueba el vacío
+alpha48,A23,,21,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,24,6043,6260.0,6264.0,Quita todos los espacios y conserva el guion
+alpha48,A25,,22,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,24,,1678.0,,Sin respuesta válida
+alpha48,A01,,23,d9811b4,MEDIUM,engineering,200,content,1,1,0,0,30,7755,7943.0,7947.0,Permite comprar un paquete fraccionario
+alpha48,A02,,24,d9811b4,MEDIUM,engineering,200,incomplete_stream,1,0,0,0,25,5993,6211.0,,Sin respuesta válida
+alpha48,A11,,25,d9811b4,MEDIUM,engineering,200,content,1,1,0,0,18,5163,5421.0,5424.0,Valores correctos pero no concreta la operación para los múltiplos
+alpha48,A06,,26,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,24,12125,12531.0,12535.0,Aplica la reserva después de duplicar la capacidad del auxiliar
+alpha48,A15,,27,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,18,5945,6185.0,6191.0,Conserva el auxiliar y evalúa cada casco a su longitud
+alpha48,A26,,28,d9811b4,MEDIUM,engineering,200,ok,1,1,1,1,26,2874,3080.0,3084.0,Pondera ambos tipos y verifica los totales
+alpha48,A04,,29,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,29,5468,5707.0,5711.0,Filtra vacíos y preserva la entrada
+alpha48,A07,,30,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,31,11992,12201.0,12205.0,Comprueba los dos límites y la edad superior
+beta48,B09,,1,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,46,,2639.0,,Sin respuesta válida
+beta48,B18,,2,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,27,,1924.0,,Sin respuesta válida
+beta48,B17,,3,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,52,12766,13079.0,13082.0,Duplica el caudal del auxiliar y comprueba el caso cero
+beta48,B13,,4,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,17,12707,12955.0,12957.0,Corrige el peso de las victorias sin alterar los empates
+beta48,B06,,5,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,13,5014,5324.0,5329.0,Rellena a la izquierda sin truncar
+beta48,B07,,6,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,20,5435,5729.0,5732.0,Corrige el inicio y conserva la cadena corta
+beta48,B16,,7,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,24,,3320.0,,Sin respuesta válida
+beta48,B08,,8,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,23,7995,8283.0,8289.0,Devuelve la última parte y conserva el sufijo vacío
+beta48,B30,,9,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,21,6633,6892.0,6896.0,Distingue la lista vacía de una lectura igual a cero
+beta48,B23,,10,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,19,5330,5581.0,5584.0,Cuenta positivos con una pasada y valor inicial cero
+beta48,B02,,11,d9811b4,MEDIUM,engineering,200,ok,1,1,1,1,23,3568,3828.0,3832.0,Mantiene inicio inclusivo y final exclusivo
+beta48,B27,,12,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,19,,2600.0,,Sin respuesta válida
+beta48,B22,,13,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,25,,1307.0,,Sin respuesta válida
+beta48,B19,,14,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,49,9388,9574.0,9578.0,Corrige el cuantificador y cubre el vacío
+beta48,B28,,15,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,28,10887,11065.0,11067.0,Incluye el umbral y valores superiores
+beta48,B04,,16,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,17,8529,8798.0,8802.0,Mantiene la tarifa base y factura solo horas adicionales
+beta48,B25,,17,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,22,,1205.0,,Sin respuesta válida
+beta48,B29,,18,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,22,,3948.0,,Sin respuesta válida
+beta48,B03,,19,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,53,,1800.0,,Sin respuesta válida
+beta48,B15,,20,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,23,8539,8895.0,8899.0,Separa la fórmula y el periodo propuesto del dato desconocido
+beta48,B11,,21,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,22,13580,13851.0,13854.0,Identifica la mutación ascendente y ordena una copia en sentido inverso
+beta48,B05,,22,d9811b4,MEDIUM,engineering,200,content,1,1,0,0,21,8181,8358.0,8362.0,Omite cómo queda la cola original tras extraer el último elemento
+beta48,B12,,23,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,24,,1928.0,,Sin respuesta válida
+beta48,B20,,24,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,26,4744,5037.0,5041.0,Ajusta la edad exacta con las tres tarifas
+beta48,B26,,25,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,26,11081,11289.0,11294.0,Calcula minutos completos en los tres casos
+beta48,B14,,26,d9811b4,MEDIUM,engineering,200,grounding,1,1,0,0,16,13111,13332.0,13336.0,Atribuye a la implementación actual la lista ya corregida
+beta48,B24,,27,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,23,,4106.0,,Sin respuesta válida
+beta48,B10,,28,d9811b4,MEDIUM,explanation,200,event_503,1,0,0,0,31,2396,2570.0,,Sin respuesta válida
+beta48,B01,,29,d9811b4,MEDIUM,engineering,503,http_503,1,0,0,0,52,,3898.0,,Sin respuesta válida
+beta48,B21,,30,d9811b4,MEDIUM,engineering,200,late,1,1,1,0,22,10977,11235.0,11239.0,Devuelve los dos primeros o el único disponible
