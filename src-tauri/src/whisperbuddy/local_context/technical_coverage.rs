@@ -130,6 +130,16 @@ async fn retrieve(index: &Index, case: &Case) -> Vec<Source> {
         project: None,
     };
     let hits = memory::pilot_meeting_hits(index, scope, &case.question, true, 8).await;
+    if std::env::var_os("WB_VERIFY_SYNTHETIC_CITATIONS").is_some() {
+        for hit in &hits {
+            let resolved = index.resolve(scope, &hit.id).expect("reopen synthetic citation");
+            assert!(!resolved.changed && hit.allow_cloud);
+            assert_eq!(resolved.hit.text, hit.text);
+            assert_eq!(resolved.hit.relative_path, hit.relative_path);
+            assert_eq!(resolved.hit.start_line, hit.start_line);
+            assert_eq!(resolved.hit.end_line, hit.end_line);
+        }
+    }
     let mut sources: Vec<_> = hits.into_iter().map(Source::from).collect();
     let audit = std::env::var_os("WB_AUDIT_SYNTHETIC").is_some();
     let matches = |rows: &[Source]| -> String {
@@ -481,18 +491,17 @@ fn prepare(work: &Fixture) -> (PathBuf, PathBuf) {
 #[ignore = "offline replay of one frozen synthetic suite with Git and Python 3"]
 async fn offline_technical_requests() {
     let suite = std::env::var("WB_TECHNICAL_SUITE").unwrap_or_else(|_| "crosscheck".into());
-    // Only select a prepared suite by name. Never accept a path to real files.
-    assert!(
-        suite.starts_with(|c: char| c.is_ascii_lowercase())
-            && suite
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
-    );
     let work = Fixture::new();
     let (root, pairs) = prepare(&work);
-    assert!(pairs.join(&suite).is_dir(), "unknown synthetic suite");
-    eprintln!("anchor order in sources: 1=single key, +=multiple keys, -=absent");
-    replay(&root, &pairs, &suite, true).await;
+    // Materialize the sandbox once per batch. Only prepared suite names are legal.
+    for name in suite.split(',') {
+        assert!(name.starts_with(|c: char| c.is_ascii_lowercase())
+            && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()
+                || matches!(c, b'_' | b'-')));
+        assert!(pairs.join(name).is_dir(), "unknown synthetic suite");
+        eprintln!("synthetic_suite {name}");
+        replay(&root, &pairs, name, true).await;
+    }
 }
 
 #[tokio::test]

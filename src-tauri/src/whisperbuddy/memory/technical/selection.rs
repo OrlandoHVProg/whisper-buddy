@@ -511,6 +511,25 @@ impl Subject {
     }
 }
 
+/// Avoid introducing a different topic when both the named operation
+/// and its governing note are already available.
+pub(in crate::whisperbuddy) fn evidence_scope(question: &str, sources: &[Source]) -> EvidenceScope {
+    let local = excerpts(sources);
+    let code = git_excerpts(&local);
+    let subject = Subject::new(question);
+    let named = code.iter().any(|&item| subject.unambiguous_name(item));
+    let grounded = named && local.iter().any(|&item| {
+        item.1.kind == SourceKind::Obsidian && super::note_topics(item.2, &item.1.text).0
+            && code.iter().any(|&entry| subject.related(entry, item))
+    });
+    EvidenceScope { named, notes: subject.asks_notes && !grounded }
+}
+
+pub(in crate::whisperbuddy) struct EvidenceScope {
+    pub named: bool,
+    pub notes: bool,
+}
+
 /// Keep the selected implementation alongside its declaration and helpers.
 pub(in crate::whisperbuddy) enum NoteScope {
     Automatic,
@@ -585,6 +604,29 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
         && local
             .iter()
             .any(|&item| item.1.kind == SourceKind::Obsidian && linked_note(item));
+    let bilingual = std::cell::OnceCell::new();
+    let vocabulary = || bilingual.get_or_init(|| local_context::EvidenceQuery::new(question));
+    let translated = |note: &Source| {
+        if !subject.asks_notes {
+            return false;
+        }
+        let query = vocabulary();
+        let words = query.signals(&note.text);
+        let heading = lead.2.heading.as_deref().unwrap_or_default();
+        words.translated.count_ones() >= 2
+            || words.translated & query.signals(heading).direct != 0
+    };
+    // When the user has not named an entry, two independent literal
+    // concepts in the path and implementation can corroborate another file.
+    let corroborated = |file: &LocalCitation, source: &Source| {
+        if named {
+            return false;
+        }
+        let query = vocabulary();
+        let body = query.signals(&source.text).direct;
+        let path = query.signals(&file.path.to_string_lossy()).direct;
+        body != 0 && path != 0 && (body | path).count_ones() >= 2
+    };
     let mut priorities = Vec::with_capacity(local.len());
     for item @ (n, source, file) in local {
         let priority = if source.kind == SourceKind::Obsidian {
@@ -596,12 +638,13 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
             } else if focused {
                 if !linked_note(item)
                     && !mentions_file(&subject.question, file)
+                    && !translated(source)
                     && !token(&subject.question, &fold(stem(file)))
                 {
                     continue;
                 }
                 2
-            } else if subject.keep_note(lead, item) {
+            } else if subject.keep_note(lead, item) || translated(source) {
                 4
             } else {
                 continue;
@@ -613,7 +656,7 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
             || links.contains(&[n, body])
         {
             1
-        } else if subject.unrelated(file, &ranked, &links, named) {
+        } else if subject.unrelated(file, &ranked, &links, named) && !corroborated(file, source) {
             continue;
         } else {
             3

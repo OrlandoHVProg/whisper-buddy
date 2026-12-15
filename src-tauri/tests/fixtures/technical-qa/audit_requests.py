@@ -30,6 +30,22 @@ def capture(suite, *, model="gemini-3.5-flash-lite"):
     return result.stdout.splitlines()
 
 
+def capture_many(suites, *, model="gemini-3.5-flash-lite"):
+    """Build the same isolated repositories once. IDs are local to each suite."""
+    lines = capture(",".join(suites), model=model)
+    batches = {}
+    current = None
+    for line in lines:
+        if line.startswith("synthetic_suite "):
+            name = line.split()[1]
+            require(name not in batches, "duplicate suite")
+            current = batches[name] = []
+        elif current is not None:
+            current.append(line)
+    require(list(batches) == suites, "missing or reordered suites")
+    return batches
+
+
 def records(lines, tag):
     found = {}
     for line in lines:
@@ -160,13 +176,19 @@ def main():
     parser.add_argument("--repeat", action="store_true", help="compare two independent captures")
     parser.add_argument("--check-coverage", action="store_true",
                         help="fail on any lost reference or misrouted question")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="also require every anchor at each stage, including historical gaps")
     args = parser.parse_args()
     suites = sorted({path.parts[0] for path in load_suites()})
 
     def run():
-        rows = {key: row for suite in suites for key, row in audit(suite, capture(suite)).items()}
-        if args.check_coverage:
+        rows = {key: row for suite, lines in capture_many(suites).items()
+                for key, row in audit(suite, lines).items()}
+        if args.check_coverage or args.require_complete:
             check_coverage(rows, json.loads((ROOT / "coverage-minimum.json").read_text()))
+        if args.require_complete:
+            incomplete = [key for key, row in rows.items() if not row["depth"] or row["changed"]]
+            require(not incomplete, f"missing evidence: {incomplete}")
         return rows
 
     rows = run()

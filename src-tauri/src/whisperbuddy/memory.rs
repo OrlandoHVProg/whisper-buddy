@@ -32,7 +32,7 @@ pub use exports::Exports;
 pub use lifecycle::resume_pending_deletions;
 pub(super) use review_state::conflicting_figures;
 pub(super) use screenshots::capture_context;
-pub(super) use technical::{edit_command, select_technical_sources, technical_context, NoteScope};
+pub(super) use technical::{evidence_scope, EvidenceScope, edit_command, select_technical_sources, technical_context, NoteScope};
 pub(super) use lifecycle::{authorized_previous_meeting, with_meeting_write};
 use exports::{render, save_snapshot};
 
@@ -2411,7 +2411,8 @@ async fn local_hits(
 ) -> (Vec<ContextHit>, [Option<LocalSearchIssue>; 2]) {
     let profile = Profile::from_db(scope.profile).as_str();
     let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
-    let limit = if limit == 8 && !local_context::manual_enabled(query) { 5 } else { limit };
+    let manual_request = limit == 8;
+    let limit = if manual_request && !local_context::manual_enabled(query) { 5 } else { limit };
     let search = |kind| {
         search_local_kind(
             index.clone(), scope.meeting_id.to_owned(), profile, query.to_owned(),
@@ -2426,7 +2427,23 @@ async fn local_hits(
     } else {
         local_context::merge_verified_hits(query, notes, limit)
     };
-    (hits, [notes_issue, code_issue])
+    let issues = [notes_issue, code_issue];
+    if manual_request && !hits.is_empty() && issues.iter().all(Option::is_none)
+        && query.split_whitespace().take(4).count() == 4 && Instant::now() < deadline
+    {
+        let index = index.clone();
+        let meeting = scope.meeting_id.to_owned();
+        let question = query.to_owned();
+        let original = hits.clone();
+        let search = tokio::task::spawn_blocking(move || {
+            let scope = SearchScope { meeting_id: &meeting, profile, project: None };
+            index.supplement(scope, &question, cloud, original, deadline)
+        });
+        if let Ok(Ok(Ok(Some(enriched)))) = tokio::time::timeout_at(deadline.into(), search).await {
+            return (enriched, issues);
+        }
+    }
+    (hits, issues)
 }
 
 /// Exercise the meeting workers without creating a meeting or sending data to a provider.

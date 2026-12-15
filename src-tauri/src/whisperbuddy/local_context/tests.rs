@@ -3026,3 +3026,85 @@ fn manual_search_preserves_a_named_definition_when_policy_notes_fill_the_shortli
     assert!(selected.iter().any(|h| h.id == definition.id));
     assert!(selected.len() <= 8);
 }
+
+#[tokio::test]
+async fn second_pass_respects_grants_changed_files_and_deadline() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let scope = Scope::Meeting("workshop".into());
+    let root = fixture.0.join("lib");
+    fixture.write(
+        "lib/service.ts",
+        "export function storageFee(n: number) { return n * 2; }\n",
+    );
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, scope.clone(), true);
+
+    let note = "# Leather shoes\n\nA leather shoe costs seven units per month.\n";
+    for (folder, grant, cloud) in [
+        ("mine", scope.clone(), false),
+        ("elsewhere", Scope::Meeting("elsewhere".into()), true),
+        ("allowed", scope.clone(), true),
+    ] {
+        fixture.write(&format!("{folder}/rules.md"), note);
+        add(&index, Kind::Obsidian, fixture.0.join(folder), grant, cloud);
+    }
+    let scope = meeting("workshop");
+    let question = "¿Respeta storageFee el acuerdo sobre los zapatos de cuero?";
+    let hits = memory::pilot_meeting_hits(&index, scope, question, true, 8).await;
+    assert!(hits.iter().any(|h| h.kind == Kind::Git));
+    let notes: Vec<_> = hits.iter().filter(|h| h.kind == Kind::Obsidian).collect();
+    assert_eq!(notes.len(), 1);
+    let at = &fixture.0.join("allowed/rules.md");
+    assert_eq!(&notes[0].path, at);
+    let resolved = index.resolve(scope, &notes[0].id).unwrap();
+    assert!(!resolved.changed && resolved.hit.text == notes[0].text);
+    assert!(index.resolve(meeting("elsewhere"), &notes[0].id).is_err());
+    let code: Vec<_> = hits.into_iter().filter(|h| h.kind == Kind::Git).collect();
+    let expired = index.supplement(scope, question, true, code.clone(), Instant::now());
+    assert!(matches!(expired, Ok(None)));
+    fs::write(at, "# Price list\n\nA different subject.").unwrap();
+    let hits = memory::pilot_meeting_hits(&index, scope, question, true, 8).await;
+    assert!(hits.iter().all(|h| h.kind != Kind::Obsidian));
+}
+
+#[tokio::test]
+async fn translated_lookup_in_a_large_grant_uses_current_rows() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let scope = Scope::Meeting("retail".into());
+    let root = fixture.0.join("lib");
+    fixture.write("lib/menu.ts", "export function dailyMenu() { return 7; }\n");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, scope.clone(), true);
+    for i in 0..=MAX_SCOPED_SEARCH_FRAGMENTS {
+        fixture.write(&format!("public/other{i}.md"), "# Agenda\n\nDiscuss the budget.\n");
+    }
+    fixture.write("public/rule.md", "# Bread and milk\n\nBread and milk cost five.\n");
+    add(&index, Kind::Obsidian, fixture.0.join("public"), scope, true);
+    let query = "¿Se ajusta dailyMenu a la regla sobre leche y pan?";
+    let hits = memory::pilot_meeting_hits(&index, meeting("retail"), query, true, 8).await;
+    assert!(hits.iter().any(|h| h.kind == Kind::Obsidian && h.text.contains("Bread and milk")));
+    assert!(!hits.iter().any(|h| h.text.contains("Discuss the budget")));
+}
+
+#[test]
+fn equal_rank_uses_source_location_before_random_fragment_ids() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    for file in ["zinc", "aluminum"] {
+        fixture.write(&format!("book/{file}.md"), "# Material\n\nThermal conductivity.\n");
+    }
+    add(&index, Kind::Obsidian, fixture.0.join("book"), Scope::Meeting("metals".into()), true);
+    let mut passages = scoped_passages(
+        &index.open().unwrap(), meeting("metals"), true, &["obsidian".to_owned()],
+    ).unwrap().unwrap();
+    assert_eq!(passages.len(), 2);
+    assert_eq!(passages[0].hit.relative_path, Path::new("aluminum.md"));
+    passages[0].fragment_id = "z".into();
+    passages[1].fragment_id = "a".into();
+    let sorted = order_candidates(passages.into_iter().rev().map(|p| (p, -1.0)).collect());
+    assert_eq!(sorted[0].hit.relative_path, Path::new("aluminum.md"));
+}

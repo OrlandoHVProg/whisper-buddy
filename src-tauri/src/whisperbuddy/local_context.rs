@@ -11,6 +11,9 @@ mod manual;
 pub(super) use manual::{manual_enabled, manual_hits, operations as technical_operations};
 mod routine_passage;
 mod semantic;
+mod supplement;
+mod bilingual;
+pub(super) use bilingual::Query as EvidenceQuery;
 #[cfg(test)]
 mod tests;
 mod vocabulary;
@@ -290,11 +293,18 @@ pub(super) fn mentions_call(path: &Path, passage: &str, symbol: &str) -> bool {
     graphify_evidence::mentions_call(path, passage, symbol)
 }
 
+// Fragment IDs include the grant root. Re-authorising identical files must
+// not reshuffle tied passages or change which helper survives the shortlist.
+fn passage_order(candidate: &Candidate) -> (&Path, usize, usize, &str, &Path) {
+    let hit = &candidate.hit;
+    (&hit.relative_path, hit.start_line, hit.end_line, &hit.text, &hit.path)
+}
+
 fn order_candidates(mut ranked: Vec<(Candidate, f64)>) -> Vec<Candidate> {
     ranked.sort_by(|(left, left_rank), (right, right_rank)| {
         left_rank
             .total_cmp(right_rank)
-            .then_with(|| left.fragment_id.cmp(&right.fragment_id))
+            .then_with(|| passage_order(left).cmp(&passage_order(right)))
     });
     ranked.into_iter().map(|(candidate, _)| candidate).collect()
 }
@@ -321,14 +331,12 @@ struct ScopedCandidates {
     passages: Vec<Candidate>,
 }
 
-fn scoped_in_memory_candidates(
+fn scoped_passages(
     connection: &Connection,
     scope: SearchScope<'_>,
-    terms: &files::SearchTerms,
     cloud: bool,
     kinds: &[String],
-    keep_searching: &mut impl FnMut() -> bool,
-) -> Result<Option<ScopedCandidates>> {
+) -> Result<Option<Vec<Candidate>>> {
     // Prefix expansions over the global FTS index can dominate even a two-file
     // search. Start from permitted roots and load a bounded number of passages.
     // Probe with covering indexes before materialising source text. For a
@@ -382,6 +390,22 @@ fn scoped_in_memory_candidates(
         }
         passages.push(candidate);
     }
+    // Row IDs in the transient FTS table follow this stable order.
+    passages.sort_by(|a, b| passage_order(a).cmp(&passage_order(b)));
+    Ok(Some(passages))
+}
+
+fn scoped_in_memory_candidates(
+    connection: &Connection,
+    scope: SearchScope<'_>,
+    terms: &files::SearchTerms,
+    cloud: bool,
+    kinds: &[String],
+    keep_searching: &mut impl FnMut() -> bool,
+) -> Result<Option<ScopedCandidates>> {
+    let Some(passages) = scoped_passages(connection, scope, cloud, kinds)? else {
+        return Ok(None);
+    };
     if passages.is_empty() || !keep_searching() {
         return Ok(Some(ScopedCandidates::default()));
     }
@@ -414,7 +438,7 @@ fn scoped_in_memory_candidates(
     let mut matched = memory.prepare(
         "SELECT rowid,bm25(scoped_fts,0.0,0.0,?4,?5,?6,?7) AS rank
          FROM scoped_fts WHERE kind=?1 AND scoped_fts MATCH ?2
-         ORDER BY rank,fragment_id LIMIT ?3",
+         ORDER BY rank,rowid LIMIT ?3",
     ).map_err(index_error)?;
     let mut search = |kind: &str, query: &str, limit, [title, heading, metadata, body]: [f64; 4]| {
         matched
@@ -1445,7 +1469,7 @@ impl Index {
                 FROM local_fts JOIN local_fragments g ON local_fts.rowid=g.rowid
                 JOIN local_files f ON f.id=g.file_id JOIN grants ON grants.root_id=f.source_id
                 WHERE local_fts MATCH ?5
-                ORDER BY fts_rank,g.id LIMIT ?7
+                ORDER BY fts_rank,f.path,g.start_line,g.end_line,g.rowid LIMIT ?7
             )
             SELECT {CANDIDATE_COLUMNS}, shortlist.fts_rank FROM shortlist
             JOIN local_fragments g ON g.rowid=shortlist.fragment
@@ -1492,7 +1516,7 @@ impl Index {
              JOIN local_files f ON f.id=g.file_id JOIN grants ON grants.root_id=f.source_id
              JOIN local_sources s ON s.id=grants.source_id
              WHERE local_fts MATCH ?5
-             ORDER BY bm25(local_fts,6.0,3.0,3.0,0.0),g.id LIMIT 2"
+             ORDER BY bm25(local_fts,6.0,3.0,3.0,0.0),f.path,g.start_line,g.end_line,g.rowid LIMIT 2"
         )).map_err(index_error)?;
         for query in link_queries {
             if !keep_searching() {

@@ -4,6 +4,7 @@
 
 El paquete de macOS incluye el aviso MIT de NexQ, los avisos independientes de los componentes nativos, la fuente y los modelos, y un inventario de los paquetes resueltos por Cargo y npm. [Recursos del paquete](../../src-tauri/tauri.macos.conf.json).
 
+- [WordNet](NOTICE-WordNet.txt) El diccionario local español-inglés enlaza lemas de Princeton WordNet y de la parte española del Multilingual Central Repository a través de Open Multilingual Wordnet.
 - [Avisos de dependencias](THIRD-PARTY-NOTICES.txt) enumera los paquetes de la ruta normal de Cargo para Apple Silicon y los de producción de npm, sus versiones, los archivos de código fuente de cada versión y sus textos de licencia. Incluye paquetes auxiliares usados durante la compilación, aunque su código no forme parte del binario.
 - [Procedencia de los pesos](NOTICE-Models.txt) identifica los modelos incluidos, Silero VAD y Multilingual E5 Small. Whisper Turbo y Parakeet Ultra se descargan aparte. El archivo comprimido de Ultra mantiene sus propios avisos.
 - [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small) se distribuye con el [aviso MIT](multilingual-e5-MIT.txt) de [Microsoft](https://github.com/microsoft/unilm/blob/0e31c7c09737df491e7ff74ded19614b884c52b4/LICENSE). El modelo ONNX cuantizado y el tokenizador proceden de la [exportación de Xenova](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78).

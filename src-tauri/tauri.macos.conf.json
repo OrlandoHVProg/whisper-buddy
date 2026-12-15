@@ -19,6 +19,7 @@
       "../docs/licenses/silero-vad-MIT.txt": "LICENSE-Silero-VAD.txt",
       "../docs/licenses/whisper-cpp-MIT.txt": "LICENSE-Whisper-CPP.txt",
       "../docs/licenses/openai-whisper-MIT.txt": "LICENSE-Whisper-Turbo.txt",
+      "../docs/licenses/NOTICE-WordNet.txt": "NOTICE-WordNet.txt",
       "../docs/licenses/NOTICE-Models.txt": "NOTICE-Models.txt",
       "../docs/licenses/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     },

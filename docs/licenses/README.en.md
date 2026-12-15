@@ -4,6 +4,7 @@
 
 The macOS bundle includes the NexQ MIT notice, separate notices for the native components, typeface, and models, and an inventory of resolved Cargo and npm packages. [Bundle resources](../../src-tauri/tauri.macos.conf.json).
 
+- [WordNet](NOTICE-WordNet.txt) The local English–Spanish lookup links Princeton WordNet lemmas with the Spanish Multilingual Central Repository via Open Multilingual Wordnet.
 - [Dependency notices](THIRD-PARTY-NOTICES.txt) lists the packages in Cargo's normal dependency graph for Apple Silicon and npm's production dependencies, including their versions, source archives, and license texts. It includes build-time helper packages even if their code does not ship in the binary.
 - [Model provenance](NOTICE-Models.txt) identifies the bundled Silero VAD and Multilingual E5 Small models. Whisper Turbo and Parakeet Ultra download separately. The Ultra archive keeps its own notices.
 - [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small) ships with the [MIT notice](multilingual-e5-MIT.txt) from [Microsoft](https://github.com/microsoft/unilm/blob/0e31c7c09737df491e7ff74ded19614b884c52b4/LICENSE). The quantized ONNX model and tokenizer come from the [Xenova export](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78).

@@ -27,9 +27,12 @@ Additional suites such as `fresh` use the same five files, `a.json`, `b.json`, `
 The [engineering review in Spanish](../../../../docs/revision-ingenieria-gemini-2026-12-14.md) explains the limits of these tests. In the macOS development environment, these commands rebuild synthetic requests twice and probe instructions, calculations and citations offline.
 
 ```sh
-python3 -B src-tauri/tests/fixtures/technical-qa/audit_requests.py --repeat
+python3 -B src-tauri/tests/fixtures/technical-qa/audit_requests.py --repeat --require-complete
+WB_VERIFY_SYNTHETIC_CITATIONS=1 python3 -B src-tauri/tests/fixtures/technical-qa/diagnose_retrieval.py
 (cd src-tauri && cargo test --locked --offline --lib technical_audit:: -- --ignored --nocapture)
 ```
+
+The strict check keeps the historical masks unchanged and also requires every reference at retrieval, selection and serialization. Set `WB_VERIFY_SYNTHETIC_CITATIONS=1` on the full audit to reopen every result and check the path, lines and text. Run the independent bilingual probe separately because it creates and removes a temporary synthetic suite. These checks do not measure generated answer quality or latency.
 
 ## Verify the published scores
 
