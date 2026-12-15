@@ -55,7 +55,10 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
         format.push_str("NOW: every `input` → `actual result`, then why [cite N]. ");
     }
     if notes {
-        format.push_str("RULE: applicable requirement [cite M] if any. ");
+        format.push_str("RULE: only the applicable requirement [cite M] if any. ");
+        if p.evidence["guide"]["check_calls"].is_array() {
+            format.push_str("NOW must cite both caller and helper. Keep all rule references in RULE. ");
+        }
     }
     if metric {
         format.push_str("MEASURE: time filter, population, complete calculation in target units, empty case. GAP: actual value or unknown. Never invent field names. ");
@@ -66,7 +69,7 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
         }
     }
     format.push_str(if notes {
-        "Only NOW (Git) and RULE (note) take citations. No citations in other fields. "
+        "Keep code facts and their Git citations together in NOW. Cite notes only in RULE. Other fields take no citations. "
     } else {
         "Cite Git only in NOW. "
     });

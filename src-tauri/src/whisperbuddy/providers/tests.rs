@@ -2710,7 +2710,21 @@ fn design_answers_require_observable_results_without_mislabeling_pending_work() 
     let trace = flash_code::prompt(flash_code::Mode::Trace, &ask, "What happens today?", &prompt_test_meeting(), &sources, None);
     assert!(!trace.instructions.contains("mark DONE"));
     assert!(trace.instructions.contains("from code alone first"));
-    assert!(trace.instructions.contains("the same input under the note"));
+    assert!(!trace.instructions.contains("the same input under the note"));
+    let mut decision = transcript("policy", "Only confirmed deliveries are accepted.", 0);
+    decision.kind = SourceKind::Obsidian;
+    let pair = [sources[0].clone(), decision];
+    for (q, compare) in [
+        ("Compare with the approved agreement.", true),
+        ("What happens today?", false),
+        ("¿Qué pasa con el criterio acordado?", true),
+    ] {
+        let prompt = flash_code::prompt(flash_code::Mode::Trace, &ask, q, &prompt_test_meeting(), &pair, None);
+        assert_eq!(prompt.instructions.contains("the same input under the note"), compare, "{q}");
+        assert_eq!(prompt.instructions.contains("Trace the implementation only"), !compare, "{q}");
+    }
+    let missing = flash_code::prompt(flash_code::Mode::Trace, &ask, "Compare this with policy.", &prompt_test_meeting(), &sources, None);
+    assert!(missing.instructions.contains("Flag missing documentation"));
 }
 
 #[test]

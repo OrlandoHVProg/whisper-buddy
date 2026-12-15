@@ -22,15 +22,19 @@ impl Objectives {
         // "what would you see today" from masking a subsequent design request.
         let folded = question.to_lowercase();
         let clauses = folded
-            .split(['.', '?', '!', ';', ':', ',', '\n', '¿', '¡'])
-            .flat_map(|clause| clause.split(" but "))
-            .flat_map(|clause| clause.split(" pero "))
-            .flat_map(|s| s.split(" and ").flat_map(|c| c.split(" y ")).enumerate());
+            .split(['.', '?', '!', ';', ':', ',', '\n', '¡'])
+            .flat_map(|s| s.split('¿').enumerate())
+            .flat_map(|(mark, s)| {
+                s.split(" but ")
+                    .flat_map(|c| c.split(" pero "))
+                    .flat_map(|s| s.split(" and ").flat_map(|c| c.split(" y ")).enumerate())
+                    .map(move |(i, part)| (mark > 0, i, part))
+            });
         let mut carry_request = false;
         let mut observed_value = false;
         let mut observed_metric = false;
         let mut describing = false;
-        for (part, clause) in clauses {
+        for (interrogative, part, clause) in clauses {
             let q = format!(" {} ", words(clause));
             let tokens: Vec<_> = q.split_whitespace().collect();
             if tokens.is_empty() {
@@ -124,7 +128,10 @@ impl Objectives {
                             .trim_start()
                             .strip_prefix(token)
                             .is_some_and(|s| s.starts_with(['(', '[', '.']));
-                    if !call {
+                    // In a question, "cambia" can describe a side effect.
+                    // Preserve imperatives in subsequent independent clauses.
+                    let asks_effect = interrogative && part == 0 && i == 0 && token == "cambia";
+                    if !call && !asks_effect {
                         carry_request |= action.command(token, tail);
                     }
                 }
@@ -353,6 +360,15 @@ impl Objectives {
     }
 
     fn command(&mut self, verb: &str, tail: &[&str]) -> bool {
+        // An imperative can express a required outcome without prescribing
+        // an implementation. This remains an edit if a test is also requested.
+        if (verb == "haz" && matches!(tail, ["que", ..]) &&
+            tail.iter().any(|w| matches!(*w, "respete" | "cumpla" | "aplique" | "acepte" | "admita" | "preserve")))
+            || (verb == "make" && matches!(tail, ["it" | "this", "comply" | "follow" | "respect" | "obey" | "preserve", ..]))
+        {
+            self.change = true;
+            return true;
+        }
         // A request to formulate a new proposal is distinct from a
         // request to explain the team's existing proposal.
         if matches!(verb, "haz" | "formula" | "prepara" | "redacta" | "elabora")
@@ -517,6 +533,19 @@ impl Objectives {
     }
 
     fn interrogative(&mut self, question: &str, tail: &[&str]) {
+        // A prospective method with a complexity constraint requests an
+        // algorithm. Do not treat questions about today's complexity as edits.
+        let prospective = matches!((question, tail),
+            ("como", ["obtendrias" | "resolverias" | "buscarias" | "hallarias" | "calcularias" | "encontrarias", ..])
+            | ("how", ["would" | "could", "you" | "we", "derive" | "find" | "solve" | "obtain" | "compute", ..])
+        );
+        if prospective && tail.windows(2).any(|p| matches!(p,
+            ["tiempo" | "espacio" | "memoria", "constante" | "lineal" | "logaritmico"]
+            | ["constant" | "linear" | "logarithmic", "time" | "memory" | "space"]
+            | ["una", "pasada"] | ["one", "pass"] | ["o", "1" | "n"]
+        )) {
+            self.change = true;
+        }
         let Some(idx) = tail.iter().position(|w| {
             matches!(
                 *w,
