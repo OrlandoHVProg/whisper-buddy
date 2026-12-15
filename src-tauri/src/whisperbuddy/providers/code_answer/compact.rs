@@ -77,8 +77,8 @@ fn scope_hints(evidence: &mut serde_json::Value) {
 }
 
 pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
-    // flash_code::prompt owns the complete task, language and length
-    // policy. Keep hints out of the evidence cited as implementation.
+    // Specialize only after the local evaluator has checked every input.
+    // Keep instructions out of the evidence cited as implementation.
     scope_hints(&mut p.evidence);
     arithmetic::add_examples(&mut p.evidence);
     arithmetic::add_series(&mut p.evidence);
@@ -89,6 +89,10 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     if scalar_source(p).is_some() {
         p.instructions.push_str("For a replacement expression use one inline `return expression;` with the same parameters. Give expected outputs. Never restate a computed value differently. ");
     }
+}
+
+pub(in crate::whisperbuddy::providers) fn locally_bounded(p: &ProviderPrompt) -> bool {
+    super::fields::locally_bounded(p)
 }
 
 fn scalar_source(p: &ProviderPrompt) -> Option<&serde_json::Value> {

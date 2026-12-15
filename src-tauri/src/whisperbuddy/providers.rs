@@ -1988,6 +1988,12 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
             // Schema responses have their own budget. Short prose uses the
             // original policy below: distinguish direct reads from design.
             (ResponseLength::Standard, _) if needs_schema => ("LOW", 1024),
+            // Limit the change to the default Flash-Lite model and fully
+            // precomputed array examples or one explicit policy calendar.
+            // Keep the output cap identical to the MEDIUM control.
+            (ResponseLength::Standard, _) if model == DEFAULT_GEMINI_FLASH_MODEL
+                && code_answer::enabled(model, prompt, ask)
+                && code_answer::compact::locally_bounded(prompt) => ("LOW", 1536),
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
             // high enough to include reasoning even when the answer is short.
@@ -3018,7 +3024,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":37,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":38,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

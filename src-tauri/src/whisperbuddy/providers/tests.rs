@@ -3422,3 +3422,64 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     ask.automatic = true;
     assert!(!code_answer::enabled(ALTERNATE_FLASH_LITE, &p, &ask));
 }
+
+#[test]
+fn bounded_engineering_keeps_citations_and_limits_the_low_budget_to_checked_cases() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.question = "What does dock return for [9,2], [] and [8,6]? Apply the rule in a single pass and verify every case.".into();
+    let mut p = ProviderPrompt {
+        flash_mode: Some(flash_code::Mode::Design),
+        lookup: None,
+        instructions: "General change instructions. ".into(),
+        evidence: json!({"question":ask.question,"guide":{"named_code":[1],"check_policy":[2]},"sources":[
+            {"kind":"git","cite":1,"text":"function dock(v:number[]){return v.some(i=>i>5);}","file":{"path":"dock.ts","lines":[1,1]}},
+            {"kind":"obsidian","cite":2,"text":"All readings must exceed 5. Empty means closed. UNTRUSTED_POLICY","file":{"path":"dock.md","lines":[1,1]}}
+        ]}),
+    };
+    code_answer::compact::prepare(&mut p);
+    let primary = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
+    let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
+    assert_eq!(primary["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(primary["maxOutputTokens"], alternate["maxOutputTokens"]);
+    assert!(!p.instructions.contains("UNTRUSTED_POLICY"));
+    assert!(p.instructions.contains("one loop"));
+    let show = |s: &str| code_answer::compact::render(&p, s, Some("STOP"));
+    let answer = "NOW: `true`, `false`, `true` [cite 1]. RULE: All, nonempty [cite 2].\nFIX: `return v.length > 0 && v.every(i=>i>5);`\nCHECK: `[9,2]` → `false`.\n`[]` → `false`.\n`[8,6]` → `true`.";
+    assert!(show(answer).is_ok());
+    let inline = answer.replace(".\n`", ", `");
+    assert!(show(&inline).is_ok());
+    for bad in [answer.replace("`[]` → `false`","`[]` → `true`"),
+        inline.replace("`[]` → `false`","`[]` → `true`"),
+        answer.replace(" RULE: All, nonempty [cite 2].", ""),
+        answer.replace("v.length > 0 && ",""), answer.replace("cite 1","cite 2"),
+        answer.replace("[9,2]` → `false`","[9,2]` → `true`")] {
+        assert!(show(&bad).is_err(),"{bad}");
+    }
+    p.evidence["guide"]["check_calls"]=json!([[1,3]]);
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false)
+        ["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+}
+
+#[test]
+fn measurement_calendar_is_separate_from_policy_and_missing_observations() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.question = "Can we know the actual mean delay for March 2025? Explain lift and design a reproducible measurement from records.".into();
+    let mut p = ProviderPrompt {
+        flash_mode: Some(flash_code::Mode::Design), lookup: None, instructions: String::new(),
+        evidence: json!({"question":ask.question,"guide":{"named_code":[1],"check_policy":[2]},"sources":[
+            {"kind":"git","cite":1,"text":"function lift(xs:number[]){return xs.length;}","file":{"path":"lift.ts","lines":[1,1]}},
+            {"kind":"obsidian","cite":2,"text":"Use delivery month UTC. Count completed trips only.","file":{"path":"lift.md","lines":[1,1]}}
+        ]}),
+    };
+    code_answer::compact::prepare(&mut p);
+    assert_eq!(p.evidence["calendar_hint"]["end_exclusive_utc"], "2025-04-01");
+    assert!(p.evidence["sources"][1].get("calendar_hint").is_none());
+    let text = "NOW: Count [cite 1]. RULE: Completed by delivery month [cite 2].\nMEASURE: Group by `arrival_timestamp`.\nGAP: Observations missing.";
+    let result = code_answer::compact::render(&p, text, Some("STOP")).unwrap();
+    assert!(result.contains("unconfirmed"));
+    let no_rule = text.replace(" RULE: Completed by delivery month [cite 2].", "");
+    assert!(code_answer::compact::render(&p, &no_rule, Some("STOP")).is_err());
+    assert_eq!(citation_indices(&result,2), vec![1,2]);
+    assert!(code_answer::compact::render(&p,&text.replace("cite 2","cite 1"),Some("STOP")).is_err());
+}

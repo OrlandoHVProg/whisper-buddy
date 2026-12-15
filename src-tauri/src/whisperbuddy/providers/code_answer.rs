@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 mod arithmetic;
 mod contracts;
 mod fields;
+mod measurement;
 pub(super) mod compact;
 
 pub(super) fn enabled(model: &str, p: &ProviderPrompt, ask: &Ask) -> bool {

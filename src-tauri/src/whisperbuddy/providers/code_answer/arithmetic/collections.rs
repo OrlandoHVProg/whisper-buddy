@@ -142,6 +142,45 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
     Some((result, after))
 }
 
+/// A short-circuit length guard is a boolean test, not a second traversal.
+/// Only accept one explicit comparison and one predicate on the same input.
+/// In particular, JS `xs.length && ...` returns a number for empty arrays.
+pub(super) fn evaluate(xs: &[i64], arg: &str, expression: &str) -> Option<(String, Vec<i64>)> {
+    let op = expression.trim().strip_prefix(arg)?.trim_start();
+    if let Some((guard, predicate)) = op.split_once("&&").or_else(|| op.split_once("||")) {
+        if !guard.starts_with(".length") || predicate.contains("&&") || predicate.contains("||") {
+            return calculate(xs, op);
+        }
+        let condition = guard.strip_prefix(".length")?.trim_start();
+        let op_len = ["===", "!==", "<=", ">=", "<", ">"]
+            .into_iter()
+            .find(|cmp| condition.starts_with(cmp))?
+            .len();
+        integer(&condition[op_len..])?;
+        let cond = eval(&format!("size {condition}"), &[("size", xs.len() as i64)])?;
+        let Scalar::Bool(matches_guard) = cond else {
+            return None;
+        };
+        let suffix = predicate.trim().strip_prefix(arg)?.trim_start();
+        if !suffix.starts_with(".every(") && !suffix.starts_with(".some(") {
+            return None;
+        }
+        let (truth, after) = calculate(xs, suffix)?;
+        let value = match truth.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => return None,
+        };
+        let result = if op.contains("&&") {
+            matches_guard && value
+        } else {
+            matches_guard || value
+        };
+        return Some((result.to_string(), after));
+    }
+    calculate(xs, op)
+}
+
 fn compute(evidence: &Value) -> Option<(usize, Value)> {
     let [id] = evidence["guide"]["named_code"].as_array()?.as_slice() else {
         return None;
@@ -153,13 +192,12 @@ fn compute(evidence: &Value) -> Option<(usize, Value)> {
     }
     let (name, args, body) = declaration(src, true)?;
     let [arg] = args.as_slice() else { return None };
-    let op = body.strip_prefix(*arg)?;
     let question = evidence["question"].as_str()?;
     let rows = inputs(question, name)?;
     let checks = rows
         .iter()
         .map(|xs| {
-            let (result, after) = calculate(xs, op)?;
+            let (result, after) = evaluate(xs, arg, body)?;
             Some(json!({"input":xs, "result":result,"input_after":after}))
         })
         .collect::<Option<Vec<_>>>()?;
@@ -176,6 +214,31 @@ pub(in crate::whisperbuddy::providers::code_answer) fn add_collections(evidence:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn short_circuit_guards_are_boolean_and_use_the_correct_receiver() {
+        let e = "readings.length > 0 && readings.every(x=>x>=4)";
+        for (values, result) in [(&[][..], "false"), (&[5, 3], "false"), (&[4, 6], "true")] {
+            assert_eq!(
+                evaluate(values, "readings", e),
+                Some((result.into(), values.to_vec()))
+            );
+        }
+        assert_eq!(
+            evaluate(&[], "a", "a.length === 0 || a.some(x=>x<0)")
+                .unwrap()
+                .0,
+            "true"
+        );
+        for bad in [
+            "a.length && a.every(x=>x>0)",
+            "a.length > 0 && b.every(x=>x>0)",
+            "a.length > 0 && a.reverse()",
+            "a.length > 0 && a.some(x=>x>0) || run()",
+        ] {
+            assert!(evaluate(&[], "a", bad).is_none(), "{bad}");
+        }
+    }
+
     #[test]
     fn bounded_array_operations_keep_position_and_side_effects() {
         let xs = [4, -2, 4];

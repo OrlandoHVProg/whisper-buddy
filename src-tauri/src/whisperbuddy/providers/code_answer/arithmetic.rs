@@ -983,9 +983,74 @@ pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bo
     statements.clone().all(|s| s.is_some()) && statements.flatten().any(wrong)
 }
 
+fn single_return(fix: &str) -> Option<&str> {
+    let mut snippets = fix
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter_map(|s| s.trim().strip_prefix("return "));
+    let expr = snippets.next()?.trim_end_matches(';');
+    (snippets.next().is_none() && !expr.contains(['\n', '\r'])).then_some(expr)
+}
+
+fn result_label(raw: &str) -> Option<String> {
+    if let Some(value) = scalar_label(raw) {
+        Some(value.label())
+    } else {
+        Some(json!(serde_json::from_str::<Vec<i64>>(raw).ok()?).to_string())
+    }
+}
+
+// Bind input/output assertions to the actual arguments before comparing
+// values. Never treat a bracketed number as a reference or evaluate prose.
+fn array_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Option<bool> {
+    let rows = source["array_cases"].as_array()?;
+    let (_, args, _) = declaration(source, true)?;
+    let mut matched = vec![false; rows.len()];
+    for line in claim.lines() {
+        let mut line = line.trim().trim_start_matches("- ").trim_start();
+        while let Some((input, tail)) = line.strip_prefix('`').and_then(|s| s.split_once('`')) {
+            let arrow = tail.trim_start();
+            let Some(result) = arrow.strip_prefix('→').or_else(|| arrow.strip_prefix("->"))
+            else {
+                break;
+            };
+            let (raw, rest) = result.trim_start().strip_prefix('`')?.split_once('`')?;
+            let rest = rest.trim_start();
+            if !rest.is_empty() && !rest.starts_with([',', ';', '.']) && !rest.starts_with("[cite ")
+            {
+                break;
+            }
+            line = rest.trim_start_matches([',', ';', '.']).trim_start();
+            let xs = serde_json::from_str::<Vec<i64>>(input).ok()?;
+            let input = json!(xs);
+            // Explicit pairs may be restated in any order.
+            for (i, row) in rows.iter().enumerate().filter(|(_, r)| r["input"] == input) {
+                let actual = if let Some(expr) = expression {
+                    collections::evaluate(&xs, args.first()?, expr)?.0
+                } else {
+                    row["result"].as_str()?.to_owned()
+                };
+                if actual != result_label(raw)? {
+                    return Some(false);
+                }
+                matched[i] = true;
+            }
+        }
+    }
+    matched.into_iter().all(|m| m).then_some(true)
+}
+
 // Only interpret an entire explicit list of backticked results. A mixed
 // explanation, input/output pair or a partial assertion is not a result list.
 pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> Option<bool> {
+    let replacement = match change {
+        Some(fix) => Some(single_return(fix)?),
+        None => None,
+    };
+    if let Some(result) = array_assertions(source, claim, replacement) {
+        return Some(result);
+    }
     let claim = claim
         .split_once("[cite ")
         .map_or(claim, |(before, _)| before)
@@ -996,12 +1061,7 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
     let mut tail = claim;
     loop {
         let (value, rest) = tail.strip_prefix('`')?.split_once('`')?;
-        let normalized = if let Some(scalar) = scalar_label(value) {
-            scalar.label()
-        } else {
-            json!(serde_json::from_str::<Vec<i64>>(value).ok()?).to_string()
-        };
-        values.push(normalized);
+        values.push(result_label(value)?);
         if rest.is_empty() {
             break;
         }
@@ -1010,20 +1070,6 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
     let rows = source["array_cases"]
         .as_array()
         .or_else(|| source["input_series"].as_array())?;
-    let replacement = if let Some(fix) = change {
-        let mut snippets = fix
-            .split('`')
-            .skip(1)
-            .step_by(2)
-            .filter_map(|s| s.trim().strip_prefix("return "));
-        let expr = snippets.next()?.trim_end_matches(';');
-        if snippets.next().is_some() || expr.contains(['\n', '\r']) {
-            return None;
-        }
-        Some(expr)
-    } else {
-        None
-    };
     let mut expected = Vec::new();
     for row in rows {
         let value = match replacement {
@@ -1031,7 +1077,7 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
             Some(expr) if row["input"].is_array() => {
                 let (_, params, _) = declaration(source, true)?;
                 let xs: Vec<i64> = serde_json::from_value(row["input"].clone()).ok()?;
-                collections::calculate(&xs, expr.strip_prefix(*params.first()?)?)?.0
+                collections::evaluate(&xs, params.first()?, expr)?.0
             }
             Some(expr) => {
                 let (name, params, _) = function(source)?;
