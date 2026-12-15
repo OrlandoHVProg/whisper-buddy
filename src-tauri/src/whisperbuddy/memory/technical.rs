@@ -158,7 +158,7 @@ pub(in crate::whisperbuddy) fn technical_context(
 
     let mut links = call_hints(&code);
     let subject = selection::Subject::new(question);
-    let lead = subject.lead(&code);
+    let lead = subject.lead(&code)?;
     // A real call in a neighbouring module does not make it part of this trace.
     // Keep reachable helpers and direct callers of the entry point. This only
     // scopes hints. All authorized excerpts keep their original cite numbers.
@@ -184,9 +184,10 @@ pub(in crate::whisperbuddy) fn technical_context(
                 .any(|token| token == name)
     };
     let mut matched = Vec::new();
-    for &(number, _, file) in &code {
+    for &entry @ (number, _, file) in &code {
         let heading = file.heading.as_deref();
-        if !reachable.contains(&number) {
+        if !reachable.contains(&number) || (code.len() > 1
+            && !subject.unambiguous_name(entry)) {
             continue;
         }
         if heading.is_some_and(named)

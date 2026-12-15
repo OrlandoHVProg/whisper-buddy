@@ -644,3 +644,20 @@ fn named_routine_retains_unresolved_policies_across_languages() {
     );
     assert_eq!(list.len(), 2);
 }
+
+#[test]
+fn request_object_beats_an_incidental_declaration_but_not_an_explicit_path() {
+    let extra = source(Kind::Git, "data", "src/balance.ts", "balance",
+        "export function balance() { return 1; }");
+    let mut list = vec![extra, caller(), helper()];
+    for q in ["Explain publish with zero balance", "¿Qué devuelve publish con balance cero?"] {
+        let guide = technical_context(q, &list).unwrap();
+        assert_eq!(guide["named_code"], json!([2]));
+        assert_eq!(guide["check_calls"], json!([[2,3]]));
+    }
+    let mut duplicate = caller();
+    duplicate.local.as_mut().unwrap().path = "alt/schedule.ts".into();
+    list.push(duplicate);
+    assert_eq!(technical_context("Explain publish", &list), None);
+    assert_eq!(technical_context("Explain publish in schedule.ts", &list).unwrap()["named_code"], json!([4]));
+}

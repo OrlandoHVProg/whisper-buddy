@@ -1,0 +1,224 @@
+//! Evaluate only literal integer arrays and a small set of total operations.
+//! No imports, property resolution, runtime or evaluation of user code.
+use super::{declaration, eval, identifier, integer, json, Scalar, Value};
+
+fn inputs(question: &str, name: &str) -> Option<Vec<Vec<i64>>> {
+    let (prefix, rest) = question.split_once('[')?;
+    if !prefix
+        .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+        .any(|w| w == name)
+        || prefix.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | ']'))
+    {
+        return None;
+    }
+    let mut rows = Vec::new();
+    let mut pieces = rest.split('[').peekable();
+    while let Some(piece) = pieces.next() {
+        let (values, tail) = piece.split_once(']')?;
+        if (pieces.peek().is_some()
+            && !matches!(
+                tail.trim(),
+                "," | "and"
+                    | "y"
+                    | "or"
+                    | "o"
+                    | ", and"
+                    | ", y"
+                    | ";"
+                    | "` y `"
+                    | "` and `"
+                    | "`, `"
+            ))
+            || rows.len() == 6
+            || values.len() > 96
+            || tail.contains(']')
+            || tail
+                .strip_prefix('.')
+                .is_some_and(|s| s.starts_with(char::is_alphanumeric))
+        {
+            return None;
+        }
+        let row: Vec<_> = if values.trim().is_empty() {
+            vec![]
+        } else {
+            values.split(',').map(integer).collect::<Option<_>>()?
+        };
+        if row.len() > 16 {
+            return None;
+        }
+        rows.push(row);
+    }
+    Some(rows)
+}
+
+fn show(xs: &[i64]) -> String {
+    json!(xs).to_string()
+}
+
+// Report both the returned value and the state visible to the caller. A
+// destructive method on a copy has no observable effect on the input.
+pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
+    let mut after = xs.to_vec();
+    let result = match op {
+        "" => show(xs),
+        ".length" => xs.len().to_string(),
+        ".reverse()" => {
+            after.reverse();
+            show(&after)
+        }
+        ".slice().reverse()" | ".toReversed()" => {
+            show(&xs.iter().rev().copied().collect::<Vec<_>>())
+        }
+        ".pop()" | ".shift()" if xs.is_empty() => "undefined".to_owned(),
+        ".pop()" => after.pop()?.to_string(),
+        ".shift()" => after.remove(0).to_string(),
+        _ if op.starts_with(".reduce(") => {
+            let (params, body) = op
+                .strip_prefix(".reduce(")?
+                .strip_suffix(')')?
+                .trim()
+                .strip_prefix('(')?
+                .split_once(')')?;
+            let (a, b) = params.split_once(',')?;
+            let (a, b) = (a.trim(), b.trim());
+            if !identifier(a) || !identifier(b) || a == b {
+                return None;
+            }
+            let (expr, start) = body.trim().strip_prefix("=>")?.rsplit_once(',')?;
+            let start = integer(start)?;
+            eval(expr, &[(a, start), (b, 1)])?.number()?;
+            xs.iter()
+                .try_fold(start, |acc, &x| eval(expr, &[(a, acc), (b, x)])?.number())?
+                .to_string()
+        }
+        _ => {
+            let (method, tail) = op.strip_prefix('.')?.split_once('(')?;
+            let count = tail.ends_with(".length");
+            let body = tail
+                .strip_suffix(".length")
+                .unwrap_or(tail)
+                .strip_suffix(')')?;
+            let (arg, expr) = body.split_once("=>")?;
+            let arg = arg.trim();
+            let arg = arg
+                .strip_prefix('(')
+                .and_then(|s| s.strip_suffix(')'))
+                .unwrap_or(arg)
+                .trim();
+            if !identifier(arg) {
+                return None;
+            }
+            let apply = |x| eval(expr, &[(arg, x)]);
+            let predicate = |&x: &i64| match apply(x)? {
+                Scalar::Bool(b) => Some(b),
+                _ => None,
+            };
+            // Require a supported expression even for an empty input.
+            if method == "map" && !count {
+                apply(1)?.number()?;
+                show(
+                    &xs.iter()
+                        .map(|&x| apply(x)?.number())
+                        .collect::<Option<Vec<_>>>()?,
+                )
+            } else {
+                predicate(&1)?;
+                let flags = xs.iter().map(predicate).collect::<Option<Vec<_>>>()?;
+                match (method, count) {
+                    ("some", false) => flags.contains(&true).to_string(),
+                    ("every", false) => (!flags.contains(&false)).to_string(),
+                    ("filter", true) => flags.iter().filter(|&&b| b).count().to_string(),
+                    ("filter", false) => show(
+                        &xs.iter()
+                            .zip(flags)
+                            .filter_map(|(&x, b)| b.then_some(x))
+                            .collect::<Vec<_>>(),
+                    ),
+                    _ => return None,
+                }
+            }
+        }
+    };
+    Some((result, after))
+}
+
+fn compute(evidence: &Value) -> Option<(usize, Value)> {
+    let [id] = evidence["guide"]["named_code"].as_array()?.as_slice() else {
+        return None;
+    };
+    let i = usize::try_from(id.as_u64()?.checked_sub(1)?).ok()?;
+    let src = &evidence["sources"][i];
+    if src["kind"] != "git" || src["cite"] != *id {
+        return None;
+    }
+    let (name, args, body) = declaration(src, true)?;
+    let [arg] = args.as_slice() else { return None };
+    let op = body.strip_prefix(*arg)?;
+    let question = evidence["question"].as_str()?;
+    let rows = inputs(question, name)?;
+    let checks = rows
+        .iter()
+        .map(|xs| {
+            let (result, after) = calculate(xs, op)?;
+            Some(json!({"input":xs, "result":result,"input_after":after}))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let checks = json!(checks);
+    (checks.to_string().len() <= 600).then_some((i, checks))
+}
+
+pub(in crate::whisperbuddy::providers::code_answer) fn add_collections(evidence: &mut Value) {
+    if let Some((i, rows)) = compute(evidence) {
+        evidence["sources"][i]["array_cases"] = rows;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounded_array_operations_keep_position_and_side_effects() {
+        let xs = [4, -2, 4];
+        assert_eq!(calculate(&xs, ".reverse()").unwrap().1, xs);
+        assert_eq!(calculate(&[4, 3], ".reverse()").unwrap().1, [3, 4]);
+        assert_eq!(
+            calculate(&[4, 3], ".slice().reverse()").unwrap(),
+            ("[3,4]".into(), vec![4, 3])
+        );
+        assert_eq!(calculate(&xs, ".filter(v => v>0)").unwrap().0, "[4,4]");
+        assert_eq!(calculate(&xs, ".map(v=>v+2)").unwrap().0, "[6,0,6]");
+        assert_eq!(calculate(&[], ".every(x=>x>2)").unwrap().0, "true");
+        assert_eq!(calculate(&xs, ".reduce((s, v) => s+v, 0)").unwrap().0, "6");
+        assert_eq!(calculate(&[], ".shift()").unwrap().0, "undefined");
+        for bad in [
+            ".filter(v=>other(v))",
+            ".map(v=>v++)",
+            ".reduce((s,v)=>s+v)",
+            ".reverse();f()",
+        ] {
+            assert!(calculate(&xs, bad).is_none());
+        }
+    }
+
+    #[test]
+    fn array_trace_requires_one_known_entry_and_all_literal_inputs() {
+        let mut v = json!({"question":"Trace send for [3,0,-1] and []","guide":{"named_code":[1]},
+          "sources":[{"cite":1,"kind":"git","file":{"path":"a.ts"},"text":"function send(xs:number[]){return xs.shift();}"}]});
+        add_collections(&mut v);
+        let rows = &v["sources"][0]["array_cases"];
+        assert_eq!(rows[0]["input_after"], json!([0, -1]));
+        assert_eq!(rows[1]["result"], "undefined");
+        for bad in [
+            "Trace send [[2]]",
+            "Trace send [x]",
+            "Trace send xs[2]",
+            "Trace send [1,,2]",
+            "Trace send [1][2]",
+            "Trace send [1] then expected [2]",
+        ] {
+            assert!(inputs(bad, "send").is_none());
+        }
+        v["guide"]["named_code"] = json!([1, 2]);
+        assert!(compute(&v).is_none());
+    }
+}

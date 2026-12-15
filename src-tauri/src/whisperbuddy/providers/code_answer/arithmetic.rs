@@ -3,6 +3,9 @@
 //! opens files, resolves imports or calls a function supplied by a repository.
 use serde_json::{json, Value};
 
+mod collections;
+pub(super) use collections::add_collections;
+
 const SAFE: i64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -253,6 +256,10 @@ const MAX_PARAMS: usize = 3;
 // Only a full JS/TS function with one to three numeric parameters and one
 // return statement. Only integer results, booleans and whitelisted Math operations.
 fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
+    declaration(source, false)
+}
+
+fn declaration(source: &Value, array: bool) -> Option<(&str, Vec<&str>, &str)> {
     let path = source["file"]["path"].as_str()?;
     let ts = path.ends_with(".ts");
     if !ts && !path.ends_with(".js") {
@@ -272,7 +279,9 @@ fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
     let mut names = Vec::new();
     for param in params.split(',') {
         let param = match param.split_once(':') {
-            Some((param, ty)) if ts && ty.trim() == "number" => param.trim(),
+            Some((param, ty)) if ts && ty.trim() == if array { "number[]" } else { "number" } => {
+                param.trim()
+            }
             Some(_) => return None,
             None => param.trim(),
         };
@@ -290,7 +299,7 @@ fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
     let (annotation, body) = body.split_once('{')?;
     if !annotation.trim().is_empty() {
         let ty = annotation.trim().strip_prefix(':')?.trim();
-        if !ts || !matches!(ty, "number" | "boolean") {
+        if !ts || !(matches!(ty, "number" | "boolean") || array && ty == "number[]") {
             return None;
         }
     }
@@ -680,8 +689,8 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, supe
                 continue;
             };
             let value = match label.trim().to_lowercase().as_str() {
-                "current" | "actual" | "hoy" | "before" | "antes" => &now,
-                "after" | "después" | "after the fix" | "tras el cambio" | "proposed"
+                "now" | "current" | "actual" | "hoy" | "before" | "antes" => &now,
+                "check" | "after" | "después" | "after the fix" | "tras el cambio" | "proposed"
                 | "propuesto" => &then,
                 _ => continue,
             };
@@ -972,6 +981,77 @@ pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bo
         .map(assertion);
     // Do not detach a multiline example from a qualifying lead-in or verdict.
     statements.clone().all(|s| s.is_some()) && statements.flatten().any(wrong)
+}
+
+// Only interpret an entire explicit list of backticked results. A mixed
+// explanation, input/output pair or a partial assertion is not a result list.
+pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> Option<bool> {
+    let claim = claim
+        .split_once("[cite ")
+        .map_or(claim, |(before, _)| before)
+        .trim()
+        .trim_end_matches('.')
+        .trim();
+    let mut values = Vec::new();
+    let mut tail = claim;
+    loop {
+        let (value, rest) = tail.strip_prefix('`')?.split_once('`')?;
+        let normalized = if let Some(scalar) = scalar_label(value) {
+            scalar.label()
+        } else {
+            json!(serde_json::from_str::<Vec<i64>>(value).ok()?).to_string()
+        };
+        values.push(normalized);
+        if rest.is_empty() {
+            break;
+        }
+        tail = rest.trim_start().strip_prefix(',')?.trim_start();
+    }
+    let rows = source["array_cases"]
+        .as_array()
+        .or_else(|| source["input_series"].as_array())?;
+    let replacement = if let Some(fix) = change {
+        let mut snippets = fix
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter_map(|s| s.trim().strip_prefix("return "));
+        let expr = snippets.next()?.trim_end_matches(';');
+        if snippets.next().is_some() || expr.contains(['\n', '\r']) {
+            return None;
+        }
+        Some(expr)
+    } else {
+        None
+    };
+    let mut expected = Vec::new();
+    for row in rows {
+        let value = match replacement {
+            None => row["result"].as_str()?.to_owned(),
+            Some(expr) if row["input"].is_array() => {
+                let (_, params, _) = declaration(source, true)?;
+                let xs: Vec<i64> = serde_json::from_value(row["input"].clone()).ok()?;
+                collections::calculate(&xs, expr.strip_prefix(*params.first()?)?)?.0
+            }
+            Some(expr) => {
+                let (name, params, _) = function(source)?;
+                let args = arguments(
+                    row["call"]
+                        .as_str()?
+                        .strip_prefix(name)?
+                        .strip_prefix('(')?
+                        .strip_suffix(')')?,
+                )?;
+                if args.len() != params.len() {
+                    return None;
+                }
+                let bindings: Vec<_> = params.into_iter().zip(args).collect();
+                eval(expr, &bindings)?.label()
+            }
+        };
+        expected.push(value);
+    }
+    Some(values == expected)
 }
 
 #[cfg(test)]

@@ -77,8 +77,30 @@ struct Ranked<'a> {
     item: Excerpt<'a>,
     explicit: bool,
     named: bool,
+    subject: bool,
     strength: u32,
     executable: bool,
+}
+
+// Only promote a declaration in the syntactic position of the requested
+// operation. A name inside a condition ("an empty balance") is weaker.
+fn object_of_request(question: &str, name: &str) -> bool {
+    if name.is_empty() {
+        return false;
+    }
+    question.split(['.', '?', '!', ';', ':', ',', '\n']).any(|clause| {
+        let terms: Vec<_> = clause
+            .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+            .filter(|t| !t.is_empty()).collect();
+        terms.iter().enumerate().any(|(i, term)| {
+            *term == name && matches!(&terms[..i],
+                [.., "explain" | "trace" | "run" | "evaluate" | "describe" | "fix" | "implement"
+                | "compare" | "explica" | "ejecuta" | "evalua" | "corrige" | "compara"
+                | "calcula" | "devuelve" | "retorna" | "produce" | "hace" | "funciona" | "imprime"
+                | "function" | "funcion" | "metodo" | "method"]
+                | [.., "what" | "how" | "why", "does" | "would" | "will"])
+        })
+    })
 }
 
 fn same_file(a: &LocalCitation, b: &LocalCitation) -> bool {
@@ -298,6 +320,17 @@ impl Subject {
         )
     }
 
+    /// A plural noun can be a file stem, or the name of a type used by
+    /// another operation. Do not ground a solution on that match alone.
+    pub(super) fn unambiguous_name(&self, item: Excerpt<'_>) -> bool {
+        let rank = self.rank(item);
+        rank.explicit || rank.named || (rank.executable
+            && rank.item.2.heading.as_deref().is_some_and(|name| {
+                let name = fold(name);
+                token(&self.question, &name) && object_of_request(&self.question, &name)
+            }))
+    }
+
     fn rank<'a>(&self, item @ (_, source, file): Excerpt<'a>) -> Ranked<'a> {
         let name = file.heading.as_deref().unwrap_or_default();
         let symbol = fold(name);
@@ -314,10 +347,12 @@ impl Subject {
         let executable = ["return ", "=>", " if ", "match ", "->"]
             .iter()
             .any(|s| source.text.contains(s));
+        let named = self.named_entry(item);
         Ranked {
             item,
             explicit,
-            named: self.named_entry(item),
+            named,
+            subject: named && object_of_request(&self.question, &symbol),
             strength: score,
             executable,
         }
@@ -327,12 +362,25 @@ impl Subject {
         let mut ranked: Vec<_> = code.iter().map(|&item| self.rank(item)).collect();
         // Direct paths and code syntax win. A plain name backed by a
         // declaration is stronger than shared words in an unrelated file.
-        ranked.sort_by_key(|r| std::cmp::Reverse((r.explicit, r.named, r.strength, r.executable)));
+        ranked.sort_by_key(|r| std::cmp::Reverse((r.explicit, r.subject, r.named, r.strength, r.executable)));
         ranked
     }
 
-    pub(super) fn lead<'a>(&self, code: &[Excerpt<'a>]) -> Excerpt<'a> {
-        self.ranked(code)[0].item
+    // Two equally plausible declarations in different files are not a
+    // reason to discard evidence or offer an arbitrary entry point.
+    fn ambiguous(ranked: &[Ranked<'_>]) -> bool {
+        let first = &ranked[0];
+        ranked[1..].iter().any(|r| {
+            (first.named || first.explicit)
+                && (first.explicit, first.subject, first.named) == (r.explicit, r.subject, r.named)
+                && !same_file(first.item.2, r.item.2)
+                && first.item.2.heading == r.item.2.heading
+        })
+    }
+
+    pub(super) fn lead<'a>(&self, code: &[Excerpt<'a>]) -> Option<Excerpt<'a>> {
+        let ranked = self.ranked(code);
+        (!Self::ambiguous(&ranked)).then_some(ranked[0].item)
     }
 
     /// Distinguish an entry point named in the question from an incidental
@@ -487,6 +535,16 @@ pub(in crate::whisperbuddy) fn select_technical_sources(question: &str, sources:
     let code = git_excerpts(&local);
     let subject = Subject::new(question);
     let ranked = subject.ranked(&code);
+    if Subject::ambiguous(&ranked) {
+        let keep: Vec<_> = local.iter().map(|(n, _, _)| *n).collect();
+        let mut positions = keep.into_iter().peekable();
+        let mut i = 0;
+        sources.retain(|_| {
+            i += 1;
+            positions.next_if_eq(&i).is_some()
+        });
+        return;
+    }
     let lead = ranked[0].item;
     let body = implementation(&ranked);
     let links = call_hints(&code);

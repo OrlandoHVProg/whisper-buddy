@@ -82,6 +82,8 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     scope_hints(&mut p.evidence);
     arithmetic::add_examples(&mut p.evidence);
     arithmetic::add_series(&mut p.evidence);
+    arithmetic::add_collections(&mut p.evidence);
+    super::fields::instruct(p);
     p.instructions
         .push_str("Use backticks for code and arrays. Only [cite N] for citations. ");
     if scalar_source(p).is_some() {
@@ -229,6 +231,7 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
     if arithmetic::contradiction(checked, &ids, sources) {
         return Err(Rejection::Calculation);
     }
+    text = super::fields::render(p, &text, final_answer)?;
     // Append a trace only when the model explicitly cited that definition,
     // the replacement is a single expression and every calculation succeeds.
     if let Some(src) = scalar_source(p).filter(|s| ids.iter().any(|n| s["cite"] == *n)) {

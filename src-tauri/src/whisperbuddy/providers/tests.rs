@@ -3325,8 +3325,26 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
             assert_eq!(row["text"], sources[i].text.chars().take(1600).collect::<String>());
             sample.push_str(&format!("Example [cite {}]. ", i+1));
         }
+        if p.instructions.contains("Exact keys, one line each.") {
+            // Validate every original cite number in the field where it belongs.
+            let citations = |kind: &str| rows.iter().filter(|r| r["kind"] == kind)
+                .map(|r| format!(" [cite {}]",r["cite"])).collect::<String>();
+            sample = format!("NOW: Example{}", citations("git"));
+            let notes = citations("obsidian");
+            if !notes.is_empty() {
+                sample.push_str(&format!("\nRULE: Example{notes}"));
+            }
+            sample.push_str(if flash_code::measurement(&p) {
+                "\nMEASURE: Plan\nGAP: Missing observations"
+            } else {
+                "\nFIX: Plan\nCHECK: Example"
+            });
+            assert!(render(&sample.replace("NOW:", "RULE:")).is_err());
+        }
         let shown = render(&sample).unwrap();
-        assert_eq!(citation_indices(&shown, rows.len()), all);
+        let mut displayed = citation_indices(&shown, rows.len());
+        displayed.sort_unstable();
+        assert_eq!(displayed, all);
         assert!(render(&format!("{sample} [cite 999]")).is_err());
         return Some((rows.len(), body, design));
     }

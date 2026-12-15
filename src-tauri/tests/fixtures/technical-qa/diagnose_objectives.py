@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline sensitivity study. Inspect requests only, never ask or grade a model."""
 
+import argparse
 from collections import Counter
 import csv
 import hashlib
@@ -117,10 +118,25 @@ def inspect_variant(root, cases, variant, model):
                    requested_file=case["sources"][0]["path"], named_code=paths("named_code"),
                    check_policy=paths("check_policy"),
                    bound=int("Justify the requested time bound" in instructions),
+                   one_pass=int("one loop" in instructions),
                    question=case["question"])
 
 
+def check_contract(rows):
+    for row in rows:
+        key = f"{row['model']}/{row['variant']}/{row['case']}"
+        require(row["expected"] == row["task"], f"{key}: changed task")
+        require(row["requested_file"] == row["named_code"], f"{key}: wrong entry")
+        require(row["sent"] == row["required"], f"{key}: missing evidence")
+        require(row["bound"] == int(row["expected"] == "patch"), f"{key}: time bound")
+        single = any(w in row["question"] for w in ("pasada", "single pass"))
+        require(row["one_pass"] == int(single), f"{key}: traversal constraint")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="fail if any task, entry, bound or source changes")
+    args = parser.parse_args()
     writer = None
     for variant in VARIANTS:
         # The Rust harness only opens a named synthetic suite under this root.
@@ -134,6 +150,8 @@ def main():
                 if writer is None:
                     writer = csv.DictWriter(sys.stdout, fieldnames=rows[0], lineterminator="\n")
                     writer.writeheader()
+                if args.check:
+                    check_contract(rows)
                 writer.writerows(rows)
                 metrics = [r for r in rows if r["expected"] == "measure"]
                 print(model, variant, Counter(r["task"] for r in rows),

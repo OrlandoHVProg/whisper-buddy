@@ -8,6 +8,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod arithmetic;
+mod contracts;
+mod fields;
 pub(super) mod compact;
 
 pub(super) fn enabled(model: &str, p: &ProviderPrompt, ask: &Ask) -> bool {
@@ -26,6 +28,7 @@ fn language(p: &ProviderPrompt) -> Option<whatlang::Lang> {
 pub(super) fn prepare(p: &mut ProviderPrompt) {
     arithmetic::add_examples(&mut p.evidence);
     arithmetic::add_series(&mut p.evidence);
+    arithmetic::add_collections(&mut p.evidence);
     // Keep the wire format here and the meaning of each field in schema().
     // Repeating the original calculation in the replay can give two answers.
     let mut system = String::from(
@@ -346,6 +349,7 @@ pub(super) enum Rejection {
     InlineNumericGroup,
     Layout,
     Calculation,
+    Constraint,
 }
 
 impl Rejection {
@@ -363,12 +367,14 @@ impl Rejection {
             Self::Embedded => "inline_reference",
             Self::InlineNumericGroup => "inline_numeric_group",
             Self::Layout => "rendered_references",
+            Self::Constraint => "constraint_mismatch",
             Self::Calculation => "calculation_mismatch",
         }
     }
 
     pub(super) fn message(self, p: &ProviderPrompt) -> String {
         let (es,en)=match self {
+            Self::Constraint=>("La solución incumple una restricción de recorrido, orden o mutación de la entrada.","The solution breaks an input traversal, ordering or mutation constraint."),
             Self::Calculation=>("El cálculo contradice una comprobación local. Revisa las operaciones en las fuentes.","The calculation conflicts with a local check. Review the operations in the sources."),
             Self::Incomplete=>("Gemini no terminó la respuesta. Vuelve a pedirla.","Gemini did not finish the answer. Ask again."),
             Self::Shape|Self::Json|Self::Empty=>("Gemini devolvió una respuesta incompleta. Prueba con una pregunta más concreta.","Gemini returned an incomplete answer. Try a more specific question."),
@@ -718,6 +724,9 @@ pub(super) fn render(
             parts.push(checked(goal)?);
         }
         let change = a.proposal.as_deref().ok_or(Rejection::Shape)?.trim();
+        if !flash_code::measurement(p) && !flash_code::test_plan(p) {
+            contracts::check_change(p, change)?;
+        }
         parts.push(clean(super::strip_proposal(change).unwrap_or(change))?.to_owned());
         parts.push(checked(a.verification.as_deref().ok_or(Rejection::Shape)?)?);
         if let Some(extra) = a.witness.as_deref().filter(|s| !s.trim().is_empty()) {

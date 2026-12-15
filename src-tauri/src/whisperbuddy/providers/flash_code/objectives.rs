@@ -87,13 +87,7 @@ impl Objectives {
             let mut action = Self::default();
             // Applying a policy to examples can be a comparison. An explicit
             // implementation constraint makes the requested edit actionable.
-            if !predict && matches!(tokens[0], "apply" | "aplica")
-                && has(&folded, &["without changing ", "without editing ", "sin modificar ", "sin tocar "])
-                && tokens.iter().any(|w| matches!(*w,
-                    "rule" | "policy" | "agreement" | "norma" | "regla" | "acuerdo"))
-            {
-                action.change = true;
-            }
+            action.change = !predict && super::constraints::implement_rule(&tokens, &folded);
             // A requested replacement can be another item in a comma-separated
             // list. Keep the qualifier local to its noun phrase.
             if !predict && matches!(tokens[0], "the" | "el" | "la") {
