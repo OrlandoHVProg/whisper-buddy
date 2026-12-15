@@ -729,6 +729,7 @@ fn policy_checks(intent: &str, guide: Option<&Value>, sources: &[Source], output
     let Some(policies) = guide["check_policy"].as_array() else { return };
     let mut quantity = false;
     let mut rate = false;
+    let mut percentage = false;
     for policy in policies {
         let Some(note) = policy
             .as_u64()
@@ -743,12 +744,19 @@ fn policy_checks(intent: &str, guide: Option<&Value>, sources: &[Source], output
             &rule,
             &[" total ", " weight ", " grams ", " gramos ", " importe ", " mass ", " suma ", " sum "],
         );
+        percentage |= has(&rule, &[" percent ", " percentage ", " porcentaje ", " por ciento "]);
         rate |= has(&rule, &[" por cada ", " per ", " cada unidad ", " tarifa ", " rate "]);
+    }
+    if percentage {
+        output.push_str("Distinguish a fraction from a percentage and explicitly convert to the requested scale. ");
     }
     if quantity && !quantity_request(&format!(" {} ", words(intent))) {
         output.push_str(
             "Use only the requested quantity and unit. Do not list unrelated totals. ",
         );
+    }
+    if has(&words(intent), &["return type", "tipo de retorno", "tipo devuelto"]) {
+        output.push_str("Name the concrete return type in the answer. ");
     }
     if guide["check_calls"].as_array().is_some_and(|calls| !calls.is_empty()) {
         output.push_str("Cite caller and helper for current behavior only. Compare the argument and the result separately against the requirement. Change only the requested function. ");
@@ -1308,6 +1316,12 @@ pub(super) fn prompt(
                 );
             }
             topic.instruct(&mut instructions);
+            if compact && sources.iter().any(|s| s.kind == SourceKind::Git) {
+                instructions.push_str("When requested, state exactly what the current code does. Cite requirements only from notes. ");
+                if has(&words(intent), &["concurr", "simultan", "a la vez", "race condition"]) {
+                    instructions.push_str("Identify the atomic operation and the invariant it protects. ");
+                }
+            }
         }
         Mode::Design => {
             // The standalone renderer supplies the proposal marker locally.

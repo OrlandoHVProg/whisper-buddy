@@ -46,7 +46,7 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
     let source = contracts::entry(p).unwrap();
     let arrays = source["array_cases"].is_array();
     let notes = super::has_notes(p);
-    let mut format = String::from("Exact keys, one line each. Cite only facts.\n");
+    let mut format = String::from("Exact keys, one line each. Use each key ONCE for all examples. ");
     if metric {
         format.push_str("NOW: current formula");
     } else if source["input_series"].is_array() || source["checked_examples"].is_array() {
@@ -55,19 +55,21 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
         format.push_str("NOW: each `input` → `actual result` and cause");
     }
     if p.evidence["guide"]["check_calls"].is_array() {
-        format.push_str(" [cite N, K] (caller and helper)\n");
+        format.push_str(" citing both caller and helper [cite N, K]. ");
     } else {
-        format.push_str(" [cite N] (Git)\n");
+        format.push_str(" [cite N]. ");
     }
     if notes {
-        format.push_str("RULE: state the relevant requirement in words [cite M] (omit line if no applicable note)\n");
+        format.push_str("RULE: applicable requirement in words [cite M] if any. Git citations only in NOW, note citations only in RULE. ");
     }
     if metric {
         format.push_str("MEASURE: time filter, population, complete calculation in target units, empty case. Define each term.\nGAP: actual value or unknown. Never invent field names. ");
     } else {
-        format.push_str("FIX: exact logic\nCHECK: each `input` → `new result` in question order, label extras separately. ");
+        format.push_str("FIX: exact logic in the required units and type. CHECK: replay the fix for each `input` → `new result` in order. Include all requested outputs. No citations in FIX or CHECK. ");
         if arrays {
             format.push_str("Use array_cases for NOW only. State mutation. ");
+        } else if source["text"].as_str().is_some_and(|s| s.contains("[]")) {
+            format.push_str("Check both return value and input after the call. ");
         }
     }
     p.instructions.push_str(&format);
@@ -335,6 +337,42 @@ pub(super) fn field_lines(text: &str) -> Vec<&str> {
     lines
 }
 
+// Group adjacent numeric example rows without turning free-form duplicate
+// sections into answers. An input may appear only once per field. Each
+// current result must already carry its own implementation reference.
+fn group_examples(
+    p: &ProviderPrompt,
+    fields: &mut Vec<(Field, String)>,
+    sources: &[Value],
+) -> Result<(), Rejection> {
+    let mut i = 0;
+    while i < fields.len() {
+        let field = fields[i].0;
+        let count = fields[i..].iter().take_while(|(k, _)| *k == field).count();
+        if count > 1 && matches!(field, Field::Now | Field::Check) {
+            let mut seen = std::collections::HashSet::new();
+            for (_, body) in &fields[i..i + count] {
+                let (input, rest) = body.strip_prefix('`').and_then(|s| s.split_once('`'))
+                    .ok_or(Rejection::Shape)?;
+                let input = input.parse::<i64>().map_err(|_| Rejection::Shape)?;
+                let rest = rest.trim_start();
+                let result = rest.strip_prefix('→').or_else(|| rest.strip_prefix("->"))
+                    .and_then(|s| s.trim_start().strip_prefix('`'))
+                    .and_then(|s| s.split_once('`'));
+                if !seen.insert(input) || !result.is_some_and(|(v, _)| !v.trim().is_empty()) {
+                    return Err(Rejection::Shape);
+                }
+                check_fact(p, field, body, sources, &[])?;
+            }
+            let joined = fields[i..i + count].iter()
+                .map(|(_, body)| body.as_str()).collect::<Vec<_>>().join("  \n");
+            fields.splice(i..i + count, [(field, joined)]);
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
 pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<String, Rejection> {
     if !active(p) {
         return Ok(text.to_owned());
@@ -388,6 +426,9 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
             fields[0].1.push('\n');
             fields[0].1.push_str(&trace);
         }
+    }
+    if complete && !metric {
+        group_examples(p, &mut fields, sources)?;
     }
     if complete && !metric && requires_policy(p) {
         if let [(Field::Now, now), (Field::Fix, fix), (Field::Check, check)] = fields.as_slice() {
@@ -486,6 +527,29 @@ mod tests {
     use super::super::compact;
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn distinct_numeric_examples_remain_cited_and_unambiguous() {
+        let p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Correct the function.",
+            "guide":{"named_code":[1]},
+            "sources":[{"kind":"git","cite":1,"text":"function total(n){return n-1;}","file":{"path":"total.js"}},
+            {"kind":"obsidian","cite":2,"text":"Double the amount."}]}),
+        };
+        let raw = "NOW: `3` → `2` [cite 1]\nNOW: `5` → `4` [cite 1]\nRULE: Double [cite 2]\nFIX: `return 2*n;`\nCHECK: `3` → `6`\nCHECK: `5` → `10`";
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        let answer = show(raw).unwrap();
+        assert_eq!(answer.matches("[cite 1]").count(), 2);
+        assert!(answer.contains("`5` → `10`"));
+        assert!(show(&raw.replace("CHECK: `5`", "CHECK: `3`")).is_err());
+        assert!(show(&raw.replace("`4` [cite 1]", "`4`")).is_err());
+        assert!(show(&raw.replace("`4` [cite 1]", "`4` [cite 2]")).is_err());
+        assert!(show(&raw.replace("CHECK: `3`", "CHECK: text")).is_err());
+        assert!(show(&raw.replace("RULE:", "RULE: More [cite 2]\nRULE:")).is_err());
+    }
 
     #[test]
     fn caller_and_helper_share_only_a_locally_proven_trace() {
