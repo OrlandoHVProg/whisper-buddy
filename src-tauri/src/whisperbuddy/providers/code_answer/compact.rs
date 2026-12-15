@@ -91,10 +91,6 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     }
 }
 
-pub(in crate::whisperbuddy::providers) fn locally_bounded(p: &ProviderPrompt) -> bool {
-    super::fields::locally_bounded(p)
-}
-
 fn scalar_source(p: &ProviderPrompt) -> Option<&serde_json::Value> {
     if p.flash_mode != Some(Mode::Design)
         || super::flash_code::test_plan(p)

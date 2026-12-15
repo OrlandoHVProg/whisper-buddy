@@ -270,6 +270,7 @@ mod tests {
         add_collections(&mut v);
         let rows = &v["sources"][0]["array_cases"];
         assert_eq!(rows[0]["input_after"], json!([0, -1]));
+        assert_eq!(rows[0]["result"], "3");
         assert_eq!(rows[1]["result"], "undefined");
         for bad in [
             "Trace send [[2]]",

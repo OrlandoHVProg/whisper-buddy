@@ -661,3 +661,20 @@ fn request_object_beats_an_incidental_declaration_but_not_an_explicit_path() {
     assert_eq!(technical_context("Explain publish", &list), None);
     assert_eq!(technical_context("Explain publish in schedule.ts", &list).unwrap()["named_code"], json!([4]));
 }
+
+#[test]
+fn the_entry_point_owns_the_policy_even_when_the_edited_helper_is_camel_case() {
+    let note = source(Kind::Obsidian, "policy", "rules/publish.md", "Approved",
+        "publish must never send a notice twice.");
+    for q in [
+        "¿Qué devuelve publish para un mensaje? Conserva el flujo y modifica solo sendNotice para evitar duplicados.",
+        "Trace publish with one message. Keep its flow but change only sendNotice to avoid duplicates.",
+    ] {
+        let mut sources = vec![helper(), caller(), note.clone()];
+        super::select_technical_sources(q, &mut sources);
+        assert!(sources[0].text.contains("function publish"));
+        let guide = technical_context(q, &sources).unwrap();
+        assert_eq!(guide["check_calls"], json!([[1, 2]]));
+        assert_eq!(guide["check_policy"], json!([3]));
+    }
+}

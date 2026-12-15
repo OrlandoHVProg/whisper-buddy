@@ -666,6 +666,7 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, supe
     let examples = source["input_series"]
         .as_array()
         .or_else(|| source["checked_examples"].as_array())?;
+    let fields = super::fields::field_lines(answer);
     for c in examples {
         let call = c["call"].as_str()?;
         let inputs = arguments(
@@ -684,7 +685,7 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, supe
         }
         // Only a clearly labelled, affirmative, single result may override
         // display of a trace. Do not equate an expected rule with the fix.
-        for line in answer.lines() {
+        for line in &fields {
             let Some((label, claim)) = line.split_once(':') else {
                 continue;
             };
@@ -694,6 +695,24 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, supe
                 | "propuesto" => &then,
                 _ => continue,
             };
+            // Check every explicit call/result arrow in a labelled list,
+            // not just its first equation. Ignore surrounding prose.
+            for pair in claim
+                .split('`')
+                .skip(1)
+                .collect::<Vec<_>>()
+                .windows(3)
+                .step_by(2)
+            {
+                if matches!(pair[1].trim(), "→" | "->")
+                    && pair[0].split_whitespace().collect::<String>() == call
+                    && scalar_label(pair[2]).is_some_and(|got| {
+                        scalar_label(value).is_some_and(|expected| expected != got)
+                    })
+                {
+                    return Some(Err(super::Rejection::Calculation));
+                }
+            }
             let Some((lhs, rhs)) = assertion(claim) else {
                 continue;
             };
@@ -1001,6 +1020,14 @@ fn result_label(raw: &str) -> Option<String> {
     }
 }
 
+pub(super) fn trace_result(row: &Value) -> Option<String> {
+    match &row["result"] {
+        Value::String(label) => Some(label.clone()),
+        v @ (Value::Bool(_) | Value::Number(_) | Value::Array(_)) => Some(v.to_string()),
+        _ => None,
+    }
+}
+
 // Bind input/output assertions to the actual arguments before comparing
 // values. Never treat a bracketed number as a reference or evaluate prose.
 fn array_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Option<bool> {
@@ -1029,7 +1056,7 @@ fn array_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Op
                 let actual = if let Some(expr) = expression {
                     collections::evaluate(&xs, args.first()?, expr)?.0
                 } else {
-                    row["result"].as_str()?.to_owned()
+                    trace_result(row)?
                 };
                 if actual != result_label(raw)? {
                     return Some(false);
@@ -1073,7 +1100,7 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
     let mut expected = Vec::new();
     for row in rows {
         let value = match replacement {
-            None => row["result"].as_str()?.to_owned(),
+            None => trace_result(row)?,
             Some(expr) if row["input"].is_array() => {
                 let (_, params, _) = declaration(source, true)?;
                 let xs: Vec<i64> = serde_json::from_value(row["input"].clone()).ok()?;
@@ -1160,6 +1187,18 @@ mod tests {
         ] {
             assert_eq!(replay(&source, bad), None, "{bad}");
         }
+        assert_eq!(
+            replay(
+                &source,
+                "FIX: `return t*2;`\nCHECK: `fee(2)` → `4`, `fee(3)` -> `5`"
+            ),
+            Some(Err(super::super::Rejection::Calculation))
+        );
+        let inline = "NOW: `fee(3)` -> `4`. FIX: `return t*2;`. CHECK: `fee(3)` -> `6`.";
+        assert!(replay(&source, inline).unwrap().is_ok());
+        assert!(replay(&source, &inline.replace("`6`", "`4`"))
+            .unwrap()
+            .is_err());
         source["checked_examples"][0]["result"] = json!("3");
         assert!(replay(&source, "`return t*2;`").is_none());
     }

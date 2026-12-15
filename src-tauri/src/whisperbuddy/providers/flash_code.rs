@@ -577,7 +577,7 @@ State what the function returns [cite N]. Without observations the actual value 
 Give a reproducible procedure. Distinguish the definition [cite M] from the observed value. Name the exact event field used for time filtering from the rule, explicit [start, end) with zone, eligible population, exclusions, counting unit, formula, units and empty case. Flag only gaps that prevent calculation. No change unless asked. ";
 
 const COMPACT_DESIGN: &str = "\
-Give current logic and outputs in given input order [cite N]. Cite applicable rule [cite M]. \
+Give current logic and outputs in given input order [cite N]. Cite applicable rule [cite M]. \\
 Give one actionable recommendation as a precise fix. Preserve other behavior. Verify the expected result after the change on the same inputs and what must stay unchanged. ";
 
 const BASE: &str = "\

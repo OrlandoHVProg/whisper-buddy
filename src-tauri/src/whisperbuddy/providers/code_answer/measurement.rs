@@ -115,6 +115,28 @@ pub(super) fn period(p: &ProviderPrompt) -> Option<Value> {
                 "end_exclusive_utc":format!("{ny}-{nm:02}-01")}))
 }
 
+/// Only supplement a missing date window. If the model supplied a date,
+/// avoid attaching another range to a potentially contradictory method.
+pub(super) fn window_label(p: &ProviderPrompt, body: &str, es: bool) -> Option<String> {
+    let range = p.evidence.get("calendar_hint")?;
+    let start = range["start_utc"].as_str()?;
+    let end = range["end_exclusive_utc"].as_str()?;
+    if body.contains(start)
+        || body.contains(end)
+        || body
+            .split(|ch: char| !ch.is_ascii_digit())
+            .any(|part| part.len() == 4)
+    {
+        return None;
+    }
+    let label = if es {
+        "Intervalo calculado localmente"
+    } else {
+        "Locally calculated interval"
+    };
+    Some(format!("**{label}** `[{start}, {end})` UTC"))
+}
+
 // An unfamiliar column-like name in a proposed calculation can be a useful
 // placeholder, but is not evidence that a particular database field exists.
 pub(super) fn clarify(p: &ProviderPrompt, body: &str, es: bool) -> Option<String> {
@@ -133,7 +155,11 @@ pub(super) fn clarify(p: &ProviderPrompt, body: &str, es: bool) -> Option<String
                 .as_bytes()
                 .windows(2)
                 .any(|s| s[0].is_ascii_lowercase() && s[1].is_ascii_uppercase());
-        if !column || token.len() > 64 || !token.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        if matches!(token, "NaN" | "calendar_hint" | "array_cases")
+            || !column
+            || token.len() > 64
+            || !token.starts_with(|c: char| c.is_ascii_alphabetic())
+        {
             continue;
         }
         let declared = |text: &str| {
@@ -215,6 +241,7 @@ mod tests {
         )
         .unwrap();
         assert!(!text.contains("job_id"));
+        assert!(clarify(&p, "Result `NaN`.", false).is_none());
         assert!(text.contains("end_time") && text.contains("waitTime"));
         assert!(clarify(&p, "Use `job_id` and `mean(records)`.", false).is_none());
     }

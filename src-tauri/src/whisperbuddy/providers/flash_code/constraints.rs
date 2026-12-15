@@ -46,6 +46,9 @@ impl Constraints {
             &q,
             &[
                 " without mutating ",
+                " without mutation ",
+                " without mutations ",
+                " avoid mutation ",
                 " do not mutate ",
                 " unchanged input ",
                 " non mutating ",
@@ -54,6 +57,8 @@ impl Constraints {
                 " leave the input unchanged ",
                 " without modifying the input ",
                 " sin mutar ",
+                " sin mutaciones ",
+                " sin mutacion ",
                 " no mutar ",
                 " sin modificar la entrada ",
                 " sin alterar la entrada ",
@@ -120,25 +125,48 @@ pub(super) fn implement_rule(tokens: &[&str], question: &str) -> bool {
     else {
         return false;
     };
-    if !tail.iter().take(5).any(|w| {
-        matches!(
-            *w,
-            "policy"
-                | "rule"
-                | "rules"
-                | "agreement"
-                | "contract"
-                | "spec"
-                | "specification"
-                | "norma"
-                | "regla"
-                | "reglas"
-                | "acuerdo"
-                | "contrato"
-                | "politica"
-                | "especificacion"
-        )
-    }) {
+    // A documented behavior can name the contract without using the
+    // word "policy". Do not promote requests about current behavior.
+    let subject = &tail[..tail.len().min(6)];
+    let specified_behavior = subject
+        .iter()
+        .any(|w| matches!(*w, "behavior" | "behaviour" | "comportamiento" | "conducta"))
+        && subject.iter().any(|w| {
+            matches!(
+                *w,
+                "approved"
+                    | "documented"
+                    | "specified"
+                    | "required"
+                    | "aprobado"
+                    | "aprobada"
+                    | "documentado"
+                    | "documentada"
+                    | "especificado"
+                    | "especificada"
+            )
+        });
+    if !specified_behavior
+        && !tail.iter().take(5).any(|w| {
+            matches!(
+                *w,
+                "policy"
+                    | "rule"
+                    | "rules"
+                    | "agreement"
+                    | "contract"
+                    | "spec"
+                    | "specification"
+                    | "norma"
+                    | "regla"
+                    | "reglas"
+                    | "acuerdo"
+                    | "contrato"
+                    | "politica"
+                    | "especificacion"
+            )
+        })
+    {
         return false;
     }
     Constraints::parse(&tail.join(" ")).constrained()
@@ -175,6 +203,21 @@ mod tests {
             "Aplica la regla a estas entradas y compara.",
             "Does the current code apply the policy in a single pass?",
             "Test the current one-pass solution.",
+        ] {
+            assert!(!Objectives::parse(q).change, "{q}");
+        }
+        for q in [
+            "Follow the documented behaviour without mutations.",
+            "Respeta el comportamiento especificado sin mutación.",
+            "Honor the approved behavior in one pass.",
+            "Aplica la conducta aprobada sin modificar la entrada.",
+        ] {
+            assert!(Objectives::parse(q).change, "{q}");
+        }
+        for q in [
+            "Apply the current behavior to the sample without mutations.",
+            "Aplica el comportamiento documentado a estos datos y compara.",
+            "Does the function follow the approved behaviour without mutation?",
         ] {
             assert!(!Objectives::parse(q).change, "{q}");
         }

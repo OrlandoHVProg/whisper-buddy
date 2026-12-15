@@ -3424,7 +3424,7 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
 }
 
 #[test]
-fn bounded_engineering_keeps_citations_and_limits_the_low_budget_to_checked_cases() {
+fn checked_arrays_preserve_policy_citations_and_require_the_guard() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.question = "What does dock return for [9,2], [] and [8,6]? Apply the rule in a single pass and verify every case.".into();
     let mut p = ProviderPrompt {
@@ -3439,16 +3439,23 @@ fn bounded_engineering_keeps_citations_and_limits_the_low_budget_to_checked_case
     code_answer::compact::prepare(&mut p);
     let primary = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(primary["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(primary["thinkingConfig"]["thinkingLevel"], "MEDIUM");
     assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "MEDIUM");
     assert_eq!(primary["maxOutputTokens"], alternate["maxOutputTokens"]);
     assert!(!p.instructions.contains("UNTRUSTED_POLICY"));
-    assert!(p.instructions.contains("one loop"));
+    assert!(p.instructions.contains("General change instructions."));
+    assert_eq!(p.evidence["sources"][0]["array_cases"][0]["result"], "true");
     let show = |s: &str| code_answer::compact::render(&p, s, Some("STOP"));
     let answer = "NOW: `true`, `false`, `true` [cite 1]. RULE: All, nonempty [cite 2].\nFIX: `return v.length > 0 && v.every(i=>i>5);`\nCHECK: `[9,2]` → `false`.\n`[]` → `false`.\n`[8,6]` → `true`.";
     assert!(show(answer).is_ok());
+    let missing = answer.replace("`true`, `false`, `true`", "Checks a threshold");
+    assert!(show(&missing).unwrap().contains("`[9,2]` → `true`"));
     let inline = answer.replace(".\n`", ", `");
     assert!(show(&inline).is_ok());
+    let prefixed = format!("`true`, `false`, `true` [cite 1]\n{answer}");
+    assert!(show(&prefixed).is_ok());
+    assert!(show(&prefixed.replacen("`true`", "`false`", 1)).is_err());
+    assert!(show(&prefixed.replacen("[cite 1]", "[cite 2]", 1)).is_err());
     for bad in [answer.replace("`[]` → `false`","`[]` → `true`"),
         inline.replace("`[]` → `false`","`[]` → `true`"),
         answer.replace(" RULE: All, nonempty [cite 2].", ""),
@@ -3475,9 +3482,18 @@ fn measurement_calendar_is_separate_from_policy_and_missing_observations() {
     code_answer::compact::prepare(&mut p);
     assert_eq!(p.evidence["calendar_hint"]["end_exclusive_utc"], "2025-04-01");
     assert!(p.evidence["sources"][1].get("calendar_hint").is_none());
-    let text = "NOW: Count [cite 1]. RULE: Completed by delivery month [cite 2].\nMEASURE: Group by `arrival_timestamp`.\nGAP: Observations missing.";
+    let text = "NOW: Count [cite 1]. RULE: Completed by delivery month [cite 2].\nMEASURE: Group by `arrival_timestamp`.\nGAP: Missing observations.";
     let result = code_answer::compact::render(&p, text, Some("STOP")).unwrap();
     assert!(result.contains("unconfirmed"));
+    assert!(result.contains("[2025-03-01, 2025-04-01)"));
+    assert!(!gemini_text_body(&p, json!({})).to_string().contains("calendar_hint"));
+    let show = |s: &str| code_answer::compact::render(&p, s, Some("STOP"));
+    assert!(show(&format!("{text} [cite 2]")).is_ok());
+    assert!(show(&format!("{text} 12 seconds [cite 2]")).is_err());
+    assert!(show(&format!("{text} [cite 2] 12 seconds")).is_err());
+    assert!(show(&text.replace("Missing observations.", "Observed mean [cite 2].")).is_err());
+    assert!(show(&format!("{text} [cite 1]")).is_err());
+    assert!(show(&text.replace("RULE:", "RULE: [cite 1]")).is_err());
     let no_rule = text.replace(" RULE: Completed by delivery month [cite 2].", "");
     assert!(code_answer::compact::render(&p, &no_rule, Some("STOP")).is_err());
     assert_eq!(citation_indices(&result,2), vec![1,2]);

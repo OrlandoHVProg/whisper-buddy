@@ -76,6 +76,7 @@ fn concepts(topic: &FocusTopic, text: &str) -> u32 {
 struct Ranked<'a> {
     item: Excerpt<'a>,
     explicit: bool,
+    addressed: bool,
     named: bool,
     subject: bool,
     strength: u32,
@@ -334,11 +335,11 @@ impl Subject {
     fn rank<'a>(&self, item @ (_, source, file): Excerpt<'a>) -> Ranked<'a> {
         let name = file.heading.as_deref().unwrap_or_default();
         let symbol = fold(name);
-        let explicit = mentions_file(&self.question, file)
-            || (token(&self.question, &symbol)
-                && (identifier(name)
-                    || self.question.contains(&format!("{symbol}("))
-                    || self.question.contains(&format!("`{symbol}`"))));
+        let mentioned = token(&self.question, &symbol);
+        let addressed = mentions_file(&self.question, file)
+            || (mentioned && (self.question.contains(&format!("{symbol}("))
+                || self.question.contains(&format!("`{symbol}`"))));
+        let explicit = addressed || (mentioned && identifier(name));
         let (words, operations) = self.scores(&source.text);
         let (labels, actions) = self.scores(&format!("{} {}", stem(file), name));
         let score = (words | labels).count_ones()
@@ -351,6 +352,7 @@ impl Subject {
         Ranked {
             item,
             explicit,
+            addressed,
             named,
             subject: named && object_of_request(&self.question, &symbol),
             strength: score,
@@ -360,9 +362,12 @@ impl Subject {
 
     fn ranked<'a>(&self, code: &[Excerpt<'a>]) -> Vec<Ranked<'a>> {
         let mut ranked: Vec<_> = code.iter().map(|&item| self.rank(item)).collect();
-        // Direct paths and code syntax win. A plain name backed by a
-        // declaration is stronger than shared words in an unrelated file.
-        ranked.sort_by_key(|r| std::cmp::Reverse((r.explicit, r.subject, r.named, r.strength, r.executable)));
+        // An explicit path or invocation comes first. Otherwise, when the
+        // question names both the public entry and a helper to edit, spelling
+        // the helper in camelCase must not hide the caller's policy.
+        ranked.sort_by_key(|r| std::cmp::Reverse((
+            r.addressed, r.subject, r.explicit, r.named, r.strength, r.executable,
+        )));
         ranked
     }
 
@@ -372,7 +377,8 @@ impl Subject {
         let first = &ranked[0];
         ranked[1..].iter().any(|r| {
             (first.named || first.explicit)
-                && (first.explicit, first.subject, first.named) == (r.explicit, r.subject, r.named)
+                && (first.addressed, first.explicit, first.subject, first.named)
+                    == (r.addressed, r.explicit, r.subject, r.named)
                 && !same_file(first.item.2, r.item.2)
                 && first.item.2.heading == r.item.2.heading
         })
