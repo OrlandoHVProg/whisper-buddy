@@ -7,6 +7,8 @@ pub(in crate::whisperbuddy::providers) struct Constraints {
     pub linear: bool,
     pub immutable: bool,
     pub stable: bool,
+    pub no_spread: bool,
+    pub no_sort: bool,
 }
 
 impl Constraints {
@@ -42,7 +44,16 @@ impl Constraints {
                     " regresion lineal ",
                 ],
             );
-        let immutable = has(
+        // Preserve the second restriction in "without X or Y" / "sin X
+        // ni Y". Restrict coordination to adjacent operations to avoid
+        // carrying a negation through an unrelated clause.
+        let tokens: Vec<_> = q.split_whitespace().collect();
+        let coordinated = |en: &str, es: &str| tokens.windows(4).any(|w| match w {
+            ["without", "sorting" | "mutating" | "spreading" | "copying" | "reversing", "or", op] => *op == en,
+            ["sin", "ordenar" | "mutar" | "expandir" | "copiar" | "invertir", "ni", op] => *op == es,
+            _ => false,
+        });
+        let immutable = coordinated("mutating", "mutar") || has(
             &q,
             &[
                 " without mutating ",
@@ -85,7 +96,17 @@ impl Constraints {
                 " sin reordenar ",
             ],
         );
+        let no_spread = coordinated("spreading", "expandir") || has(&q, &[
+            " without spread ", " without spreading ", " avoid spread ", " no spread ",
+            " sin expandir ", " sin spread ", " sin usar spread ",
+        ]);
+        let no_sort = coordinated("sorting", "ordenar") || has(&q, &[
+            " without sorting ", " do not sort ", " no sorting ", " avoid sorting ",
+            " sin ordenar ", " sin usar sort ",
+        ]);
         Self {
+            no_spread,
+            no_sort,
             single_pass,
             linear,
             immutable,
@@ -94,7 +115,7 @@ impl Constraints {
     }
 
     pub fn constrained(self) -> bool {
-        self.linear || self.single_pass || self.immutable || self.stable
+        self.linear || self.single_pass || self.immutable || self.stable || self.no_spread || self.no_sort
     }
 
     pub fn instruct(self, output: &mut String) {
@@ -107,6 +128,12 @@ impl Constraints {
         }
         if self.immutable {
             output.push_str("Do not mutate the input. Check it after the call. ");
+        }
+        if self.no_spread {
+            output.push_str("Avoid spread syntax, including on intermediate arrays. ");
+        }
+        if self.no_sort {
+            output.push_str("Do not sort, even on a copy. ");
         }
         if self.stable {
             output.push_str("Preserve relative order and verify it on the example. ");
@@ -185,6 +212,20 @@ pub(super) fn implement_rule(tokens: &[&str], question: &str) -> bool {
 mod tests {
     use super::super::Objectives;
     use super::*;
+
+    #[test]
+    fn restricted_operations_are_separate_from_mutation() {
+        let c = Constraints::parse("Busca los índices sin ordenar y sin expandir el vector.");
+        let mut instructions = String::new();
+        c.instruct(&mut instructions);
+        assert!(instructions.contains("Avoid spread") && instructions.contains("Do not sort"));
+        assert!(!c.immutable && !c.stable);
+        assert!(!Constraints::parse("Explain sorting and spread syntax.").constrained());
+        assert!(Constraints::parse("Avoid copies without reversing or sorting.").no_sort);
+        assert!(Constraints::parse("Sum without copying or spreading values.").no_spread);
+        assert!(Constraints::parse("Hazlo sin copiar ni mutar la secuencia.").immutable);
+        assert!(!Constraints::parse("With sorting or spreading, what happens?").constrained());
+    }
 
     #[test]
     fn constrained_policy_and_check_are_independent() {

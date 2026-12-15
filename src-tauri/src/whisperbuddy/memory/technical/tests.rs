@@ -567,8 +567,8 @@ fn measurement_can_need_a_note_even_when_the_question_asks_for_actual_results() 
 }
 
 #[test]
-fn spanish_requests_for_a_correction_are_not_pure_execution_traces() {
-    for verb in ["Corrige", "Corrijan"] {
+fn corrections_are_not_pure_execution_traces() {
+    for verb in ["Corrige", "Corrijan", "Adáptalo", "Repair", "Rewrite"] {
         let mut list=vec![
             source(Kind::Git,"entry","src/postage.ts","postage","export function postage(n) { return n * 2; }"),
             source(Kind::Obsidian,"rule","rules/postage.md","Approved","Postage includes the first unit for free."),

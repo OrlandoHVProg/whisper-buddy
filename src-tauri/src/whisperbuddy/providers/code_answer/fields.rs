@@ -53,7 +53,7 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
     if metric {
         format.push_str("MEASURE: reproducible procedure. GAP: unavailable observations or actual value. Example of specificity: received vs processed. Never invent field names. ");
     } else {
-        format.push_str("FIX: general solution. CHECK: ordered outputs. ");
+        format.push_str("FIX: exact logic. CHECK: new outputs in order. ");
         if arrays {
             format.push_str("Use array_cases. Example format: `[7,1]` → `[1,7]`, input intact. ");
         }

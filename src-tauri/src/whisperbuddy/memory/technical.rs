@@ -56,6 +56,51 @@ fn note_topics(file: &LocalCitation, text: &str) -> (bool, bool) {
     (policy && !proposal && !denial(&topic), proposal)
 }
 
+// Retrieval and task routing must agree when a trace is followed by
+// an explicit edit. Only the task parser decides if the verb is a command.
+pub(in crate::whisperbuddy) fn edit_command(verb: &str) -> bool {
+    matches!(
+        verb,
+        "fix"
+            | "patch"
+            | "implement"
+            | "correct"
+            | "refactor"
+            | "replace"
+            | "rewrite"
+            | "modify"
+            | "adjust"
+            | "corrige"
+            | "corrigelo"
+            | "corrigela"
+            | "arregla"
+            | "arreglalo"
+            | "arreglala"
+            | "modifica"
+            | "implementa"
+            | "sustituye"
+            | "sustituyelo"
+            | "sustituyela"
+            | "reemplaza"
+            | "reemplazalo"
+            | "reemplazala"
+            | "reescribe"
+            | "cambialo"
+            | "cambiala"
+            | "ajusta"
+            | "enforce"
+            | "repair"
+            | "adapt"
+            | "revise"
+            | "adapta"
+            | "adaptalo"
+            | "adaptala"
+            | "repara"
+            | "reparalo"
+            | "reparala"
+    )
+}
+
 mod selection;
 pub(in crate::whisperbuddy) use selection::select_technical_sources;
 

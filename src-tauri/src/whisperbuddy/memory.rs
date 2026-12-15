@@ -32,7 +32,7 @@ pub use exports::Exports;
 pub use lifecycle::resume_pending_deletions;
 pub(super) use review_state::conflicting_figures;
 pub(super) use screenshots::capture_context;
-pub(super) use technical::{select_technical_sources, technical_context};
+pub(super) use technical::{edit_command, select_technical_sources, technical_context};
 pub(super) use lifecycle::{authorized_previous_meeting, with_meeting_write};
 use exports::{render, save_snapshot};
 

@@ -594,6 +594,8 @@ struct TextAttempt {
     http_status: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_status: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete_reason: Option<IncompleteReason>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -2150,8 +2152,21 @@ const ASK_TIMEOUT: Duration = Duration::from_secs(45);
 const FLASH_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(1)];
 const FLASH_MAX_BACKOFF: Duration = Duration::from_secs(2);
 
+// Keep the coarse error for the UI, but distinguish failure modes per
+// attempt. Never store a raw provider label, message, or partial answer.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum IncompleteReason {
+    TokenLimit,
+    MissingTerminator,
+    TextAfterFinish,
+    SizeLimit,
+    OtherFinish,
+}
+
 #[derive(Debug)]
 struct TextFailure {
+    incomplete_reason: Option<IncompleteReason>,
     message: String,
     kind: &'static str,
     http_status: Option<u16>,
@@ -2161,13 +2176,15 @@ struct TextFailure {
 }
 
 impl TextFailure {
-    fn incomplete() -> Self {
-        Self::new(tr("Gemini no terminó la respuesta. Vuelve a pedirla.", "Gemini did not finish the answer. Ask again."),
-            "incomplete_stream", 0)
+    fn incomplete(reason: IncompleteReason) -> Self {
+        let mut failure = Self::new(tr("Gemini no terminó la respuesta. Vuelve a pedirla.", "Gemini did not finish the answer. Ask again."),
+            "incomplete_stream", 0);
+        failure.incomplete_reason = Some(reason);
+        failure
     }
 
     fn new(message: impl Into<String>, kind: &'static str, retries: usize) -> Self {
-        Self { message: message.into(), kind, http_status: None, provider_status: None, retry_after: None, retries }
+        Self { incomplete_reason: None, message: message.into(), kind, http_status: None, provider_status: None, retry_after: None, retries }
     }
 
     fn http(provider: Provider, status: reqwest::StatusCode, retries: usize) -> Self {
@@ -2308,6 +2325,7 @@ where
             first_text_ms: None,
             http_status: None,
             provider_status: None,
+            incomplete_reason: None,
         });
         let attempt = timing.attempts.last_mut().expect("just added text attempt");
         let sizes = &mut timing.sizes;
@@ -2333,7 +2351,11 @@ where
                 // A summary may reuse complete JSON at the token limit. A
                 // conversational answer must have its own normal terminator.
                 Ok(generated) if provider == Provider::GeminiFlash && generated.finish.as_deref() != Some("STOP") => {
-                    TextFailure::incomplete()
+                    TextFailure::incomplete(match generated.finish.as_deref() {
+                        finish if stopped_at_limit(finish) => IncompleteReason::TokenLimit,
+                        None => IncompleteReason::MissingTerminator,
+                        _ => IncompleteReason::OtherFinish,
+                    })
                 }
                 Ok(mut generated) => {
                     if let Some(stats) = sizes.as_mut() {
@@ -2349,6 +2371,7 @@ where
             TextFailure::http(provider, status, retries)
         };
         failure.retries = retries;
+        attempt.incomplete_reason = failure.incomplete_reason;
         // A 503 may arrive in the stream well after its HTTP headers. Both
         // replay and the model cooldown use the same original waiting period.
         let unavailable = provider == Provider::GeminiFlash && failure.unavailable();
@@ -2454,7 +2477,7 @@ async fn read_text_response(
         // before deciding whether the stream completed.
         consume(b"")?;
         if generated.finish.is_none() {
-            return Err(TextFailure::incomplete());
+            return Err(TextFailure::incomplete(IncompleteReason::MissingTerminator));
         }
     }
     Ok(generated)
@@ -2501,7 +2524,11 @@ fn record_text_value(
     if provider == Provider::GeminiFlash && !text.is_empty()
         && (generated.finish.is_some() || generated.text.len() + text.len() > MAX_REPLY_BYTES)
     {
-        return Err(TextFailure::incomplete());
+        return Err(TextFailure::incomplete(if generated.finish.is_some() {
+            IncompleteReason::TextAfterFinish
+        } else {
+            IncompleteReason::SizeLimit
+        }));
     }
     if provider == Provider::GeminiFlash && generated.model_version.is_none() {
         generated.model_version = value.get("modelVersion").and_then(Value::as_str)
@@ -3020,7 +3047,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":40,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":41,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

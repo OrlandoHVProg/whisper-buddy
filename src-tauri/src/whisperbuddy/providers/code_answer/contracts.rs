@@ -38,6 +38,20 @@ fn violates(body: &str, name: &str, c: Constraints) -> bool {
         return false;
     }
     let body = body.trim().strip_prefix("return ").unwrap_or(body.trim());
+    if c.no_spread {
+        // Only direct arguments or array elements. A rest parameter or
+        // destructuring expression also uses three dots.
+        let expr: String = body.chars().filter(|ch| !ch.is_whitespace()).collect();
+        if (expr.starts_with('[') || expr.starts_with("Math.max(") || expr.starts_with("Math.min("))
+            && !expr.contains("=>")
+            && expr.match_indices("...").any(|(i, _)| {
+                expr[..i].ends_with(['(', ',', '['])
+                    && expr[i + 3..].starts_with(|ch: char| ch.is_alphabetic() || ch == '_')
+            })
+        {
+            return true;
+        }
+    }
     let Some(op) = body
         .strip_prefix(name)
         .and_then(|s| s.trim_start().strip_prefix('.'))
@@ -65,7 +79,9 @@ fn violates(body: &str, name: &str, c: Constraints) -> bool {
     if c.stable && (op == "reverse()" || op == "toReversed()" || op == "slice().reverse()") {
         return true;
     }
-    if c.linear && (op.starts_with("sort(") || op.starts_with("toSorted(")) {
+    if (c.linear || c.no_sort)
+        && (op.starts_with("sort(") || op.starts_with("toSorted(") || op.starts_with("slice().sort("))
+    {
         return true;
     }
     let Some((method, callback)) = op.split_once('(') else {
@@ -126,7 +142,8 @@ pub(super) fn check_change(p: &ProviderPrompt, change: &str) -> Result<(), Rejec
         .skip(1)
         .step_by(2)
         .map(str::trim)
-        .filter(|s| s.starts_with("return ") || s.starts_with(&format!("{name}.")));
+        .filter(|s| s.starts_with("return ") || s.starts_with(&format!("{name}."))
+            || c.no_spread && (s.starts_with("Math.max(") || s.starts_with("Math.min(")));
     let Some(code) = snippets.next() else {
         return Ok(());
     };
@@ -139,6 +156,19 @@ pub(super) fn check_change(p: &ProviderPrompt, change: &str) -> Result<(), Rejec
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn forbidden_operations_are_checked_only_on_explicit_proposals() {
+        let c = Constraints::parse("Compute without sorting. Avoid spread syntax.");
+        for body in ["return Math.min(...values)", "Math.max(0, ...copy)", "return [...values]",
+                     "values.toSorted()", "values.slice().sort()"] {
+            assert!(violates(body, "values", c), "{body}");
+        }
+        for body in ["values.reduce((a,b)=>Math.max(a,b))", "Math.max(0, limit)", "fn(...args)"] {
+            assert!(!violates(body, "values", c), "{body}");
+        }
+        assert!(!violates("return Math.min(...values)", "values", Constraints::default()));
+    }
+
     #[test]
     fn separate_cost_traversal_aliases_and_copy() {
         let c = Constraints::parse("Time linear in the input, without mutating the input");

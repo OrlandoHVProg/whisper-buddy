@@ -173,10 +173,13 @@ impl Objectives {
             if !predict && (metric || observed_value || observed_metric || explicit_measurement)
                 && matches!(tokens[0], "specify" | "provide" | "design" | "give" | "describe"
                     | "define" | "especifica" | "disena" | "propone" | "indica" | "da")
-                && tokens.windows(2).any(|p| matches!(p,
+                && (matches!(tokens.as_slice(),
+                        ["specify" | "provide" | "give" | "design", "a" | "the", "measurement", ..]
+                        | ["especifica" | "disena" | "da", "una" | "la", "medicion", ..])
+                    || tokens.windows(2).any(|p| matches!(p,
                     ["repeatable" | "reproducible", "procedure" | "method" | "measurement"]
                     | ["measurement", "procedure" | "method"]
-                    | ["procedimiento" | "metodo", "reproducible" | "repetible"]))
+                    | ["procedimiento" | "metodo", "reproducible" | "repetible"])))
             {
                 action.measure = true;
                 goals.observations = true;
@@ -366,37 +369,7 @@ impl Objectives {
             self.measure = true;
             return true;
         }
-        self.change |= matches!(
-            verb,
-            "fix"
-                | "patch"
-                | "implement"
-                | "correct"
-                | "refactor"
-                | "replace"
-                | "rewrite"
-                | "modify"
-                | "adjust"
-                | "corrige"
-                | "corrigelo"
-                | "corrigela"
-                | "arregla"
-                | "arreglalo"
-                | "arreglala"
-                | "modifica"
-                | "implementa"
-                | "sustituye"
-                | "sustituyelo"
-                | "sustituyela"
-                | "reemplaza"
-                | "reemplazalo"
-                | "reemplazala"
-                | "reescribe"
-                | "cambialo"
-                | "cambiala"
-                | "ajusta"
-                | "enforce"
-        );
+        self.change |= crate::whisperbuddy::memory::edit_command(verb);
         // A prospective constraint is a deliverable even when the next
         // clause requests tests. Avoid bare "require(...)" calls.
         if (matches!(verb,"require"|"exige") && !tail.is_empty())
@@ -524,6 +497,8 @@ impl Objectives {
             "give"
                 | "provide"
                 | "write"
+                | "design"
+                | "disena"
                 | "put"
                 | "add"
                 | "include"
@@ -816,17 +791,25 @@ fn metric_plan(tokens: &[&str], observed_value: bool, metric: bool, procedure: b
     if procedure && observations {
         return true;
     }
+    // Spanish attaches object pronouns to the infinitive. Use the same
+    // analysis to resolve the antecedent and to recognize the verb.
+    fn infinitive(word: &str) -> Option<&str> {
+        ["las", "los", "la", "lo"].iter()
+            .find_map(|suffix| word.strip_suffix(suffix).filter(|v| v.ends_with('r')))
+    }
     let refers_back = observed_value
         && tokens.windows(2).any(|p| {
             matches!(p,
                 ["calculate" | "compute" | "derive" | "obtain", "it" | "that"]
                     | ["como", "lo" | "la"])
+                || (p[0] == "como" && infinitive(p[1]).is_some())
         })
-        && tokens.iter().any(|w| matches!(*w, "from" | "using" | "con" | "usando"));
+        && tokens.iter().any(|w| matches!(*w, "from" | "using" | "con" | "usando" | "desde"));
     if !observations && !refers_back && !metric {
         return false;
     }
     tokens.iter().enumerate().any(|(i, &verb)| {
+        let verb = infinitive(verb).unwrap_or(verb);
         let stem = verb
             .strip_suffix("ias")
             .or_else(|| verb.strip_suffix("iamos"))
@@ -955,6 +938,27 @@ mod tests {
         assert!(!Objectives::parse("Aplica la regla a estas entradas y compara con el borrador.").change);
         assert!(Objectives::parse("Sin tocar el auxiliar, aplica la regla al llamador.").change);
         assert!(Objectives::parse("Give the output, the corrected general formula and a test.").change);
+    }
+
+    #[test]
+    fn measurement_methods_can_refer_to_an_earlier_observation() {
+        for q in [
+            "¿Sabemos la latencia observada? Explica cómo obtenerla con muestras.",
+            "¿Se conoce el promedio real? Di cómo calcularlo desde las lecturas.",
+            "What is the actual error rate? Specify the measurement if unknown.",
+            "¿Sabemos el consumo real? Describe cómo estimarlo desde los contadores.",
+        ] {
+            assert!(Objectives::parse(q).measurement_only(), "{q}");
+        }
+        for q in [
+            "Dado el lado de un cuadrado, explica cómo calcularlo.",
+            "Explica cómo calcularlo desde las longitudes del rectángulo.",
+            "Describe the measurement used by the current implementation.",
+            "Explain how repair(2) behaves and test it.",
+        ] {
+            let goals = Objectives::parse(q);
+            assert!(!goals.measure && !goals.change, "{q}");
+        }
     }
 
     #[test]
@@ -1125,6 +1129,8 @@ mod tests {
         }
         for request in [
             "Give a unit test for the revised expression.",
+            "Diseña una prueba de integración para el cambio de interfaz.",
+            "Design a regression test for the proposed fix.",
             "Escribe una prueba para la fórmula corregida.",
             "How would you verify this replacement?",
         ] {

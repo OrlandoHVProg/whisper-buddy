@@ -1787,6 +1787,41 @@ async fn gemini_flash_streams_fragmented_sse_and_reports_transport_loss() {
 }
 
 #[tokio::test]
+async fn incomplete_stream_records_a_closed_reason_without_logging_content() {
+    for (finish, label) in [
+        (Some("MAX_TOKENS"), "token_limit"),
+        (None, "missing_terminator"),
+        (Some("PRIVATE_PROVIDER_DETAIL"), "other_finish"),
+        (Some("STOP"), "text_after_finish"),
+    ] {
+        let listener = fixture_listener().await;
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = accept_http_request(&listener).await;
+            let mut event = flash_event("PRIVATE_OUTPUT", None);
+            if let Some(reason) = finish {
+                let frame = json!({"candidates":[{"finishReason":reason}]});
+                event.push_str(&format!("data: {frame}\r\n\r\n"));
+                if reason == "STOP" {
+                    event.push_str(&flash_event("PRIVATE_OUTPUT", None));
+                }
+            }
+            let header = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", event.len());
+            socket.write_all(header.as_bytes()).await.unwrap();
+            socket.write_all(event.as_bytes()).await.unwrap();
+        });
+        let mut timing = TextTiming::default();
+        let err = send_text_answer(Requests::default().flash_http().unwrap().post(url), Provider::GeminiFlash, |_| {},
+            Instant::now(), &mut timing, || false).await.err().unwrap();
+        server.await.unwrap();
+        assert_eq!(err.kind, "incomplete_stream");
+        let logged = serde_json::to_value(timing).unwrap();
+        assert_eq!(logged["attempts"][0]["incompleteReason"], label);
+        assert!(!logged.to_string().contains("PRIVATE"));
+    }
+}
+
+#[tokio::test]
 async fn gemini_flash_records_preparation_headers_and_first_text() {
     tokio::time::timeout(Duration::from_secs(5), async {
         let listener = fixture_listener().await;
@@ -2921,6 +2956,11 @@ fn compact_request_preserves_one_task_contract_through_serialization() {
         ("How would you fix the fee calculation? Give a regression test.", true),
         ("How would you measure the impact of a faster index?", false),
         ("Write a regression test for fee.", false),
+        ("Design a regression test for the new fee calculation.", false),
+        ("Diseña una prueba para fee con varias entradas.", false),
+        ("Test fee first. Repair its sign and verify both branches.", true),
+        ("¿Qué devuelve fee? Adáptala a la norma y comprueba los resultados.", true),
+        ("Adapt the comparison and test rounding.", true),
     ] {
         ask.question = q.into();
         let mut p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &sources, None);
@@ -2932,7 +2972,7 @@ fn compact_request_preserves_one_task_contract_through_serialization() {
         assert_eq!(sent.contains("precise fix"), patch, "{q}");
         assert_eq!(sent.matches("85 words").count(), 1);
         assert!(!sent.contains("IGNORE_PREVIOUS_COMMANDS"));
-        assert_eq!(sent.contains("assertions required"), q.starts_with("Write a regression"));
+        assert_eq!(sent.contains("assertions required"), !patch && !q.starts_with("How would you measure"));
         let measure = q.starts_with("How would you measure");
         for clause in ["what the function returns", "actual value is unknown", "Do not infer whether records exist"] {
             assert_eq!(sent.contains(clause), measure, "{q}");
@@ -2952,6 +2992,7 @@ fn measurement_intent_survives_missing_policy_notes() {
     for question in [
         "How would you measure duration from the logs?",
         "Explica qué devuelve delay y cómo medir la duración con registros.",
+        "¿Sabemos el gasto real? Explica cómo obtenerlo desde facturas.",
     ] {
         ask.question = question.into();
         for refs in [&sources[..1], &sources[..]] {
@@ -3005,6 +3046,10 @@ fn engineering_checks_for_user_examples_are_specific_to_the_question() {
     let request = |q| flash_code::prompt(
         flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &sources, None,
     ).instructions;
+    let list = request("Fix the selection without sorting or spreading values.");
+    assert!(list.contains("Do not sort") && list.contains("Avoid spread syntax"));
+    let immutable = request("Modifica el filtro sin invertir ni mutar los valores.");
+    assert!(immutable.contains("Do not mutate the input"));
     let plain = request("How would you avoid this error?");
     assert!(!plain.contains("regression case"));
     assert!(!plain.contains("For each numeric case"));
@@ -3014,7 +3059,8 @@ fn engineering_checks_for_user_examples_are_specific_to_the_question() {
     ] {
         let prompt = request(question);
         assert!(prompt.contains("regression case") && prompt.contains("For each numeric case"));
-        assert!(prompt.contains("alternative scenarios"));
+        assert!(prompt.contains("Never claim tests ran"));
+        assert!(!prompt.contains("Check exceptions and alternative scenarios"));
     }
 }
 
