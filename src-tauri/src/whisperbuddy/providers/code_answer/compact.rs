@@ -86,23 +86,20 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     arithmetic::add_examples(&mut p.evidence);
     arithmetic::add_series(&mut p.evidence);
     arithmetic::add_collections(&mut p.evidence);
-    if scalar_source(p).is_some_and(|s| super::contracts::entry(p) == Some(s)) {
-        // Only delegate values that will also appear in the final answer.
-        p.instructions = p.instructions
-            .replace(
-                super::flash_code::CURRENT_OUTPUTS,
-                "Client shows checked values. Add any missing outputs. ",
-            )
-            .replace(super::flash_code::NUMERIC_CASES, "");
-    }
-    super::fields::instruct(p);
-    p.instructions
-        .push_str("Backtick code and arrays. ");
-    if scalar_source(p).is_some() {
+    // Append the format once, after local calculations. Never rewrite the
+    // task instructions by searching for fragments of their English text.
+    p.instructions.push_str("Backtick code and arrays. ");
+    // A verified expression can exist without a unique named entry (for
+    // example, a source with no heading). Only delegate the displayed trace
+    // when it is attached to the same declaration as the answer contract.
+    let scalar = scalar_source(p);
+    let displays_trace = scalar.is_some() && scalar == super::contracts::entry(p);
+    if scalar.is_some() {
         p.instructions.push_str(
             "For a replacement expression use `return expression;` with original parameters. ",
         );
     }
+    super::fields::instruct(p, displays_trace);
 }
 
 fn scalar_source(p: &ProviderPrompt) -> Option<&serde_json::Value> {

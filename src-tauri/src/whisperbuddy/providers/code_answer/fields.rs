@@ -33,7 +33,7 @@ fn requires_policy(p: &ProviderPrompt) -> bool {
             && flash_code::single_edit(p))
 }
 
-pub(super) fn instruct(p: &mut ProviderPrompt) {
+pub(super) fn instruct(p: &mut ProviderPrompt, displays_trace: bool) {
     if !active(p) {
         return;
     }
@@ -45,33 +45,51 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
     }
     let source = contracts::entry(p).unwrap();
     let arrays = source["array_cases"].is_array();
-    let notes = super::has_notes(p);
-    let mut format = String::from("Exact keys, one line each. Use each key ONCE for all examples. ");
-    if metric {
-        format.push_str("NOW: current formula");
-    } else if source["input_series"].is_array() || source["checked_examples"].is_array() {
-        format.push_str("NOW: explain current expression");
+    let collection = arrays || source["text"].as_str().is_some_and(|s| s.contains("[]"));
+    let helpers = p.evidence["guide"]["check_calls"].is_array();
+    let layout = Field::layout(metric, super::has_notes(p));
+    let mut format = String::from("Exact keys, one line each. Use each key once. ");
+    if arrays {
+        format.push_str("array_cases describes current behavior only. ");
+    }
+    if collection {
+        format.push_str("Separate return values from input mutations. ");
+    }
+    if displays_trace {
+        format.push_str("The client displays locally checked results. Add any missing outputs. ");
+    }
+    for field in layout {
+        format.push_str(field.key());
+        format.push_str(": ");
+        let directive = match field {
+            Field::Now => {
+                let content = if metric {
+                    "current formula"
+                } else if displays_trace {
+                    "current operation and cause"
+                } else {
+                    "every `input` → `actual result` and cause"
+                };
+                format.push_str(content);
+                if helpers {
+                    " citing caller and helper together. "
+                } else {
+                    " citing Git. "
+                }
+            }
+            Field::Rule => "only the applicable requirement in words citing notes, if applicable. ",
+            Field::Fix => "exact logic, preserving unrelated behavior and types. ",
+            Field::Check => "pair each `input` → `new result` in question order, label extras separately. ",
+            Field::Measure => "time filter, population, complete calculation in target units, empty case. ",
+            Field::Gap => "actual value or unknown. Never invent field names. ",
+        };
+        format.push_str(directive);
+    }
+    format.push_str(if layout.contains(&Field::Rule) {
+        "Cite Git only in NOW and notes only in RULE. "
     } else {
-        format.push_str("NOW: each `input` → `actual result` and cause");
-    }
-    if p.evidence["guide"]["check_calls"].is_array() {
-        format.push_str(" citing both caller and helper [cite N, K]. ");
-    } else {
-        format.push_str(" [cite N]. ");
-    }
-    if notes {
-        format.push_str("RULE: applicable requirement in words [cite M] if any. Git citations only in NOW, note citations only in RULE. ");
-    }
-    if metric {
-        format.push_str("MEASURE: time filter, population, complete calculation in target units, empty case. Define each term.\nGAP: actual value or unknown. Never invent field names. ");
-    } else {
-        format.push_str("FIX: exact logic in the required units and type. CHECK: replay the fix for each `input` → `new result` in order. Include all requested outputs. No citations in FIX or CHECK. ");
-        if arrays {
-            format.push_str("Use array_cases for NOW only. State mutation. ");
-        } else if source["text"].as_str().is_some_and(|s| s.contains("[]")) {
-            format.push_str("List returned values. Separately state whether the input is mutated. ");
-        }
-    }
+        "Cite Git only in NOW. "
+    });
     p.instructions.push_str(&format);
 }
 
@@ -86,14 +104,37 @@ enum Field {
 }
 
 impl Field {
+    // The request and the reader share one schema. A note can be unrelated,
+    // so the reader makes RULE mandatory only when its scope is established.
+    fn layout(metric: bool, rule: bool) -> &'static [Self] {
+        use Field::*;
+        match (metric, rule) {
+            (false, false) => &[Now, Fix, Check],
+            (false, true) => &[Now, Rule, Fix, Check],
+            (true, false) => &[Now, Measure, Gap],
+            (true, true) => &[Now, Rule, Measure, Gap],
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Now => "NOW",
+            Self::Rule => "RULE",
+            Self::Fix => "FIX",
+            Self::Check => "CHECK",
+            Self::Measure => "MEASURE",
+            Self::Gap => "GAP",
+        }
+    }
+
     fn parse(label: &str) -> Option<Self> {
         Some(
-            match label.trim_matches(['*', ' ']).to_ascii_uppercase().as_str() {
+            match label.trim_matches(['*', ' ']).to_uppercase().as_str() {
                 "NOW" | "HOY" | "ACTUAL" => Self::Now,
                 "RULE" | "REGLA" | "NORMA" => Self::Rule,
-                "FIX" | "CAMBIO" | "SOLUCIÓN" => Self::Fix,
-                "CHECK" | "PRUEBA" | "VERIFICACIÓN" => Self::Check,
-                "MEASURE" | "MEDICIÓN" => Self::Measure,
+                "FIX" | "CAMBIO" | "SOLUCIÓN" | "SOLUCION" => Self::Fix,
+                "CHECK" | "PRUEBA" | "VERIFICACIÓN" | "VERIFICACION" => Self::Check,
+                "MEASURE" | "MEDICIÓN" | "MEDICION" => Self::Measure,
                 "GAP" | "FALTA" => Self::Gap,
                 _ => return None,
             },
@@ -323,9 +364,9 @@ pub(super) fn field_lines(text: &str) -> Vec<&str> {
                 if !inline
                     && c == ' '
                     && line[start..i].trim_end().ends_with(['.', ']', '!', '?'])
-                    && ["RULE:", "FIX:", "CHECK:", "MEASURE:", "GAP:"]
-                        .iter()
-                        .any(|k| line[i + 1..].starts_with(k))
+                    && line[i + 1..].split_once(':').is_some_and(|(key, _)| {
+                        key.len() <= 16 && !key.starts_with(' ') && Field::parse(key).is_some()
+                    })
                 {
                     lines.push(&line[start..i]);
                     start = i + 1;
@@ -438,15 +479,8 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
             }
         }
     }
-    let mut order = vec![Field::Now];
-    if requires_policy(p) || fields.iter().any(|(key, _)| *key == Field::Rule) {
-        order.push(Field::Rule);
-    }
-    if metric {
-        order.extend([Field::Measure, Field::Gap]);
-    } else {
-        order.extend([Field::Fix, Field::Check]);
-    }
+    let rule = requires_policy(p) || fields.iter().any(|(key, _)| *key == Field::Rule);
+    let order = Field::layout(metric, rule);
     // A completed keyed answer has no positional semantics. Canonicalize
     // whole fields only, never individual claims or references. The exact
     // sequence check below still rejects duplicates and wrong schemas.
@@ -529,6 +563,32 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn localized_keys_work_inline_and_leave_code_intact() {
+        for label in ["Medición", "medicion", "MEDICIÓN"] {
+            assert_eq!(Field::parse(label), Some(Field::Measure));
+        }
+        let raw = "Hoy: `x. Cambio: z` [cite 1] Regla: Suma [cite 2] Solución: resta. Verificación: 2.";
+        let fields = field_lines(raw);
+        assert_eq!(fields[0], "Hoy: `x. Cambio: z` [cite 1]");
+        assert_eq!(fields.iter().map(|line| Field::parse(line.split_once(':').unwrap().0).unwrap())
+            .collect::<Vec<_>>(), Field::layout(false, true));
+    }
+
+    #[test]
+    fn each_contract_round_trips_without_repeated_fields() {
+        for metric in [true, false] {
+            for rule in [true, false] {
+                let fields = Field::layout(metric, rule);
+                assert_eq!(fields.len(), if rule { 4 } else { 3 });
+                for (i, &field) in fields.iter().enumerate() {
+                    assert_eq!(Field::parse(field.key()), Some(field));
+                    assert!(!fields[..i].contains(&field));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn distinct_numeric_examples_remain_cited_and_unambiguous() {
         let p = ProviderPrompt {
             flash_mode: Some(Mode::Design),
@@ -542,6 +602,10 @@ mod tests {
         let raw = "NOW: `3` → `2` [cite 1]\nNOW: `5` → `4` [cite 1]\nRULE: Double [cite 2]\nFIX: `return 2*n;`\nCHECK: `3` → `6`\nCHECK: `5` → `10`";
         let show = |s: &str| compact::render(&p, s, Some("STOP"));
         let answer = show(raw).unwrap();
+        let es = raw.replace("NOW:", "Actual:").replace("RULE:", "Regla:")
+            .replace("FIX:", "Solución:").replace("CHECK:", "Verificación:");
+        assert_eq!(show(&es).unwrap(), answer);
+        assert!(show(&es.replace("[cite 2]", "[cite 1]")).is_err());
         assert_eq!(answer.matches("[cite 1]").count(), 2);
         assert!(answer.contains("`5` → `10`"));
         assert!(show(&raw.replace("CHECK: `5`", "CHECK: `3`")).is_err());

@@ -2986,7 +2986,7 @@ pub async fn wb_ask(
             check_response_policy(&app, &ask, &model)?;
             return Ok((local, sources, 0, Vec::new(), retrieval_ms, None,
                 memory::attachments::Attachments::default(), local_search_timed_out, local_search_failed,
-                false, SourceCounts::default(), None, false));
+                false, SourceCounts::default(), None, false, None));
         }
         if interrupted_empty_search(&ask, &sources, previous.is_some(), local_search_timed_out, local_search_failed) {
             let _ = audit_result(&app, &ask.meeting_id, json!({
@@ -3081,7 +3081,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":47,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":48,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3179,6 +3179,7 @@ pub async fn wb_ask(
             return Err(tr("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.", "Source access changed. Ask again.").into());
         }
         let factual_lookup = prompt.lookup.is_some() && generated.local_method.is_none();
+        let mut rejection = None;
         if factual_lookup {
             generated.text = render_factual_lookup(&prompt, &generated.text, &sources, ask.automatic);
         } else if structured_code {
@@ -3206,7 +3207,15 @@ pub async fn wb_ask(
             if let Some(stats) = request_stats.as_mut() {
                 stats["verification"] = json!(parsed.as_ref().err().map(|e| e.code()).unwrap_or("accepted"));
             }
-            generated.text = parsed.unwrap_or_else(|e|e.message(&prompt));
+            match parsed {
+                Ok(text) => generated.text = text,
+                Err(reason) => {
+                    // Preserve timing and the rejection code in the audit. Neither
+                    // the rejected output nor a diagnostic belongs in history.
+                    generated.text.clear();
+                    rejection = Some(reason.message(&prompt));
+                }
+            }
         }
         let context_by_kind = if generated.local_method.is_some() {
             SourceCounts::default()
@@ -3214,7 +3223,7 @@ pub async fn wb_ask(
             context_by_kind
         };
         Ok::<_, String>((generated, sources, prompt.bytes(), dependencies, retrieval_ms, previous_meeting_id,
-            attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design))
+            attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design, rejection))
     };
     let mut interrupted = None;
     let result = tokio::select! {
@@ -3245,7 +3254,7 @@ pub async fn wb_ask(
         }
     }
     let (mut generated, sources, prompt_bytes, dependencies, retrieval_ms, previous_meeting_id,
-        attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design) = result?;
+        attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design, rejection) = result?;
     let missing_text = generated.text.trim().is_empty() && !ask.automatic;
     if !request_stats.as_ref().is_some_and(|s| s["structuredCode"] == true) {
         let filtered_len = strip_action_offer(&generated.text).len();
@@ -3336,7 +3345,7 @@ pub async fn wb_ask(
         "outcome":if missing_text { "provider_error" } else if question_for_participants.is_some() { "meeting_question" }
             else if let Some(result) = automatic_outcome { result.metric() }
             else { outcome(is_proposal, &text, context_by_kind.total(), cited.len()) },
-        "failure":missing_text.then_some("empty"),
+        "failure":if rejection.is_some() { Some("verification") } else { missing_text.then_some("empty") },
         "sources":context_by_kind.total(),"cited":cited.len(),"truncated":truncated,"retries":generated.retries,
         "textTiming":text_timing.preparation_ms.map(|_| &text_timing),
         "contextByKind":&context_by_kind,"citedByKind":SourceCounts::count(&cited),
@@ -3360,6 +3369,9 @@ pub async fn wb_ask(
     }
     if let Err(err) = audit_result(&app, &ask.meeting_id, audit) {
         log::warn!("Could not record provider metrics: {err}");
+    }
+    if let Some(reason) = rejection {
+        return Err(reason);
     }
     if missing_text {
         return Err(tr("El proveedor no devolvió texto", "The provider did not return any text").into());
