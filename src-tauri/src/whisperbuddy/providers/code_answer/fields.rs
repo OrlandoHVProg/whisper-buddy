@@ -69,7 +69,7 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
         if arrays {
             format.push_str("Use array_cases for NOW only. State mutation. ");
         } else if source["text"].as_str().is_some_and(|s| s.contains("[]")) {
-            format.push_str("Check both return value and input after the call. ");
+            format.push_str("List returned values. Separately state whether the input is mutated. ");
         }
     }
     p.instructions.push_str(&format);

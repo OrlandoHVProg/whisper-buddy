@@ -685,7 +685,7 @@ fn verify_examples(intent: &str, output: &mut String) {
         output.push_str("Test the boundary and adjacent inputs. ");
     }
     if quantity_request(&q) {
-        output.push_str("Match units. Distinguish item count, sum of values, and rate. ");
+        output.push_str("Use the requested quantity and units. ");
     }
     if has(&q, &[" orden ", " order ", " antes ", " despues ", " before ", " after ", " auxiliar", " helper"])
     {
@@ -759,10 +759,10 @@ fn policy_checks(intent: &str, guide: Option<&Value>, sources: &[Source], output
         output.push_str("Name the concrete return type in the answer. ");
     }
     if guide["check_calls"].as_array().is_some_and(|calls| !calls.is_empty()) {
-        output.push_str("Cite caller and helper for current behavior only. Compare the argument and the result separately against the requirement. Change only the requested function. ");
+        output.push_str("Cite caller and helper for current behavior only. Trace the units from input through helper result to final output. Keep the helper call unless asked to replace it. Change only the requested function. ");
     }
     if rate {
-        output.push_str("Distinguish a flat fee from a per-unit rate. Check the first and next billable units if applicable. ");
+        output.push_str("Apply each rate to the quantity in its denominator unit. Add fixed amounts only once. ");
     }
 }
 
@@ -1548,6 +1548,8 @@ mod tests {
             "¿Cómo calcularías la deriva a partir de las lecturas del reloj?",
             "How would you derive stability from the sensor readings?",
             "Explain how to compute the reliability of the encoder.",
+            "Compara la estimación actual con un procedimiento para medir la latencia real.",
+            "Contrast the current formula with a plan for measuring observed throughput.",
         ] {
             let prompt = structured(request, Mode::Design);
             assert!(measurement(&prompt), "{request}");
@@ -1556,6 +1558,7 @@ mod tests {
         for request in [
             "What replacement would the current formatter use for an empty token?",
             "Which formula did the team approve?",
+            "¿Qué método para medir la latencia real se aprobó?",
             "How does the encoder calculate reliability from its observations?",
             "¿Qué cálculo aplicaría el conversor a estos valores?",
             "¿Qué precisión devuelve el clasificador actual?",

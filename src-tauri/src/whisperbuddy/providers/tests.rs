@@ -3020,6 +3020,8 @@ fn measurement_intent_survives_missing_policy_notes() {
         "How would you measure duration from the logs?",
         "Explica qué devuelve delay y cómo medir la duración con registros.",
         "¿Sabemos el gasto real? Explica cómo obtenerlo desde facturas.",
+        "Contrasta el cálculo actual de delay con un método para medir la duración real.",
+        "Contrast the current delay function with a plan for measuring observed latency.",
     ] {
         ask.question = question.into();
         for refs in [&sources[..1], &sources[..]] {

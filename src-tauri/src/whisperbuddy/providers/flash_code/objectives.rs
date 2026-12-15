@@ -172,6 +172,21 @@ impl Objectives {
                 action.change = false;
             }
             let observations = observation_source(&tokens);
+            // The current implementation and a method for obtaining real
+            // observations may be requested together. The word “current”
+            // qualifies the first object, not the entire comparison.
+            if matches!(tokens[0], "compare" | "contrast" | "distinguish" | "compara"
+                | "contrasta" | "distingue" | "diferencia" | "separa")
+                && tokens.windows(3).any(|w| matches!(w,
+                    ["method" | "procedure" | "plan", "to", "measure" | "estimate"]
+                    | ["method" | "procedure" | "plan", "for", "measuring" | "estimating"]
+                    | ["metodo" | "procedimiento" | "plan", "para", "medir" | "estimar"]))
+                && has(&q, &[" real ", " reales ", " observed ", " empirical ", " actual value ",
+                    " observado ", " observada ", " empiric"])
+            {
+                action.measure = true;
+                goals.observations = true;
+            }
             let explicit_measurement = observations
                 && object.iter().any(|w| matches!(*w, "measurement" | "medicion"));
             let procedure = (metric || observed_metric || explicit_measurement) && new_procedure(object);
