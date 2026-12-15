@@ -3081,7 +3081,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":48,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":49,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

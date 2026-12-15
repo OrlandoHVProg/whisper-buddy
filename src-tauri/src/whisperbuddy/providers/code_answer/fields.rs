@@ -128,8 +128,10 @@ impl Field {
     }
 
     fn parse(label: &str) -> Option<Self> {
+        let key = label.trim_matches(['*', ' ']);
+        let key = key.strip_prefix('`').and_then(|s| s.strip_suffix('`')).unwrap_or(key);
         Some(
-            match label.trim_matches(['*', ' ']).to_uppercase().as_str() {
+            match key.to_uppercase().as_str() {
                 "NOW" | "HOY" | "ACTUAL" => Self::Now,
                 "RULE" | "REGLA" | "NORMA" => Self::Rule,
                 "FIX" | "CAMBIO" | "SOLUCIÓN" | "SOLUCION" => Self::Fix,
@@ -161,7 +163,7 @@ impl Field {
 // Keep citations on the verified facts. A duplicate reference at a
 // sentence boundary in a proposed step must not make it look like the
 // patch itself is documented. Never strip an inline example or a new ID.
-fn without_echo<'a>(body: &'a str, facts: &[usize], count: usize) -> std::borrow::Cow<'a, str> {
+fn without_echo<'a>(body: &'a str, facts: &[usize], sources: &[Value]) -> std::borrow::Cow<'a, str> {
     use std::borrow::Cow;
     let Some((before, tail)) = body.split_once(" [cite ") else {
         return Cow::Borrowed(body);
@@ -173,21 +175,26 @@ fn without_echo<'a>(body: &'a str, facts: &[usize], count: usize) -> std::borrow
         || body.matches("[cite ").count() != 1
         || body.contains("```")
         || body.contains("~~~")
-        || !(after.is_empty()
-            || after == "."
-            || after.starts_with(". ")
-            || after.starts_with(".\n"))
     {
         return Cow::Borrowed(body);
     }
-    let ids = citation_indices(body, count);
+    let ids = citation_indices(body, sources.len());
     if ids.is_empty() || !ids.iter().all(|id| facts.contains(id)) {
         return Cow::Borrowed(body);
     }
-    if after.len() <= 1 {
-        Cow::Borrowed(before.trim_end())
-    } else {
+    if matches!(after, "" | ".") {
+        return Cow::Borrowed(before.trim_end());
+    }
+    // A reference attached to an exact quoted path can describe the
+    // location of a proposed edit. Require the same numbered Git excerpt
+    // on the current behavior, never a similar name or a new source.
+    let path_ref = matches!(ids.as_slice(), [id] if sources[*id - 1]["kind"] == "git"
+        && sources[*id - 1]["file"]["path"].as_str().is_some_and(|path|
+            !path.is_empty() && before.ends_with(&format!("`{path}`"))));
+    if after.starts_with(". ") || after.starts_with(".\n") || (path_ref && after.starts_with(' ')) {
         Cow::Owned(format!("{before}{after}"))
+    } else {
+        Cow::Borrowed(body)
     }
 }
 
@@ -363,7 +370,7 @@ pub(super) fn field_lines(text: &str) -> Vec<&str> {
                 }
                 if !inline
                     && c == ' '
-                    && line[start..i].trim_end().ends_with(['.', ']', '!', '?'])
+                    && line[start..i].trim_end().ends_with(['.', ']', '!', '?', '`'])
                     && line[i + 1..].split_once(':').is_some_and(|(key, _)| {
                         key.len() <= 16 && !key.starts_with(' ') && Field::parse(key).is_some()
                     })
@@ -506,7 +513,7 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
         let body = if matches!(field, Field::Fix | Field::Check | Field::Measure)
             && !rule_ids.is_empty()
         {
-            clean = without_echo(body, &fact_ids, sources.len());
+            clean = without_echo(body, &fact_ids, sources);
             clean.as_ref()
         } else {
             body
@@ -696,6 +703,20 @@ mod tests {
         assert!(show("Intro [cite 2].\nFIX: Return a copy\nCHECK: ok [cite 1]").is_err());
         let simple = "NOW: `[2,7]` [cite 1].\nRULE: Copy [cite 2].\nFIX: `return xs.toReversed();`\nCHECK: `[2,7]`";
         assert!(show(simple).is_ok());
+        let inline = simple.replace('\n', " ");
+        assert_eq!(show(&inline), show(simple));
+        let labeled = simple.lines().map(|line| {
+            let (key, value) = line.split_once(':').unwrap();
+            format!("`{}`:{value}", key.to_lowercase())
+        }).collect::<Vec<_>>().join("\n");
+        assert_eq!(show(&labeled), show(simple));
+        assert!(show(&labeled.replace("cite 1", "cite 2")).is_err());
+        assert_eq!(Field::parse("`CHECK"), None);
+        let location = simple.replace("FIX: ", "FIX: In `weave.ts` [cite 1] use ");
+        assert_eq!(show(&location), show(&location.replace("` [cite 1] use", "` use")));
+        assert!(show(&location).is_ok());
+        assert!(show(&location.replace("weave.ts", "other.ts")).is_err());
+        assert!(show(&location.replace("` [cite 1] use", "` [cite 3] use")).is_err());
         let repeated = simple.replace(";`", ";` [cite 1]") + " [cite 1, 2].";
         assert_eq!(show(&repeated), show(simple));
         assert!(show(&format!("{simple} [cite 3]")).is_err());
