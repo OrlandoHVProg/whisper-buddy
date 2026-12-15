@@ -2932,6 +2932,19 @@ fn retry_advice_handles_uncertain_results_in_the_receiver() {
 }
 
 #[test]
+fn colon_citations_are_only_normalized_in_prose_with_known_ids() {
+    assert_eq!(
+        technical_citations("`load` [cite: 1, 2]. Rule [cite:2].", 2),
+        "`load` [cite 1, 2]. Rule [cite 2]."
+    );
+    for sample in ["[cite: 0]", "[cite: 3]", "[cite: 2,]", "[cite: 1](link)",
+        "`x [cite: 1]`", "`unterminated [cite: 1]", "[cite: 1]: url", "![cite: 2]",
+        "\\[cite: 1]", "```ts\n// [cite: 2]\n```", "[1,2]"] {
+        assert_eq!(technical_citations(sample, 2), sample);
+    }
+}
+
+#[test]
 fn technical_references_require_an_explicit_tag_to_unwrap_inline_code() {
     let text = "Returns `[1]` `[cite 2]`. See ``[CITE 1, 2]``.\n```\n`[cite 3]`\n```";
     let out = technical_citations(text, 3);

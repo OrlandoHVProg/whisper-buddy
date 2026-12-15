@@ -150,11 +150,50 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
     Some((result, after))
 }
 
+// Only numeric comparators with two distinct bound identifiers are
+// supported. The default JS sort is lexicographic even on numeric inputs.
+fn sorted(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
+    let (params, rest) = op.strip_prefix(".sort(")?.trim_start().strip_prefix('(')?.split_once(')')?;
+    let (a, b) = params.split_once(',')?;
+    let (a, b) = (a.trim(), b.trim());
+    if !identifier(a) || !identifier(b) || a == b || rest.starts_with(['\n', '\r']) {
+        return None;
+    }
+    let (expr, tail) = rest.trim_start_matches([' ', '\t']).strip_prefix("=>")?.split_once(')')?;
+    let (left, right) = expr.split_once('-')?;
+    let mut after = xs.to_vec();
+    match (left.trim(), right.trim()) {
+        (x, y) if x == a && y == b => after.sort_unstable(),
+        (x, y) if x == b && y == a => after.sort_unstable_by(|x,y| y.cmp(x)),
+        _ => return None,
+    }
+    let suffix = tail.trim();
+    if !suffix.is_empty() && !suffix.starts_with('[') && suffix != ".length" {
+        return None;
+    }
+    Some((calculate(&after, suffix)?.0, after))
+}
+
 /// A short-circuit length guard is a boolean test, not a second traversal.
 /// Only accept one explicit comparison and one predicate on the same input.
 /// In particular, JS `xs.length && ...` returns a number for empty arrays.
 pub(super) fn evaluate(xs: &[i64], arg: &str, expression: &str) -> Option<(String, Vec<i64>)> {
-    let op = expression.trim().strip_prefix(arg)?.trim_start();
+    let expression = expression.trim();
+    if let Some(call) = expression.strip_prefix("Math.") {
+        let (op, args) = call.split_once('(')?;
+        let name = args.strip_suffix(')')?.trim().strip_prefix("...")?.trim();
+        if name != arg { return None; }
+        let (value, empty) = match op.trim() {
+            "max" => (xs.iter().max(), "-Infinity"),
+            "min" => (xs.iter().min(), "Infinity"),
+            _ => return None,
+        };
+        return Some((value.map_or_else(|| empty.to_owned(), ToString::to_string), xs.to_vec()));
+    }
+    let op = expression.strip_prefix(arg)?.trim_start();
+    if op.starts_with(".sort(") {
+        return sorted(xs, op);
+    }
     if let Some((filter, condition)) = op.rsplit_once(".length") {
         let condition = condition.trim();
         if filter.starts_with(".filter(") && !condition.is_empty() {
@@ -258,6 +297,21 @@ mod tests {
             "a.length > 0 && a.some(x=>x>0) || run()",
         ] {
             assert!(evaluate(&[], "a", bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn extrema_and_sort_preserve_js_empty_results_and_side_effects() {
+        let run = |op| evaluate(&[11, 3, -5], "v", op);
+        assert_eq!(run("Math.min(...v)"), Some(("-5".into(), vec![11,3,-5])));
+        assert_eq!(run("Math.max(...v)").unwrap().0, "11");
+        assert_eq!(evaluate(&[], "a", "Math.max(...a)").unwrap().0, "-Infinity");
+        assert_eq!(evaluate(&[], "a", "Math.min(...a)").unwrap().0, "Infinity");
+        assert_eq!(run("v.sort((i, j) => i - j)[1]"), Some(("3".into(), vec![-5,3,11])));
+        assert_eq!(run("v.sort((a,b)=>b-a)[3]"), Some(("undefined".into(), vec![11,3,-5])));
+        for bad in ["v.sort()", "v.sort(cmp)", "v.sort((i,j)=>g(i)-j)",
+            "v.sort((i,j)=>i-i)", "Math.max(...w)", "Math.min(...v,0)", "v.sort((i,j)=>i-j).pop()"] {
+            assert!(run(bad).is_none(), "{bad}");
         }
     }
 

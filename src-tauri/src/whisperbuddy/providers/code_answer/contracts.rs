@@ -2,8 +2,27 @@
 use super::{flash_code::Constraints, ProviderPrompt, Rejection, Value};
 
 pub(super) fn entry(p: &ProviderPrompt) -> Option<&Value> {
-    let [id] = p.evidence["guide"]["named_code"].as_array()?.as_slice() else {
-        return None;
+    let guide = &p.evidence["guide"];
+    let id = match guide["named_code"].as_array()?.as_slice() {
+        [id] => id,
+        // Both the caller and helper may be named. Only select the caller if
+        // the evaluator proved the whole chain for the given inputs.
+        [a, b] if a != b => {
+            let [edge] = guide["check_calls"].as_array()?.as_slice() else { return None };
+            let [root, target] = edge.as_array()?.as_slice() else { return None };
+            if !((root == a && target == b) || (root == b && target == a)) {
+                return None;
+            }
+            for n in [root, target] {
+                let i = usize::try_from(n.as_u64()?.checked_sub(1)?).ok()?;
+                let src = p.evidence["sources"].get(i)?;
+                if src["cite"] != *n || src["kind"] != "git" || src["input_series"].as_array()?.is_empty() {
+                    return None;
+                }
+            }
+            root
+        }
+        _ => return None,
     };
     let i = usize::try_from(id.as_u64()?.checked_sub(1)?).ok()?;
     let src = p.evidence["sources"].get(i)?;

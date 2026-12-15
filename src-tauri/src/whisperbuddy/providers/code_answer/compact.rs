@@ -91,7 +91,7 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
         p.instructions = p.instructions
             .replace(
                 super::flash_code::CURRENT_OUTPUTS,
-                "Explain current logic [cite N]. Client shows checked values. Add any missing outputs. ",
+                "Explain the exact current operation [cite N]. Client shows checked values. Add any missing outputs. ",
             )
             .replace(super::flash_code::NUMERIC_CASES, "");
     }

@@ -46,20 +46,27 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
     let source = contracts::entry(p).unwrap();
     let arrays = source["array_cases"].is_array();
     let notes = super::has_notes(p);
-    let mut format = String::from("Exact keys, one line each. NOW: behavior [cite N]. ");
+    let mut format = String::from("Exact keys, one line each. ");
+    if metric {
+        format.push_str("NOW: current formula [cite N]. ");
+    } else if source["input_series"].is_array() || source["checked_examples"].is_array() {
+        format.push_str("NOW: explain current expression [cite N]. ");
+    } else {
+        format.push_str("NOW: every `input` → `actual result`, then why [cite N]. ");
+    }
     if notes {
         format.push_str("RULE: applicable requirement [cite M] if any. ");
     }
     if metric {
-        format.push_str("MEASURE: reproducible procedure. GAP: unavailable observations or actual value. Example of specificity: received vs processed. Never invent field names. ");
+        format.push_str("MEASURE: time filter, population, complete calculation in target units, empty case. GAP: actual value or unknown. Never invent field names. ");
     } else {
-        format.push_str("FIX: exact logic. CHECK: expected outputs in order. Stop there. ");
+        format.push_str("FIX: exact logic. CHECK: pair each `input` → `new result` in question order, label extras separately. ");
         if arrays {
-            format.push_str("Use array_cases: `input` → `output`. State mutation. ");
+            format.push_str("Use array_cases for NOW only. State mutation. ");
         }
     }
     format.push_str(if notes {
-        "Cite only NOW (Git) and RULE (note). "
+        "Only NOW (Git) and RULE (note) take citations. No citations in other fields. "
     } else {
         "Cite Git only in NOW. "
     });
@@ -218,13 +225,11 @@ fn local_trace(p: &ProviderPrompt, es: bool, current: &str) -> Option<String> {
             .filter(|row| row["input"] != row["input_after"])
             .map(|row| format!("`{}` → `{}`", row["input"], row["input_after"]))
             .collect();
-        if changes.is_empty() {
+        let mut blocks = Vec::new();
+        if super::arithmetic::check_list(source, current, None) != Some(true) {
             // Complete a prose-only explanation with the local return values.
             // Avoid repeating a trace when the cited sentence already lists them.
             let mut trace = Vec::new();
-            if super::arithmetic::check_list(source, current, None) == Some(true) {
-                return None;
-            }
             for row in rows {
                 let result = super::arithmetic::trace_result(row)?;
                 trace.push(format!("`{}` → `{}`", row["input"], result));
@@ -234,20 +239,17 @@ fn local_trace(p: &ProviderPrompt, es: bool, current: &str) -> Option<String> {
             } else {
                 "Local results of current code"
             };
-            return Some(format!(
-                "**{label}** [cite {root}]\n\n{}",
-                trace.join("  \n")
-            ));
+            blocks.push(format!("**{label}** [cite {root}]\n\n{}", trace.join("  \n")));
         }
-        let label = if es {
-            "Mutación actual de la entrada"
-        } else {
-            "Current input mutation"
-        };
-        return Some(format!(
-            "**{label}** [cite {root}]\n\n{}",
-            changes.join("  \n")
-        ));
+        if !changes.is_empty() {
+            let label = if es {
+                "Mutación actual de la entrada"
+            } else {
+                "Current input mutation"
+            };
+            blocks.push(format!("**{label}** [cite {root}]\n\n{}", changes.join("  \n")));
+        }
+        return (!blocks.is_empty()).then(|| blocks.join("\n\n"));
     }
     let rows = source["input_series"].as_array()?;
     let edges = p.evidence["guide"]["check_calls"].as_array()?;
@@ -268,7 +270,12 @@ fn local_trace(p: &ProviderPrompt, es: bool, current: &str) -> Option<String> {
     let mut trace = Vec::new();
     for (row, call) in rows.iter().zip(calls) {
         if row["result"] != call["result"] {
-            return None;
+            trace.push(format!(
+                "`{}` → `{}` = `{}` → `{}` = `{}`",
+                row["call"].as_str()?, call["call"].as_str()?, call["result"].as_str()?,
+                row["call"].as_str()?, row["result"].as_str()?
+            ));
+            continue;
         }
         trace.push(format!(
             "`{}` → `{}` → `{}`",
@@ -491,8 +498,35 @@ mod tests {
         assert!(output.contains("`cost(4)` → `scale(5)` → `20`"));
         assert_eq!(citation_indices(&output, 2), vec![1, 2]);
         assert!(compact::render(&p, &text.replace("cite 1", "cite 2"), Some("STOP")).is_err());
+        p.evidence["guide"]["named_code"] = json!([2, 1]);
+        assert_eq!(compact::render(&p, text, Some("STOP")).unwrap(), output);
+        p.evidence["guide"]["check_calls"] = json!([[2,1],[1,2]]);
+        assert!(contracts::entry(&p).is_none());
         p.evidence["guide"]["check_calls"] = json!([]);
         assert!(local_trace(&p, false, "").is_none());
+    }
+
+    #[test]
+    fn helper_outputs_and_final_returns_do_not_share_a_result_after_arithmetic() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Fix charge for 2, 4 and 7 units, keeping scale.",
+            "guide":{"named_code":[1,2],"check_calls":[[1,2]]},
+            "sources":[{"kind":"git","cite":1,"text":"function charge(k){return scale(k+1)*3-1;}","file":{"path":"charge.js"}},
+            {"kind":"git","cite":2,"text":"function scale(x){return x*4;}","file":{"path":"scale.js"}}]}),
+        };
+        let original = p.evidence.clone();
+        compact::prepare(&mut p);
+        let trace = local_trace(&p, false, "").unwrap();
+        assert!(trace.contains("`scale(5)` = `20` → `charge(4)` = `59`"));
+        for expr in ["scale(k)+other()", "scale(k)/0", "scale(k)/7", "scale(k)++"] {
+            p.evidence = original.clone();
+            p.evidence["sources"][0]["text"] = json!(format!("function charge(k){{return {expr};}}"));
+            compact::prepare(&mut p);
+            assert!(contracts::entry(&p).is_none());
+        }
     }
 
     #[test]

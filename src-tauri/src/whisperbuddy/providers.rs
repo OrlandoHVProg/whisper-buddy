@@ -1660,6 +1660,30 @@ fn citation_group(group: &str) -> Option<Vec<usize>> {
     }).collect()
 }
 
+// Normalize a provider spelling only in plain text. Never infer a source
+// from a bare index or rewrite code, links, reference definitions or escapes.
+fn citation_prose(out: &mut String, mut text: &str, count: usize) {
+    while let Some((before, tail)) = text.split_once("[cite:") {
+        out.push_str(before);
+        if let Some((group, after)) = tail.split_once(']') {
+            if (before.is_empty() || before.ends_with(char::is_whitespace))
+                && !after.starts_with(['(', '[', ':'])
+                && group.bytes().all(|b| b.is_ascii_digit() || matches!(b, b' ' | b','))
+                && citation_group(group).is_some_and(|ids| ids.iter().all(|n| (1..=count).contains(n)))
+            {
+                out.push_str("[cite ");
+                out.push_str(group.trim());
+                out.push(']');
+                text = after;
+                continue;
+            }
+        }
+        out.push_str("[cite:");
+        text = tail;
+    }
+    out.push_str(text);
+}
+
 // Flash sometimes formats explicit reference tags as inline monospace.
 // Only unwrap a whole tagged reference. A numeric literal like `[1]` can
 // mean an array, so it remains code. Keep links and fenced examples inert.
@@ -1684,7 +1708,7 @@ fn technical_citations(text: &str, count: usize) -> String {
         let mut rest = line;
         while let Some(open) = rest.find('`') {
             let prefix = &rest[..open];
-            result.push_str(prefix);
+            citation_prose(&mut result, prefix, count);
             rest = &rest[open..];
             let ticks = rest.bytes().take_while(|b| *b == b'`').count();
             let delimiter = &rest[..ticks];
@@ -1702,7 +1726,11 @@ fn technical_citations(text: &str, count: usize) -> String {
             }
             rest = after;
         }
-        result.push_str(rest);
+        if rest.starts_with('`') {
+            result.push_str(rest);
+        } else {
+            citation_prose(&mut result, rest, count);
+        }
     }
     result
 }
@@ -3053,7 +3081,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":42,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":43,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

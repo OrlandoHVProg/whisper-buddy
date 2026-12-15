@@ -592,11 +592,14 @@ pub(super) fn add_series(evidence: &mut Value) {
         evidence["sources"][index]["input_series"] = json!(values);
         return;
     }
-    // One direct return of a known local helper. Only the arithmetic grammar
-    // can evaluate the arguments. Unknown calls, aliases and recursion abstain.
-    let Some((helper, args)) = body.strip_suffix(')').and_then(|b| b.split_once('(')) else {
+    // Evaluate one known call, then any arithmetic on its numeric result.
+    // Unknown calls, aliases, recursion and unconsumed syntax abstain.
+    let Some((helper, tail)) = body.split_once('(') else { return };
+    let Some((args, suffix)) = tail.rsplit_once(')') else { return };
+    let suffix = suffix.trim();
+    if !suffix.is_empty() && !suffix.starts_with(['+', '-', '*', '/', '%']) {
         return;
-    };
+    }
     let helper = helper.trim();
     if helper == name || !unique(helper) || params.contains(&helper) {
         return;
@@ -635,11 +638,14 @@ pub(super) fn add_series(evidence: &mut Value) {
         .collect::<Option<Vec<_>>>();
     let Some(mapped) = mapped else { return };
     if let Some(values) = labels(&arguments, expression, helper, &mapped) {
-        // This is a direct return. Bind exactly the same computed result to
-        // both calls, with each declaration's own arguments and cite index.
         let mut caller = values.clone();
         for (row, inputs) in caller.iter_mut().zip(&rows) {
             row["call"] = json!(call_label(name, inputs));
+            if !suffix.is_empty() {
+                let Some(n) = row["result"].as_str().and_then(integer) else { return };
+                let Some(value) = eval(&format!("({n}){suffix}"), &[]) else { return };
+                row["result"] = json!(value.label());
+            }
         }
         evidence["sources"][index]["input_series"] = json!(caller);
         evidence["sources"][target]["input_series"] = json!(values);
@@ -1064,6 +1070,9 @@ fn single_return(fix: &str) -> Option<&str> {
 }
 
 fn result_label(raw: &str) -> Option<String> {
+    if matches!(raw, "undefined" | "Infinity" | "-Infinity") {
+        return Some(raw.to_owned());
+    }
     if let Some(value) = scalar_label(raw) {
         Some(value.label())
     } else {
