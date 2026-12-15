@@ -46,33 +46,30 @@ pub(super) fn instruct(p: &mut ProviderPrompt) {
     let source = contracts::entry(p).unwrap();
     let arrays = source["array_cases"].is_array();
     let notes = super::has_notes(p);
-    let mut format = String::from("Exact keys, one line each. ");
+    let mut format = String::from("Exact keys, one line each. Cite only facts.\n");
     if metric {
-        format.push_str("NOW: current formula [cite N]. ");
+        format.push_str("NOW: current formula");
     } else if source["input_series"].is_array() || source["checked_examples"].is_array() {
-        format.push_str("NOW: explain current expression [cite N]. ");
+        format.push_str("NOW: explain current expression");
     } else {
-        format.push_str("NOW: every `input` → `actual result`, then why [cite N]. ");
+        format.push_str("NOW: each `input` → `actual result` and cause");
+    }
+    if p.evidence["guide"]["check_calls"].is_array() {
+        format.push_str(" [cite N, K] (caller and helper)\n");
+    } else {
+        format.push_str(" [cite N] (Git)\n");
     }
     if notes {
-        format.push_str("RULE: only the applicable requirement [cite M] if any. ");
-        if p.evidence["guide"]["check_calls"].is_array() {
-            format.push_str("NOW must cite both caller and helper. Keep all rule references in RULE. ");
-        }
+        format.push_str("RULE: state the relevant requirement in words [cite M] (omit line if no applicable note)\n");
     }
     if metric {
-        format.push_str("MEASURE: time filter, population, complete calculation in target units, empty case. GAP: actual value or unknown. Never invent field names. ");
+        format.push_str("MEASURE: time filter, population, complete calculation in target units, empty case. Define each term.\nGAP: actual value or unknown. Never invent field names. ");
     } else {
-        format.push_str("FIX: exact logic. CHECK: pair each `input` → `new result` in question order, label extras separately. ");
+        format.push_str("FIX: exact logic\nCHECK: each `input` → `new result` in question order, label extras separately. ");
         if arrays {
             format.push_str("Use array_cases for NOW only. State mutation. ");
         }
     }
-    format.push_str(if notes {
-        "Keep code facts and their Git citations together in NOW. Cite notes only in RULE. Other fields take no citations. "
-    } else {
-        "Cite Git only in NOW. "
-    });
     p.instructions.push_str(&format);
 }
 
@@ -409,6 +406,12 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
     } else {
         order.extend([Field::Fix, Field::Check]);
     }
+    // A completed keyed answer has no positional semantics. Canonicalize
+    // whole fields only, never individual claims or references. The exact
+    // sequence check below still rejects duplicates and wrong schemas.
+    if complete {
+        fields.sort_by_key(|(key, _)| order.iter().position(|k| k == key));
+    }
     if fields.is_empty()
         || (complete && fields.len() != order.len())
         || !order.starts_with(&fields.iter().map(|(key, _)| *key).collect::<Vec<_>>())
@@ -437,7 +440,7 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
             || body.starts_with("[cite ")
                 && body
                     .split_once(']')
-                    .is_some_and(|(_, s)| s.trim().is_empty())
+                    .is_some_and(|(_, s)| !s.chars().any(char::is_alphanumeric))
         {
             return Err(Rejection::Empty);
         }
@@ -548,6 +551,13 @@ mod tests {
         let raw="NOW: Changes the original [cite 1].\nRULE: Copy first [cite 2].\nFIX: `return xs.toReversed();`\nCHECK: `[2,7]`; input intact.";
         let show = |s: &str| compact::render(&p, s, Some("STOP"));
         let answer = show(raw).unwrap();
+        let reordered = raw.lines().rev().collect::<Vec<_>>().join("\n");
+        assert_eq!(show(&reordered).unwrap(), answer);
+        assert!(render(&p, &reordered, false).is_err());
+        assert!(show(&reordered.replace("CHECK:", "FIX:")).is_err());
+        assert!(show(&reordered.replace("RULE:", "MEASURE:")).is_err());
+        assert!(show(&reordered.replace("Copy first ", "")).is_err());
+        assert!(show(&reordered.replace("cite 2", "cite 1")).is_err());
         assert_eq!(show(&raw.replace("\nRULE:", " RULE:")).unwrap(), answer);
         assert!(show(&raw.replace("\nRULE:", " RULE:").replace("cite 1", "cite 2")).is_err());
         assert_eq!(

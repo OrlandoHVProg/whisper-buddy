@@ -387,6 +387,13 @@ impl Objectives {
         }
         self.change |= crate::whisperbuddy::memory::edit_command(verb)
             || matches!(verb, "adapta" | "adaptalo" | "adaptala");
+        // “Complete” is also an adjective and an identifier. Require a
+        // concrete implementation target in an imperative clause.
+        self.change |= matches!(verb, "completa" | "complete")
+            && matches!(tail, ["la" | "el" | "the" | "this" | "esta" | "este",
+                "logica" | "condicion" | "formula" | "funcion" | "implementacion" |
+                "algoritmo" | "predicado" | "logic" | "condition" | "formulae" |
+                "function" | "implementation" | "algorithm" | "predicate", ..]);
         // A prospective constraint is a deliverable even when the next
         // clause requests tests. Avoid bare "require(...)" calls.
         if (matches!(verb,"require"|"exige") && !tail.is_empty())

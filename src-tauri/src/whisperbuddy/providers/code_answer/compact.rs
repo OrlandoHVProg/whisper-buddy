@@ -91,13 +91,13 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
         p.instructions = p.instructions
             .replace(
                 super::flash_code::CURRENT_OUTPUTS,
-                "Explain the exact current operation [cite N]. Client shows checked values. Add any missing outputs. ",
+                "Client shows checked values. Add any missing outputs. ",
             )
             .replace(super::flash_code::NUMERIC_CASES, "");
     }
     super::fields::instruct(p);
     p.instructions
-        .push_str("Backtick code and arrays. Cite as [cite N]. ");
+        .push_str("Backtick code and arrays. ");
     if scalar_source(p).is_some() {
         p.instructions.push_str(
             "For a replacement expression use `return expression;` with original parameters. ",

@@ -245,7 +245,7 @@ impl Subject {
                 && ["aria", "arias", "eria", "erias", "iria", "irias", "riamos"]
                     .iter()
                     .any(|ending| word.ends_with(ending));
-            if conditional || super::edit_command(word)
+            if conditional || super::edit_command(word) || matches!(word, "completa" | "complete")
                 || starts(&[
                     "fix",
                     "chang",
