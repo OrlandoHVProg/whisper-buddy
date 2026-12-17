@@ -3,7 +3,7 @@
 use super::{design_clause, estimate_request, has, words};
 
 #[derive(Default)]
-pub(super) struct Objectives {
+pub(in crate::whisperbuddy::providers) struct Objectives {
     pub change: bool,
     pub measure: bool,
     pub observations: bool,
@@ -31,14 +31,31 @@ impl Objectives {
                     .map(move |(i, part)| (mark > 0, i, part))
             });
         let mut carry_request = false;
+        let mut preserve_target = false;
         let mut observed_value = false;
         let mut observed_metric = false;
         let mut describing = false;
         for (interrogative, part, clause) in clauses {
             let q = format!(" {} ", words(clause));
-            let tokens: Vec<_> = q.split_whitespace().collect();
+            // An excluded deliverable is not a request. Scope the exclusion
+            // to this clause, so an independent positive request still wins.
+            // Keep constraints such as "without changing X, add Y" intact.
+            let excluded = [" without implementing ", " without proposing ", " without writing ",
+                " sin implementar ", " sin proponer ", " sin escribir "]
+                .iter().filter_map(|s| q.find(s)).min();
+            let q = excluded.map_or(q.as_str(), |i| &q[..=i]);
+            let mut tokens: Vec<_> = q.split_whitespace().collect();
             if tokens.is_empty() {
                 continue;
+            }
+            // "Only" qualifies the requested artifact, not a second
+            // instruction. Keep the original question for measurements.
+            if let ["only" | "just" | "solo" | "solamente", verb, rest @ ..] = tokens.as_slice() {
+                if matches!(*verb, "write" | "add" | "escribe" | "prepara" | "give" | "dame")
+                    && rest.iter().any(|w| test_noun(w))
+                {
+                    tokens.remove(0);
+                }
             }
             goals.compare |= has(
                 &q,
@@ -86,12 +103,47 @@ impl Objectives {
                     " registrarias ",
                 ],
             );
+            // In a question, "cambia" can describe a side effect.
+            // Preserve imperatives in subsequent independent clauses.
+            let asks_effect = interrogative && part == 0
+                && matches!(tokens[0], "cambia" | "evita" | "impide" | "previene" | "incorpora" | "integra" | "rectifica" | "implementa");
             let design =
-                !predict && solution_subject(&tokens).unwrap_or_else(|| design_clause(clause));
+                !predict && !asks_effect && solution_subject(&tokens).unwrap_or_else(|| design_clause(q));
             let mut action = Self::default();
+            // A constraint on a named implementation can precede an
+            // instruction to include another component in the calculation.
+            if preserve_target && !interrogative && !predict {
+                if let ["include" | "incluye" | "apply" | "aplica" | "incorpora" | "incorporate" | "integra" | "integrate", rest @ ..] = tokens.as_slice() {
+                    action.change = !rest.is_empty() && !artifact_request(rest)
+                        && !rest.iter().any(|w| matches!(*w, "outputs" | "results" | "inputs"
+                            | "salidas" | "resultados" | "entradas" | "sources" | "fuentes"));
+                }
+            }
+            preserve_target = matches!(tokens.as_slice(),
+                ["keep" | "preserve" | "conserva" | "manten", target]
+                    if !test_noun(target) && !matches!(*target, "it" | "this" | "eso"));
             // Applying a policy to examples can be a comparison. An explicit
             // implementation constraint makes the requested edit actionable.
-            action.change = !predict && super::constraints::implement_rule(&tokens, &folded);
+            action.change |= !predict && (super::constraints::implement_rule(&tokens, &folded)
+                || requested_behavior(&tokens));
+            // A leading constraint names the helper to leave untouched.
+            // Treat the following verb as an imperative. Asking to include
+            // tests, examples or documentation alone is not an edit.
+            if !predict {
+                if let ["sin", "tocar" | "modificar" | "cambiar", _, verb, rest @ ..]
+                    | ["without", "changing" | "modifying" | "editing", _, verb, rest @ ..] =
+                    tokens.as_slice()
+                {
+                    action.command(verb, rest);
+                    let object = rest.split(|w| matches!(*w, "and" | "y" | "then" | "luego"))
+                        .next().unwrap_or_default();
+                    action.change |= matches!(*verb, "suma" | "resta" | "add" | "subtract" | "include" | "incluye")
+                        && !object.is_empty()
+                        && !object.iter().any(|w| test_noun(w) || matches!(*w,
+                            "example" | "examples" | "ejemplo" | "ejemplos" | "documentation"
+                            | "documentacion" | "explanation" | "explicacion" | "citations" | "citas"));
+                }
+            }
             // A requested replacement can be another item in a comma-separated
             // list. Keep the qualifier local to its noun phrase.
             if !predict && matches!(tokens[0], "the" | "el" | "la") {
@@ -128,11 +180,12 @@ impl Objectives {
                             .trim_start()
                             .strip_prefix(token)
                             .is_some_and(|s| s.starts_with(['(', '[', '.']));
-                    // In a question, "cambia" can describe a side effect.
-                    // Preserve imperatives in subsequent independent clauses.
-                    let asks_effect = interrogative && part == 0 && i == 0 && token == "cambia";
-                    if !call && !asks_effect {
-                        carry_request |= action.command(token, tail);
+                    if !call && !(asks_effect && i == 0) {
+                        // A descriptive first object can share a verb with
+                        // an indefinite request ("list risks and a remedy").
+                        carry_request |= action.command(token, tail)
+                            || (!tail.is_empty() && matches!(token,
+                                "specify" | "especifica" | "detalla" | "list" | "enumera"));
                     }
                 }
                 if !predict {
@@ -250,9 +303,15 @@ impl Objectives {
                     }
                 }
             }
+            // A coordinated "what would you do with …?" may ask how
+            // to count exceptional inputs within the measurement. It does
+            // not by itself request an edit. Explicit changes still win.
+            let continuation = part > 0 && goals.measure && matches!(tokens.as_slice(),
+                ["que", "harias" | "hariamos", "con", ..]
+                | ["what", "would", "you" | "we", "do", "with", ..]);
             goals.measure |= action.measure;
             goals.verify |= action.verify;
-            goals.change |= action.change || (design && !action.measure && !action.verify);
+            goals.change |= action.change || (design && !action.measure && !action.verify && !continuation);
         }
         goals
     }
@@ -286,6 +345,8 @@ impl Objectives {
             [verb, ..] if verb.ends_with("rias") || verb.ends_with("riamos") => *verb,
             // Present-tense descriptions like "cómo se mide" are reads.
             ["mide", ..] if imperative => "medir",
+            ["valida", rest @ ..] if imperative && rest.iter().take(4).any(|w| matches!(*w,
+                "comportamiento" | "resultado" | "resultados" | "salida" | "salidas" | "caso" | "casos")) => "probar",
             ["prueba" | "comprueba" | "verifica", ..] if imperative => "probar",
             ["test", "case" | "suite" | "results" | "coverage" | "passes" | "fails", ..] => return,
             [verb, ..] if imperative => *verb,
@@ -384,6 +445,38 @@ impl Objectives {
             self.change = true;
             return true;
         }
+        // A requested invariant is an edit even when the user leaves the
+        // method open. Keep advice about the tests themselves separate.
+        let artifact = artifact_request(tail);
+        if matches!(verb, "list" | "enumera" | "lista") && tail.iter().take(4).any(|s| test_noun(s)) {
+            self.verify = true;
+            return true;
+        }
+        let operation = matches!(verb, "haz" | "realiza" | "perform" | "make" | "read" | "lee")
+            && super::Constraints::parse(&tail.join(" ")).immutable;
+        let include = matches!(verb, "incorpora" | "integra" | "incorporate" | "integrate" | "rectifica" | "implementa")
+            && !tail.is_empty();
+        if !artifact && (operation || include) {
+            self.change = true;
+            return true;
+        }
+        if matches!(verb, "avoid" | "prevent" | "evita" | "impide" | "previene")
+            && !artifact
+            && tail.iter().take(5).any(|w| matches!(*w, "mutation" | "mutations"
+                | "mutating" | "mutar" | "mutarlo" | "mutarla" | "mutarlos" | "mutarlas" | "mutacion" | "cambio" | "modificar"
+                | "perder" | "duplicar" | "omitir" | "descartar" | "perdida"
+                | "losing" | "dropping" | "duplicating" | "skipping" | "loss"
+                | "effects" | "efecto" | "efectos" | "modifying" | "changing"))
+        {
+            self.change = true;
+            return true;
+        }
+        if matches!(verb, "return" | "devuelve" | "devuelveme")
+            && tail.iter().any(|w| matches!(*w, "safely" | "without" | "sin" | "intact" | "intacta"))
+        {
+            self.change = true;
+            return true;
+        }
         // A request to formulate a new proposal is distinct from a
         // request to explain the team's existing proposal.
         if matches!(verb, "haz" | "formula" | "prepara" | "redacta" | "elabora")
@@ -401,7 +494,7 @@ impl Objectives {
             return true;
         }
         self.change |= crate::whisperbuddy::memory::edit_command(verb)
-            || matches!(verb, "adapta" | "adaptalo" | "adaptala");
+            || matches!(verb, "adapta" | "adaptalo" | "adaptala" | "soluciona" | "solucionalo" | "solucionala");
         // “Complete” is also an adjective and an identifier. Require a
         // concrete implementation target in an imperative clause.
         self.change |= matches!(verb, "completa" | "complete")
@@ -424,6 +517,16 @@ impl Objectives {
                     ..
                 ]
             );
+        // A bare plural can request a test plan. Existing and named
+        // tests are evidence, and must stay on the explanation path.
+        if matches!(verb, "describe" | "outline" | "sketch" | "esboza" | "detalla")
+            && matches!(tail, ["tests" | "assertions" | "pruebas" | "aserciones", ..]
+                | ["regression" | "boundary" | "unit" | "integration", "tests", ..])
+            && !tail.iter().any(|w| matches!(*w, "existing" | "current" | "covering" | "actuales" | "existentes" | "cubren"))
+        {
+            self.verify = true;
+            return true;
+        }
         // A request to outline a possible solution differs from asking for
         // a description of a specific implementation that already exists.
         if matches!(
@@ -538,6 +641,8 @@ impl Objectives {
                 | "write"
                 | "design"
                 | "disena"
+                | "propose"
+                | "propon"
                 | "put"
                 | "add"
                 | "include"
@@ -555,6 +660,17 @@ impl Objectives {
     }
 
     fn interrogative(&mut self, question: &str, tail: &[&str]) {
+        // A Spanish conditional can encode the modal in the verb itself.
+        // The object is a proposed test, not a change to the tested function.
+        let test_subject = tail.first().is_some_and(|s| test_noun(s))
+            || matches!(tail, ["caso" | "casos", "de", "prueba", ..]);
+        if matches!(question, "que" | "cuales") && test_subject
+            && tail.iter().skip(1).take(6).any(|s| matches!(*s,
+                "harias" | "hariamos" | "propondrias" | "escribirias" | "disenarias"
+                | "anadirias" | "incluirias" | "recomendarias" | "usarias" | "plantearias"))
+        {
+            self.verify = true;
+        }
         // A prospective method with a complexity constraint requests an
         // algorithm. Do not treat questions about today's complexity as edits.
         let prospective = matches!((question, tail),
@@ -974,6 +1090,39 @@ fn design_noun(word: &str) -> bool {
     )
 }
 
+// A desired behavior can request a change without naming the patch.
+// Exclude questions about current behavior and requests to explain or test.
+fn requested_behavior(tokens: &[&str]) -> bool {
+    match tokens {
+        ["quiero" | "necesito" | "queremos" | "necesitamos", "que", tail @ ..] => {
+            let action = match tail {
+                ["se", rest @ ..] | ["el" | "la", _, rest @ ..] => rest,
+                _ => tail,
+            };
+            matches!(action, ["respete" | "preserve" | "conserve" | "acepte" | "rechace" |
+                "cumpla" | "aplique" | "descuente" | "mantenga" | "incluya" | "excluya", object @ ..]
+                if !artifact_request(object))
+        }
+        ["i" | "we", "need" | "want", tail @ ..] => {
+            let action = match tail {
+                ["it" | "this" | "you", "to", rest @ ..] | ["the", _, "to", rest @ ..]
+                | ["to", rest @ ..] => rest,
+                _ => return false,
+            };
+            matches!(action, ["respect" | "preserve" | "keep" | "accept" | "reject" |
+                "apply" | "follow" | "include" | "exclude", object @ ..] if !artifact_request(object))
+        }
+        _ => false,
+    }
+}
+
+fn artifact_request(tail: &[&str]) -> bool {
+    tail.iter().take(5).any(|w| test_noun(w) || matches!(*w,
+            "ejemplo" | "ejemplos" | "examples" | "example" | "cita" | "citas" |
+            "citation" | "citations" | "documentation" | "documentacion" |
+            "informe" | "report" | "explanation" | "explicacion"))
+}
+
 fn test_noun(word: &str) -> bool {
     matches!(
         word,
@@ -1148,9 +1297,94 @@ mod tests {
     }
 
     #[test]
+    fn requests_for_an_outcome_are_distinct_from_test_artifacts() {
+        for q in ["Implementa la exclusión y comprueba la salida.",
+                  "Rectifica el límite y valida el comportamiento.",
+                  "Quiero que preserve el archivo. Prueba los dos casos.",
+                  "Necesito que se aplique el contrato y verifica ambos extremos.",
+                  "We need it to accept empty input. Verify the examples."] {
+            let goal = Objectives::parse(q);
+            assert!(goal.change && goal.verify, "{q}");
+        }
+        for q in ["¿Implementa el módulo el contrato? Comprueba la salida.",
+                  "Quiero que expliques cómo se aplica el límite. Comprueba los extremos.",
+                  "I need you to explain how to apply the policy. Verify the cases.",
+                  "Solo escribe pruebas, no cambies nada.",
+                  "Just write a test for this behavior.",
+                  "Quiero que expliques la fórmula y comprueba la salida."] {
+            assert!(Objectives::parse(q).tests_only(), "{q}");
+        }
+    }
+
+    #[test]
+    fn excluded_edits_do_not_turn_tests_into_implementation_requests() {
+        for request in [
+            "Give regression tests for billing. Compare against policy without proposing a patch.",
+            "Dame pruebas de borde para sumar sin implementar una solución.",
+            "List tests for expiry without implementing a change.",
+        ] {
+            assert!(Objectives::parse(request).tests_only(), "{request}");
+        }
+        let goals = Objectives::parse("Correct the caller without changing the helper. Add regression tests.");
+        assert!(goals.verify && goals.change);
+    }
+
+    #[test]
+    fn coordinated_corrections_and_observations_keep_their_own_scope() {
+        for q in ["List regressions and a patch. Add tests.",
+            "Especifica los riesgos y una solución. Añade pruebas.",
+            "Design regression tests. Specify the differences and a replacement."] {
+            let g = Objectives::parse(q);
+            assert!(g.change && g.verify, "{q}");
+        }
+        for q in ["Design regression tests. List the risks and the current implementation.",
+            "Specify the observations. A fix exists.", "List bugs and a test."] {
+            assert!(!Objectives::parse(q).change, "{q}");
+        }
+    }
+
+    #[test]
+    fn behavior_and_regression_tests_are_separate_deliverables() {
+        for request in [
+            "¿Qué se escribe? Evita duplicar entregas y da una prueba.",
+            "Prevent dropping empty lines and add a regression test.",
+            "Haz la consulta sin modificar la entrada y comprueba el resultado.",
+            "Perform the lookup without mutating the input. Verify the result.",
+            "Mantén el parser, integra los valores opcionales y verifica el resultado.",
+            "Incorporate the timezone offset and test the rollover.",
+            "Keep subtotal, include the surcharge and verify all orders.",
+            "Mantén cotizar, aplica la retención antes de redondear y verifica la salida.",
+            "Conserva el orden. Evita mutarlas y prueba la copia.",
+            "Conserva estimar, incluye el tiempo de montaje y prueba ambos turnos.",
+        ] {
+            let goals = Objectives::parse(request);
+            assert!(goals.change && goals.verify && !goals.tests_only(), "{request}");
+        }
+        for request in [
+            "¿Evita perder datos durante la pausa?",
+            "¿Evita mutarlo cuando la cola está vacía?",
+            "¿Incorpora el cliente los campos nuevos?",
+            "Incorpora pruebas para el filtro.",
+            "Make a test without mutating the input.",
+            "Integrate documentation examples.",
+            "I want you to include regression tests.",
+            "Quiero que incluya dos pruebas.",
+            "Necesitamos que el programa mantenga la documentación.",
+            "Keep subtotal, include both test cases.",
+            "Mantén estimar, incluye los resultados y las fuentes.",
+            "What does integrate(v) return?",
+        ] {
+            assert!(!Objectives::parse(request).change, "{request}");
+        }
+    }
+
+    #[test]
     fn verification_complements_a_requested_revision() {
         for request in [
             "Give a correction that preserves order and include a regression test.",
+            "Avoid mutating the input. Write a regression test.",
+            "Evita modificar los datos y da una prueba.",
+            "Without changing rate add 15 percent and test both cases.",
             "Write a minimal expression implementing both bounds and verify the outputs.",
             "Escribe una expresión general y una prueba de integración.",
             "Give a revised expression and a unit test for negative inputs.",
@@ -1224,6 +1458,24 @@ mod tests {
             "Corrige el contador y explica cómo calcular el porcentaje según el acuerdo.",
         );
         assert!(both.change && both.measure && both.compare);
+    }
+
+    #[test]
+    fn measurement_exceptions_do_not_request_an_implementation() {
+        for question in [
+            "¿Cómo medirías la ocupación y qué harías con los registros caducados?",
+            "How would you measure queue delay and what would you do with unfinished jobs?",
+        ] {
+            let g = Objectives::parse(question);
+            assert!(g.measurement_only(), "{question}");
+        }
+        for question in [
+            "¿Cómo medirías la ocupación y qué cambiarías en el contador?",
+            "How would you measure queue delay and how would you fix the clock?",
+        ] {
+            let g = Objectives::parse(question);
+            assert!(g.measure && g.change, "{question}");
+        }
     }
 
     #[test]

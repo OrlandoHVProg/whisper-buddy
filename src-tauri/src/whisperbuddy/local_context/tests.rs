@@ -3133,3 +3133,21 @@ fn equal_rank_uses_source_location_before_random_fragment_ids() {
     let sorted = order_candidates(passages.into_iter().rev().map(|p| (p, -1.0)).collect());
     assert_eq!(sorted[0].hit.relative_path, Path::new("aluminum.md"));
 }
+
+#[test]
+fn identifiers_do_not_choose_a_search_scope() {
+    for q in ["How does mockupTestScore calculate a rate?",
+              "¿Cuánto devuelve fixturePrice para tres lámparas?",
+              "Explain test_pressure for this reading.",
+              "Which units are used in mockVoltage?"] {
+        assert!(!files::SearchTerms::new(q).unwrap().prefers_tests(), "{q}");
+    }
+    for q in ["Which tests cover productionRate?",
+              "Show me the mock for test_pressure.",
+              "¿Qué fixture utiliza mockVoltage?",
+              "Read tests/productionRate.ts",
+              "Read `test_delivery.py`.",
+              "Describe shipping_test.go"] {
+        assert!(files::SearchTerms::new(q).unwrap().prefers_tests(), "{q}");
+    }
+}

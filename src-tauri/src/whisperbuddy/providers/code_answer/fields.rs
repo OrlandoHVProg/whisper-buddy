@@ -1,21 +1,18 @@
 //! Compact typed lines keep references on the facts they support. Values
 //! inside code never become references. The client owns the visible labels.
 use super::super::citation_indices;
-use super::{
-    contracts, flash_code, imports_only, language, Mode, ProviderPrompt, Rejection, Value,
-};
+use super::{contracts, flash_code, imports_only, language, ProviderPrompt, Rejection, Value};
+#[cfg(test)]
+use super::Mode;
 
-fn active(p: &ProviderPrompt) -> bool {
-    p.flash_mode == Some(Mode::Design)
-        && !flash_code::test_plan(p)
-        && contracts::entry(p).is_some_and(|s| s["text"].as_str().is_some_and(|t| !imports_only(t)))
+fn entry(p: &ProviderPrompt) -> Option<&Value> {
+    contracts::entry(p).filter(|s| s["text"].as_str().is_some_and(|t| !imports_only(t)))
 }
 
 // Only enforce the named policy when both its selection and the scope of
 // the local trace are unambiguous. Other notes may be incidental matches.
-fn requires_policy(p: &ProviderPrompt) -> bool {
-    if !active(p)
-        || p.evidence.get("prior_exchange").is_some()
+fn requires_policy(p: &ProviderPrompt, source: &Value, goals: &flash_code::Objectives) -> bool {
+    if p.evidence.get("prior_exchange").is_some()
         || p.evidence["guide"]["check_calls"]
             .as_array()
             .is_some_and(|rows| !rows.is_empty())
@@ -29,64 +26,65 @@ fn requires_policy(p: &ProviderPrompt) -> bool {
         return false;
     }
     p.evidence.get("calendar_hint").is_some()
-        || (contracts::entry(p).is_some_and(|src| src["array_cases"].is_array())
-            && flash_code::single_edit(p))
+        || (source["array_cases"].is_array() && goals.change && !goals.measure)
 }
 
-pub(super) fn instruct(p: &mut ProviderPrompt, displays_trace: bool) {
-    if !active(p) {
-        return;
-    }
-    let metric = flash_code::measurement(p);
-    if metric {
+pub(super) fn instruct(p: &mut ProviderPrompt, displays_trace: bool, goals: &flash_code::Objectives) {
+    let Some(source) = entry(p) else { return };
+    let literals = source["literal_cases"].is_array();
+    let arrays = source["array_cases"].is_array();
+    let collection = arrays || source["text"].as_str().is_some_and(|s| s.contains("[]"));
+    if goals.measure {
         if let Some(window) = super::measurement::period(p) {
             p.evidence["calendar_hint"] = window;
         }
     }
-    let source = contracts::entry(p).unwrap();
-    let arrays = source["array_cases"].is_array();
-    let collection = arrays || source["text"].as_str().is_some_and(|s| s.contains("[]"));
     let helpers = p.evidence["guide"]["check_calls"].is_array();
-    let layout = Field::layout(metric, super::has_notes(p));
-    let mut format = String::from("Exact keys, one line each. Use each key once. ");
+    let layout = Field::layout(goals, super::has_notes(p));
+    let mut format = String::from("Exact keys, one line each. Omit instructions and hint names. ");
+    if literals {
+        format.push_str("literal_cases are current outputs. Quote each string as JSON with exact spaces and case. ");
+    }
     if arrays {
         format.push_str("array_cases describes current behavior only. ");
     }
     if collection {
-        format.push_str("Separate return values from input mutations. ");
+        format.push_str("Separate return values from input mutations. In NOW and CHECK show both the return and final input as explicit values. ");
     }
     if displays_trace {
-        format.push_str("The client displays locally checked results. Add any missing outputs. ");
+        format.push_str("Client shows checked values for current code only. ");
     }
-    for field in layout {
+    for field in &layout {
         format.push_str(field.key());
         format.push_str(": ");
         let directive = match field {
             Field::Now => {
-                let content = if metric {
+                let content = if goals.measurement_only() {
                     "current formula"
                 } else if displays_trace {
-                    "current operation and cause"
+                    "explain the exact current expression"
                 } else {
                     "every `input` → `actual result` and cause"
                 };
                 format.push_str(content);
                 if helpers {
-                    " citing caller and helper together. "
+                    " citing caller and helper together. Use actual helper arguments. "
+                } else if displays_trace {
+                    " [cite N]. "
                 } else {
                     " citing Git. "
                 }
             }
-            Field::Rule => "only the applicable requirement in words citing notes, if applicable. ",
-            Field::Fix => "exact logic, preserving unrelated behavior and types. ",
-            Field::Check => "pair each `input` → `new result` in question order, label extras separately. ",
+            Field::Rule => "documented requirement [cite M] if any. Preserve exact bounds. ",
+            Field::Fix => "exact replacement implementing the requirement. Keep unrelated behavior. ",
+            Field::Check => "pair each `input` → `new result` after the fix, in order. Include unchanged results. ",
             Field::Measure => "time filter, population, complete calculation in target units, empty case. ",
             Field::Gap => "actual value or unknown. Never invent field names. ",
         };
         format.push_str(directive);
     }
     format.push_str(if layout.contains(&Field::Rule) {
-        "Cite Git only in NOW and notes only in RULE. "
+        "Git facts and citations in NOW. Notes only in RULE. No citations elsewhere. "
     } else {
         "Cite Git only in NOW. "
     });
@@ -106,14 +104,19 @@ enum Field {
 impl Field {
     // The request and the reader share one schema. A note can be unrelated,
     // so the reader makes RULE mandatory only when its scope is established.
-    fn layout(metric: bool, rule: bool) -> &'static [Self] {
+    fn layout(goals: &flash_code::Objectives, rule: bool) -> Vec<Self> {
         use Field::*;
-        match (metric, rule) {
-            (false, false) => &[Now, Fix, Check],
-            (false, true) => &[Now, Rule, Fix, Check],
-            (true, false) => &[Now, Measure, Gap],
-            (true, true) => &[Now, Rule, Measure, Gap],
+        let mut fields = vec![Now];
+        if rule {
+            fields.push(Rule);
         }
+        if !goals.measurement_only() {
+            fields.extend([Fix, Check]);
+        }
+        if goals.measure {
+            fields.extend([Measure, Gap]);
+        }
+        fields
     }
 
     fn key(self) -> &'static str {
@@ -141,6 +144,25 @@ impl Field {
                 _ => return None,
             },
         )
+    }
+
+    // A translated label can introduce prose describing a concrete check.
+    // Keep it in the same field so its text and citations are still validated.
+    // Repeated protocol keys and extra example pairs must pass group_examples.
+    fn header<'a>(line: &'a str, last: Option<&(Self, String)>) -> Option<(Self, &'a str)> {
+        let (label, body) = line.split_once(':')?;
+        let field = Self::parse(label)?;
+        if let (Self::Check, Some((Self::Check, previous))) = (field, last) {
+            let has_pair = |text: &str| text.contains('→') || text.contains("->");
+            if !label.trim_matches(['*', '`', ' ']).eq_ignore_ascii_case(field.key())
+                && has_pair(previous)
+                && body.trim_start().starts_with(char::is_alphabetic)
+                && !has_pair(body)
+            {
+                return None;
+            }
+        }
+        Some((field, body))
     }
 
     fn label(self, spanish: bool) -> &'static str {
@@ -191,7 +213,11 @@ fn without_echo<'a>(body: &'a str, facts: &[usize], sources: &[Value]) -> std::b
     let path_ref = matches!(ids.as_slice(), [id] if sources[*id - 1]["kind"] == "git"
         && sources[*id - 1]["file"]["path"].as_str().is_some_and(|path|
             !path.is_empty() && before.ends_with(&format!("`{path}`"))));
-    if after.starts_with(". ") || after.starts_with(".\n") || (path_ref && after.starts_with(' ')) {
+    // A repeated citation may close a clause or a parenthetical example.
+    // Keep the punctuation and continue validating the rest of the text.
+    let clause = after.starts_with(", ")
+        || (matches!(after, ")" | ").") && before.contains('('));
+    if clause || after.starts_with(". ") || after.starts_with(".\n") || (path_ref && after.starts_with(' ')) {
         Cow::Owned(format!("{before}{after}"))
     } else {
         Cow::Borrowed(body)
@@ -275,10 +301,26 @@ fn check_fact(
     if ids.iter().any(|&id| sources[id - 1]["kind"] != kind) {
         return Err(Rejection::WrongKind);
     }
+    // A selected policy can be accompanied by incidental notes. A rule
+    // attributed exclusively to another note must not override that policy.
+    if !implementation && p.evidence.get("prior_exchange").is_none() {
+        if let Some([policy]) = p.evidence["guide"]["check_policy"].as_array().map(Vec::as_slice) {
+            if !ids.iter().any(|id| policy == *id) {
+                return Err(Rejection::Scope);
+            }
+        }
+    }
     if implementation {
         let root = &contracts::entry(p).ok_or(Rejection::Scope)?["cite"];
         if !ids.iter().any(|n| root == *n) || super::wrong_symbol(body, sources, &ids) {
             return Err(Rejection::Scope);
+        }
+        let source = contracts::entry(p).ok_or(Rejection::Scope)?;
+        if dependency(p, source).is_some_and(|def| super::arithmetic::wrong_helper_calls(source, def, body)) {
+            return Err(Rejection::Calculation);
+        }
+        if contracts::wrong_duration(p, source, body) == Some(true) {
+            return Err(Rejection::Calculation);
         }
         let current = format!("Current: {body}");
         if super::arithmetic::contradiction(&current, &ids, sources) {
@@ -290,6 +332,41 @@ fn check_fact(
 
 /// Show only transformations computed here from the authorized declarations.
 /// These citations belong to the local trace, never to the model's proposal.
+// Only a single outgoing dependency with matching source IDs can
+// support both the original trace and a check of the proposed change.
+fn dependency<'a>(p: &'a ProviderPrompt, source: &Value) -> Option<&'a Value> {
+    let root = source["cite"].as_u64()?;
+    let edges = p.evidence["guide"]["check_calls"].as_array()?;
+    let mut helpers = edges
+        .iter()
+        .filter(|edge| edge[0] == root)
+        .filter_map(|edge| edge[1].as_u64());
+    let helper = helpers.next()?;
+    if helpers.next().is_some() || helper == root {
+        return None;
+    }
+    let def = p.evidence["sources"].get(usize::try_from(helper.checked_sub(1)?).ok()?)?;
+    (def["kind"] == "git" && def["cite"] == helper).then_some(def)
+}
+
+// Only delegate values the renderer will actually supply. A link in
+// check_calls alone is not a calculation of the intermediate arguments.
+fn helper_rows<'a>(p: &'a ProviderPrompt, source: &'a Value) -> Option<(u64, &'a [Value], &'a [Value])> {
+    let rows = source["input_series"].as_array()?;
+    let def = dependency(p, source)?;
+    let calls = def["input_series"].as_array()?;
+    if rows.is_empty() || calls.len() != rows.len() || !rows.iter().chain(calls).all(|row| {
+        row["call"].is_string() && row["result"].is_string()
+    }) {
+        return None;
+    }
+    Some((def["cite"].as_u64()?, rows, calls))
+}
+
+pub(super) fn displays_helper_trace(p: &ProviderPrompt) -> bool {
+    entry(p).and_then(|source| helper_rows(p, source)).is_some()
+}
+
 fn local_trace(p: &ProviderPrompt, es: bool, current: &str) -> Option<String> {
     let source = contracts::entry(p)?;
     let root = source["cite"].as_u64()?;
@@ -300,7 +377,8 @@ fn local_trace(p: &ProviderPrompt, es: bool, current: &str) -> Option<String> {
             .map(|row| format!("`{}` → `{}`", row["input"], row["input_after"]))
             .collect();
         let mut blocks = Vec::new();
-        if super::arithmetic::check_list(source, current, None) != Some(true) {
+        let claim = current.split_once(" · `").map_or(current, |(pairs, _)| pairs);
+        if super::arithmetic::check_list(source, claim, None) != Some(true) {
             // Complete a prose-only explanation with the local return values.
             // Avoid repeating a trace when the cited sentence already lists them.
             let mut trace = Vec::new();
@@ -325,22 +403,7 @@ fn local_trace(p: &ProviderPrompt, es: bool, current: &str) -> Option<String> {
         }
         return (!blocks.is_empty()).then(|| blocks.join("\n\n"));
     }
-    let rows = source["input_series"].as_array()?;
-    let edges = p.evidence["guide"]["check_calls"].as_array()?;
-    let mut helpers = edges
-        .iter()
-        .filter(|edge| edge[0] == root)
-        .filter_map(|edge| edge[1].as_u64());
-    let helper = helpers.next()?;
-    if helpers.next().is_some() || helper == root {
-        return None;
-    }
-    let def = p.evidence["sources"].get(usize::try_from(helper.checked_sub(1)?).ok()?)?;
-    let calls = def["input_series"].as_array()?;
-    if def["kind"] != "git" || def["cite"] != helper || calls.len() != rows.len() || rows.is_empty()
-    {
-        return None;
-    }
+    let (helper, rows, calls) = helper_rows(p, source)?;
     let mut trace = Vec::new();
     for (row, call) in rows.iter().zip(calls) {
         if row["result"] != call["result"] {
@@ -452,9 +515,10 @@ fn group_examples(
 fn traced_proposal(p: &ProviderPrompt, text: &str, es: bool, sources: &[Value]) -> Option<String> {
     let guide = &p.evidence["guide"];
     let [_, _] = guide["named_code"].as_array()?.as_slice() else { return None };
-    let [edge] = guide["check_calls"].as_array()?.as_slice() else { return None };
-    let root = contracts::entry(p)?["cite"].as_u64()? as usize;
-    let helper = usize::try_from(edge[1].as_u64()?).ok()?;
+    let source = contracts::entry(p)?;
+    let def = dependency(p, source)?;
+    let root = usize::try_from(source["cite"].as_u64()?).ok()?;
+    let helper = usize::try_from(def["cite"].as_u64()?).ok()?;
     let ids = citation_indices(text, sources.len());
     if !ids.contains(&root) || !ids.contains(&helper)
         || guide["check_policy"].as_array().is_some_and(|notes| {
@@ -464,7 +528,10 @@ fn traced_proposal(p: &ProviderPrompt, text: &str, es: bool, sources: &[Value]) 
     {
         return None;
     }
-    let changed = super::arithmetic::helper_change(&p.evidence, root.checked_sub(1)?, helper.checked_sub(1)?, text)?;
+    let changed = super::arithmetic::helper_change(&p.evidence, source, def, text, None)?;
+    if super::arithmetic::wrong_helper_calls(source, def, text) {
+        return None;
+    }
     if super::arithmetic::check_list(&changed, text, None) == Some(false) {
         return None;
     }
@@ -472,22 +539,123 @@ fn traced_proposal(p: &ProviderPrompt, text: &str, es: bool, sources: &[Value]) 
     Some(format!("{trace}\n\n{text}"))
 }
 
-pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<String, Rejection> {
-    if !active(p) {
-        return Ok(text.to_owned());
+// A regression test may express both the change and its expected result
+// in one assertion. Keep this prose only for collections without a local
+// trace. Never bypass a checkable result or repair a partial set of keys.
+fn prose_test(p: &ProviderPrompt, text: &str, sources: &[Value]) -> bool {
+    let Some(root) = contracts::entry(p) else { return false };
+    if !root["text"].as_str().is_some_and(|s| s.contains("[]"))
+        || ["array_cases", "checked_examples", "input_series"].iter().any(|&k| root[k].is_array())
+        || p.evidence["guide"]["check_calls"].is_array()
+    {
+        return false;
     }
+    let mut lines = text.lines().map(str::trim).filter(|s| !s.is_empty());
+    let Some(assertion) = lines.next_back() else { return false };
+    let mut code = assertion.split('`').skip(1).step_by(2);
+    let Some(expr) = code.next() else { return false };
+    if !expr.contains(['(', '[']) || code.next().is_none_or(|v| v.trim().is_empty())
+        || assertion.split_once(':').is_some_and(|(key,_)| Field::parse(key).is_some())
+        || check_fact(p, Field::Fix, assertion, sources, &[]).is_err()
+    {
+        return false;
+    }
+    let mut now = false;
+    let mut rule = false;
+    for line in lines {
+        if line.split_once(':').is_some_and(|(key,_)| Field::parse(key).is_some()) {
+            return false;
+        }
+        if !rule && check_fact(p, Field::Now, line, sources, &[]).is_ok() {
+            now = true;
+        } else if now && check_fact(p, Field::Rule, line, sources, &[]).is_ok() {
+            rule = true;
+        } else {
+            return false;
+        }
+    }
+    now && (rule || !super::has_notes(p))
+}
+
+// Tests and prose-only designs cannot be replaced with a FIX, even
+// when the model put several labeled fields on the same physical line.
+pub(super) fn contains_patch(text: &str) -> bool {
+    let mut fix = false;
+    for line in field_lines(text) {
+        if let Some(field) = line.trim().split_once(':').and_then(|(key, _)| Field::parse(key)) {
+            fix = field == Field::Fix;
+        }
+        if fix && line.contains("return ") {
+            return true;
+        }
+    }
+    false
+}
+
+pub(super) struct Rendered {
+    pub text: String,
+    pub local_trace: bool,
+}
+
+impl From<String> for Rendered {
+    fn from(text: String) -> Self {
+        Self { text, local_trace: false }
+    }
+}
+
+// A long paraphrase in the wrong language can substitute an unrelated
+// instruction for the cited decision. When the original is already in
+// the requested language, quote that one short note instead.
+fn original_rule(p: &ProviderPrompt, body: &str, ids: &[usize]) -> Option<String> {
+    let [id] = ids else { return None };
+    let [selected] = p.evidence["guide"]["check_policy"].as_array()?.as_slice() else { return None };
+    if selected != *id || p.evidence.get("prior_exchange").is_some() {
+        return None;
+    }
+    let note = p.evidence["sources"].get(id.checked_sub(1)?)?;
+    if note["kind"] != "obsidian" || note["cite"] != *id {
+        return None;
+    }
+    let rule = super::arithmetic::quoted_rule(note)?;
+    let target = language(p)?;
+    let prose = body.split('`').step_by(2).collect::<Vec<_>>().join(" ");
+    (prose.split_whitespace().count() >= 10 && flash_code::answer_language(&prose)? != target
+        && flash_code::answer_language(rule)? == target)
+        .then(|| format!("«{rule}» [cite {id}]"))
+}
+
+fn verified_current(
+    p: &ProviderPrompt, fields: &[(Field, String)], current: &str,
+) -> Option<String> {
+    if p.evidence.get("prior_exchange").is_some() || p.evidence["guide"]["check_calls"].is_array() {
+        return None;
+    }
+    let sources = p.evidence["sources"].as_array()?;
+    let get = |field| fields.iter().find(|(k, _)| *k == field).map(|(_, v)| v.trim());
+    let facts = [current, get(Field::Rule).unwrap_or_default()].join("\n");
+    let ids = citation_indices(&facts, sources.len());
+    let fix = without_echo(get(Field::Fix)?, &ids, sources);
+    super::arithmetic::corrected_trace(entry(p)?, current, &fix, get(Field::Check)?)
+}
+
+pub(super) fn render(
+    p: &ProviderPrompt,
+    text: &str,
+    complete: bool,
+    goals: &flash_code::Objectives,
+) -> Result<Rendered, Rejection> {
+    let Some(source) = entry(p) else { return Ok(text.to_owned().into()) };
     let sources = p.evidence["sources"].as_array().ok_or(Rejection::Shape)?;
     let es = language(p) == Some(whatlang::Lang::Spa);
-    let metric = flash_code::measurement(p);
+    let metric = goals.measurement_only();
+    let policy = requires_policy(p, source, goals);
     let mut fields: Vec<(Field, String)> = Vec::new();
+    let mut unlabeled_opening = false;
     let mut fence = None;
     for line in field_lines(text) {
         let trimmed = line.trim();
         if fence.is_none() {
-            if let Some((field, body)) = trimmed
-                .split_once(':')
-                .and_then(|(label, b)| Some((Field::parse(label)?, b)))
-            {
+            if let Some((field, body)) = Field::header(trimmed, fields.last()) {
                 fields.push((field, body.trim_start_matches("**").trim().to_string()));
                 continue;
             }
@@ -508,33 +676,40 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
             if citation_indices(trimmed, sources.len()).is_empty() {
                 return Err(Rejection::MissingRefs);
             }
+            unlabeled_opening = true;
             fields.push((Field::Now, String::new()));
         }
         let (_, body) = fields.last_mut().ok_or(Rejection::Shape)?;
         body.push('\n');
         body.push_str(line);
     }
-    if complete && !metric && matches!(fields.as_slice(), [(Field::Now, _)]) {
+    if complete && !goals.measure && matches!(fields.as_slice(), [(Field::Now, _)]) {
         if let Some(answer) = traced_proposal(p, text, es, sources) {
-            return Ok(answer);
+            return Ok(answer.into());
+        }
+        if goals.change && goals.verify && prose_test(p, text, sources) {
+            return Ok(text.to_owned().into());
         }
     }
-    // A cited result list can precede the labelled explanation of the
-    // same function. Prove the whole list before joining the two facts.
-    if let [(Field::Now, first), (Field::Now, _), ..] = fields.as_slice() {
-        let root = contracts::entry(p).ok_or(Rejection::Scope)?;
-        if super::arithmetic::check_list(root, first, None) == Some(true) {
+    // A verified, unlabelled result list may precede the explanation.
+    // Never collapse duplicate keys or hide a conflicting second result.
+    if unlabeled_opening {
+        if let [(Field::Now, first), (Field::Now, next), ..] = fields.as_slice() {
             check_fact(p, Field::Now, first, sources, &[])?;
-            check_fact(p, Field::Now, &fields[1].1, sources, &[])?;
+            check_fact(p, Field::Now, next, sources, &[])?;
+            if super::arithmetic::check_list(source, first, None) != Some(true)
+                || super::arithmetic::check_list(source, next, None) == Some(false)
+            {
+                return Err(Rejection::Calculation);
+            }
             let (_, trace) = fields.remove(0);
-            fields[0].1.push('\n');
-            fields[0].1.push_str(&trace);
+            let body = &mut fields[0].1;
+            if trace.trim().trim_end_matches('.') != body.trim().trim_end_matches('.') {
+                body.push_str(&trace);
+            }
         }
     }
-    if complete && !metric {
-        group_examples(p, &mut fields, sources)?;
-    }
-    if complete && !metric && requires_policy(p) {
+    if complete && !goals.measure && policy {
         if let [(Field::Now, now), (Field::Fix, fix), (Field::Check, check)] = fields.as_slice() {
             if let Some((rule, change)) = super::recovery::split_rule(p, now, fix, check) {
                 fields[1].1 = change;
@@ -542,13 +717,33 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
             }
         }
     }
-    let rule = requires_policy(p) || fields.iter().any(|(key, _)| *key == Field::Rule);
-    let order = Field::layout(metric, rule);
+    let rule = policy || fields.iter().any(|(key, _)| *key == Field::Rule);
+    let order = Field::layout(goals, rule);
     // A completed keyed answer has no positional semantics. Canonicalize
     // whole fields only, never individual claims or references. The exact
     // sequence check below still rejects duplicates and wrong schemas.
     if complete {
         fields.sort_by_key(|(key, _)| order.iter().position(|k| k == key));
+        if goals.change && !goals.measure && fields.len() + 1 == order.len()
+            && order.last() == Some(&Field::Check)
+            && p.evidence.get("prior_exchange").is_none()
+            && !p.evidence["guide"]["check_calls"].is_array()
+        {
+            if let Some((Field::Fix, body)) = fields.last_mut() {
+                if let Some((fix, examples)) = body.trim().split_once('\n') {
+                    if super::arithmetic::verified_examples(source, fix, examples) {
+                        let check = examples.to_owned();
+                        *body = fix.to_owned();
+                        fields.push((Field::Check, check));
+                    }
+                }
+            }
+        }
+        // The layout is keyed, not positional. Stable sorting also places
+        // interleaved rows together without changing their order or citations.
+        if !metric {
+            group_examples(p, &mut fields, sources)?;
+        }
     }
     if fields.is_empty()
         || (complete && fields.len() != order.len())
@@ -557,10 +752,17 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
         return Err(Rejection::Shape);
     }
     let mut output = Vec::new();
+    let mut computed = false;
     let change = fields
         .iter()
         .find(|(key, _)| *key == Field::Fix)
         .map(|(_, body)| body.as_str());
+    if complete {
+        let value = |key| fields.iter().find(|(k,_)| *k == key).map(|(_,body)| body.as_str());
+        if let (Some(fix),Some(check)) = (change, value(Field::Check)) {
+            contracts::check_claims(p, value(Field::Rule).unwrap_or_default(), fix, check)?;
+        }
+    }
     let mut rule_ids = Vec::new();
     let mut fact_ids = Vec::new();
     for &(field, ref body) in &fields {
@@ -595,12 +797,58 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
         } else if field == Field::Rule {
             rule_ids = citation_indices(body, sources.len());
             fact_ids.extend_from_slice(&rule_ids);
+            if complete {
+                if let Some(quoted) = original_rule(p, body, &rule_ids) {
+                    output.push(format!("**{}** {quoted}", field.label(es)));
+                    continue;
+                }
+            }
         }
         if matches!(field, Field::Now | Field::Check) {
-            let source = contracts::entry(p).ok_or(Rejection::Scope)?;
-            let proposal = if field == Field::Check { change } else { None };
-            if super::arithmetic::check_list(source, body, proposal) == Some(false) {
-                return Err(Rejection::Calculation);
+            if complete && field == Field::Check
+                && super::arithmetic::covers_inputs(source, body) == Some(false)
+            {
+                return Err(Rejection::Shape);
+            }
+            // Evaluate the same change shown to the reader, without an
+            // optional repetition of the already validated fact citations.
+            let cleaned = change.filter(|_| field == Field::Check)
+                .map(|fix| without_echo(fix.trim(), &fact_ids, sources));
+            let proposal = cleaned.as_deref();
+            let changed = proposal.and_then(|fix| {
+                if source["array_cases"].is_array() {
+                    return super::arithmetic::proposed_array(source, fix);
+                }
+                let def = dependency(p, source)?;
+                super::arithmetic::helper_change(&p.evidence, source, def, fix, Some(body))
+            });
+            let valid = match changed {
+                Some(ref caller) => super::arithmetic::check_list(caller, body, None),
+                None => super::arithmetic::check_list(source, body, proposal),
+            };
+            if valid == Some(false) {
+                if !complete || field != Field::Now || !goals.change || goals.measure {
+                    return Err(Rejection::Calculation);
+                }
+                let trace = verified_current(p, &fields, body).ok_or(Rejection::Calculation)?;
+                let label = if es { "Cálculo local del código actual" } else { "Local calculation of current code" };
+                computed = true;
+                output.push(format!("**{label}** {trace}"));
+                continue;
+            }
+            if complete && valid == Some(true) && field == Field::Check {
+                if let Some(rows) = changed.as_ref().and_then(|s| s["array_cases"].as_array()) {
+                    if body.matches('[').count() == rows.len()
+                        && rows.iter().all(|r| r["input"] == r["input_after"])
+                        && source["array_cases"].as_array().is_some_and(|original| original.iter()
+                            .any(|r| r["input"] != r["input_after"]))
+                    {
+                        let after = if es { "Con el cambio la entrada queda intacta." }
+                            else { "The proposed change leaves the input unchanged." };
+                        output.push(format!("**{}** {body}  \n{after}", field.label(es)));
+                        continue;
+                    }
+                }
             }
         }
         let sep = if body.starts_with("```") || body.starts_with("~~~") {
@@ -610,6 +858,7 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
         };
         output.push(format!("**{}**{sep}{body}", field.label(es)));
         if complete && field == Field::Measure {
+            contracts::check_population(p, body)?;
             if let Some(hint) = super::measurement::window_label(p, body, es) {
                 output.push(hint);
             }
@@ -623,7 +872,7 @@ pub(super) fn render(p: &ProviderPrompt, text: &str, complete: bool) -> Result<S
             }
         }
     }
-    Ok(output.join("\n\n"))
+    Ok(Rendered { text: output.join("\n\n"), local_trace: computed })
 }
 
 #[cfg(test)]
@@ -641,15 +890,16 @@ mod tests {
         let fields = field_lines(raw);
         assert_eq!(fields[0], "Hoy: `x. Cambio: z` [cite 1]");
         assert_eq!(fields.iter().map(|line| Field::parse(line.split_once(':').unwrap().0).unwrap())
-            .collect::<Vec<_>>(), Field::layout(false, true));
+            .collect::<Vec<_>>(), Field::layout(&flash_code::Objectives::default(), true));
     }
 
     #[test]
     fn each_contract_round_trips_without_repeated_fields() {
-        for metric in [true, false] {
+        for (change, measure, count) in [(true, false, 3), (false, true, 3), (true, true, 5)] {
+            let goals = flash_code::Objectives { change, measure, ..Default::default() };
             for rule in [true, false] {
-                let fields = Field::layout(metric, rule);
-                assert_eq!(fields.len(), if rule { 4 } else { 3 });
+                let fields = Field::layout(&goals, rule);
+                assert_eq!(fields.len(), count + usize::from(rule));
                 for (i, &field) in fields.iter().enumerate() {
                     assert_eq!(Field::parse(field.key()), Some(field));
                     assert!(!fields[..i].contains(&field));
@@ -678,11 +928,171 @@ mod tests {
         assert!(show(&es.replace("[cite 2]", "[cite 1]")).is_err());
         assert_eq!(answer.matches("[cite 1]").count(), 2);
         assert!(answer.contains("`5` → `10`"));
+        for sep in [" ", "\n"] {
+            let caption = format!("{raw}{sep}Prueba: repetir con el mismo valor.");
+            assert!(show(&caption).unwrap().contains("repetir con el mismo valor"));
+            assert!(show(&format!("{caption} [cite 99]")).is_err());
+            assert!(show(&format!("{raw}{sep}Prueba: `5` → `11`")).is_err());
+            assert!(show(&format!("{raw}{sep}CHECK: repeat")).is_err());
+        }
         assert!(show(&raw.replace("CHECK: `5`", "CHECK: `3`")).is_err());
         assert!(show(&raw.replace("`4` [cite 1]", "`4`")).is_err());
         assert!(show(&raw.replace("`4` [cite 1]", "`4` [cite 2]")).is_err());
         assert!(show(&raw.replace("CHECK: `3`", "CHECK: text")).is_err());
         assert!(show(&raw.replace("RULE:", "RULE: More [cite 2]\nRULE:")).is_err());
+    }
+
+    #[test]
+    fn interleaved_examples_keep_distinct_inputs_and_matching_policy() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Correct total for 4 and 9.",
+            "guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":"function total(n){return n+1;}","file":{"path":"total.js"}},
+            {"kind":"obsidian","cite":2,"text":"Triple each quantity."},
+            {"kind":"obsidian","cite":3,"text":"Catalog updated weekly."}]}),
+        };
+        compact::prepare(&mut p);
+        let rows = [
+            "NOW: `4` → `5` [cite 1]", "NOW: `9` → `10` [cite 1]",
+            "RULE: Triple [cite 2]", "FIX: `return n*3;`",
+            "CHECK: `4` → `12`", "CHECK: `9` → `27`",
+        ];
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        let normal = show(&rows.join("\n")).unwrap();
+        let mixed = [0,4,1,5,2,3].map(|i| rows[i]).join("\n");
+        assert_eq!(show(&mixed).unwrap(), normal);
+        assert!(show(&mixed.replace("cite 2", "cite 3")).is_err());
+        assert!(show(&mixed.replace("`27`", "`28`")).is_err());
+        assert!(show(&mixed.replace(rows[5], rows[4])).is_err());
+        assert!(show(&mixed.replace(rows[5], "")).is_err());
+    }
+
+    #[test]
+    fn patches_are_detected_across_fields_but_not_in_examples() {
+        assert!(contains_patch("NOW: read [cite 1]. FIX: `return x;` CHECK: repeat"));
+        assert!(!contains_patch("NOW: `return x;` [cite 1]. CHECK: verify output"));
+        assert!(!contains_patch("Use the input `text. FIX: return x;` in a test."));
+    }
+
+    #[test]
+    fn explicit_scalar_repair_needs_a_change_or_an_explanation() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Correct slope for 3 and 7.",
+            "guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":"function slope(k){return k-2;}","file":{"path":"slope.js"}},
+            {"kind":"obsidian","cite":2,"text":"Add two steps."}]}),
+        };
+        compact::prepare(&mut p);
+        for fix in ["`return k - 2;`.", "`function slope(k){return k-2;}`"] {
+            assert_eq!(contracts::check_change(&p, fix), Err(Rejection::Constraint));
+        }
+        for fix in ["`return k + 2;`", "Already valid: `return k-2;`",
+                    "Replace `return k-2;` with `return k+2;`.", "`function other(k){return k-2;}`"] {
+            assert!(contracts::check_change(&p, fix).is_ok(), "{fix}");
+        }
+        p.evidence["question"] = json!("Fix slope if needed.");
+        assert!(contracts::check_change(&p, "`return k-2;`").is_ok());
+    }
+
+    #[test]
+    fn prose_proposals_need_complete_verified_calls_before_and_after() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":"Correct pace for 3 and 8 units and verify both.",
+            "guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":"function pace(n){return n+2;}","file":{"path":"pace.js"}},
+            {"kind":"obsidian","cite":2,"text":"Each unit adds two."}]}),
+        };
+        compact::prepare(&mut p);
+        let answer = "pace(3) returns 5 and pace(8) returns 10 [cite 1]. Each unit adds two [cite 2].\nSuggestion: return n*2;\npace(3): 6\npace(8): 16";
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        let rendered = show(answer).unwrap();
+        assert!(rendered.contains("`return n*2;`") && rendered.contains("`pace(8)` → `16`"));
+        let spanish = answer.replace("returns", "da").replace(" and ", " y ")
+            .replace("Suggestion:", "[cite 1] [cite 2]\nRecomendación:");
+        assert_eq!(show(&spanish).unwrap(), rendered);
+        for bad in [
+            answer.replace("returns 10", "returns 12"), answer.replace("8): 16", "8): 14"),
+            answer.replace("n*2", "n*3"), answer.replace("n*2", "run(n)"),
+            answer.replace("[cite 2]", "[cite 1]"), answer.replace("pace(8): 16", ""),
+            answer.replace("pace(8): 16", "pace(3): 6"), answer.replace("pace(8):", "cost(8):"),
+            format!("{answer}\npace(9): 99"),
+        ] {
+            assert!(show(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_local_repair_is_cited_once_and_does_not_replace_a_failing_test() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Fix the gain for 4 and 12 samples and verify the outputs.",
+                "guide":{"named_code":[1],"check_policy":[2]},
+                "sources":[
+                    {"kind":"git","cite":1,"text":"function gain(x){return x*0.25+1;}","file":{"path":"gain.js"}},
+                    {"kind":"obsidian","cite":2,"text":"The output is half of the number of samples plus one."}
+                ]}),
+        };
+        compact::prepare(&mut p);
+        let raw = "NOW: `4` → `1`, `12` → `4` [cite 1]\nRULE: Half the sample count plus one [cite 2]\nFIX: `return x*0.5+1;`\nCHECK: `4` → `3`, `12` → `7`";
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        let text = show(raw).unwrap();
+        assert!(text.contains("`gain(4)` → `2`"));
+        assert_eq!(text.matches("gain(12)").count(), 1);
+        assert_eq!(citation_indices(&text, 2), vec![1, 2]);
+        assert!(show(&raw.replace("`7`", "`8`")).is_err());
+        assert!(show(&raw.replace("[cite 1]", "[cite 2]")).is_err());
+        assert!(compact::render(&p, raw, Some("MAX_TOKENS")).is_err());
+    }
+
+    #[test]
+    fn unlabeled_checks_need_a_complete_ordered_proof() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Fix the offset for 3 and 9 samples and verify both outputs.",
+                "guide":{"named_code":[1],"check_policy":[2]},
+                "sources":[
+                    {"kind":"git","cite":1,"text":"function offset(x){return x+1;}","file":{"path":"offset.js"}},
+                    {"kind":"obsidian","cite":2,"text":"Subtract two."}
+                ]}),
+        };
+        compact::prepare(&mut p);
+        let raw = "NOW: `return x+1;` [cite 1]\nRULE: Subtract two [cite 2]\nFIX: `return x-2;`\n";
+        let show = |s: &str| compact::render(&p, &format!("{raw}{s}"), Some("STOP"));
+        let pairs = "`3` → `1`\n`9` → `7`";
+        assert_eq!(show(pairs).unwrap(), show(&format!("CHECK: {pairs}")).unwrap());
+        for invalid in ["`3` → `1`", "`3` → `1`\n`9` → `8`", "`9` → `7`\n`3` → `1`",
+            "`3` → `1`\n`3` → `1`", "`3` → `1`\n`9` → `7` extra"] {
+            assert!(show(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn quoted_rules_keep_the_selected_source_and_language() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"¿Qué se pide para el informe?",
+                "guide":{"check_policy":[1]},
+                "sources":[{"kind":"obsidian","cite":1,"text":"# Informe\n\nLa tabla del informe conserva todos los valores de la semana."}]}),
+        };
+        let foreign = "The report must include all records for the week in the table [cite 1]";
+        assert!(original_rule(&p, foreign, &[1]).unwrap().starts_with("«La tabla"));
+        assert!(original_rule(&p, foreign, &[2]).is_none());
+        assert!(original_rule(&p, "El informe incluye todos los valores de la semana en la tabla [cite 1]", &[1]).is_none());
+        p.evidence["sources"][0]["text"] = json!("La tabla incluye todos los valores [cite 9].");
+        assert!(original_rule(&p, foreign, &[1]).is_none());
     }
 
     #[test]
@@ -697,6 +1107,11 @@ mod tests {
             {"kind":"obsidian","cite":2,"text":"Bill at twice the count."}]}),
         };
         compact::prepare(&mut p);
+        assert!(p.instructions.contains("exact current expression [cite N]"));
+        assert!(p.instructions.contains("FIX: exact replacement"));
+        assert!(p.instructions.contains("Include unchanged results"));
+        assert!(p.instructions.contains("requirement [cite M]"));
+        assert!(!p.instructions.contains("substitute inputs"));
         let raw = "NOW: `charge(2)` → `6` [cite 1]\nNOW: `charge(4)` → `12` [cite 1]\nRULE: Double [cite 2]\nFIX: `return 2*x;`\nCHECK: `charge(2)` → `4`\nCHECK: `charge(4)` → `8`";
         let show = |v: &str| compact::render(&p, v, Some("STOP"));
         assert!(show(raw).is_ok());
@@ -742,12 +1157,27 @@ mod tests {
         let original = p.evidence.clone();
         compact::prepare(&mut p);
         assert!(p.instructions.contains("NOW:"));
+        assert!(p.instructions.contains("Client shows checked values"));
+        assert!(p.instructions.contains("citing caller and helper together"));
+        assert!(!p.instructions.contains("substitute inputs"));
+        let mut partial = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None,
+            instructions: String::new(), evidence: p.evidence.clone(),
+        };
+        partial.evidence["sources"][1]["input_series"].as_array_mut().unwrap().pop();
+        assert!(!displays_helper_trace(&partial));
         let answer = "NOW: Subtracts credits after pricing [cite 1, 2].\nFIX: Deduct the allowance before pricing.\nCHECK: `1` → `0`, `5` → `6`";
         let shown = compact::render(&p, answer, Some("STOP")).unwrap();
         assert!(shown.contains("`fee(1)` = `2`") && shown.contains("`fee(5)` = `26`"));
         assert!(shown.contains("[cite 1, 2]"));
         let prose = "Discount the count before pricing [cite 1, 2].\nUse `return Math.max(0,price(k-4));`. For 1 expect 0, for 5 expect 6.";
         let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        let keyed = answer.replace("Deduct the allowance before pricing.", "`return Math.max(0,price(k-4));`");
+        assert!(show(&keyed).is_ok());
+        assert_eq!(show(&keyed.replace("`5` → `6`", "`5` → `26`")), Err(Rejection::Calculation));
+        assert_eq!(show(&keyed.replace("price(k-4)", "price(k-3)")), Err(Rejection::Calculation));
+        assert!(show(&keyed.replace(", `5` → `6`", "")).is_err());
+        assert!(show(&keyed.replace("[cite 1, 2]", "[cite 2]")).is_err());
         let recovered = show(prose).unwrap();
         assert!(recovered.contains("`fee(5)` = `26`") && recovered.contains(prose));
         assert!(show(&prose.replace("1, 2", "1")).is_err());
@@ -761,6 +1191,25 @@ mod tests {
             compact::prepare(&mut p);
             assert!(contracts::entry(&p).is_none(), "{expr}");
         }
+    }
+
+    #[test]
+    fn regression_in_prose_requires_separate_facts_and_a_concrete_check() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":"Avoid mutating the input of head. Write a regression test.",
+            "guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":"function head(xs:string[]){return xs.shift();}","file":{"path":"head.ts"}},
+            {"kind":"obsidian","cite":2,"text":"Preserve every element."}]}),
+        };
+        compact::prepare(&mut p);
+        let response = "The call removes the first item [cite 1].\nKeep all elements [cite 2].\nTest: read `xs[0]` and expect `'A'` with `['A']` intact.";
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        assert!(show(response).is_ok());
+        assert!(show(&response.replace("cite 2", "cite 1")).is_err());
+        assert!(show(&response.replace("Test:", "FIX:")).is_err());
+        assert!(show(response.split("Test:").next().unwrap()).is_err());
+        assert!(show(&response.replace("`xs[0]`", "it")).is_err());
     }
 
     #[test]
@@ -812,6 +1261,37 @@ mod tests {
     }
 
     #[test]
+    fn spoken_inputs_do_not_disable_checks_on_proposed_examples() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Fix charge for five containers and none. Verify the change.",
+                "guide":{"named_code":[1],"check_calls":[[1,2]],"check_policy":[3]},
+                "sources":[
+                    {"kind":"git","cite":1,"text":"function charge(k){return base(k)+4;}","file":{"path":"charge.js"}},
+                    {"kind":"git","cite":2,"text":"function base(x){return x*6;}","file":{"path":"base.js"}},
+                    {"kind":"obsidian","cite":3,"text":"Four extra credits per container."}]}),
+        };
+        compact::prepare(&mut p);
+        let source = &p.evidence["sources"][0];
+        let helper = dependency(&p, source).unwrap();
+        let change = "`function charge(k){return base(k)+4*k;}`";
+        let check = |body| {
+            let proposed = super::super::arithmetic::helper_change(
+                &p.evidence, source, helper, change, Some(body),
+            )?;
+            super::super::arithmetic::check_list(&proposed, body, None)
+        };
+        assert_eq!(check("`5` → `50`, `0` → `0`"), Some(true));
+        assert_eq!(check("`5` → `34`, `0` → `0`"), Some(false));
+        assert_eq!(check("`5` → `50`, `0` → `1`"), Some(false));
+        assert_eq!(check("Possibly five"), None);
+        assert!(source.get("input_series").is_none());
+        assert!(local_trace(&p, false, "").is_none());
+    }
+
+    #[test]
     fn assertions_keep_their_own_source_and_reject_swaps() {
         let mut p = ProviderPrompt {
             flash_mode: Some(Mode::Design),
@@ -829,7 +1309,8 @@ mod tests {
         let answer = show(raw).unwrap();
         let reordered = raw.lines().rev().collect::<Vec<_>>().join("\n");
         assert_eq!(show(&reordered).unwrap(), answer);
-        assert!(render(&p, &reordered, false).is_err());
+        let goals = flash_code::design_objectives(&p).unwrap();
+        assert!(render(&p, &reordered, false, &goals).is_err());
         assert!(show(&reordered.replace("CHECK:", "FIX:")).is_err());
         assert!(show(&reordered.replace("RULE:", "MEASURE:")).is_err());
         assert!(show(&reordered.replace("Copy first ", "")).is_err());
@@ -863,6 +1344,14 @@ mod tests {
         assert!(show(&format!("{simple} [cite 3]")).is_err());
         assert!(show(&format!("{simple} [cite 1] then change")).is_err());
         assert!(show(&repeated.replace("toReversed", "reverse")).is_err());
+        let clause = simple.replace("FIX: ", "FIX: Following the rule [cite 2], use ");
+        assert_eq!(show(&clause).unwrap(), show(&clause.replace(" [cite 2],", ",")).unwrap());
+        assert!(show(&clause.replace(" [cite 2],", " [cite 3],")).is_err());
+        assert!(show(&clause.replace("toReversed", "reverse")).is_err());
+        let example = format!("{simple} (input preserved [cite 1]).");
+        assert_eq!(show(&example).unwrap(), show(&example.replace(" [cite 1])", ")")).unwrap());
+        assert!(show(&example.replace(" [cite 1])", " [cite 3])")).is_err());
+        assert!(show(&example.replace(" [cite 1])", " [cite 99])")).is_err());
         assert_eq!(
             show(&simple.replacen("[2,7]", "[7,2]", 1)),
             Err(Rejection::Calculation)

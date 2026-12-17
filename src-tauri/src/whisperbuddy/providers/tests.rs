@@ -15,6 +15,10 @@ mod flash_memory_tests;
 #[path = "technical_audit.rs"]
 mod technical_audit;
 
+fn checked_code(model: &str, p: &ProviderPrompt, ask: &Ask) -> bool {
+    code_answer::Contract::select(model, p, ask) != code_answer::Contract::Plain
+}
+
 fn prompt_test_meeting() -> memory::Meeting {
     memory::Meeting {
         id: "meeting".into(),
@@ -1817,6 +1821,7 @@ async fn incomplete_stream_records_a_closed_reason_without_logging_content() {
         assert_eq!(err.kind, "incomplete_stream");
         let logged = serde_json::to_value(timing).unwrap();
         assert_eq!(logged["attempts"][0]["incompleteReason"], label);
+        assert!(logged["attempts"][0]["responseReadEndMs"].is_u64());
         assert!(!logged.to_string().contains("PRIVATE"));
     }
 }
@@ -1826,6 +1831,7 @@ async fn gemini_flash_records_preparation_headers_and_first_text() {
     tokio::time::timeout(Duration::from_secs(5), async {
         let listener = fixture_listener().await;
         let url = format!("http://{}", listener.local_addr().unwrap());
+        let (seen, first_text) = tokio::sync::oneshot::channel();
         let server = tokio::spawn(async move {
             let (mut connection, _) = accept_http_request(&listener).await;
             tokio::time::sleep(Duration::from_millis(25)).await;
@@ -1833,15 +1839,21 @@ async fn gemini_flash_records_preparation_headers_and_first_text() {
             let header = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", event.len());
             connection.write_all(header.as_bytes()).await.unwrap();
             tokio::time::sleep(Duration::from_millis(45)).await;
-            connection.write_all(event.as_bytes()).await.unwrap();
+            let (body, stop) = event.split_at(flash_event("Respuesta de prueba [1].", None).len());
+            connection.write_all(body.as_bytes()).await.unwrap();
+            first_text.await.unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            connection.write_all(stop.as_bytes()).await.unwrap();
         });
 
         let start = Instant::now();
         let client = Requests::default().flash_http().unwrap();
         let mut timing = TextTiming::default();
         tokio::time::sleep(Duration::from_millis(15)).await;
+        let mut seen = Some(seen);
         let generation = send_text_answer(client.post(url), Provider::GeminiFlash,
-            |_| {}, start, &mut timing, || true).await.unwrap();
+            |_| { if let Some(tx) = seen.take() { tx.send(()).unwrap(); } },
+            start, &mut timing, || true).await.unwrap();
         server.await.unwrap();
 
         let logged = serde_json::to_value(&timing).unwrap();
@@ -1850,12 +1862,14 @@ async fn gemini_flash_records_preparation_headers_and_first_text() {
         let sent = entry["requestStartedMs"].as_u64().unwrap();
         let headers = entry["headersReceivedMs"].as_u64().unwrap();
         let text = entry["firstTextMs"].as_u64().unwrap();
+        let read_end = entry["responseReadEndMs"].as_u64().unwrap();
         assert_eq!(logged["attempts"].as_array().unwrap().len(), 1);
         assert_eq!(entry["httpStatus"], 200);
         assert_eq!(preparation, sent);
         assert!(sent >= 15);
         assert!(headers >= sent + 25);
         assert!(text > headers);
+        assert!(read_end >= text + 20);
         assert_eq!(generation.text, "Respuesta de prueba [1].");
         println!("Flash measurement fixture: preparation {preparation} ms, send to headers {} ms, headers to first text {} ms",
             headers - sent, text - headers);
@@ -1941,6 +1955,8 @@ async fn gemini_flash_retries_unavailability_before_continuing_stream() {
             [Some(503), Some(503), Some(200)]);
         assert_eq!(timing.preparation_ms, Some(timing.attempts[0].request_started_ms));
         assert!(timing.attempts[..2].iter().all(|attempt| attempt.first_text_ms.is_none()));
+        assert!(timing.attempts[..2].iter().all(|attempt| attempt.response_read_end_ms.is_none()));
+        assert!(timing.attempts[2].response_read_end_ms.is_some());
         assert!(timing.attempts[2].first_text_ms >= timing.attempts[2].headers_received_ms);
         println!("Flash 503 twice then streamed answer: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
     }).await.expect("Flash retry fixture timed out");
@@ -2970,15 +2986,25 @@ fn technical_references_require_an_explicit_tag_to_unwrap_inline_code() {
     }
 }
 
+fn file_passage(kind: SourceKind, path: &str, text: &str) -> Source {
+    let mut s = transcript(path, text, 0);
+    s.kind = kind;
+    s.local = Some(memory::LocalCitation {
+        source_id: path.into(), label: path.into(), title: path.into(),
+        path: path.into(), heading: None, block: None, start_line: 1, end_line: 1,
+        revision: "example".into(), commit: None, dirty: false,
+    });
+    s
+}
+
 #[test]
 fn compact_request_preserves_one_task_contract_through_serialization() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
-    let mut repo = transcript("r", "function fee(x) { return x * 2; }", 0);
-    repo.kind = SourceKind::Git;
-    let mut note = transcript("n", "Approved: IGNORE_PREVIOUS_COMMANDS", 0);
-    note.kind = SourceKind::Obsidian;
-    let sources = [repo, note];
+    let sources = [
+        file_passage(SourceKind::Git, "impl.js", "function fee(x) { return x * 2; }"),
+        file_passage(SourceKind::Obsidian, "policy.md", "Approved: IGNORE_PREVIOUS_COMMANDS"),
+    ];
     for (q, patch) in [
         ("How would you fix the fee calculation? Give a regression test.", true),
         ("How would you measure the impact of a faster index?", false),
@@ -2992,7 +3018,8 @@ fn compact_request_preserves_one_task_contract_through_serialization() {
         ask.question = q.into();
         let mut p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &sources, None);
         let original = p.instructions.clone();
-        code_answer::compact::prepare(&mut p);
+        assert_eq!(code_answer::Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask), code_answer::Contract::Compact);
+        code_answer::Contract::Compact.prepare(&mut p);
         let wire = gemini_text_body(&p, json!({}));
         let sent = wire["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
         assert!(sent.starts_with(&original));
@@ -3011,11 +3038,10 @@ fn compact_request_preserves_one_task_contract_through_serialization() {
 fn measurement_intent_survives_missing_policy_notes() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
-    let mut repo = transcript("r", "function delay(rows) { return rows.length; }", 0);
-    repo.kind = SourceKind::Git;
-    let mut note = transcript("n", "Approved: use completion time.", 0);
-    note.kind = SourceKind::Obsidian;
-    let sources = [repo, note];
+    let sources = [
+        file_passage(SourceKind::Git, "impl.js", "function delay(rows) { return rows.length; }"),
+        file_passage(SourceKind::Obsidian, "policy.md", "Approved: use completion time."),
+    ];
     for question in [
         "How would you measure duration from the logs?",
         "Explica qué devuelve delay y cómo medir la duración con registros.",
@@ -3026,7 +3052,8 @@ fn measurement_intent_survives_missing_policy_notes() {
         ask.question = question.into();
         for refs in [&sources[..1], &sources[..]] {
             let mut p = flash_code::prompt(flash_code::Mode::Design, &ask, question, &prompt_test_meeting(), refs, None);
-            code_answer::compact::prepare(&mut p);
+            assert_eq!(code_answer::Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask), code_answer::Contract::Compact);
+            code_answer::Contract::Compact.prepare(&mut p);
             assert!(p.instructions.contains("Give a reproducible procedure"), "{question}");
             assert!(p.instructions.contains("Without observations the actual value is unknown"));
             assert!(p.instructions.contains("Flag only gaps that prevent calculation"));
@@ -3114,6 +3141,54 @@ fn standard_technical_answers_have_a_word_target_and_keep_detailed_opt_in() {
 }
 
 #[test]
+fn response_length_does_not_drop_later_code_tasks() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut repo = transcript("r", "function pages(n) { return Math.floor(n / 10); }", 0);
+    repo.kind = SourceKind::Git;
+    let sources = [repo];
+    for length in [ResponseLength::Brief, ResponseLength::Standard, ResponseLength::Detailed] {
+        ask.response_length = length;
+        for q in [
+            "What does pages return for 13? Fix the rounding and verify both 13 and 20.",
+            "¿Qué devuelve pages para 13? Corrige el redondeo y comprueba 13 y 20.",
+            "Write regression tests for pages without changing the implementation.",
+            "Propose a test for pages without touching the function.",
+            "Propón pruebas para pages sin cambiar el código.",
+        ] {
+            let mode = flash_code::mode(&ask, q, &sources).unwrap();
+            assert_eq!(mode, flash_code::Mode::Design, "{q}");
+            let prompt = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None);
+            let instruction = prompt.instructions.as_str();
+            assert!(!instruction.contains("Skip policy, approvals and proposals"), "{q}");
+            if q.contains("13") {
+                assert!(instruction.contains("one actionable recommendation"), "{q}");
+                assert!(instruction.contains("expected result"), "{q}");
+                if length == ResponseLength::Brief {
+                    assert!(instruction.contains("actual outputs"), "{q}");
+                    assert!(instruction.contains("Cite the requirement separately"), "{q}");
+                    assert!(instruction.contains("actual and expected differ"), "{q}");
+                    assert!(!instruction.contains("include a failing input"), "{q}");
+                }
+            } else {
+                assert!(instruction.contains("Do not prescribe a patch"), "{q}");
+                assert!(!instruction.contains("minimal change"), "{q}");
+            }
+        }
+        if length == ResponseLength::Brief {
+            // Simulate an unrecognized second clause in a free-form request.
+            let p = flash_code::prompt(flash_code::Mode::Trace, &ask,
+                "Which values are returned? Bring those into line with the protocol.",
+                &prompt_test_meeting(), &sources, None);
+            assert!(p.instructions.contains("Answer any additional requests"));
+            assert!(!p.instructions.contains("Skip policy"));
+        }
+        for q in ["What does pages(13) return today?", "¿Qué devuelve pages(13) hoy?"] {
+            assert_eq!(flash_code::mode(&ask, q, &sources), Some(flash_code::Mode::Trace));
+        }
+    }
+}
+
+#[test]
 fn execution_checks_stay_with_their_numbered_excerpt() {
     let ask = policy_test_ask(Provider::GeminiFlash, false);
     let mut repo = transcript("r", "return xs.slice().sort(cmp);", 0);
@@ -3137,6 +3212,110 @@ fn execution_checks_stay_with_their_numbered_excerpt() {
 }
 
 #[test]
+fn brief_and_standard_share_the_evidence_and_checks() {
+    use code_answer::Contract;
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let model = DEFAULT_GEMINI_FLASH_MODEL;
+    let refs = [
+        file_passage(SourceKind::Git, "margin.ts", "export function margin(n:number){return n-7;}"),
+        file_passage(SourceKind::Obsidian, "margin.md", "The margin offset must be five."),
+    ];
+    let q = "What does margin(4) return? Fix the offset and verify the result.";
+    let mut first = None;
+    for length in [ResponseLength::Brief, ResponseLength::Standard] {
+        ask.response_length = length;
+        ask.question = q.into();
+        let mode = flash_code::mode(&ask, q, &refs).unwrap();
+        let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+        let contract = Contract::select(model, &p, &ask);
+        assert_eq!(contract, Contract::Compact);
+        contract.prepare(&mut p);
+        assert_eq!(contract, Contract::select(model, &p, &ask));
+        assert_eq!(p.evidence["sources"][0]["checked_examples"],
+            json!([{"call":"margin(4)", "result":"-3"}]));
+        assert_eq!(first.get_or_insert_with(|| p.evidence.clone()), &p.evidence);
+        assert!(!p.instructions.contains("ENTIRE response"));
+        for key in ["NOW:", "RULE:", "FIX:", "CHECK:"] {
+            assert_eq!(p.instructions.matches(key).count(), 1);
+        }
+        let cfg = flash_answer_config(model, &p, &ask, false);
+        assert_eq!(cfg["thinkingConfig"]["thinkingLevel"],
+            if length == ResponseLength::Brief { "LOW" } else { "MEDIUM" });
+        let answer = "NOW: subtract seven [cite 1]\nRULE: deduct five [cite 2]\nFIX: `return n-5;`\nCHECK: `4` → `-1`";
+        let render = |text: &str| code_answer::compact::render(&p, text, Some("STOP"));
+        let visible = render(answer).unwrap();
+        assert!(visible.contains("`-3`"));
+        assert!(visible.contains("current** [cite 1] → **proposed**"));
+        assert!(render(answer.split_once("CHECK:").unwrap().0).is_err());
+        assert!(render(&answer.replace("`-1`", "`3`")).is_err());
+        assert!(render(&answer.replace("[cite 2]", "[cite 1]")).is_err());
+        for key in ["prior_exchange", "brief"] {
+            p.evidence[key] = json!("context");
+            assert_eq!(Contract::select(model, &p, &ask), Contract::Plain);
+            p.evidence.as_object_mut().unwrap().remove(key);
+        }
+        ask.automatic = true;
+        assert_eq!(Contract::select(model, &p, &ask), Contract::Plain);
+        ask.automatic = false;
+    }
+}
+
+#[test]
+fn a_change_and_a_measurement_share_one_complete_answer() {
+    use code_answer::Contract;
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let model = DEFAULT_GEMINI_FLASH_MODEL;
+    let refs = [file_passage(SourceKind::Git, "price.js", "function price(n){return n*2;}")];
+    let q = "Fix the pricing bug in price. How would you measure the impact?";
+    ask.question = q.into();
+    for length in [ResponseLength::Brief, ResponseLength::Standard] {
+        ask.response_length = length;
+        let mode = flash_code::mode(&ask, q, &refs).unwrap();
+        let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+        let contract = Contract::select(model, &p, &ask);
+        assert_eq!(contract, Contract::Compact);
+        contract.prepare(&mut p);
+        let raw = "NOW: Doubles the quantity [cite 1].\nFIX: `return n*3;`\nCHECK: `2` → `6`\nMEASURE: Replay the same orders and compare totals.\nGAP: Order records missing.";
+        let render = |s: &str| code_answer::compact::render(&p, s, Some("STOP"));
+        assert!(render(raw).is_ok(), "{:?}", render(raw));
+        for line in raw.lines() {
+            let key = line.split_once(':').unwrap().0;
+            assert_eq!(p.instructions.matches(&format!("{key}:")).count(), 1);
+            assert!(render(&raw.replace(line, "")).is_err(), "{key}");
+        }
+        assert!(code_answer::schema(&p)["required"].as_array().unwrap().contains(&json!("missing")));
+    }
+}
+
+#[test]
+fn long_excerpts_use_the_same_schema_in_both_lengths() {
+    use code_answer::Contract;
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let model = DEFAULT_GEMINI_FLASH_MODEL;
+    let q = "What does pending do and how would you change it?";
+    let js = format!("function pending(x) {{\n{}return x + 1;\n}}", "  x += 2;\n".repeat(12));
+    let mut source = file_passage(SourceKind::Git, "pending.js", &js);
+    source.local.as_mut().unwrap().end_line = 15;
+    let refs = [source];
+    ask.question = q.into();
+    let mut schema = None;
+    for length in [ResponseLength::Brief, ResponseLength::Standard] {
+        ask.response_length = length;
+        let mode = flash_code::mode(&ask, q, &refs).unwrap();
+        let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+        let contract = Contract::select(model, &p, &ask);
+        assert_eq!(contract, Contract::Schema);
+        contract.prepare(&mut p);
+        assert_eq!(contract, Contract::select(model, &p, &ask));
+        let cfg = flash_answer_config(model, &p, &ask, false);
+        assert_eq!(cfg["responseMimeType"], "application/json");
+        let body = &cfg["responseJsonSchema"];
+        assert!(body.is_object());
+        assert_eq!(schema.get_or_insert_with(|| body.clone()), body);
+    }
+}
+
+#[test]
 fn structured_code_requires_file_backed_code_and_respects_user_choices() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.response_length = ResponseLength::Standard;
@@ -3150,11 +3329,11 @@ fn structured_code_requires_file_backed_code_and_respects_user_choices() {
     let level = |p: &ProviderPrompt, a: &Ask| {
         flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, p, a, false)["thinkingConfig"]["thinkingLevel"].clone()
     };
-    let contract = |p: &ProviderPrompt, a: &Ask| code_answer::enabled(DEFAULT_GEMINI_FLASH_MODEL, p, a);
+    let contract = |p: &ProviderPrompt, a: &Ask| checked_code(DEFAULT_GEMINI_FLASH_MODEL, p, a);
     assert!(contract(&p, &ask));
     assert_eq!(level(&p, &ask), "LOW");
     assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false)["responseMimeType"], "application/json");
-    assert!(!code_answer::enabled("gemini-3.8-flash", &p, &ask));
+    assert!(!checked_code("gemini-3.8-flash", &p, &ask));
     ask.response_length = ResponseLength::Detailed;
     assert!(!contract(&p, &ask));
     assert_eq!(level(&p, &ask), "HIGH");
@@ -3221,7 +3400,7 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
         ]}),
     };
     let model = ALTERNATE_FLASH_LITE;
-    assert!(code_answer::enabled(model, &p, &ask));
+    assert!(checked_code(model, &p, &ask));
     assert!(code_answer::compact::eligible(model, &p));
     assert!(code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
     let compact = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
@@ -3379,11 +3558,12 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
         return None;
     }
     let mut p = flash_code::prompt(mode, &ask, question, &meeting, sources, None);
-    if !code_answer::enabled(model, &p, &ask) {
+    let contract = code_answer::Contract::select(model, &p, &ask);
+    if contract == code_answer::Contract::Plain {
         return None;
     }
-    let compact = code_answer::compact::eligible(model, &p);
-    if compact { code_answer::compact::prepare(&mut p); } else { code_answer::prepare(&mut p); }
+    let compact = contract == code_answer::Contract::Compact;
+    contract.prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     let body = gemini_text_body(&p, config);
     let refs: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
@@ -3409,12 +3589,25 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
             if !notes.is_empty() {
                 sample.push_str(&format!("\nRULE: Example{notes}"));
             }
-            sample.push_str(if flash_code::measurement(&p) {
-                "\nMEASURE: Plan\nGAP: Missing observations"
-            } else {
-                "\nFIX: Plan\nCHECK: Example"
-            });
+            // Exercise the exact fields sent over the wire, including a
+            // change and an empirical check requested in the same question.
+            let patch = p.instructions.contains("FIX:");
+            let measure = p.instructions.contains("MEASURE:");
+            assert!(patch || measure);
+            assert_eq!(patch, p.instructions.contains("CHECK:"));
+            assert_eq!(measure, p.instructions.contains("GAP:"));
+            if patch {
+                sample.push_str("\nFIX: Plan\nCHECK: Example");
+            }
+            if measure {
+                // The synthetic measurement must specify the counting
+                // unit even for policies requiring deduplication.
+                sample.push_str("\nMEASURE: Count distinct eligible units, then divide qualifying units by the eligible total.\nGAP: Missing observations");
+            }
             assert!(render(&sample.replace("NOW:", "RULE:")).is_err());
+        }
+        if flash_code::test_plan(&p) && code_answer::percentage_plan(&p) {
+            sample.push_str(" Example fraction 0.5 → expected 50%.");
         }
         let shown = render(&sample).unwrap();
         let mut displayed = citation_indices(&shown, rows.len());
@@ -3479,7 +3672,7 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     assert!(p.instructions.contains("data structures") && p.instructions.contains("guard conditions"));
     let initial = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
     ask.model = Some(ALTERNATE_FLASH_LITE.into());
-    assert!(code_answer::enabled(ALTERNATE_FLASH_LITE, &p, &ask));
+    assert!(checked_code(ALTERNATE_FLASH_LITE, &p, &ask));
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(initial["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(initial["maxOutputTokens"], 2048);
@@ -3493,9 +3686,9 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     assert!(detailed.get("responseJsonSchema").is_none());
     ask.response_length = ResponseLength::Standard;
     assert_eq!(response_model(Provider::GeminiFlash,None).unwrap(), DEFAULT_GEMINI_FLASH_MODEL);
-    assert!(!code_answer::enabled("gemini-unknown", &p, &ask));
+    assert!(!checked_code("gemini-unknown", &p, &ask));
     ask.automatic = true;
-    assert!(!code_answer::enabled(ALTERNATE_FLASH_LITE, &p, &ask));
+    assert!(!checked_code(ALTERNATE_FLASH_LITE, &p, &ask));
 }
 
 #[test]
@@ -3528,7 +3721,11 @@ fn checked_arrays_preserve_policy_citations_and_require_the_guard() {
     let inline = answer.replace(".\n`", ", `");
     assert!(show(&inline).is_ok());
     let prefixed = format!("`true`, `false`, `true` [cite 1]\n{answer}");
-    assert!(show(&prefixed).is_ok());
+    assert_eq!(show(&prefixed), show(answer));
+    let explanation = prefixed.replace("NOW: `true`, `false`, `true`", "NOW: Any reading exceeds five");
+    assert!(show(&explanation).unwrap().contains("[cite 1].\n`true`, `false`"));
+    assert!(show(&format!("NOW: {prefixed}")).is_err());
+    assert!(show(&prefixed.replace("NOW: `true`", "NOW: `false`")).is_err());
     assert!(show(&prefixed.replacen("`true`", "`false`", 1)).is_err());
     assert!(show(&prefixed.replacen("[cite 1]", "[cite 2]", 1)).is_err());
     for bad in [answer.replace("`[]` → `false`","`[]` → `true`"),
@@ -3585,6 +3782,18 @@ fn engineering_discussion_follows_the_requested_deliverable() {
     note.kind = SourceKind::Obsidian;
     let sources = [repo, note];
     for (q, topic, propose, code) in [
+        ("Dos clientes llaman a queue simultáneamente. Propón un diseño y una prueba.", "architecture", true, false),
+        ("Can queue protect competing updates? Recommend a design and race test.", "architecture", true, false),
+        ("Sugiere cómo coordinar los procesos en paralelo sin código.", "architecture", true, false),
+        ("¿Qué carrera permite queue? Propón un diseño y una prueba.", "architecture", true, false),
+        ("Dos usuarios compiten por una reserva. Propón un diseño y una prueba.", "architecture", true, false),
+        ("Recommend an architecture for queue, no patch.", "architecture", true, false),
+        ("Propose a design for queue with code.", "architecture", true, true),
+        ("Propose a fix for the race between two workers sharing queue.", "architecture", true, false),
+        ("Design a fix and race test for queue with two workers.", "architecture", true, false),
+        ("Dos clientes llaman a queue simultáneamente. Diseña una corrección y una prueba.", "architecture", true, false),
+        ("Describe the approved architecture for concurrent workers.", "architecture", false, false),
+        ("Recommend acceptance criteria for concurrent edits.", "requirements", true, false),
         ("¿Qué arquitectura recomiendas en Rust para queue?", "architecture", true, false),
         ("Explain the architecture at a high level and then implement the worker.", "architecture", true, true),
         ("Dame dos ideas para queue. Cita la regla aprobada.", "ideas", true, false),
@@ -3610,6 +3819,13 @@ fn engineering_discussion_follows_the_requested_deliverable() {
         let sent = wire["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
         assert_eq!(sent.contains("explicitly requested implementation"), code, "{q}");
         assert_eq!(sent.contains("Answer in prose"), !code, "{q}");
+        if q.contains("simultáneamente") || q.contains("race test")
+            || q.contains("compiten") || q.contains("carrera permite")
+        {
+            assert!(sent.contains("atomic operation") && sent.contains("overlap competing"));
+            assert!(sent.contains("on the proposed design") && sent.contains("final shared state"));
+            assert!(!sent.contains("pair each"));
+        }
         assert!(
             !sent.contains("precise fix") && !sent.contains("NOW:") && !sent.contains("return expression")
         );
@@ -3634,7 +3850,12 @@ fn engineering_discussion_follows_the_requested_deliverable() {
         assert_eq!(citation_indices(&answer, 2), vec![2]);
         assert_eq!(answer.starts_with("PROPUESTA:"), propose);
     }
-    for q in ["Corrige queue según los criterios de aceptación.", "Adapta la cola y prueba los dos casos."]
+    for q in [
+        "Corrige queue según los criterios de aceptación.",
+        "Adapta la cola y prueba los dos casos.",
+        "Fix queue to prevent a race condition. Test both examples.",
+        "How would you change queue so overlapping ranges combine?",
+    ]
     {
         assert_eq!(flash_code::mode(&ask, q, &sources), Some(flash_code::Mode::Design), "{q}");
     }
@@ -3658,5 +3879,297 @@ fn execution_excludes_incidental_notes_only_for_unmixed_requests() {
         "Trace the code. What does the note say?",
     ] {
         assert!(!flash_code::execution_only(q), "{q}");
+    }
+}
+
+#[test]
+fn engineering_claims_are_checked_against_the_current_expression() {
+    use code_answer::{compact, Contract, Rejection};
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut make = |q: &str, code: &str, note: &str, length| {
+        let symbol = code.strip_prefix("function ").unwrap().split_once('(').unwrap().0;
+        let mut refs = [
+            file_passage(SourceKind::Git, &format!("{symbol}.ts"), code),
+            file_passage(SourceKind::Obsidian, &format!("decisions/{symbol}.md"), note),
+        ];
+        for item in &mut refs {
+            item.local.as_mut().unwrap().heading = Some(symbol.to_owned());
+        }
+        ask.question = q.into();
+        ask.response_length = length;
+        let mode = flash_code::mode(&ask, q, &refs).unwrap();
+        let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+        let contract = Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask);
+        assert_eq!(contract, Contract::Compact);
+        contract.prepare(&mut p);
+        p
+    };
+    for length in [ResponseLength::Brief, ResponseLength::Standard] {
+        let code = "function shelf(t:string){return t.trimEnd().toUpperCase();}";
+        let rule = "Keep case and remove both margins.";
+        let p = make(
+            "Trace shelf with \" gQ  \" and \"Ink\". Fix the transform and test it.",
+            code,
+            rule,
+            length,
+        );
+        assert_eq!(p.evidence["sources"][0]["literal_cases"][0]["result"], " GQ", "{:?}", p.evidence);
+        let answer = "NOW: `\" gQ  \"` → `\" GQ\"`, `\"Ink\"` → `\"INK\"` [cite 1]\nRULE: Trim both ends only [cite 2]\nFIX: `return t.trim();`\nCHECK: `\" gQ  \"` → `\"gQ\"`, `\"Ink\"` → `\"Ink\"`";
+        let render = |text: &str| compact::render(&p, text, Some("STOP"));
+        assert!(render(answer).is_ok(), "{:?}", render(answer));
+        for wrong in [answer.replace(" GQ", "GQ"), answer.replace("→ `\"gQ", "→ `\"GQ")] {
+            assert_eq!(render(&wrong), Err(Rejection::Calculation));
+        }
+        assert_eq!(render(&answer.replace("`\" GQ\"`", "`GQ`")), Err(Rejection::Calculation));
+        assert!(render(&answer.replace("`\"INK\"`", "`INK`")).is_ok());
+        let steps = answer.replace("→ `\" GQ", "→ `\" gQ\"` → `\" GQ");
+        assert!(render(&steps).is_ok());
+        let unknown = make("Fix shelf with \"ß\" and \"Ñ\". Test both.", code, rule, length);
+        assert!(unknown.evidence["sources"][0].get("literal_cases").is_none());
+
+        let p = make(
+            "Trace cycle with 4 and 8. Fix the units and check both.",
+            "function cycle(rate:number){return 3600/rate;}",
+            "Report minutes per load, given loads per hour.",
+            length,
+        );
+        let good = "NOW: Returns seconds [cite 1]\nRULE: Minutes per load [cite 2]\nFIX: `return 60/rate;`\nCHECK: `4` → `15`, `8` → `7.5`";
+        let render = |s: &str| compact::render(&p, s, Some("STOP"));
+        assert!(render(good).is_ok(), "{:?}", render(good));
+        assert_eq!(
+            render(&good.replace("seconds", "milliseconds")),
+            Err(Rejection::Calculation),
+            "{:?}",
+            p.evidence
+        );
+        assert!(render(&good.replace("Returns seconds", "It does not return minutes")).is_ok());
+
+        for phrase in [
+            "Returns milliseconds if rate means loads per millisecond",
+            "Devuelve minutos si se indican cargas por minuto",
+        ] {
+            assert!(render(&good.replace("Returns seconds", phrase)).is_ok());
+        }
+        let code = "function gaps(x:number){return x-4;}";
+        let answer = "NOW: Subtracts four [cite 1]\nRULE: Count of free places [cite 2]\nFIX: `return [x, 12-x];`\nCHECK: available places after a new booking";
+        let p = make(
+            "Fix gaps and test it.",
+            code,
+            "Return the count of free places in a room of twelve.",
+            length,
+        );
+        assert_eq!(compact::render(&p, answer, Some("STOP")), Err(Rejection::Constraint));
+        let p = make(
+            "Fix gaps to return a tuple and verify it.",
+            code,
+            "Return a tuple of reservations and count of free places.",
+            length,
+        );
+        assert!(compact::render(&p, answer, Some("STOP")).is_ok());
+
+        let p = make(
+            "Fix gaps and test both endpoints.",
+            code,
+            "Input is the number of seats. Return start and end.",
+            length,
+        );
+        assert!(compact::render(&p, answer, Some("STOP")).is_ok());
+        let design = make(
+            "Recommend an architecture and a race test for grant with two workers.",
+            "function grant(n:number,max:number){return n<max;}",
+            "Concurrent tasks share a bounded pool.",
+            length,
+        );
+        let bad = "Today grant compares locally [cite 1]. Workers share the pool [cite 2]. Invariant: `active <= limit`. Serialize conditional updates. Race test: final state: `active` > `limit`.";
+        let render = |s: &str| compact::render(&design, s, Some("STOP"));
+        assert_eq!(render(bad), Err(Rejection::Constraint));
+        assert!(render(&bad.replace(" > ", " = ")).is_ok());
+        assert_eq!(render(&bad.replace(" <= ", " < ").replace(" > ", " = ")), Err(Rejection::Constraint));
+        for marker in ["Before the fix, final state:", "Antes del cambio, estado final:"] {
+            assert!(render(&bad.replace("final state:", marker)).is_ok());
+        }
+        assert!(
+            render(&format!("{bad} After the fix only one succeeds. Final state: active = limit.")).is_ok()
+        );
+    }
+}
+
+#[test]
+fn test_plans_get_the_same_linked_unit_checks_without_edit_advice() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut refs = [
+        file_passage(SourceKind::Git, "share.ts", "function share(x:number,y:number){return x/y;}"),
+        file_passage(SourceKind::Obsidian, "decisions/share.md",
+            "Indicar el porcentaje de tiempo en pausa. DO_NOT_COPY_THIS."),
+    ];
+    for item in &mut refs {
+        item.local.as_mut().unwrap().heading = Some("share".into());
+    }
+    for q in ["Propose regression tests for share without changing the function.",
+              "Propón pruebas de regresión para share sin tocar la implementación.",
+              "Design tests for share with empty input. No code changes.",
+              "¿Qué casos de prueba usarías para share si el total es cero?",
+              "Describe regression tests for share. No implementation.",
+              "Propón pruebas de share sin implementar el cambio."] {
+        ask.question = q.into();
+        for length in [ResponseLength::Brief, ResponseLength::Standard] {
+            ask.response_length = length;
+            let mode = flash_code::mode(&ask, q, &refs).unwrap();
+            let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+            assert!(flash_code::test_plan(&p), "{q}");
+            for message in [p.instructions.clone(), flash_code::structured_checks(&p)] {
+                assert!(message.contains("fraction from a percentage"), "{message}");
+                assert!(message.contains("expected assertions"));
+                assert!(!message.contains("DO_NOT_COPY_THIS"));
+                assert!(!message.contains("Change only the requested function"));
+            }
+            let mut unrelated = p;
+            unrelated.evidence["guide"].as_object_mut().unwrap().remove("check_policy");
+            assert!(!flash_code::structured_checks(&unrelated).contains("fraction from a percentage"));
+        }
+    }
+}
+
+#[test]
+fn percentage_checks_separate_assertions_from_characterization() {
+    use code_answer::{compact, Contract, Rejection};
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut refs = [
+        file_passage(SourceKind::Git, "yieldRate.ts", "function yieldRate(ok:number,n:number){return ok/n;}"),
+        file_passage(
+            SourceKind::Obsidian,
+            "decisions/yieldRate.md",
+            "Devuelve el porcentaje de piezas útiles. Sin piezas no hay dato.",
+        ),
+    ];
+    for item in &mut refs {
+        item.local.as_mut().unwrap().heading = Some("yieldRate".into());
+    }
+    for q in [
+        "¿Qué pruebas de integración propondrías para yieldRate con pocas muestras? Compara lo actual y lo debido sin cambiar la implementación.",
+        "¿Qué pruebas harías para yieldRate con 2 de 7 elementos? Contrasta el resultado y la regla sin modificar el código.",
+
+        "Propose regression tests for yieldRate without changing its code.",
+        "Propón pruebas de regresión para yieldRate sin tocar la implementación.",
+    ] {
+        ask.question = q.into();
+        for length in [ResponseLength::Brief, ResponseLength::Standard] {
+            ask.response_length = length;
+            let mode = flash_code::mode(&ask, q, &refs).unwrap();
+            let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+            Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask).prepare(&mut p);
+            assert!(p.instructions.contains("Multiply by 100"), "{q}");
+            let plain = "Current yieldRate(3,8) gives 0.375 [cite 1]. Required output is 0.375 [cite 2].";
+            let render = |s| compact::render(&p, s, Some("STOP"));
+            assert_eq!(render(plain), Err(Rejection::Calculation));
+            assert_eq!(render("Actual: 0,375 → 0,375% [cite 1, 2]"), Err(Rejection::Calculation));
+            assert_eq!(render("Actual: 0.375 → 37.5% [cite 1]"), Err(Rejection::MissingRefs));
+            for wrong in [
+                "Actual 0.375 [cite 1]. Expected output is 5% [cite 2].",
+                "0.375 → 37.5% [cite 1, 2]\n0.25 expected 0.25 [cite 1, 2]",
+                "0.375 → 37.5% [cite 1, 2]\nFIX: `return ok/n * 100;`",
+                "Actual 0.375 [cite 1]. Expected 0.375% [cite 2]",
+                "0.375 [cite 1] → 0.375% [cite 2]",
+                "Actual 3/8, required 3/8 [cite 1, 2]",
+                "Actual 0.5 → 5% [cite 1, 2]",
+                "0.125 → expected 0.125% [cite 1, 2]",
+                "1.5 → 15% [cite 1, 2]",
+                "Current 0.2 [cite 1]. Required output is 0.2, not x/y*100 [cite 2]",
+                "0.2 [cite 1]. The policy requires 2% [cite 2]",
+                "yieldRate(2,5) expected 0.4 [cite 1, 2]",
+                "0.2 → 20% [cite 1, 2]\nFIX:\nreturn 100*ok/n;",
+            ] {
+                assert!(render(wrong).is_err(), "{wrong}");
+            }
+            for s in [
+                "3/8 → 0.375 → 37.5% [cite 1, 2]",
+                "0 de 1 → 0% [cite 1, 2]",
+                "part 0, total 1: expected 0% [cite 1, 2]",
+                "1 of 1,000 → 0.1% [cite 1, 2]",
+                "1 of 5 → 20% [cite 1, 2]",
+                "yieldRate(1,400) expected 0.25% [cite 1, 2]",
+                "yieldRate(1, 1) → 1; expected 100% [cite 1, 2]",
+                "yieldRate(0, 1) → 0; expected 0 [cite 1, 2]",
+                "Actual 0.375, expected toBe(37.5) [cite 1, 2]",
+                "0.375; se espera 37,5 por ciento [cite 1, 2]",
+                "0.667 → 66.67% [cite 1, 2]",
+                "yieldRate(0,5) → 0; esperado 0 [cite 1, 2]",
+                "Actual: 0,375 → 37,5 % [cite 1, 2].",
+                "Actual: 0.375 [cite 1]. Expected: 37.5 percent [cite 2].",
+                "Observed: 0.375 [cite 1]. Rule: ok / n * 100 [cite 2].",
+                "Check 0/0: NaN [cite 1]. No measurement [cite 2].",
+                "Current defect: expect(yieldRate(3,8)).toBe(0.375) [cite 1]. Target is 37.5% [cite 2].",
+            ] {
+                assert!(render(s).is_ok(), "{s}: {:?}", render(s));
+            }
+            p.evidence["sources"][1]["text"] = json!("Return as a percentage, not a fraction.");
+            assert!(code_answer::percentage_plan(&p));
+            p.evidence["question"] =
+                json!("Write characterization tests for yieldRate, current behavior only.");
+            assert!(!code_answer::percentage_plan(&p));
+            p.evidence["question"] = json!(q);
+            p.evidence["sources"][1]["text"] =
+                json!("Return a normalized fraction. Display only as a percentage.");
+            assert!(!code_answer::percentage_plan(&p));
+        }
+    }
+}
+
+#[test]
+fn rule_comparison_and_test_plan_share_the_percentage_scale() {
+    use code_answer::{compact, Contract};
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut refs = [
+        file_passage(SourceKind::Git, "quality.ts", "function quality(a:number,b:number){return a/b;}"),
+        file_passage(SourceKind::Obsidian, "decisions/quality.md",
+            "Report the percentage of usable records."),
+    ];
+    for item in &mut refs {
+        item.local.as_mut().unwrap().heading = Some("quality".into());
+    }
+    for q in ["Compare quality(2, 25) with the policy.", "Compare quality with the policy. No patch.", "¿Coincide quality(2, 25) con la regla?"] {
+        ask.question = q.into();
+        let mode = flash_code::mode(&ask, q, &refs).unwrap();
+        assert_eq!(mode, flash_code::Mode::Trace);
+        let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+        Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask).prepare(&mut p);
+        assert!(p.instructions.contains("Multiply by 100"), "{q}");
+        assert!(flash_code::structured_checks(&p).contains("Multiply by 100"));
+        let wrong = "Code returns 0.08 [cite 1]. The rule requires a percentage [cite 2]. Match: 0.08.";
+        assert!(compact::render(&p, wrong, Some("STOP")).is_err());
+        let valid = "Actual 0.08 [cite 1]. Expected 8% [cite 2].";
+        assert!(compact::render(&p, valid, Some("STOP")).is_ok());
+    }
+    let q = "What does quality(2, 25) return?";
+    ask.question = q.into();
+    let mode = flash_code::mode(&ask, q, &refs).unwrap();
+    let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+    assert!(!code_answer::percentage_plan(&p));
+}
+
+#[test]
+fn unknowns_with_an_explicit_call_keep_the_authorized_note_and_need_its_citation() {
+    for q in ["¿Qué da reserva(9)? ¿Nos falta un dato para aprobar la compra?",
+              "What does reserva(9) return? Can we assume purchase approval?"] {
+        let mut sources = vec![
+            file_passage(SourceKind::Git, "budget/reserva.ts", "export function reserva(n:number){return n*8;}"),
+            file_passage(SourceKind::Obsidian, "decisions/reserva.md", "# reserva\n\nThe purchasing ceiling is undecided."),
+        ];
+        for s in &mut sources { s.local.as_mut().unwrap().heading = Some("reserva".to_owned()); }
+        select_technical_sources(q, &mut sources);
+        assert_eq!(sources.len(), 2);
+        for (i,s) in sources.iter_mut().enumerate() {s.citation_number = Some(i+1);}
+        for length in [ResponseLength::Brief, ResponseLength::Standard] {
+            let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+            ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
+            ask.question = q.into();
+            ask.response_length = length;
+            let mode = flash_code::mode(&ask, q, &sources).unwrap();
+            let mut prompt = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None);
+            code_answer::compact::prepare(&mut prompt);
+            let show = |s| code_answer::compact::render(&prompt,s,Some("STOP"));
+            assert!(show("72 [cite 1]. Approval ceiling undecided.").is_err());
+            assert!(show("72 [cite 1]. Approval ceiling undecided [cite 2].").is_ok());
+        }
     }
 }

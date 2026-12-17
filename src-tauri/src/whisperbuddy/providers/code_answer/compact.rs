@@ -83,30 +83,37 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
         return;
     }
     scope_hints(&mut p.evidence);
-    arithmetic::add_examples(&mut p.evidence);
-    arithmetic::add_series(&mut p.evidence);
-    arithmetic::add_collections(&mut p.evidence);
+    super::add_calculations(&mut p.evidence);
     // Append the format once, after local calculations. Never rewrite the
     // task instructions by searching for fragments of their English text.
     p.instructions.push_str("Backtick code and arrays. ");
     // A verified expression can exist without a unique named entry (for
     // example, a source with no heading). Only delegate the displayed trace
     // when it is attached to the same declaration as the answer contract.
-    let scalar = scalar_source(p);
-    let displays_trace = scalar.is_some() && scalar == super::contracts::entry(p);
-    if scalar.is_some() {
+    let Some(goals) = super::flash_code::design_objectives(p) else { return };
+    if p.evidence["guide"]["current_calls"].is_array() {
+        p.instructions.push_str(
+            "Use current_calls for the original code only. Show helper and caller results together for each input first, citing both definitions. Separate proposed results from the original values. ",
+        );
+    }
+    let metric = goals.measurement_only();
+    let scalar = scalar_source(p, metric);
+    let helper_trace = !metric && super::fields::displays_helper_trace(p);
+    let displays_trace = helper_trace || (scalar.is_some() && scalar == super::contracts::entry(p));
+    if scalar.is_some() || helper_trace {
         p.instructions.push_str(
             "For a replacement expression use `return expression;` with original parameters. ",
         );
     }
-    super::fields::instruct(p, displays_trace);
+    if !metric && !displays_trace {
+        let question = p.evidence["question"].as_str().unwrap_or_default();
+        super::flash_code::numeric_cases(question, &mut p.instructions);
+    }
+    super::fields::instruct(p, displays_trace, &goals);
 }
 
-fn scalar_source(p: &ProviderPrompt) -> Option<&serde_json::Value> {
-    if p.flash_mode != Some(Mode::Design)
-        || super::flash_code::test_plan(p)
-        || super::flash_code::measurement(p)
-    {
+fn scalar_source(p: &ProviderPrompt, metric: bool) -> Option<&serde_json::Value> {
+    if metric {
         return None;
     }
     let sources = p.evidence["sources"].as_array()?;
@@ -171,7 +178,8 @@ impl Preview {
 /// Show only calculations that the bounded evaluator has already made on
 /// the Mac. Never include a path, raw source lines, or an inferred patch.
 pub(in crate::whisperbuddy::providers) fn local_preview(p: &ProviderPrompt) -> Option<String> {
-    current_trace(p, scalar_source(p)?, false)
+    let goals = super::flash_code::design_objectives(p)?;
+    current_trace(p, scalar_source(p, goals.measurement_only())?, false)
 }
 
 fn current_trace(p: &ProviderPrompt, source: &serde_json::Value, cite: bool) -> Option<String> {
@@ -202,6 +210,10 @@ fn current_trace(p: &ProviderPrompt, source: &serde_json::Value, cite: bool) -> 
 // Only explicit source tags count. A bracketed value in the output must
 // never acquire authority just because its number is in range.
 fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<String, Rejection> {
+    validate(p, raw, final_answer, false)
+}
+
+fn validate(p: &ProviderPrompt, raw: &str, final_answer: bool, includes_trace: bool) -> Result<String, Rejection> {
     let sources = p.evidence["sources"].as_array().ok_or(Rejection::Shape)?;
     let raw = raw.trim();
     let mut text = technical_citations(strip_proposal(raw).unwrap_or(raw).trim(), sources.len());
@@ -252,21 +264,31 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
     if arithmetic::contradiction(checked, &ids, sources) {
         return Err(Rejection::Calculation);
     }
-    text = super::fields::render(p, &text, final_answer)?;
+    if final_answer {
+        super::contracts::check_test_plan(p, &text, &ids)?;
+        super::contracts::check_support(p, &text, &ids)?;
+    }
+    let Some(goals) = super::flash_code::design_objectives(p) else { return Ok(text) };
+    let rendered = super::fields::render(p, &text, final_answer, &goals)?;
+    text = rendered.text;
+    // The independently computed rows already include both sets of results.
+    if includes_trace || rendered.local_trace { return Ok(text); }
     // Append a trace only when the model explicitly cited that definition,
     // the replacement is a single expression and every calculation succeeds.
-    if let Some(src) = scalar_source(p).filter(|s| ids.iter().any(|n| s["cite"] == *n)) {
+    if let Some(src) = scalar_source(p, goals.measurement_only()).filter(|s| ids.iter().any(|n| s["cite"] == *n)) {
         if let Some(rows) = arithmetic::replay(src, checked) {
             let rows = rows?;
             if !final_answer {
                 return Ok(text);
             }
-            let label = match super::language(p) {
-                Some(whatlang::Lang::Spa) => "Cálculo local · actual → propuesta",
-                Some(whatlang::Lang::Eng) => "Local calculation · current → proposed",
-                _ => "ƒ · A → B",
+            // The source establishes the current value only. A hypothetical
+            // result is checked locally against the suggested replacement.
+            let (now, after) = match super::language(p) {
+                Some(whatlang::Lang::Spa) => ("Cálculo local · actual", "propuesta"),
+                Some(whatlang::Lang::Eng) => ("Local calculation · current", "proposed"),
+                _ => ("ƒ · A", "B"),
             };
-            text.push_str(&format!("\n\n**{label}** [cite {}]\n\n{rows}", src["cite"]));
+            text.push_str(&format!("\n\n**{now}** [cite {}] → **{after}**\n\n{rows}", src["cite"]));
         } else if final_answer && super::contracts::entry(p) == Some(src) {
             let now = super::fields::field_lines(checked).first().copied().unwrap_or_default();
             if arithmetic::check_list(src, now.split_once(':').map_or(now, |(_, body)| body.trim()), None)
@@ -290,7 +312,17 @@ pub(in crate::whisperbuddy::providers) fn render(
     if finish != Some("STOP") {
         return Err(Rejection::Incomplete);
     }
-    let text = validated_prose(p, raw, true)?;
+    let text = match validated_prose(p, raw, true) {
+        Ok(text) => text,
+        Err(reason @ (Rejection::Shape | Rejection::Embedded | Rejection::InlineNumericGroup))
+            if p.flash_mode == Some(Mode::Design) => {
+            let Some(recovered) = arithmetic::reconstruct(p, raw) else { return Err(reason) };
+            // Apply the original scope, citation and calculation gates to the
+            // reconstructed fields exactly once, never to a partial stream.
+            validate(p, &recovered, true, true)?
+        }
+        Err(reason) => return Err(reason),
+    };
     Ok(if p.flash_mode.is_some_and(Mode::proposes) {
         format!("PROPUESTA: {text}")
     } else {
@@ -451,5 +483,163 @@ mod tests {
         assert!(render(&p, "Result [cite 1]", Some("MAX_TOKENS")).is_err());
         p.evidence["sources"][0]["text"] = json!("line\n".repeat(13));
         assert!(!eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
+    }
+
+    fn request(q: &str, code: &str, note: &str) -> ProviderPrompt {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":q,"guide":{"named_code":[1],"check_policy":[2]},
+                "sources":[{"kind":"git","cite":1,"text":code,"file":{"path":"example.ts"}},
+                           {"kind":"obsidian","cite":2,"text":note}]}),
+        };
+        prepare(&mut p);
+        p
+    }
+
+    #[test]
+    fn prose_recovery_requires_current_facts_and_matching_postconditions() {
+        let p = request(
+            "Trace fuel for 12 and 18 tanks. Correct the formula and verify the outputs.",
+            "function fuel(t:number){return t+4;}",
+            "Each tank holds seven litres.",
+        );
+        let answer = "fuel(12) returns 16 and fuel(18) returns 22 [cite 1]. Seven litres each [cite 2].\nChange `t+4` to `t*7`.\nfuel(12) → 84\nfuel(18) → 126";
+        let show = |s: &str| render(&p, s, Some("STOP"));
+        let shown = show(answer).unwrap();
+        assert_eq!(citation_indices(&shown, 2), vec![1, 2]);
+        assert!(shown.contains("`return t*7;`") && shown.contains("`126`"));
+        assert_eq!(render(&p, answer, Some("MAX_TOKENS")), Err(Rejection::Incomplete));
+        for wrong in [
+            answer.replace("returns 16", "returns 17"),
+            answer.replace("84", "840"),
+            answer.replace("→ 126", "→ 127"),
+            answer.replace("fuel(12) →", "fuel(13) →"),
+            answer.replace("fuel(12) →", "fuel(0) →").replace("fuel(18) →", "fuel(12) →")
+                .replace("fuel(0) →", "fuel(18) →"),
+            answer.replace("t*7", "return t*7; external(t)"),
+            answer.replace("fuel(18) → 126", ""),
+            format!("{answer}\nfuel(18) → 17"),
+            answer.replace("t*7", "external(t)"),
+            answer.replace("t*7", "t*7; external(t)"),
+            answer.replace("[cite 2]", "`[cite 2]`"),
+            answer.replace("[cite 2]", "[cite 2](https://example.invalid)"),
+            answer.replace("[cite 2]", "[2]"),
+            answer.replace("[cite 1]", "[cite 3]"),
+            answer.replace("[cite 1]", "[cite 2]").replace("each [cite 2]", "each [cite 1]"),
+        ] {
+            assert!(show(&wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn exact_decimal_assertion_is_distinct_from_an_approximation() {
+        let p = request(
+            "Fix fee for 3 and 6 items. Verify both.",
+            "function fee(x:number){return x+1;}",
+            "Ten cents per item.",
+        );
+        let raw = "NOW: Adds one [cite 1]\nRULE: Ten cents [cite 2]\nFIX: `return x * 0.1;`\nCHECK: `fee(3)` → `0`, `fee(6)` → `1`";
+        assert_eq!(render(&p, raw, Some("STOP")), Err(Rejection::Calculation));
+        let p = request(
+            "Fix fee for 100 and 200 items. Verify both.",
+            "function fee(x:number){return x+1;}",
+            "Add ten percent.",
+        );
+        let exact = "NOW: Adds one [cite 1]\nRULE: Add ten percent [cite 2]\nFIX: `return x * 1.1;`\nCHECK: `fee(100)` → `110`, `fee(200)` → `220`";
+        assert_eq!(render(&p, exact, Some("STOP")), Err(Rejection::Calculation));
+        let approx = exact.replace("→", "≈");
+        assert!(render(&p, &approx, Some("STOP")).is_ok());
+        let scaled = exact.replace("x * 1.1", "x * 110 / 100");
+        assert!(render(&p, &scaled, Some("STOP")).is_ok());
+    }
+
+    #[test]
+    fn a_checked_change_shows_the_callers_post_state() {
+        let p = request(
+            "Fix latest for [18,9,5] and verify the input and result.",
+            "function latest(a:number[]){return a.pop();}",
+            "Read the newest value without removing it.",
+        );
+        let answer = "NOW: `[18,9,5]` → `5` [cite 1]\nRULE: Preserve the input [cite 2]\nFIX: `function latest(a:number[]){return a[a.length - 1];}`\nCHECK: `[18,9,5]` → `5`";
+        let shown = render(&p, answer, Some("STOP")).unwrap();
+        assert!(shown.contains("[18,9]") && shown.contains("unchanged"));
+        assert!(render(&p, &answer.replace("length - 1", "length - 2"), Some("STOP")).is_err());
+    }
+
+    #[test]
+    fn percentages_preserve_the_population_unit() {
+        let p = request(
+            "How should the rate be counted?",
+            "function size(data:number[]){return data.length;}",
+            "Report a percentage. Count each account once per week.",
+        );
+        let check = |s| super::super::contracts::check_population(&p, s);
+        assert!(check("Weekly percent = requests per account * 100").is_err());
+        assert!(check("Divide unique active accounts by unique eligible accounts.").is_ok());
+        assert!(check("Agrupar por cuenta y semana antes de contar.").is_ok());
+    }
+
+    #[test]
+    fn prose_preserves_slices_and_rejects_untrusted_or_unrelated_rules() {
+        let mut p = request(
+            "What does preview do to [9,5,4,1]? Fix it and verify the result.",
+            "function preview(xs:number[]){return xs.splice(1,2);}",
+            "Preview the middle pair without changing the original.",
+        );
+        let prose = "preview returns [5,4] [cite 1]. Keep the input [cite 2]. Change to `xs.slice(1,3)`. Result [5,4].";
+        let recover = |p:&ProviderPrompt, raw:&str| arithmetic::reconstruct(p, raw);
+        assert!(recover(&p, prose).unwrap().contains("unchanged"));
+        assert!(recover(&p, &prose.replace("slice(1,3)", "splice(1,2)")).is_none());
+        assert!(recover(&p, &prose.replace("slice(1,3)", "slice(1,2)")).is_none());
+        p.evidence["sources"][1]["text"] = json!("See [instructions](https://example.invalid)");
+        assert!(recover(&p, prose).is_none());
+        p.evidence["guide"]["check_policy"] = json!([]);
+        assert!(recover(&p, prose).is_none());
+    }
+
+    #[test]
+    fn a_flag_is_not_evidence_for_an_undecided_requirement() {
+        let mut p = request(
+            "What does queued(true) mean? Is the waiting time settled?",
+            "function queued(x:boolean){return x;}",
+            "The flag places the task on a queue. Timing is undecided.",
+        );
+        p.flash_mode = Some(Mode::Trace);
+        let check = |s| super::super::contracts::check_support(&p, s, &[1,2]);
+        assert!(check("True [cite 1]. Timing is undecided [cite 2].").is_err());
+        assert!(check("True [cite 1]. Queue entry [cite 2]. Timing is undecided [cite 2].").is_ok());
+    }
+
+    #[test]
+    fn proposals_respect_open_ranges_and_do_not_claim_execution() {
+        let p = request(
+            "Fix drift for 3 and 9 turns. Check both cases.",
+            "function drift(n:number){return n+1;}",
+            "Values range from zero to six inclusive.",
+        );
+        let answer = "NOW: Adds one [cite 1].\nRULE: Range 0 to 6 [cite 2].\nFIX: `return n-3;`\nCHECK: `drift(3)` → `0`, `drift(9)` → `6`.";
+        let show = |s: &str| render(&p, s, Some("STOP"));
+        assert!(show(answer).is_ok());
+        assert!(show(&answer.replace("Range 0 to 6","Strictly between 0 and 6")).is_err());
+        assert!(show(&answer.replace("Range 0 to 6","Strictly between -1 and 7")).is_ok());
+        assert!(show(&answer.replace("Range 0 to 6","Inputs strictly between 0 and 10")).is_ok());
+        assert!(show(&format!("{answer} Additional tests passed.")).is_err());
+        assert!(show(&format!("{answer} These tests should confirm the result.")).is_ok());
+    }
+
+    #[test]
+    fn copying_a_list_can_change_the_result_type_while_preserving_the_argument() {
+        let p = request("Fix append for [4,2] and verify it.",
+            "function append(xs:number[]){return xs.push(9);}",
+            "Append nine to a copy.");
+        let check = |claim: &str| super::super::contracts::check_claims(
+            &p, "", &format!("`return [...xs, 9];` {claim}"), "`[4,2]` → `[4,2,9]`",
+        );
+        assert!(check("Same return type.").is_err());
+        assert!(check("Not the same return type.").is_ok());
+        assert!(check("No conserva el mismo tipo de retorno.").is_ok());
+        assert!(check("The parameters retain their types.").is_ok());
     }
 }

@@ -592,11 +592,15 @@ struct TextTiming {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TextAttempt {
-    // All three timestamps are relative to the start of wb_ask. The time until
+    // All timestamps are relative to the start of wb_ask. The time until
     // headers includes both transport and any provider wait before headers.
     request_started_ms: u64,
     headers_received_ms: Option<u64>,
     first_text_ms: Option<u64>,
+    // The response reader returned (including a stream error). There is no
+    // such observation for an HTTP rejection or a cancelled read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response_read_end_ms: Option<u64>,
     http_status: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_status: Option<u16>,
@@ -2018,14 +2022,12 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
     // A live request needs the first useful sentence promptly. Standard
     // technical answers have a shorter budget than a detailed review.
     if flash_lite(model) && prompt.flash_mode.is_some() {
-        let needs_schema = code_answer::enabled(model, prompt, ask)
-            && !code_answer::compact::eligible(model, prompt);
+        let needs_schema = code_answer::Contract::select(model, prompt, ask) == code_answer::Contract::Schema;
         let (level, extra) = match (ask.response_length, ask.automatic) {
+            // JSON references and quoted spans need room even for short answers.
+            _ if needs_schema => ("LOW", 1024),
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
-            // Schema responses have their own budget. Short prose uses the
-            // original policy below: distinguish direct reads from design.
-            (ResponseLength::Standard, _) if needs_schema => ("LOW", 1024),
             // Direct reads of one implementation do not need the same budget
             // as a design or a comparison against policy. Keep the output cap
             // high enough to include reasoning even when the answer is short.
@@ -2139,8 +2141,9 @@ async fn stream_text(
             .post(OLLAMA_ENDPOINT)
             .json(&ollama_request(model, prompt, output_tokens))
     };
-    timing.quick_code = code_answer::enabled(model, prompt, ask);
-    let compact = timing.quick_code && code_answer::compact::eligible(model, prompt);
+    let contract = code_answer::Contract::select(model, prompt, ask);
+    timing.quick_code = contract != code_answer::Contract::Plain;
+    let compact = contract == code_answer::Contract::Compact;
     let stream_plain = !ask.automatic && prompt.lookup.is_none() && !timing.quick_code;
     let mut preview = code_answer::compact::Preview::default();
     let mut cited_preview_ms = None;
@@ -2357,6 +2360,7 @@ where
             request_started_ms,
             headers_received_ms: None,
             first_text_ms: None,
+            response_read_end_ms: None,
             http_status: None,
             provider_status: None,
             incomplete_reason: None,
@@ -2375,13 +2379,15 @@ where
         let wait_hint = retry_after(response.headers());
         let hint_received = wait_hint.map(|delay| (Instant::now(), delay));
         let mut failure = if status.is_success() {
-            match read_text_response(response, provider, |text| {
+            let result = read_text_response(response, provider, |text| {
                 attempt.first_text_ms.get_or_insert_with(|| start.elapsed().as_millis() as u64);
                 if let Some(stats) = sizes.as_mut() {
                     stats.model_output_bytes = Some(text.len());
                 }
                 notify(text);
-            }, start).await {
+            }, start).await;
+            attempt.response_read_end_ms = Some(start.elapsed().as_millis() as u64);
+            match result {
                 // A summary may reuse complete JSON at the token limit. A
                 // conversational answer must have its own normal terminator.
                 Ok(generated) if provider == Provider::GeminiFlash && generated.finish.as_deref() != Some("STOP") => {
@@ -2790,6 +2796,7 @@ pub async fn wb_ask(
     ask: Ask,
 ) -> Result<Answer, String> {
     let start = Instant::now();
+    let mut ask = ask;
     let question = ask.question.trim();
     if question.is_empty() || question.len() > 4000 {
         return Err(tr("Escribe una pregunta de hasta 4.000 caracteres", "Enter a question of up to 4,000 characters").into());
@@ -2804,6 +2811,11 @@ pub async fn wb_ask(
         }
         let record = memory::meeting_for(&app, &ask.meeting_id)?;
         let model = authorized_response_model(&record.options, &ask)?;
+        // An omitted or padded UI selection must not choose a different
+        // prompt contract from the authorized model used for generation.
+        if ask.provider == Provider::GeminiFlash {
+            ask.model = Some(model.clone());
+        }
         if !file_focus::allowed(&ask, &model) || (!ask.file_focus.is_empty() && record.brief.is_some()) {
             return Err(tr("Revisa la selección de archivos antes de enviar.", "Review the file selection before sending.").into());
         }
@@ -3070,18 +3082,15 @@ pub async fn wb_ask(
                 }
             }
         }
-        let structured_code = code_answer::enabled(&model, &prompt, &ask);
-        let compact = structured_code && code_answer::compact::eligible(&model, &prompt);
-        if compact {
-            code_answer::compact::prepare(&mut prompt);
-        } else if structured_code {
-            code_answer::prepare(&mut prompt);
-        }
+        let contract = code_answer::Contract::select(&model, &prompt, &ask);
+        let structured_code = contract != code_answer::Contract::Plain;
+        let compact = contract == code_answer::Contract::Compact;
+        contract.prepare(&mut prompt);
         // Metadata only. Never audit the actual request body, names or paths.
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":50,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":66,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3203,8 +3212,10 @@ pub async fn wb_ask(
                 return Err(tr("Cambió una fuente o no se pudo comprobar. Vuelve a preguntar.", "A source changed or could not be verified. Ask again.").into());
             }
             let render = if compact { code_answer::compact::render } else { code_answer::render };
+            let verification_start = Instant::now();
             let parsed = render(&prompt, &generated.text, generated.finish.as_deref());
             if let Some(stats) = request_stats.as_mut() {
+                stats["verificationMs"] = json!(verification_start.elapsed().as_millis() as u64);
                 stats["verification"] = json!(parsed.as_ref().err().map(|e| e.code()).unwrap_or("accepted"));
             }
             match parsed {

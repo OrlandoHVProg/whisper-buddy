@@ -1309,13 +1309,25 @@ impl SearchTerms {
             "desde", "pasa", "ocurre", "aplicación", "aplicacion", "sigue", "hace",
         ];
         let literal_words = lexical_words(query);
-        let production = literal_words.iter().any(|word| {
+        // A symbol can contain words like "test" or "production". Keep
+        // those parts for lexical recall, but only standalone terms and
+        // path components can request a particular kind of source.
+        let scope_words: Vec<_> = query
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        let production = scope_words.iter().any(|word| {
             matches!(
                 word.as_str(),
                 "prod" | "producción" | "produccion" | "production"
             )
         });
-        let tests = references_tests(&literal_words);
+        let tests = references_tests(&scope_words)
+            || query.split_whitespace().any(|token| {
+                let file = std::path::Path::new(token.trim_matches(|c: char| !c.is_alphanumeric()));
+                file.extension().is_some() && is_code(file) && super::graphify::is_test_path(file)
+            });
         let code_intent = match (production, tests) {
             (true, false) => Some(CodeIntent::Production),
             (false, true) => Some(CodeIntent::Tests),

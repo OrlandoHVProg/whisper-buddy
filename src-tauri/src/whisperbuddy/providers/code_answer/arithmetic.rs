@@ -4,6 +4,8 @@
 use serde_json::{json, Value};
 
 mod collections;
+mod verified;
+pub(super) use verified::{corrected_trace, quoted_rule, reconstruct};
 pub(super) use collections::add_collections;
 
 const SAFE: i64 = 9_007_199_254_740_991;
@@ -11,9 +13,30 @@ const SAFE: i64 = 9_007_199_254_740_991;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Scalar {
     Int(i64),
+    Decimal(f64),
     Bool(bool),
 }
 impl Scalar {
+    // Keep numbers in the range we can read back from an answer. Do not
+    // round a JS result to match a claim or silently lose negative zero.
+    fn decimal(n: f64) -> Option<Self> {
+        if !n.is_finite() || n.abs() > SAFE as f64 || n == 0.0 && n.is_sign_negative() {
+            return None;
+        }
+        if n.fract() == 0.0 {
+            return Some(Self::Int(n as i64));
+        }
+        (decimal_literal(&n.to_string()) == Some(n)).then_some(Self::Decimal(n))
+    }
+
+    fn real(self) -> Option<f64> {
+        match self {
+            Self::Int(n) => Some(n as f64),
+            Self::Decimal(n) => Some(n),
+            Self::Bool(_) => None,
+        }
+    }
+
     fn number(self) -> Option<i64> {
         if let Self::Int(x) = self {
             Some(x)
@@ -24,6 +47,7 @@ impl Scalar {
     fn label(self) -> String {
         match self {
             Self::Int(x) => x.to_string(),
+            Self::Decimal(x) => x.to_string(),
             Self::Bool(b) => b.to_string(),
         }
     }
@@ -32,6 +56,7 @@ impl Scalar {
 struct Parser<'a> {
     rest: &'a str,
     bindings: &'a [(&'a str, i64)],
+    decimals: bool,
 }
 
 impl Parser<'_> {
@@ -114,18 +139,31 @@ impl Parser<'_> {
                 .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
                 .next()?;
             if !token.is_empty() && self.take(token) {
-                match token {
-                    "true" => Scalar::Bool(true),
-                    "false" => Scalar::Bool(false),
-                    _ => Scalar::Int(
-                        self.bindings
-                            .iter()
-                            .find_map(|&(name, v)| (name == token).then_some(v))
-                            .or_else(|| integer(token))?,
-                    ),
+                if self.decimals && self.rest.starts_with('.') && integer(token).is_some() {
+                    let digits = self.rest[1..].bytes().take_while(u8::is_ascii_digit).count();
+                    if digits == 0 {
+                        return None;
+                    }
+                    let (fraction, rest) = self.rest.split_at(1 + digits);
+                    self.rest = rest;
+                    Scalar::decimal(decimal_literal(&format!("{token}{fraction}"))?)?
+                } else {
+                    match token {
+                        "true" => Scalar::Bool(true),
+                        "false" => Scalar::Bool(false),
+                        _ => Scalar::Int(
+                            self.bindings
+                                .iter()
+                                .find_map(|&(name, v)| (name == token).then_some(v))
+                                .or_else(|| integer(token))?,
+                        ),
+                    }
                 }
             } else if self.take("-") {
-                Scalar::Int(-self.value(7, depth + 1)?.number()?)
+                match self.value(7, depth + 1)? {
+                    Scalar::Decimal(n) => Scalar::Decimal(-n),
+                    v => Scalar::Int(-v.number()?),
+                }
             } else {
                 return None;
             }
@@ -160,6 +198,17 @@ impl Parser<'_> {
                     return None;
                 };
                 left = Scalar::Bool(if op == "&&" { x && y } else { x || y });
+                continue;
+            }
+            if matches!(left, Scalar::Decimal(_)) || matches!(right, Scalar::Decimal(_)) {
+                let (x, y) = (left.real()?, right.real()?);
+                left = Scalar::decimal(match op {
+                    "+" => x + y,
+                    "-" => x - y,
+                    "*" => x * y,
+                    "/" if y != 0.0 => x / y,
+                    _ => return None,
+                })?;
                 continue;
             }
             let (x, y) = (left.number()?, right.number()?);
@@ -206,10 +255,16 @@ fn integer(s: &str) -> Option<i64> {
 }
 
 fn eval(s: &str, bindings: &[(&str, i64)]) -> Option<Scalar> {
+    parse(s, bindings, false)
+}
+
+// Only example calculations opt in to decimal literals. The integer
+// evaluator still owns array indices, predicates and helper arguments.
+fn parse(s: &str, bindings: &[(&str, i64)], decimals: bool) -> Option<Scalar> {
     if s.len() > 192 || s.contains("++") || s.contains("--") {
         return None;
     }
-    let mut parser = Parser { rest: s, bindings };
+    let mut parser = Parser { rest: s, bindings, decimals };
     let x = parser.value(0, 0)?;
     parser.rest.trim().is_empty().then_some(x)
 }
@@ -218,7 +273,7 @@ fn eval(s: &str, bindings: &[(&str, i64)]) -> Option<Scalar> {
 // Preserve the quotes to distinguish a string from a boolean or number.
 fn example_label(expr: &str, bindings: &[(&str, i64)]) -> Option<String> {
     if !expr.contains(['\'', '"']) {
-        return eval(expr, bindings).map(Scalar::label);
+        return parse(expr, bindings, true).map(Scalar::label);
     }
     fn label(s: &str) -> Option<&str> {
         let s = s.trim();
@@ -254,12 +309,12 @@ fn identifier(s: &str) -> bool {
 const MAX_PARAMS: usize = 3;
 
 // Only a full JS/TS function with one to three numeric parameters and one
-// return statement. Only integer results, booleans and whitelisted Math operations.
-fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
-    declaration(source, false)
+// return statement. Only bounded numeric expressions, booleans and whitelisted Math operations.
+pub(super) fn function(source: &Value) -> Option<(&str, Vec<&str>, &str)> {
+    declaration(source, "number")
 }
 
-fn declaration(source: &Value, array: bool) -> Option<(&str, Vec<&str>, &str)> {
+pub(super) fn declaration<'a>(source: &'a Value, param_type: &str) -> Option<(&'a str, Vec<&'a str>, &'a str)> {
     let path = source["file"]["path"].as_str()?;
     let ts = path.ends_with(".ts");
     if !ts && !path.ends_with(".js") {
@@ -279,7 +334,7 @@ fn declaration(source: &Value, array: bool) -> Option<(&str, Vec<&str>, &str)> {
     let mut names = Vec::new();
     for param in params.split(',') {
         let param = match param.split_once(':') {
-            Some((param, ty)) if ts && ty.trim() == if array { "number[]" } else { "number" } => {
+            Some((param, ty)) if ts && ty.trim() == param_type => {
                 param.trim()
             }
             Some(_) => return None,
@@ -299,7 +354,7 @@ fn declaration(source: &Value, array: bool) -> Option<(&str, Vec<&str>, &str)> {
     let (annotation, body) = body.split_once('{')?;
     if !annotation.trim().is_empty() {
         let ty = annotation.trim().strip_prefix(':')?.trim();
-        if !ts || !(matches!(ty, "number" | "boolean") || array && ty == "number[]") {
+        if !ts || !(matches!(ty, "number" | "boolean") || ty == param_type) {
             return None;
         }
     }
@@ -318,6 +373,113 @@ fn declaration(source: &Value, array: bool) -> Option<(&str, Vec<&str>, &str)> {
     }
     let body = body.trim();
     Some((name, names, body.strip_suffix(';').unwrap_or(body)))
+}
+
+// Single-argument string transforms. Preserving spaces and quotes matters
+// more than coverage. Non-ASCII values, locale rules and JS escapes are
+// outside this evaluator. Never execute text from a source or a reply.
+fn relative_index(offset: i64, size: usize) -> usize {
+    if offset < 0 { size.saturating_sub(offset.unsigned_abs() as usize) }
+    else { size.min(offset as usize) }
+}
+
+fn transform(mut value: String, arg: &str, expression: &str) -> Option<String> {
+    let mut ops = expression.strip_prefix(arg)?.trim();
+    if !value.is_ascii() || value.bytes().any(|b| b.is_ascii_control()) {
+        return None;
+    }
+    for _ in 0..4 {
+        if ops.is_empty() {
+            return Some(value);
+        }
+        if let Some(slice) = ops.strip_prefix(".slice(") {
+            let (args, rest) = slice.split_once(')')?;
+            let args = arguments(args)?;
+            let start = relative_index(*args.first()?, value.len());
+            let end = match args.as_slice() {
+                [_] => value.len(),
+                [_, n] => relative_index(*n, value.len()).max(start),
+                _ => return None,
+            };
+            value = value[start..end].to_owned();
+            ops = rest.trim();
+            continue;
+        }
+        let (op, rest) = ops.strip_prefix('.')?.split_once("()")?;
+        value = match op {
+            "trim" => value.trim().to_owned(),
+            "trimStart" => value.trim_start().to_owned(),
+            "trimEnd" => value.trim_end().to_owned(),
+            "toUpperCase" => value.to_ascii_uppercase(),
+            "toLowerCase" => value.to_ascii_lowercase(),
+            _ => return None,
+        };
+        ops = rest.trim();
+    }
+    ops.is_empty().then_some(value)
+}
+
+fn literal_inputs(evidence: &Value) -> Option<(usize, Value)> {
+    let [id] = evidence["guide"]["named_code"].as_array()?.as_slice() else { return None };
+    let i = usize::try_from(id.as_u64()?.checked_sub(1)?).ok()?;
+    let src = evidence["sources"].get(i)?;
+    if src["kind"] != "git" || src["cite"] != *id {
+        return None;
+    }
+    let (name, args, body) = declaration(src, "string")?;
+    let [arg] = args.as_slice() else { return None };
+    let q = evidence["question"].as_str()?;
+    if q.contains(['\\', '[', ']']) || !q.contains(name) || q.matches('"').count() % 2 != 0 {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for input in q.split('"').skip(1).step_by(2) {
+        if input.len() > 96 || rows.len() == 6 {
+            return None;
+        }
+        let result = transform(input.to_owned(), arg, body)?;
+        rows.push(json!({"input":input,"result":result}));
+    }
+    (!rows.is_empty()).then_some((i, Value::Array(rows)))
+}
+
+pub(super) fn add_literals(evidence: &mut Value) {
+    if let Some((index, rows)) = literal_inputs(evidence) {
+        evidence["sources"][index]["literal_cases"] = rows;
+    }
+}
+
+fn literal_assertions(source: &Value, claim: &str, replacement: Option<&str>) -> Option<bool> {
+    let rows = source["literal_cases"].as_array()?;
+    let (_, args, _) = declaration(source, "string")?;
+    let [arg] = args.as_slice() else { return None };
+    // A chain can show intermediate steps or compare before and after.
+    // Only check standalone input/output pairs in their own field.
+    let arrow =
+        |part: &str| matches!(part.trim(), "→" | "->" | "returns" | "devuelve" | "gives" | "da" | "=");
+    let parts: Vec<_> = claim.split('`').collect();
+    for p in parts.windows(5).step_by(2) {
+        if !arrow(p[2]) || arrow(p[0]) || arrow(p[4]) {
+            continue;
+        }
+        let Ok(input) = serde_json::from_str::<String>(p[1]) else { continue };
+        // A quoted input and a single bare inline word after the arrow
+        // still assert a result. Compare literally, without stripping spaces.
+        let result = match serde_json::from_str::<String>(p[3]) {
+            Ok(value) => value,
+            Err(_) if !p[3].is_empty() && p[3].bytes().all(|c| c.is_ascii_alphanumeric()) => p[3].to_owned(),
+            Err(_) => continue,
+        };
+        let Some(row) = rows.iter().find(|r| r["input"] == input) else { continue };
+        let expected = match replacement {
+            Some(expr) => transform(input, arg, expr)?,
+            None => row["result"].as_str()?.to_owned(),
+        };
+        if result != expected {
+            return Some(false);
+        }
+    }
+    None
 }
 
 fn arguments(input: &str) -> Option<Vec<i64>> {
@@ -433,10 +595,19 @@ fn series(q: &str, name: &str) -> Option<Vec<i64>> {
         start -= 1;
     }
     let prefix = q[..start].trim_end();
-    let marker = prefix.split_whitespace().next_back()?.to_ascii_lowercase();
+    let mut previous = prefix.split_whitespace().rev();
+    let mut marker = previous.next()?.to_ascii_lowercase();
+    if matches!(marker.as_str(), "are" | "son") {
+        marker = previous.next()?.to_lowercase();
+        if !matches!(marker.as_str(), "values" | "valores" | "inputs" | "entradas"
+            | "índices" | "indices" | "indexes" | "positions" | "posiciones") {
+            return None;
+        }
+    }
     if !matches!(
         marker.as_str(),
-        "para"
+        "índices" | "indices" | "indexes" | "positions" | "posiciones"
+            | "para"
             | "con"
             | "for"
             | "at"
@@ -452,7 +623,9 @@ fn series(q: &str, name: &str) -> Option<Vec<i64>> {
             | "entradas"
             | "de"
             | "of"
-    ) {
+    ) && !prefix.to_lowercase().ends_with(" a los")
+        && !(marker == "a" && prefix.split_whitespace().rev().nth(1) == Some(name))
+    {
         return None;
     }
     let end = q.rfind(numeric)? + 1;
@@ -484,6 +657,35 @@ fn series(q: &str, name: &str) -> Option<Vec<i64>> {
         rest = joined.unwrap_or(rest);
     }
     (items.len() >= 2).then_some(items)
+}
+
+// The caller of a helper may be named once per input. Accept only
+// an uninterrupted list of bare, literal calls to that same declaration.
+fn repeated_calls(q: &str, name: &str, arity: usize) -> Option<Vec<Vec<i64>>> {
+    let outside = |s: &str| {
+        s.chars().any(|c| c.is_ascii_digit() || matches!(c, '(' | ')' | '[' | ']' | '%' | '+' | '*' | '/' | '='))
+    };
+    let marker = format!("{name}(");
+    let mut previous = 0;
+    let mut rows = Vec::new();
+    for (i, _) in q.match_indices(&marker) {
+        let separator = q.get(previous..i)?.trim().trim_matches('`').trim();
+        if previous != 0 && !matches!(separator, "," | "and" | "y" | ", and" | ", y") {
+            return None;
+        }
+        let (values, tail) = q[i + marker.len()..].split_once(')')?;
+        let inputs = arguments(values)?;
+        if inputs.len() != arity || rows.len() == 6 || !standalone_call(&q[..i], tail) {
+            return None;
+        }
+        if previous == 0 && (outside(separator) || separator.ends_with('-')) {
+            return None;
+        }
+        rows.push(inputs);
+        previous = q.len() - tail.len();
+    }
+    let suffix = q[previous..].trim_start_matches('`').trim_start();
+    (rows.len() >= 2 && !outside(suffix) && !suffix.starts_with('-')).then_some(rows)
 }
 
 // Bind positional tuples only as a complete list, without other numeric
@@ -532,6 +734,22 @@ fn input_rows(q: &str, name: &str, arity: usize) -> Option<Vec<Vec<i64>>> {
     }
 }
 
+// When the question names both ends of a call, the same list can describe
+// either declaration only if the caller passes every parameter unchanged.
+// An edge by itself is not proof: check the declarations and the call site.
+fn shared_inputs<'a>(evidence: &'a Value, a: &str, b: &str) -> Option<&'a str> {
+    let (root, target) = super::contracts::named_call(evidence)?;
+    let (caller, params, body) = function(root)?;
+    let (helper, arguments, _) = function(target)?;
+    if !((caller == a && helper == b) || (caller == b && helper == a))
+        || arguments.len() != params.len() || params.contains(&helper)
+    {
+        return None;
+    }
+    let (_, args, _) = helper_call(body, helper)?;
+    args.iter().map(|arg| arg.trim()).eq(params).then_some(caller)
+}
+
 // Bind the list to a declaration before checking whether we can evaluate it.
 // A failed evaluation of the caller never makes its inputs the callee's.
 pub(super) fn add_series(evidence: &mut Value) {
@@ -563,10 +781,14 @@ pub(super) fn add_series(evidence: &mut Value) {
         .iter()
         .copied()
         .filter(|name| named(if before.is_empty() { q } else { prefix }, name));
-    let Some(name) = subjects.next() else { return };
-    if subjects.next().is_some() || !unique(name) {
-        return;
-    }
+    let (name, shared) = match (subjects.next(), subjects.next(), subjects.next()) {
+        (Some(name), None, _) if unique(name) => (name, false),
+        (Some(a), Some(b), None) if unique(a) && unique(b) => {
+            let Some(name) = shared_inputs(evidence, a, b) else { return };
+            (name, true)
+        }
+        _ => return,
+    };
     let Some((index, (_, params, body))) = src
         .iter()
         .enumerate()
@@ -576,7 +798,8 @@ pub(super) fn add_series(evidence: &mut Value) {
     else {
         return;
     };
-    let Some(rows) = input_rows(q, name, params.len()) else {
+    let Some(rows) = input_rows(q, name, params.len())
+        .or_else(|| repeated_calls(q, name, params.len())) else {
         return;
     };
     let labels = |params: &[&str], body: &str, name: &str, rows: &[Vec<i64>]| {
@@ -588,9 +811,11 @@ pub(super) fn add_series(evidence: &mut Value) {
             })
             .collect::<Option<Vec<_>>>()
     };
-    if let Some(values) = labels(&params, body, name, &rows) {
-        evidence["sources"][index]["input_series"] = json!(values);
-        return;
+    if !shared {
+        if let Some(values) = labels(&params, body, name, &rows) {
+            evidence["sources"][index]["input_series"] = json!(values);
+            return;
+        }
     }
     // A single resolved edge supplies the only permitted helper. Parse the
     // enclosing expression too, so min/max, rounding and offsets cannot
@@ -630,8 +855,15 @@ pub(super) fn add_series(evidence: &mut Value) {
             row["result"] = json!(value.label());
         }
     }
-    evidence["sources"][index]["input_series"] = json!(caller);
-    evidence["sources"][target]["input_series"] = json!(values);
+    if shared {
+        // We know both results but not which declaration the user intends
+        // to edit. Keep them out of source fields that choose the answer
+        // contract. A shared input never authorizes a change to the caller.
+        evidence["guide"]["current_calls"] = json!([values, caller]);
+    } else {
+        evidence["sources"][index]["input_series"] = json!(caller);
+        evidence["sources"][target]["input_series"] = json!(values);
+    }
 }
 
 // Only unconditional calls can provide a trace for every input. Both the
@@ -674,12 +906,82 @@ fn helper_call<'a>(expr: &'a str, name: &str) -> Option<(&'a str, Vec<&'a str>, 
     None
 }
 
-// For an unlabelled answer about two named functions, require a single
+// A bare FIX that reproduces a checked arithmetic expression is not an
+// edit. Explanations, multiple snippets, signature changes and ambiguous
+// tokens are outside this check. Never interpret a proposed function.
+pub(super) fn repeats_return(source: &Value, fix: &str) -> Option<bool> {
+    let snippet = fix.trim().trim_end_matches('.').trim().strip_prefix('`')?.strip_suffix('`')?.trim();
+    if snippet.contains(['`', '\n', '\r']) {
+        return None;
+    }
+    let (_, _, old) = function(source)?;
+    let new = if let Some(expr) = snippet.strip_prefix("return ") {
+        expr.trim().strip_suffix(';').unwrap_or(expr).trim()
+    } else {
+        let (header, _) = source["text"].as_str()?.split_once('{')?;
+        let (replacement, body) = snippet.split_once('{')?;
+        if header.trim() != replacement.trim() {
+            return None;
+        }
+        body.strip_suffix('}')?.trim().strip_prefix("return ")?.trim_end_matches(';').trim()
+    };
+    fn tokens(s: &str) -> Option<Vec<&str>> {
+        let mut rest = s.trim();
+        let mut out = Vec::new();
+        while !rest.is_empty() {
+            if ["++", "--", "**", "/*", "//"].iter().any(|op| rest.starts_with(op)) {
+                return None;
+            }
+            let n = if rest.starts_with(['+', '-', '*', '/', '%', '(', ')', ',']) {
+                1
+            } else {
+                rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count()
+            };
+            if n == 0 { return None; }
+            out.push(&rest[..n]);
+            rest = rest[n..].trim_start();
+        }
+        Some(out)
+    }
+    Some(tokens(old)? == tokens(new)?)
+}
+
+// Bind explicit helper invocations in a current calculation to the
+// caller on that same clause. A total alone can hide a wrong explanation.
+pub(super) fn wrong_helper_calls(source: &Value, def: &Value, text: &str) -> bool {
+    let (Some((caller, _, _)), Some((helper, _, _))) = (function(source), function(def)) else {
+        return false;
+    };
+    let (Some(actual), Some(inner)) = (source["input_series"].as_array(), def["input_series"].as_array()) else {
+        return false;
+    };
+    let observed = text.split("return ").next().unwrap_or_default();
+    for clause in observed.split([';', '\n']).flat_map(|line| line.split(". ")) {
+        let calls = |name: &str| clause.match_indices(&format!("{name}(")).filter_map(|(i, _)| {
+            if clause[..i].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.')) {return None;}
+            let nums = clause[i + name.len() + 1..].split_once(')')?.0;
+            Some(call_label(name, &arguments(nums)?))
+        }).collect::<Vec<_>>();
+        let roots = calls(caller);
+        let nested = calls(helper);
+        if let ([root], [call]) = (roots.as_slice(), nested.as_slice()) {
+            if let Some((_, expected)) = actual.iter().zip(inner).find(|(r, _)| r["call"] == *root) {
+                if expected["call"] != *call { return true; }
+            }
+        }
+    }
+    false
+}
+
+// For a change involving a helper function, require a single
 // quoted change to the caller. Reuse the same bounded evaluator on a copy
 // without old traces. A different signature or unsupported operation fails
 // closed. Generated text never becomes a source of current behaviour.
-pub(super) fn helper_change(evidence: &Value, root: usize, helper: usize, text: &str) -> Option<Value> {
-    let source = evidence["sources"].get(root)?;
+pub(super) fn helper_change(
+    evidence: &Value, source: &Value, def: &Value, text: &str, assertions: Option<&str>,
+) -> Option<Value> {
+    let root = usize::try_from(source["cite"].as_u64()?.checked_sub(1)?).ok()?;
+    let helper = usize::try_from(def["cite"].as_u64()?.checked_sub(1)?).ok()?;
     let (name, params, old) = function(source)?;
     let mut snippets = text.split('`').skip(1).step_by(2)
         .map(str::trim).filter(|s| s.contains("return "));
@@ -697,6 +999,26 @@ pub(super) fn helper_change(evidence: &Value, root: usize, helper: usize, text: 
     changed["sources"][root]["text"] = json!(declaration);
     let (target, args, new) = function(&changed["sources"][root])?;
     if target != name || params != args || old == new { return None; }
+    // A spoken quantity need not have an input_series. Check explicit
+    // assertions in the proposed tests independently. These temporary
+    // rows must never populate a prompt, preview or original trace.
+    if source.get("input_series").is_none() {
+        let inputs = asserted_inputs(source, assertions?)?;
+        if inputs.is_empty() || inputs.len() > 6 { return None; }
+        let mut rows = vec![];
+        for input in inputs {
+            if params.len() != input.len() { return None; }
+            let bindings: Vec<_> = params.iter().copied().zip(input.iter().copied()).collect();
+            let result = verified::scalar(new, &bindings, Some(def))?;
+            rows.push(json!({"call":call_label(name, &input), "result":result}));
+        }
+        let mut proposed = changed["sources"][root].clone();
+        proposed["checked_examples"] = json!(rows);
+        return Some(proposed);
+    }
+    if source["input_series"].as_array()?.is_empty() || def["input_series"].as_array()?.is_empty() {
+        return None;
+    }
     add_series(&mut changed);
     let proposed = &changed["sources"][root];
     if changed["sources"][helper]["input_series"].as_array()?.is_empty()
@@ -758,11 +1080,16 @@ pub(super) fn replay(source: &Value, answer: &str) -> Option<Result<String, supe
         // Only a clearly labelled, affirmative, single result may override
         // display of a trace. Do not equate an expected rule with the fix.
         for line in &fields {
-            let Some((label, claim)) = line.split_once(':') else {
+            let Some((label, mut claim)) = line.split_once(':') else {
                 continue;
             };
             let value = match label.trim().to_lowercase().as_str() {
                 "now" | "current" | "actual" | "hoy" | "before" | "antes" => &now,
+                "fix" | "cambio" | "solución" | "solucion" => {
+                    let Some(results) = proposed_results(claim) else { continue };
+                    claim = results;
+                    &then
+                }
                 "check" | "after" | "después" | "after the fix" | "tras el cambio" | "proposed"
                 | "propuesto" => &then,
                 _ => continue,
@@ -804,8 +1131,24 @@ fn scalar_label(s: &str) -> Option<Scalar> {
     match s.trim() {
         "true" | "verdadero" => Some(Scalar::Bool(true)),
         "false" | "falso" => Some(Scalar::Bool(false)),
+        rhs if rhs.contains('.') && !rhs.ends_with('.') => Scalar::decimal(decimal_literal(rhs)?),
         rhs => integer(rhs).map(Scalar::Int),
     }
+}
+
+// A change description can also quote the old value or a failing test.
+// Check only a result directly attributed to the replacement expression.
+fn proposed_results(claim: &str) -> Option<&str> {
+    let (_, tail) = claim.trim_start().strip_prefix("`return ")?.split_once('`')?;
+    let (lead, rest) = tail.split_once('`')?;
+    let cue = lead.trim_matches(|c: char| c.is_whitespace() || c.is_ascii_punctuation());
+    if !matches!(cue.to_lowercase().as_str(), "" | "result" | "output" | "so" | "thus"
+        | "this gives" | "this yields" | "resultado" | "salida" | "así" | "por tanto"
+        | "entonces" | "esto da" | "se obtiene")
+    {
+        return None;
+    }
+    tail.get(lead.len()..).filter(|_| !rest.trim_end().ends_with('?'))
 }
 
 // Read only affirmative, standalone results. A quoted counterexample,
@@ -887,10 +1230,7 @@ fn contradicts(left: &str, right: &str, refs: &[usize], sources: &[Value]) -> bo
         return false;
     };
     let differs = |v| {
-        matches!(
-            (v, expected),
-            (Scalar::Bool(_), Scalar::Bool(_)) | (Scalar::Int(_), Scalar::Int(_))
-        ) && v != expected
+        matches!(v, Scalar::Bool(_)) == matches!(expected, Scalar::Bool(_)) && v != expected
     };
     if scalar_label(left).is_some() {
         return false;
@@ -1058,6 +1398,18 @@ fn wrong_equations(line: &str) -> Option<bool> {
     }
 }
 
+fn proposed_assertion(change: &str, lhs: &str, rhs: &str, refs: &[usize], sources: &[Value]) -> Option<bool> {
+    let source = refs.iter()
+        .filter_map(|n| sources.get(n.checked_sub(1)?))
+        .find(|s| ["checked_examples", "input_series"].into_iter().any(|key|
+            s[key].as_array().is_some_and(|rows| rows.iter().any(|v| v["call"] == lhs))))?;
+    scalar_label(rhs)?;
+    // Reuse the same checker as the displayed trace. It validates the
+    // original value and the proposed one for the same argument bindings.
+    let result = replay(source, &format!("FIX:{change}\nCHECK: {lhs} = {rhs}"))?;
+    Some(result.is_ok())
+}
+
 pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bool {
     if text.lines().any(|line| wrong_equations(line) == Some(true))
         || wrong_opening_series(text, refs, sources) == Some(true)
@@ -1073,12 +1425,28 @@ pub(super) fn contradiction(text: &str, refs: &[usize], sources: &[Value]) -> bo
     }
     // Explicit current/result labels remain assertions alongside an
     // explanation. Require annotation syntax when reading individual sums.
+    let mut fix = None;
     for line in text.lines() {
         let Some((label, body)) = line.split_once(':') else {
             continue;
         };
+        let label_key = label.trim().to_lowercase();
+        if label_key == "fix" {
+            fix = Some(body);
+        }
+        // An unqualified output following FIX may describe the replacement.
+        // Override the current value only for a cited, checked call whose
+        // new value can be evaluated from the single return expression.
+        if matches!(label_key.as_str(), "resultado" | "output" | "result") {
+            if let (Some(change), Some((lhs, rhs))) = (fix, assertion(body)) {
+                if let Some(matches) = proposed_assertion(change, lhs, rhs, refs, sources) {
+                    if !matches { return true; }
+                    continue;
+                }
+            }
+        }
         if matches!(
-            label.trim().to_lowercase().as_str(),
+            label_key.as_str(),
             "current" | "actual" | "hoy" | "currently" | "resultado" | "output"
         ) && assertion(body).is_some_and(wrong)
         {
@@ -1125,6 +1493,22 @@ fn single_return(fix: &str) -> Option<&str> {
     (snippets.next().is_none() && !expr.contains(['\n', '\r'])).then_some(expr)
 }
 
+// A full function must bind the same parameters as the source. Never
+// extract an arbitrary return from a larger, potentially impure patch.
+fn numeric_patch(source: &Value, fix: &str) -> Option<String> {
+    let snippet = fix.trim().trim_end_matches('.').trim().strip_prefix('`')?.strip_suffix('`')?;
+    if snippet.contains(['`', '\n', '\r', '\u{2028}', '\u{2029}']) {
+        return None;
+    }
+    if let Some(body) = snippet.strip_prefix("return ") {
+        return Some(body.strip_suffix(';')?.trim().to_owned());
+    }
+    let (name, args, _) = function(source)?;
+    let candidate = json!({"text":snippet,"file":source["file"]});
+    let (target, params, body) = function(&candidate)?;
+    (target == name && params == args).then(|| body.to_owned())
+}
+
 fn result_label(raw: &str) -> Option<String> {
     if matches!(raw, "undefined" | "Infinity" | "-Infinity") {
         return Some(raw.to_owned());
@@ -1144,11 +1528,34 @@ pub(super) fn trace_result(row: &Value) -> Option<String> {
     }
 }
 
-// Bind input/output assertions to the actual arguments before comparing
-// values. Never treat a bracketed number as a reference or evaluate prose.
+// Bind a complete proposed function to the original signature. Never
+// call it. Compute both the returned value and the observable input.
+pub(super) fn proposed_array(source: &Value, fix: &str) -> Option<Value> {
+    let rows = source["array_cases"].as_array()?;
+    let (name, args, _) = declaration(source, "number[]")?;
+    let [param] = args.as_slice() else { return None };
+    let snippet = fix.trim().trim_end_matches('.').strip_prefix('`')?.strip_suffix('`')?;
+    let proposed = json!({"file":source["file"], "text":snippet});
+    let body = if let Some(expr) = single_return(fix) {
+        expr
+    } else {
+        let (new_name, params, body) = declaration(&proposed, "number[]")?;
+        if new_name != name || params != args {return None;}
+        body
+    };
+    let mut result = source.clone();
+    for (i, row) in rows.iter().enumerate() {
+        let input: Vec<i64> = serde_json::from_value(row["input"].clone()).ok()?;
+        let (output, after) = collections::evaluate(&input, param, body)?;
+        result["array_cases"][i]["result"] = json!(output);
+        result["array_cases"][i]["input_after"] = json!(after);
+    }
+    Some(result)
+}
+
 fn array_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Option<bool> {
     let rows = source["array_cases"].as_array()?;
-    let (_, args, _) = declaration(source, true)?;
+    let (_, args, _) = declaration(source, "number[]")?;
     let mut matched = vec![false; rows.len()];
     for line in claim.lines() {
         let mut line = line.trim().trim_start_matches("- ").trim_start();
@@ -1191,13 +1598,109 @@ pub(super) fn example_input(source: &Value, raw: &str) -> Option<Vec<i64>> {
         return Some(vec![n]);
     }
     let (name, args, _) = function(source)?;
+    if let ([param], Some((label, value))) = (args.as_slice(), raw.split_once(':')) {
+        if label.trim() == *param {
+            return Some(vec![integer(value)?]);
+        }
+    }
     let inputs = arguments(raw.trim().strip_prefix(name)?.trim_start()
         .strip_prefix('(')?.strip_suffix(')')?)?;
     (inputs.len() == args.len()).then_some(inputs)
 }
 
-// An explicit input/result pair is checkable independently of the order
-// or presence of other examples. Leave unknown inputs and prose alone.
+/// Only an unambiguous list of scalar pairs claims to enumerate the
+/// examples. Leave prose, expressions and partially parsed lists alone.
+fn asserted_inputs(source: &Value, claim: &str) -> Option<Vec<Vec<i64>>> {
+    claim
+        .split([',', ';', '\n'])
+        .map(|pair| {
+            let (input, rest) = pair.trim().strip_prefix('`')?.split_once('`')?;
+            let rest = rest.trim_start();
+            let value = rest.strip_prefix('→').or_else(|| rest.strip_prefix("->"))?;
+            let quoted = value.trim().trim_end_matches('.').strip_prefix('`')?.strip_suffix('`')?;
+            scalar_label(quoted)?;
+            example_input(source, input)
+        })
+        .collect()
+}
+
+// Only infer a missing label when the full ordered list can be checked
+// against the quoted replacement. No free text, guesses or extra inputs.
+pub(super) fn verified_examples(source: &Value, fix: &str, examples: &str) -> bool {
+    let Some(calls) = source["input_series"].as_array() else { return false };
+    let Some(inputs) = asserted_inputs(source, examples) else { return false };
+    !calls.is_empty() && calls.len() == inputs.len()
+        && calls.iter().zip(inputs).all(|(call, input)| {
+            call["call"].as_str().and_then(|s| example_input(source, s)).as_ref() == Some(&input)
+        })
+        && check_list(source, examples, Some(fix)) == Some(true)
+}
+
+pub(super) fn covers_inputs(source: &Value, claim: &str) -> Option<bool> {
+    let calls = source["input_series"].as_array().filter(|rows| rows.len() > 1)?;
+    let inputs = asserted_inputs(source, claim)?;
+    for row in calls {
+        let input = example_input(source, row["call"].as_str()?)?;
+        if !inputs.contains(&input) {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+// Strict ranges exclude their endpoints. Only compare explicit scalar
+// outputs of the replacement, not arguments or values in the old trace.
+pub(super) fn outside_strict_interval(rule: &str, check: &str) -> bool {
+    let rule = rule.to_lowercase().replace('`', "");
+    let Some((head, tail)) = ["strictly between ", "estrictamente entre "].iter()
+        .find_map(|s| rule.split_once(s)) else {return false;};
+    let subject = head.rsplit(['.', ';', '\n']).next().unwrap_or_default();
+    if subject.split_whitespace().any(|w| matches!(w, "not" | "no" | "never" | "nunca"
+        | "input" | "inputs" | "argument" | "arguments" | "parameter" | "parameters"
+        | "entrada" | "entradas" | "argumento" | "argumentos" | "parámetro" | "parámetros")) {
+        return false;
+    }
+    let mut parts = tail.split_whitespace();
+    let Some(low) = parts.next().and_then(decimal_literal) else {return false;};
+    if !matches!(parts.next(), Some("and" | "y")) {return false;}
+    let Some(high) = parts.next().and_then(|v| decimal_literal(v.trim_end_matches(['.',',',';']))) else {return false;};
+    if low >= high {return false;}
+    let pieces: Vec<_> = check.split('`').collect();
+    pieces.windows(5).step_by(2).any(|row| matches!(row[2].trim(),"→"|"->")
+        && decimal_literal(row[3]).is_some_and(|v| v <= low || v >= high))
+}
+
+fn decimal_literal(s: &str) -> Option<f64> {
+    let token = s.trim();
+    let unsigned = token.strip_prefix('-').unwrap_or(token);
+    let whole = unsigned.split_once('.').map_or(unsigned, |(left, _)| left);
+    integer(whole)?;
+    if token.len() > 16 || !unsigned.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
+        return None;
+    }
+    let n: f64 = token.parse().ok()?;
+    (n.is_finite() && n.abs() <= SAFE as f64).then_some(n)
+}
+
+// JS numbers are binary64. Only compare an exact assertion on one
+// literal scaling operation, never infer a rounding or display policy.
+pub(super) fn scale(expr: &str, param: &str, value: f64) -> Option<f64> {
+    let eval_atom = |term: &str| {
+        if term.trim() == param { Some(value) } else { decimal_literal(term) }
+    };
+    let (a, b, divide) = if let Some((a, b)) = expr.split_once('/') {
+        (a, b, true)
+    } else {
+        let (a, b) = expr.split_once('*')?;
+        (a, b, false)
+    };
+    if (a.trim() == param) == (b.trim() == param) { return None; }
+    let (a, b) = (eval_atom(a)?, eval_atom(b)?);
+    let result = if divide { a / b } else { a * b };
+    (result.is_finite() && result.abs() <= SAFE as f64
+        && !(result == 0.0 && result.is_sign_negative())).then_some(result)
+}
+
 fn scalar_assertions(source: &Value, claim: &str, expression: Option<&str>) -> Option<bool> {
     let rows = source["input_series"].as_array().or_else(|| source["checked_examples"].as_array())?;
     let (_, params, _) = function(source)?;
@@ -1208,7 +1711,10 @@ fn scalar_assertions(source: &Value, claim: &str, expression: Option<&str>) -> O
             continue;
         }
         let prefix = pair[0].trim_end_matches([' ', '\t']);
-        if !prefix.is_empty() && !prefix.ends_with([',', ';', ':', '\n', '/']) {
+        if !prefix.is_empty() && !prefix.ends_with([',', ';', ':', '\n', '/'])
+            && !matches!(prefix.trim(), "and" | "y" | ", and" | ", y")
+            && !(prefix.ends_with("].") && prefix.contains("[cite "))
+        {
             continue;
         }
         let rest = pair[4].trim_start();
@@ -1223,10 +1729,19 @@ fn scalar_assertions(source: &Value, claim: &str, expression: Option<&str>) -> O
             if example_input(source, row["call"].as_str()?)? != input { continue; }
             let expected = if let Some(expr) = expression {
                 let bindings: Vec<_> = params.iter().copied().zip(input.iter().copied()).collect();
-                eval(expr, &bindings)
+                parse(expr, &bindings, true)
             } else {
                 scalar_label(row["result"].as_str()?)
             };
+            if let (None, Some(expr), [param], [arg], Scalar::Int(asserted)) =
+                (expected, expression, params.as_slice(), input.as_slice(), result)
+            {
+                if expr.contains('.') && scale(expr, param, *arg as f64)
+                    .is_some_and(|value| value != asserted as f64)
+                {
+                    return Some(false);
+                }
+            }
             let Some(expected) = expected else { continue; };
             if expected != result { return Some(false); }
             matched[i] = true;
@@ -1237,8 +1752,9 @@ fn scalar_assertions(source: &Value, claim: &str, expression: Option<&str>) -> O
 
 // Check explicit pairs first, then a complete list of quoted results.
 pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> Option<bool> {
+    let formula = change.filter(|fix| fix.contains("function ")).and_then(|fix| numeric_patch(source, fix));
     let replacement = match change {
-        Some(fix) => Some(single_return(fix).or_else(|| {
+        Some(fix) => Some(formula.as_deref().or_else(|| single_return(fix)).or_else(|| {
             // A single quoted array expression is also unambiguous. The
             // bounded evaluator must consume its entire contents.
             let (_, rest) = fix.split_once('`')?;
@@ -1247,7 +1763,8 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
         })?),
         None => None,
     };
-    if let Some(result) = scalar_assertions(source, claim, replacement)
+    if let Some(result) = literal_assertions(source, claim, replacement)
+        .or_else(|| scalar_assertions(source, claim, replacement))
         .or_else(|| array_assertions(source, claim, replacement)) {
         return Some(result);
     }
@@ -1279,7 +1796,7 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
         let value = match replacement {
             None => trace_result(row)?,
             Some(expr) if row["input"].is_array() => {
-                let (_, params, _) = declaration(source, true)?;
+                let (_, params, _) = declaration(source, "number[]")?;
                 let xs: Vec<i64> = serde_json::from_value(row["input"].clone()).ok()?;
                 collections::evaluate(&xs, params.first()?, expr)?.0
             }
@@ -1296,7 +1813,7 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
                     return None;
                 }
                 let bindings: Vec<_> = params.into_iter().zip(args).collect();
-                eval(expr, &bindings)?.label()
+                parse(expr, &bindings, true)?.label()
             }
         };
         expected.push(value);
@@ -1307,6 +1824,61 @@ pub(super) fn check_list(source: &Value, claim: &str, change: Option<&str>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decimal_examples_respect_js_precedence_and_do_not_guess_rounding() {
+        let value = |s| example_label(s, &[("n", 11)]);
+        for (expr, result) in [
+            ("n * 0.25 - 1", "1.75"),
+            ("-0.5 * (n + 4)", "-7.5"),
+            ("Math.floor(n/3) * 1.5", "4.5"),
+            ("0.75 + 3.5 / 2", "2.5"),
+            ("(n - 3) * 0.125", "1"),
+        ] {
+            assert_eq!(value(expr).as_deref(), Some(result), "{expr}");
+        }
+        for expr in [
+            "1.2e4", "n * 00.4", "n.3", "n*1.25; other()", "n * 0.3.2",
+            "0.1+0.2", "0.5/0", "0.25 * -1 * 0", "2.5 * 9007199254740991",
+        ] {
+            assert!(value(expr).is_none(), "{expr}");
+        }
+        assert_eq!(scalar_label("3.50"), scalar_label("3.5"));
+        assert_eq!(scalar_label("3.0"), scalar_label("3"));
+        assert_ne!(scalar_label("0.75"), scalar_label("75"));
+    }
+
+    #[test]
+    fn repairing_a_trace_requires_a_complete_independently_verified_patch() {
+        let mut data = json!({"question":"Correct exposure for 3 and 7 steps.",
+            "sources":[{"kind":"git","cite":1,"file":{"path":"camera.ts"},
+                "text":"function exposure(n:number){return n*0.5-1;}"}]});
+        add_series(&mut data);
+        let src = &data["sources"][0];
+        let now = "`n: 3` → `1.5` [cite 1]. `n: 7` → `3.5` [cite 1].";
+        let fix = "`return (n-1)*0.5;`";
+        let tests = "`3` → `1.0`, `7` → `3.00`.";
+        let replay = |a: &str, b: &str, c: &str| corrected_trace(src, a, b, c);
+        assert_eq!(check_list(src, now, None), Some(false));
+        let result = replay(now, fix, tests).unwrap();
+        assert!(result.contains("`exposure(3)` → `0.5`") && result.contains("`exposure(7)` → `2.5`"));
+        assert!(result.contains("[cite 1]"));
+        let full = "`function exposure(n:number){return (n-1)*0.5;}`";
+        assert!(replay(now, full, tests).is_some());
+        assert_eq!(check_list(src, tests, Some(full)), Some(true));
+        assert_eq!(check_list(src, &tests.replace("3.00", "3.25"), Some(full)), Some(false));
+        for bad in [now.replace("n:", "k:"), now.replace("cite 1", "cite 2"),
+            now.replace("n: 7", "n: 3"), format!("{now} An additional claim.")] {
+            assert!(replay(&bad, fix, tests).is_none(), "{bad}");
+        }
+        for bad in ["`return n*0.5;`", "`return mutate(n);`", "`return n; log(n);`",
+            "`function different(n:number){return (n-1)*0.5;}`"] {
+            assert!(replay(now, bad, tests).is_none(), "{bad}");
+        }
+        for bad in ["`3` → `1`", "`3` → `1`, `7` → `4`", "`7` → `3`, `3` → `1`"] {
+            assert!(replay(now, fix, bad).is_none(), "{bad}");
+        }
+    }
     #[test]
     fn conditional_labels_cannot_call_functions_or_add_markup() {
         let q = "k>1 ? 'true' : '0'";
@@ -1364,6 +1936,14 @@ mod tests {
         ] {
             assert_eq!(replay(&source, bad), None, "{bad}");
         }
+        for cue in ["Result:", "Por tanto", "This yields"] {
+            let answer = format!("FIX: `return t*2;` {cue} `fee(3)` → `7`.");
+            assert_eq!(replay(&source, &answer), Some(Err(super::super::Rejection::Calculation)));
+        }
+        for cue in ["Previous value", "No debe dar", "Avoid the failing case"] {
+            let answer = format!("FIX: `return t*2;` {cue} `fee(3)` → `7`.");
+            assert!(replay(&source, &answer).unwrap().is_ok());
+        }
         assert_eq!(
             replay(
                 &source,
@@ -1389,6 +1969,15 @@ mod tests {
             [2, 5, 7]
         );
         for q in [
+            "load at positions 2, 5 and 7",
+            "Usa load para los índices 2, 5 y 7",
+            "Muestra load a los 2, 5 y 7 minutos",
+        ] {
+            assert_eq!(series(q, "load").unwrap(), [2, 5, 7], "{q}");
+        }
+        for q in [
+            "load a los 2 minutos y 7 segundos",
+            "load para los índices 2.5 y 3.5",
             "load of 1,25",
             "load at 10:30",
             "load with [3, 5]",
@@ -1416,6 +2005,72 @@ mod tests {
         let mut ambiguous = json!({"question":q,"sources":[src,src]});
         add_series(&mut ambiguous);
         assert!(ambiguous["sources"][0].get("input_series").is_none());
+    }
+
+    #[test]
+    fn shared_inputs_require_a_unique_call_with_unchanged_arguments() {
+        let run = |question: &str, body: &str, calls: Value| {
+            let mut e = json!({"question":question,"guide":{"check_calls":calls,"named_code":[1,2]},
+                "sources":[
+                    {"kind":"git","cite":1,"file":{"path":"base.ts"},"text":"function base(u:number){return u*3;}"},
+                    {"kind":"git","cite":2,"file":{"path":"total.ts"},"text":format!("function total(x:number){{return {body};}}")}
+                ]});
+            add_series(&mut e);
+            e
+        };
+        let q = "How does total use base for 7 and 9?";
+        let edge = json!([[2,1]]);
+        for text in [q, "Para 7 y 9, compara base y total."] {
+            let e = run(text, "base( x ) - 2", edge.clone());
+            assert!(e["sources"].as_array().unwrap().iter().all(|s| s.get("input_series").is_none()));
+            assert_eq!(e["guide"]["current_calls"][0][0], json!({"call":"base(7)","result":"21"}));
+            assert_eq!(e["guide"]["current_calls"][1][1], json!({"call":"total(9)","result":"25"}));
+        }
+        for body in ["base(x+1)", "base(4)", "base(x)+base(x)", "x ? base(x) : 1", "obj.base(x)", "base(x)+unknown"] {
+            assert!(run(q, body, edge.clone())["guide"]["current_calls"].is_null(), "{body}");
+        }
+        for invalid in [json!([]), json!([[1,2]]), json!([[2,1],[1,2]]), json!([[2,0]])] {
+            assert!(run(q, "base(x)", invalid)["guide"]["current_calls"].is_null());
+        }
+    }
+
+    #[test]
+    fn explicit_calls_keep_their_own_helper_arguments() {
+        let run = |question: &str| {
+            let mut e = json!({"question":question,"guide":{"check_calls":[[1,2]]},
+                "sources":[
+                    {"kind":"git","cite":1,"file":{"path":"travel.ts"},"text":"function trip(x:number){return miles(x+2);}"},
+                    {"kind":"git","cite":2,"file":{"path":"convert.ts"},"text":"function miles(x:number){return x*5;}"}
+                ]});
+            add_series(&mut e);
+            e
+        };
+        let explicit = run("Compare trip(2) and trip(6).");
+        assert_eq!(explicit["sources"],run("Compare trip for 2 and 6.")["sources"]);
+        assert_eq!(explicit["sources"][0]["input_series"][0]["result"],"20");
+        assert_eq!(explicit["sources"][1]["input_series"][1]["call"],"miles(8)");
+        for q in ["other.trip(1) and trip(4)", "trip(4) + trip(5)", "trip(2) and trip(x)",
+                  "trip(2) and trip(6) plus 4", "trip(2) and trip(6) % cap",
+                  "10 - trip(4) and trip(5)", "trip(1) and trip(2) and miles(4)", "trip(2) and trip(7).total"] {
+            assert!(run(q)["sources"][0]["input_series"].is_null(), "{q}");
+        }
+    }
+
+    #[test]
+    fn check_generic_results_against_a_verifiable_preceding_fix() {
+        let sources = [json!({"kind":"git","cite":1,"file":{"path":"fee.ts"},
+            "text":"function fee(x:number){return x+1;}",
+            "checked_examples":[{"call":"fee(5)","result":"6"}]})];
+        let check = |text: &str| contradiction(text, &[1], &sources);
+        for label in ["Resultado", "Output", "Result"] {
+            let answer = format!("NOW: `fee(5) = 6`\nFIX: `return x+7;`\n{label}: `fee(5) = 12`");
+            assert!(!check(&answer));
+            assert!(check(&answer.replace("12", "13")));
+            assert!(check(&answer.replace("12", "6")));
+            assert!(check(&answer.replace(label, "Actual")));
+        }
+        assert!(check("Resultado: `fee(5) = 12`\nFIX: `return x+7;`"));
+        assert!(check("FIX: use a different fee\nOutput: `fee(5) = 12`"));
     }
 
     #[test]

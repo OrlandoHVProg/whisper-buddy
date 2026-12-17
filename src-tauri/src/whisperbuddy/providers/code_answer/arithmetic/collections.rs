@@ -70,12 +70,20 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
             }
             xs.get(index).map_or_else(|| "undefined".to_string(), ToString::to_string)
         }
-        ".reverse()" => {
-            after.reverse();
-            show(&after)
-        }
-        ".slice().reverse()" | ".toReversed()" => {
-            show(&xs.iter().rev().copied().collect::<Vec<_>>())
+        _ if op.starts_with(".reverse()") || op.starts_with(".slice().reverse()")
+            || op.starts_with(".toReversed()") => {
+            let (method, tail) = op.split_at(op.find('[').unwrap_or(op.len()));
+            let reversed = match method.trim_end() {
+                ".reverse()" => {
+                    after.reverse();
+                    after.clone()
+                }
+                ".slice().reverse()" | ".toReversed()" => xs.iter().rev().copied().collect(),
+                _ => return None,
+            };
+            // Only a single literal index may follow the method. Reuse
+            // the index grammar, including out-of-bounds and empty arrays.
+            calculate(&reversed, tail)?.0
         }
         ".pop()" | ".shift()" if xs.is_empty() => "undefined".to_owned(),
         ".pop()" => after.pop()?.to_string(),
@@ -152,7 +160,7 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
 
 // Only numeric comparators with two distinct bound identifiers are
 // supported. The default JS sort is lexicographic even on numeric inputs.
-fn sorted(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
+pub(super) fn sorted(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
     let (params, rest) = op.strip_prefix(".sort(")?.trim_start().strip_prefix('(')?.split_once(')')?;
     let (a, b) = params.split_once(',')?;
     let (a, b) = (a.trim(), b.trim());
@@ -191,6 +199,13 @@ pub(super) fn evaluate(xs: &[i64], arg: &str, expression: &str) -> Option<(Strin
         return Some((value.map_or_else(|| empty.to_owned(), ToString::to_string), xs.to_vec()));
     }
     let op = expression.strip_prefix(arg)?.trim_start();
+    if let Some(index) = op.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        if let Some(offset) = index.trim().strip_prefix(arg).and_then(|s| s.strip_prefix(".length")) {
+            let n = usize::try_from(integer(offset.trim().strip_prefix('-')?)?).ok()?;
+            let result = xs.len().checked_sub(n).and_then(|i| xs.get(i));
+            return Some((result.map_or_else(|| "undefined".to_string(), ToString::to_string), xs.to_vec()));
+        }
+    }
     if op.starts_with(".sort(") {
         return sorted(xs, op);
     }
@@ -251,7 +266,7 @@ fn compute(evidence: &Value) -> Option<(usize, Value)> {
     if src["kind"] != "git" || src["cite"] != *id {
         return None;
     }
-    let (name, args, body) = declaration(src, true)?;
+    let (name, args, body) = declaration(src, "number[]")?;
     let [arg] = args.as_slice() else { return None };
     let question = evidence["question"].as_str()?;
     let rows = inputs(question, name)?;
@@ -320,6 +335,15 @@ mod tests {
         let xs = [4, -2, 4];
         assert_eq!(calculate(&xs, ".reverse()").unwrap().1, xs);
         assert_eq!(calculate(&[4, 3], ".reverse()").unwrap().1, [3, 4]);
+        for method in [".reverse()", ".slice().reverse()", ".toReversed()"] {
+            let expected = if method == ".reverse()" { vec![9, 8, 2] } else { vec![2, 8, 9] };
+            let op = format!("{method}[2]");
+            assert_eq!(calculate(&[2, 8, 9], &op), Some(("2".into(), expected)));
+            assert_eq!(calculate(&[], &op), Some(("undefined".into(), vec![])));
+            for suffix in ["[index]", "[1][0]", "[0] + 1", ".pop()", "[01]"] {
+                assert!(calculate(&xs, &format!("{method}{suffix}")).is_none());
+            }
+        }
         assert_eq!(
             calculate(&[4, 3], ".slice().reverse()").unwrap(),
             ("[3,4]".into(), vec![4, 3])
