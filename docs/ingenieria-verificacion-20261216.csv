@@ -1,0 +1,9 @@
+n,group,case,lang,topic,revision,length,thinking,cap,http,provider,finish,check,prompt_tokens,answer_tokens,thought_tokens,request_start_ms,headers_ms,first_text_ms,readback_ms,elapsed_ms,sources,semantic,attributed,correct,target,cause
+1,lumen,L04,es,helper,52,brief,LOW,640,200,,STOP,,571,112,,55,816,816,1182.0,1182.0,1,0,0,0,0,content
+2,lumen,L04,es,helper,56,standard,MEDIUM,2560,503,,,,,,,52,11284,,,11299.0,0,0,0,0,0,provider
+3,lumen,L04,es,helper,56,brief,LOW,640,200,,STOP,accepted,649,172,,47,7312,7312,8435.0,8435.0,1,1,1,1,0,late_first
+4,lumen,L07,es,boundary,56,standard,MEDIUM,2560,503,,,,,,,49,2193,,,2213.0,0,0,0,0,0,provider
+5,balance,L07,es,boundary,52,brief,LOW,640,200,,STOP,,462,129,,48,2428,2428,2461.0,2461.0,1,1,1,1,1,ok
+6,balance,L07,es,boundary,56,brief,LOW,640,200,,STOP,accepted,495,92,,52,2960,2965,3004.0,3004.0,1,1,1,1,1,ok
+7,balance,L12,en,test,56,brief,LOW,640,200,,STOP,accepted,292,474,,51,865,866,8156.0,8156.0,1,0,0,0,0,content
+8,balance,L12,en,test,52,brief,LOW,640,503,,,,,,,49,2936,,,2956.0,0,0,0,0,0,provider

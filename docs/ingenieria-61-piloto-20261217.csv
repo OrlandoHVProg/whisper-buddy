@@ -1,0 +1,49 @@
+caso,orden,variante,revision,modo,pasajes_originales,pasajes_comunes,primer_texto_ms,cierre_ms,relectura_ms,http,finishReason,verificador,formula,valores_propuestos,valores_actuales,citas_enlazadas,atribucion,acierto_conjunto,tokens_entrada,tokens_salida,tokens_razonamiento,estado,motivo,sha256_peticion_seca
+K01,1,A,44,Estándar,2,2,8109,8265.0,8270.0,200,STOP,accepted,True,True,True,True,False,False,493,117,836,medida,Los cálculos y el cambio son correctos. Atribuye a la decisión una suma de magnitudes y un total con signo que no constan en ella. Explica en inglés una pregunta en español.,4b8f3906a3edd9bf6f2449896a0ab1c8067c399a7bf0ecf422d7306475d5e691
+K01,2,B,57,Estándar,2,2,8641,8990.0,8994.0,200,STOP,accepted,True,True,True,True,False,False,483,155,1823,medida,"Cálculos y cambio correctos, pero inventa una aprobación previa obligatoria y atribuye esa exigencia a la nota en la salida original. La versión guardada conserva la exigencia.",c771d45f0616f26b308e61e89ef4cf9946534b88d76a8ba8bfa33581dec5ea0d
+K01,3,C,57,Breve,2,2,7248,7490.0,7495.0,200,STOP,accepted,True,True,False,True,False,False,490,112,,medida,"La segunda traza actual es incorrecta. La implementación devuelve 3,08 y no 3,2.",1717b7495c293cdbfe029cbcbc19ac5a7127736080167f038fc9070dc85b2a3c
+K01,4,D,60,Breve,2,2,1005,1866.0,1871.0,200,STOP,accepted,True,True,False,True,False,False,512,132,,medida,Ambas cifras actuales contradicen el código. Los dos valores esperados y la fórmula propuesta sí son correctos.,c4e116f1c6a1043d15fb548b8435b668d03b1a1342a4394d01ea18910ba09d4c
+K02,1,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,f9523e241485eb3146d5b494db9fc1ec9342d31965167b8301002f318a8bfbde
+K02,2,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,d9efb61910c0e9a6421398a16c58e64cfff9502868972818f9920922ae5dbd99
+K02,3,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,381675b1086980861181e8a791ee43cfc6822a6ab68efa96a739b041125ec873
+K02,4,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,a5e6b4e77e43a8b62fa552ce19bbcdd51ed0250e8317646f01e0695a1eb7e73a
+K03,1,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,d5fc3b2212d84a21c660ed8513c3e1f0c3273407fca6e30bae55b93b8e97cf65
+K03,2,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,8572bdfbdb8f51f6c7e81796e0b3ef6c12ea7285f1d6eaa191cc388cb6aff1d3
+K03,3,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,f2bd8c35cb27bf07053b6aab36934afb05afc57e8c5aaf7abfdef997e15e3b3b
+K03,4,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,f2e3b3c7c43c0c0574ea161351588f40b8d8531dbd48f772636bf6fe5b81650c
+K04,1,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,fa4e927106997b3cd120f3288849b1fb1d8033aa75307524ccb69396633b5f8d
+K04,2,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,fa4e927106997b3cd120f3288849b1fb1d8033aa75307524ccb69396633b5f8d
+K04,3,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,90d9daf9d5bb4ea7315074865e4b91c1b9969fc9a686222b4112a72437707c6a
+K04,4,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,92387be3d7f37180052651efda7f0ab3f95410349a9b6dd6336a013e18db8fea
+K05,1,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,85fc55bb2b71695673e2161c3d6a9eea0df5ac4ced0225c240499a345538c7e9
+K05,2,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,5a46b6dab080e424c2861d0f1555b6c36dcb86825a942fa59b503e5510525624
+K05,3,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,f3082140b12daf478904b9f2bc791205ef26c7c97707167ddc512821cdc02cd8
+K05,4,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,64e0052606de564d58e8ab07c5a545ae602f202697a4485236857be2680451f2
+K06,1,B,57,Estándar,1,2,,,,,,,,,,,,,,,,sin envío,,e0c494af473500b293f25f61aa2fc8d29ad38147d79a46ca9e116664d990e4c7
+K06,2,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,7f211a2db3e9e6c0dd36b337671893535d2a59314021d4429ec43e623e3b5680
+K06,3,A,44,Estándar,1,2,,,,,,,,,,,,,,,,sin envío,,50e8449707b69b1d01ee3b317adbdb8121e4909a21b3f4ed152159f310dd2f1c
+K06,4,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,851974fba9377d6c72078a944f2da1224e8002907bedb37fb991eb2b9d621844
+K07,1,C,57,Breve,4,4,,,,,,,,,,,,,,,,sin envío,,b250824bd6c43e9f4625fbf442c479c9a9d1a86811ff75dda6b34ab591d944cc
+K07,2,A,44,Estándar,4,4,,,,,,,,,,,,,,,,sin envío,,bd058c62e0f8402d223aff25c895b1fa9bbb74b069a48e68608affdf28347016
+K07,3,D,60,Breve,4,4,,,,,,,,,,,,,,,,sin envío,,9721afdf86bfa1ebdd969586458875c9094d3abc17b26d6985d53a8bc835cb37
+K07,4,B,57,Estándar,4,4,,,,,,,,,,,,,,,,sin envío,,8eb6c439063535f1c35d5847f7f5ceb56d6ca767a97cf637b553058a1c060b87
+K08,1,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,4ff018e9badd584b95fcb4e09cccd7f9212ad8bef39012e75a4e98caca79c704
+K08,2,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,352264656acd17c98174f5b84692de88ff544e051984b434d7fde3a4c44f151e
+K08,3,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,add0052369b14291fb4fd945df169c7328188a8c1ed775d91389a7898d0e3775
+K08,4,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,a62c0e3d20133cd261751d9c1198378e2713678dae61a6ba05faed3b92ecd349
+K09,1,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,4cc60af91c69963c0efdde14d4d27a005faada1a275e2930d4700dbf37b51585
+K09,2,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,cc6b15c16cdd9a2695a7ae86f8e46ae1cb037c59731b640afe1b186344e41b49
+K09,3,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,2a66670c4a66022bf47a5ccdd11fa60dc890065fa98d7bdd0e5fd47fed0231f2
+K09,4,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,11b184d5e9a215c77ae4bac62f931d76db3afcb79075e2a66d6626196272bdcd
+K10,1,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,9941355b85ef0649529f588cb577bc132c7b494cfc28a22a37acae5c9c7b8625
+K10,2,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,edf7ce7259a66a0279cdf0047fd4fb2b2c568b50e8c34196542055fdafc44fb0
+K10,3,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,ab2aa4a11fbac6a87707e9b8f2edc3f4bba93604c3964ed2dfe21649d35a136e
+K10,4,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,edf7ce7259a66a0279cdf0047fd4fb2b2c568b50e8c34196542055fdafc44fb0
+K11,1,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,3a89de3b227278ddd1123908974f50c28f5597bc7ceca2eeec0488c69773dc2c
+K11,2,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,baa81c784d959a62e7dbd47f735523672360fe26bd85178f4abcd63195542b87
+K11,3,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,0d4dac28e4bcb458f9d51b08344765fb5c132bacff80004f8a2d779a69fb86fb
+K11,4,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,b2ebb6124240894fc3ede869331345eb653e136d160b954da4799f50600b45b0
+K12,1,D,60,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,40a605dd9cb0828b64a981d4aeab89e0dc969e6dbf9a754f001ca981f6cafad8
+K12,2,C,57,Breve,2,2,,,,,,,,,,,,,,,,sin envío,,2fcf0f5cc2235a398af6f9093b569bd6d0b5902d30f776cee8ce51ada7bbf429
+K12,3,B,57,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,d4c0e8bfb9343513f98942b4cbd252c39fa79aaaf433e115c2125f52cecb6972
+K12,4,A,44,Estándar,2,2,,,,,,,,,,,,,,,,sin envío,,891840618286e2a152562f2674d1664e2e3256e79ffb7d7283166cbac9a6d713

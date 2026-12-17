@@ -2,7 +2,13 @@
 
 2026-12-15 · Apple Silicon · macOS 14.2 or later · [Español](validacion-mac-0.1.68.md)
 
-**Local tests show gains in retrieval and answer handling.** A fresh online evaluation of this release is still needed. The target is at least 24 out of 30 correct, supported answers in each of two independent engineering sets. Each answer must be saved within five seconds of the UI action. The first visible text can arrive much earlier.
+**Local tests show gains in retrieval and answer handling.** In [a paired test against revision 44](validacion-ingenieria-comparacion-44-68-20261216.md), the release delivered two correct, cited answers in time and revision 44 delivered one, out of twelve attempts each. Only four pairs received both answers. The target is at least 24 out of 30 correct, supported answers in each of two independent engineering sets. Each answer must be saved within five seconds of the UI action. The first visible text can arrive much earlier.
+
+The [follow-up evaluation of internal revision 51](validacion-ingenieria-revision-51-20261216.md) tested both response lengths in four sets of 30. Neither met the sustained target. In [revision 52](validacion-ingenieria-revision-52-20261216.md), Brief delivered 9/30 and 11/30 correct, cited answers in under five seconds. In [revision 53](validacion-ingenieria-revision-53-20261216.md), Brief dropped to 8/30 and 5/30 despite saving more answers on time.
+
+[Internal revision 55](ingenieria-consolidacion-20261216.md) unified verification for Brief and Standard. HTTP 503 errors interrupted the [comparison of revisions 56 and 52](ingenieria-verificacion-20261216.md). [Revision 57 with Gemini](ingenieria-57-20261216.md) scored 9/30 and 16/30 correct, cited answers saved in under five seconds on different builds and question sets. The last percentage fix has only been tested offline.
+
+The [December 17 pilot](ingenieria-61-piloto-20261217.md) stopped after three of the first four responses took over five seconds to start. Local revision 61 preserved the previously correct answers and fixed the handling of decimal coefficients. In [later Gemini pilots](ingenieria-62-20261217.md), revision 61 Brief scored 6/12 within the time limit against 9/12 for revision 57 Standard. On a different set, revision 61 Standard scored 6/12 and revision 62 Standard scored 4/12. HTTP 503 errors interrupted the comparison with revision 63. [Revisions 57 and 64](ingenieria-57-64-20261217.md) each answered four of the same twelve questions correctly with citations. The report separates 503 errors, latency and answer quality and describes the subsequent candidate.
 
 ## Evidence included in the request
 

@@ -1,0 +1,25 @@
+serie,id,orden,revision,nivel,ruta,http,evento,resultado,fuentes_enviadas,citas_modelo,archivos_citados,correcta_con_citas,acierto_en_plazo,inicio_peticion_ms,cabeceras_ms,primer_texto_ms,fin_ms,guardado_ms,tokens_entrada,tokens_razonamiento,tokens_salida,revision_manual
+match,M04,1,bc65954,MEDIUM,engineering,503,,503,1,0,0,0,0,72,5291,,5296,,,,,Sin respuesta.
+match,M04,2,0390905,MEDIUM,engineering,503,,503,1,0,0,0,0,69,5148,,5153,,,,,Sin respuesta.
+match,M07,3,0390905,MEDIUM,code_trace,200,,late,1,1,1,1,0,100,5381,5381,5803,5807,336,635,43,"Resultado 24 y entrega no garantizada por el recuento pendiente, con citas."
+match,M07,4,bc65954,MEDIUM,code_trace,503,,503,1,0,0,0,0,114,2055,,2060,,,,,Sin respuesta.
+match,M03,5,bc65954,MEDIUM,engineering,503,,503,1,0,0,0,0,129,5742,,5746,,,,,Sin respuesta.
+match,M03,6,0390905,MEDIUM,engineering,503,,503,1,0,0,0,0,108,4116,,4121,,,,,Sin respuesta.
+match,M02,7,0390905,MEDIUM,engineering,200,,late,1,1,1,1,0,68,4829,4830,5282,5285,601,1159,71,"Fórmula corregida y verificación de ambos casos, con traza local de la suma."
+match,M02,8,bc65954,MEDIUM,engineering,200,,ok,1,1,1,1,1,131,4732,4733,4759,4785,593,616,85,Sustituye la suma por producto. La traza local completa ambos valores iniciales.
+match,M05,9,bc65954,MEDIUM,engineering,200,,late,1,1,1,1,0,56,7606,7606,7699,7705,464,1664,115,Corrige el truncamiento con redondeo hacia arriba y comprueba ambos pedidos.
+match,M05,10,0390905,MEDIUM,engineering,200,,incomplete_stream,1,0,0,0,0,68,7028,7028,7576,,,,,Sin respuesta.
+match,M06,11,0390905,MEDIUM,engineering,200,503,503,1,0,0,0,0,70,7107,7107,7112,,,,,Sin respuesta.
+match,M06,12,bc65954,MEDIUM,engineering,503,,503,1,0,0,0,0,61,7790,,7793,,,,,Sin respuesta.
+match,M09,13,bc65954,MEDIUM,engineering,503,,503,1,0,0,0,0,130,6576,,6580,,,,,Sin respuesta.
+match,M09,14,0390905,MEDIUM,engineering,200,,late,1,1,1,1,0,44,5519,5519,6293,6296,520,1248,93,Límite estricto y tres comprobaciones con resultados iniciales locales.
+match,M11,15,0390905,MEDIUM,engineering,200,,ok,1,1,1,1,1,46,2570,2570,2965,2970,301,782,147,"Describe la mutación, propone leer una copia y comprueba valor y estado con las dos fuentes."
+match,M11,16,bc65954,MEDIUM,engineering,200,,content,1,1,1,0,0,65,4050,4050,4081,4083,307,1089,140,"Describe el problema y la prueba, pero no propone cómo evitar la mutación."
+match,M08,17,bc65954,MEDIUM,architecture,200,,late,1,1,1,1,0,57,6371,6371,6946,6950,297,972,178,"Explica la carrera, reclama el reembolso atómicamente y prueba un solo pago para el mismo identificador."
+match,M08,18,0390905,MEDIUM,architecture,200,,ok,1,1,1,1,1,65,4214,4214,4585,4590,314,952,178,"Cita el predicado y la restricción, reclama el registro y propone una carrera con un solo pago."
+match,M12,19,0390905,MEDIUM,engineering,503,,503,1,0,0,0,0,52,7791,,7795,,,,,Sin respuesta.
+match,M12,20,bc65954,MEDIUM,engineering,503,,503,1,0,0,0,0,51,7231,,7235,,,,,Sin respuesta.
+match,M01,21,bc65954,MEDIUM,engineering,200,,late,1,1,1,1,0,46,6596,6596,6618,6621,690,1439,151,Importes y citas correctos. Duplica la fórmula pero equivale a la operación y no altera el auxiliar.
+match,M01,22,0390905,MEDIUM,engineering,200,,late,1,1,1,1,0,52,18248,18248,18703,18707,683,1128,113,"Reutiliza el auxiliar, aplica el descuento una vez, verifica ambos importes y cita fuentes."
+match,M10,23,0390905,MEDIUM,engineering,503,,503,1,0,0,0,0,58,16183,,16188,,,,,Sin respuesta.
+match,M10,24,bc65954,MEDIUM,engineering,503,,503,1,0,0,0,0,58,10325,,10327,,,,,Sin respuesta.

@@ -1,0 +1,7 @@
+caso,idioma,fuentes_necesarias,fuentes_citadas_por_modelo,busqueda_ms,inicio_http_ms,cabeceras_ms,primer_texto_ms,guardado_ui_ms,tokens_entrada,tokens_razonamiento,tokens_salida,correcta_con_citas,cumple,evaluacion_sin_tiempos
+P02,es,2,2,9,96,8748,8748,9108,514,1418,90,1,0,1
+P03,en,2,2,14,26,6273,6273,6940,567,1837,132,1,0,1
+P01,en,3,3,18,31,5341,5341,5379,673,1727,112,1,0,1
+P04,es,2,2,13,24,8233,8233,9243,483,1755,111,0,0,1
+P05,es,2,2,18,27,2433,2433,2467,376,702,72,0,0,1
+P06,en,2,2,16,30,8673,8673,10347,434,1936,128,1,0,0

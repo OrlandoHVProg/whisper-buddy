@@ -1,0 +1,25 @@
+serie,id,orden,revision,nivel,ruta,http,evento,resultado,fuentes_enviadas,citas_modelo,archivos_citados,correcta_con_citas,acierto_en_plazo,inicio_peticion_ms,cabeceras_ms,primer_texto_ms,fin_ms,guardado_ms,tokens_entrada,tokens_razonamiento,tokens_salida,revision_manual
+budget,B09,1,4c8eec925b,MEDIUM,architecture,200,,late,1,1,1,1,0,100,8160,8160,8461,8466,337,1435,168,"Explica la carrera, actualización condicional y único éxito hasta llenar la capacidad."
+budget,B09,2,4c8eec925b,LOW,architecture,200,,content,1,1,1,0,0,48,3919,3919,3982,3985,337,,148,La prueba solo describe el exceso antes del cambio. Falta verificar el estado corregido.
+budget,B10,3,4c8eec925b,LOW,engineering,200,,content,1,1,1,0,0,48,11171,11171,14295,14298,432,,88,Atribuye al desplazamiento un retorno indefinido en lugar del primer elemento.
+budget,B10,4,4c8eec925b,MEDIUM,engineering,200,,late,1,1,1,1,0,46,4863,4863,5475,5477,432,1520,112,"Muestra extracción, lectura sin mutación y prueba del contenido preservado."
+budget,B06,5,4c8eec925b,MEDIUM,engineering,200,,late,1,1,1,1,0,48,5105,5105,6052,6057,599,1569,74,"Conversión a minutos y ambos resultados, con traza y requisito."
+budget,B06,6,4c8eec925b,LOW,engineering,200,,content,1,1,1,0,0,49,3687,3687,3708,3711,599,,91,Resultados correctos. La regla citada reproduce la instrucción sin identificar el requisito.
+budget,B11,7,4c8eec925b,LOW,code_trace,200,,content,1,1,1,0,0,53,1087,1087,1254,1257,369,,56,"Confirma coincidencia y menciona el vacío, sin resolver si se puede afirmar cumplimiento del límite."
+budget,B11,8,4c8eec925b,MEDIUM,code_trace,200,,late,1,1,1,1,0,54,5225,5225,5262,5265,369,818,77,Calcula el consumo y niega que se pueda concluir sin un límite aprobado.
+budget,B05,9,4c8eec925b,MEDIUM,engineering,200,,late,1,1,1,1,0,54,10739,10739,10957,10960,603,1127,90,Normalización válida del residuo con ambos resultados.
+budget,B05,10,4c8eec925b,LOW,engineering,200,,ok,1,1,1,1,1,101,780,780,991,1000,603,,85,La traza local completa los valores y la propuesta respeta el intervalo citado.
+budget,B01,11,4c8eec925b,LOW,engineering,200,,content,1,1,1,0,0,48,776,776,992,995,487,,60,La traza y la fórmula son correctas. El identificador interno sustituye al requisito citado.
+budget,B01,12,4c8eec925b,MEDIUM,engineering,200,,ok,1,1,1,1,1,57,4638,4638,4866,4869,487,1599,94,"Incluye el fijo una sola vez, comprueba los dos totales con sus fuentes."
+budget,B08,13,4c8eec925b,MEDIUM,engineering,200,,late,1,1,1,1,0,67,6007,6007,6242,6245,478,1312,83,Justifica la comparación estricta y la inclusiva con los tres casos.
+budget,B08,14,4c8eec925b,LOW,engineering,200,,late,1,1,1,1,0,59,5738,5738,5940,5943,478,,74,La traza visible aporta los retornos actuales y el umbral está citado y verificado.
+budget,B12,15,4c8eec925b,LOW,architecture,200,,ok,1,1,1,1,1,60,959,959,1651,1655,352,,208,Carrera explicada y transacción de verificación e inserción. Un propietario en la prueba.
+budget,B12,16,4c8eec925b,MEDIUM,architecture,200,,ok,1,1,1,1,1,60,4677,4678,4723,4728,352,1292,137,"Identifica la carrera y propone exclusión mutua, un éxito y un único registro."
+budget,B02,17,4c8eec925b,MEDIUM,engineering,200,,late,1,1,1,1,0,61,6938,6938,6968,6971,491,1441,89,Justifica techo en vez de suelo y valida lote incompleto y exacto.
+budget,B02,18,4c8eec925b,LOW,engineering,200,,content,1,1,1,0,0,53,4791,4791,4926,4929,491,,88,"Cálculos correctos. Los textos de ambos hechos son instrucciones copiadas, sin enunciar la regla."
+budget,B04,19,4c8eec925b,LOW,engineering,200,,content,1,1,1,0,0,60,1994,1994,2027,2032,566,,136,Copia una instrucción como regla y genera un elemento indefinido si falta la segunda posición.
+budget,B04,20,4c8eec925b,MEDIUM,engineering,200,,late,1,1,1,1,0,75,9550,9550,10162,10165,566,1175,151,Explica el recorte destructivo y verifica la copia sin modificar la entrada.
+budget,B03,21,4c8eec925b,MEDIUM,engineering,200,,incomplete_stream,1,0,0,0,0,50,8605,8605,9196,,,,,No llegó respuesta utilizable.
+budget,B03,22,4c8eec925b,LOW,engineering,200,,content,1,1,1,0,0,53,1929,1929,2449,2455,659,,167,Suma cuatro unidades tras la llamada. Las dos hojas se convierten antes de sumar.
+budget,B07,23,4c8eec925b,LOW,engineering,200,,ok,1,1,1,1,1,68,2358,2358,2508,2511,667,,120,"Llamada y auxiliar citados, suma una sola barrera y verifica ambos resultados."
+budget,B07,24,4c8eec925b,MEDIUM,engineering,503,,503,1,0,0,0,0,83,3932,,3935,,,,,No llegó respuesta utilizable.
