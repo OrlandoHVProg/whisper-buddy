@@ -1094,6 +1094,14 @@ fn design_noun(word: &str) -> bool {
 // Exclude questions about current behavior and requests to explain or test.
 fn requested_behavior(tokens: &[&str]) -> bool {
     match tokens {
+        // A formula qualified by a new domain is a requested solution.
+        // An existing formula, or a request for its purpose, remains a read.
+        ["que" | "cual", "formula" | "expresion", "sirve" | "funciona",
+            "para" | "con" | "incluso", _, ..]
+        | ["what" | "which", "formula" | "expression", "works",
+            "for" | "with" | "even", _, ..] =>
+            !tokens.iter().any(|w| matches!(*w, "today" | "current" | "currently" | "this" | "existing"
+                | "hoy" | "actual" | "actualmente" | "este" | "esta" | "existente")),
         ["quiero" | "necesito" | "queremos" | "necesitamos", "que", tail @ ..] => {
             let action = match tail {
                 ["se", rest @ ..] | ["el" | "la", _, rest @ ..] => rest,
@@ -1133,6 +1141,20 @@ fn test_noun(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Objectives;
+
+    #[test]
+    fn distinguishes_a_formula_for_a_new_constraint_from_reading_the_current_one() {
+        for q in ["¿Qué fórmula sirve para cualquier tamaño de lote?",
+                  "What expression works for negative coordinates?",
+                  "¿Qué expresión funciona incluso con muestras vacías?"] {
+            assert!(Objectives::parse(q).change, "{q}");
+        }
+        for q in ["¿Qué fórmula usa hoy el servicio?", "What expression works today?",
+                  "What expression works for this function?", "¿Qué fórmula sirve para este caso?",
+                  "¿Para qué sirve la fórmula actual?", "What does this formula return for zero?"] {
+            assert!(!Objectives::parse(q).change, "{q}");
+        }
+    }
 
     #[test]
     fn applying_rules_to_examples_is_distinct_from_a_constrained_edit() {

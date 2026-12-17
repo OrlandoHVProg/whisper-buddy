@@ -81,7 +81,7 @@ impl Gate<'_> {
         wait.is_zero()
     }
 
-    pub(super) fn finish(self, failure: Option<&mut TextFailure>, now: Instant) {
+    pub(super) fn finish(self, failure: Option<&mut TextFailure>, repeated: bool, now: Instant) {
         let blocked = self.blocked_retry.load(Ordering::Relaxed);
         if blocked > 0 {
             if let Some(error) = failure {
@@ -105,15 +105,15 @@ impl Gate<'_> {
         };
 
         let previous = models.get(&self.key);
-        let first = previous.is_none();
+        let first = previous.is_none() && !repeated;
         let mut wait = error.retry_after.unwrap_or_default();
+        if repeated || previous.is_some_and(|window| window.first) {
+            wait = wait.max(COOLDOWN);
+        }
         if let Some(window) = previous {
             wait = wait.max(window.remaining(now));
-            if window.first {
-                wait = wait.max(COOLDOWN);
-            }
         }
-        if first && models.len() >= MAX_MODELS {
+        if previous.is_none() && models.len() >= MAX_MODELS {
             // Evict the oldest single strike first, then the earliest expiry.
             if let Some(&key) = models
                 .iter()
@@ -194,7 +194,7 @@ mod tests {
         state
             .begin("one", now)
             .unwrap()
-            .finish(Some(&mut error), now);
+            .finish(Some(&mut error), false, now);
         error
     }
 
@@ -249,7 +249,7 @@ mod tests {
             state
                 .begin("one", now)
                 .unwrap()
-                .finish(outcome.as_mut(), now);
+                .finish(outcome.as_mut(), false, now);
             assert!(fail(&state, now, http(503)).retry_after.is_none());
             assert!(fail(&state, now + STRIKE_TTL, http(503))
                 .retry_after
@@ -269,10 +269,47 @@ mod tests {
         let later = now + Duration::from_secs(8);
         assert!(!other.can_retry(later));
         let mut failure = TextFailure::new("stopped", "authorization", 0);
-        other.finish(Some(&mut failure), later);
+        other.finish(Some(&mut failure), false, later);
         assert_eq!(failure.kind, PAUSED);
         assert!(failure.message.contains("22 s"));
         assert!(state.begin("one", now + COOLDOWN).is_ok());
+    }
+
+    #[tokio::test]
+    async fn cooldown_counts_consecutive_http_and_stream_replies_even_in_one_click() {
+        for first in [503, 502] {
+            let state = Availability::default();
+            let now = Instant::now();
+            let gate = state.begin("one", now).unwrap();
+            let mut timing = TextTiming { quick_code: true, ..Default::default() };
+            let mut statuses = [first, 200].into_iter();
+            let mut error = send_text_with_transport(
+                reqwest::Client::new().post("http://localhost/"),
+                Provider::GeminiFlash, |_| {}, now, &mut timing, || true,
+                |_| {
+                    let response = tauri::http::Response::builder()
+                        .status(statuses.next().unwrap() as u16)
+                        .body("data: {\"error\":{\"code\":503}}\n\n")
+                        .unwrap();
+                    std::future::ready(Ok(response.into()))
+                },
+            ).await.err().unwrap();
+            assert_eq!(timing.attempts.len(), 2);
+            assert_eq!(error.provider_status, Some(503));
+            let finished = Instant::now();
+            gate.finish(Some(&mut error), timing.repeated_unavailable(), finished);
+            if first == 503 {
+                assert_eq!(error.retry_after, Some(COOLDOWN));
+                let blocked = state.begin("one", finished).err().unwrap();
+                assert_eq!(blocked.kind, PAUSED);
+                assert!(blocked.message.contains("30 s"));
+            } else {
+                assert!(error.retry_after.is_none());
+                assert!(state.begin("one", finished).is_ok());
+            }
+            assert!(state.begin("two", finished).is_ok());
+            assert!(state.begin("one", finished + COOLDOWN).is_ok());
+        }
     }
 
     #[tokio::test]
@@ -305,7 +342,7 @@ mod tests {
             .err()
             .unwrap();
             assert_eq!(timing.attempts.len(), 1);
-            gate.finish(Some(&mut error), now);
+            gate.finish(Some(&mut error), timing.repeated_unavailable(), now);
             assert_eq!(error.http_status, (status == 503).then_some(503));
             assert_eq!(error.provider_status, (status == 200).then_some(503));
             assert!(error.message.contains("(503)") && !error.message.contains("private"));
@@ -325,7 +362,7 @@ mod tests {
             state
                 .begin(&format!("other-{i}"), now)
                 .unwrap()
-                .finish(Some(&mut http(503)), now);
+                .finish(Some(&mut http(503)), false, now);
         }
         assert_eq!(state.windows(now).len(), MAX_MODELS);
         assert!(state.begin("one", now + COOLDOWN).is_err());

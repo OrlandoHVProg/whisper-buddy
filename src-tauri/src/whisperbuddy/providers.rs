@@ -589,6 +589,16 @@ struct TextTiming {
     attempts: Vec<TextAttempt>,
 }
 
+impl TextTiming {
+    // An SSE error supersedes the successful HTTP status of its stream.
+    // Count actual responses, not retries of a different failure.
+    fn repeated_unavailable(&self) -> bool {
+        matches!(self.attempts.as_slice(), [.., prev, last]
+            if prev.provider_status.or(prev.http_status) == Some(503)
+            && last.provider_status.or(last.http_status) == Some(503))
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TextAttempt {
@@ -2180,7 +2190,7 @@ async fn stream_text(
     .await;
     timing.cited_preview_ms = cited_preview_ms;
     if let Some(gate) = gate {
-        gate.finish(result.as_mut().err(), Instant::now());
+        gate.finish(result.as_mut().err(), timing.repeated_unavailable(), Instant::now());
     }
     result
 }
@@ -3090,7 +3100,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":66,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":67,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

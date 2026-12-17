@@ -683,7 +683,7 @@ fn verify_examples(intent: &str, verify: bool, output: &mut String) {
         output.push_str("Test the boundary and adjacent inputs. ");
     }
     if quantity_request(&q) {
-        output.push_str("Use the requested quantity and units. ");
+        output.push_str("Use the requested quantity and units. For conversions, explain the scale factor. ");
     }
     if has(&q, &[" orden ", " order ", " antes ", " despues ", " before ", " after ", " auxiliar", " helper"])
     {
@@ -1497,7 +1497,7 @@ pub(super) fn prompt(
             percentage_instructions(&prompt, &mut instructions);
             if asks_for_rule(intent) {
                 if asks_about_unknowns(intent) {
-                    instructions.push_str("Cite computed results from code and constraints from notes separately. Identify the exact missing input. Distinguish missing evidence from a documented open decision. State only what follows without that input. ");
+                    instructions.push_str("Cite computed results from code and constraints from notes separately. Identify the exact missing input. Derive any requested bound on that input with units. Do not equate it with the known value. Distinguish missing data from an open decision. ");
                 } else if sources.iter().any(|s| s.kind == SourceKind::Obsidian) {
                     instructions.push_str(COMPARE);
                 } else {

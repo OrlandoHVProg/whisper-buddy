@@ -1608,18 +1608,35 @@ pub(super) fn example_input(source: &Value, raw: &str) -> Option<Vec<i64>> {
     (inputs.len() == args.len()).then_some(inputs)
 }
 
+// A bare tuple has meaning only on the input side of an explicit pair.
+fn pair_input(source: &Value, input: &str) -> Option<Vec<i64>> {
+    if !input.starts_with('(') {
+        return example_input(source, input);
+    }
+    let (_, params, _) = function(source)?;
+    let args = arguments(input.strip_prefix('(')?.strip_suffix(')')?)?;
+    (params.len() == args.len()).then_some(args)
+}
+
 /// Only an unambiguous list of scalar pairs claims to enumerate the
 /// examples. Leave prose, expressions and partially parsed lists alone.
 fn asserted_inputs(source: &Value, claim: &str) -> Option<Vec<Vec<i64>>> {
+    // A delimiter inside a quoted argument list belongs to the call.
+    let mut quoted = false;
     claim
-        .split([',', ';', '\n'])
+        .split(|c| {
+            if c == '`' {
+                quoted = !quoted;
+            }
+            !quoted && matches!(c, ',' | ';' | '\n')
+        })
         .map(|pair| {
             let (input, rest) = pair.trim().strip_prefix('`')?.split_once('`')?;
             let rest = rest.trim_start();
             let value = rest.strip_prefix('→').or_else(|| rest.strip_prefix("->"))?;
-            let quoted = value.trim().trim_end_matches('.').strip_prefix('`')?.strip_suffix('`')?;
-            scalar_label(quoted)?;
-            example_input(source, input)
+            let result = value.trim().trim_end_matches('.').strip_prefix('`')?.strip_suffix('`')?;
+            scalar_label(result)?;
+            pair_input(source, input)
         })
         .collect()
 }
@@ -1721,7 +1738,7 @@ fn scalar_assertions(source: &Value, claim: &str, expression: Option<&str>) -> O
         if rest.starts_with(['+', '-', '*', '%', '=', '→']) || rest.starts_with('/') && !rest.starts_with("/ ") {
             continue;
         }
-        let (Some(input), Some(result)) = (example_input(source, pair[1]), scalar_label(pair[3])) else {
+        let (Some(input), Some(result)) = (pair_input(source, pair[1]), scalar_label(pair[3])) else {
             continue;
         };
         if input.len() != params.len() { continue; }
@@ -2197,6 +2214,23 @@ mod tests {
         ] {
             assert!(!contradiction(text, &[1], sources), "{text}");
         }
+    }
+
+    #[test]
+    fn coverage_respects_quoted_tuples_and_partial_checks() {
+        let src = json!({"kind":"git","text":"function spread(x,y){return x-y;}","file":{"path":"v.js"},
+            "input_series":[{"call":"spread(4,-2)","result":"6"},{"call":"spread(8,0)","result":"8"}]});
+        let first = "`spread(4, -2)` → `2`";
+        assert_eq!(covers_inputs(&src, first), Some(false));
+        assert_eq!(covers_inputs(&src, &format!("{first}, {first}")), Some(false));
+        for tail in ["; `spread(8,0)` -> `8`.", "\n`(8,0)` → `8`", ", `(8, 0)` → `8`"] {
+            let both = format!("{first}{tail}");
+            assert_eq!(covers_inputs(&src, &both), Some(true));
+            assert_eq!(check_list(&src, &both, Some("`return x+y;`")), Some(true));
+            assert_eq!(check_list(&src, &both.replace("`8`", "`3`"), Some("`return x+y;`")), Some(false));
+        }
+        assert_eq!(covers_inputs(&src, "For example, `(4,-2)` → `2`."), None);
+        assert_eq!(covers_inputs(&src, "`other(4,-2)` → `2`"), None);
     }
 
     #[test]

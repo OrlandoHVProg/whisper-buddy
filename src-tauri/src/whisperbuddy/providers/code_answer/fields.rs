@@ -49,7 +49,7 @@ pub(super) fn instruct(p: &mut ProviderPrompt, displays_trace: bool, goals: &fla
         format.push_str("array_cases describes current behavior only. ");
     }
     if collection {
-        format.push_str("Separate return values from input mutations. In NOW and CHECK show both the return and final input as explicit values. ");
+        format.push_str("Show return and final input in NOW and CHECK, including earlier results after any later mutation. ");
     }
     if displays_trace {
         format.push_str("Client shows checked values for current code only. ");
@@ -204,6 +204,18 @@ fn without_echo<'a>(body: &'a str, facts: &[usize], sources: &[Value]) -> std::b
     if ids.is_empty() || !ids.iter().all(|id| facts.contains(id)) {
         return Cow::Borrowed(body);
     }
+    // A cited edit location is valid. Do not silently remove a citation
+    // that attributes a literal replacement to a note without that code.
+    if let Some((prefix, code)) = before.strip_suffix('`').and_then(|s| s.rsplit_once('`')) {
+        let quoted = code.trim().trim_end_matches(';');
+        if !prefix.trim().is_empty() && quoted.starts_with("return ")
+            && ids.iter().all(|id| sources[id - 1]["kind"] == "obsidian")
+            && !ids.iter().any(|id| sources[id - 1]["text"].as_str().is_some_and(|s|
+                s.split([';', '\n', '`', '{', '}']).any(|line| line.trim() == quoted)))
+        {
+            return Cow::Borrowed(body);
+        }
+    }
     if matches!(after, "" | ".") {
         return Cow::Borrowed(before.trim_end());
     }
@@ -230,12 +242,32 @@ fn without_echo<'a>(body: &'a str, facts: &[usize], sources: &[Value]) -> std::b
 fn implementation_clause<'a>(p: &ProviderPrompt, body: &'a str, rule: &str, sources: &[Value]) -> Option<&'a str> {
     let ids = citation_indices(rule, sources.len());
     let [id] = ids.as_slice() else { return None };
-    if sources.get(*id - 1)?["kind"] != "obsidian"
+    let note = sources.get(id.checked_sub(1)?)?;
+    if note["kind"] != "obsidian"
         || p.evidence["guide"]["check_policy"].as_array()?.as_slice() != [*id]
     {
         return None;
     }
     let end = body.trim_end_matches('.').strip_suffix(&format!(" [cite {id}]"))?;
+    // A separate omission claim may quote the selected policy after
+    // an independently cited implementation. Preserve both in the display.
+    if let Some((fact, rest)) = end.rsplit_once(". ") {
+        let omitted = ["Omits ", "It omits ", "Omite "].iter()
+            .find_map(|prefix| rest.strip_prefix(prefix));
+        if let Some(item) = omitted {
+            let item = ["the ", "el ", "la "].iter()
+                .find_map(|article| item.strip_prefix(article)).unwrap_or(item);
+            let policy = flash_code::words(note["text"].as_str()?);
+            if fact.ends_with(']') && fact.matches('`').count() % 2 == 0
+                && !item.contains(['[', ']', '`', '\n', ';'])
+                && item.chars().any(char::is_alphanumeric)
+                && format!(" {policy} ").contains(&format!(" {} ", flash_code::words(item)))
+            {
+                return Some(fact);
+            }
+            return None;
+        }
+    }
     let (fact, contrast) = [" instead of ", " rather than ", " en lugar de ", " en vez de "]
         .iter().find_map(|sep| end.rsplit_once(sep))?;
     if !fact.ends_with(']') || fact.matches('`').count() % 2 != 0
@@ -1121,6 +1153,42 @@ mod tests {
         assert_eq!(show(&raw.replace("`8`", "`9`")), Err(Rejection::Calculation));
         let flat = raw.replace("\nCHECK: `charge(4)`", ", `4`");
         assert_eq!(show(&flat.replace("`8`", "`9`")), Err(Rejection::Calculation));
+    }
+
+    #[test]
+    fn distinguishes_a_location_from_a_quote_of_the_change() {
+        let sources = [json!({"kind":"git","text":"function cost(x){return x;}"}),
+                       json!({"kind":"obsidian","text":"Use `return x + 1;`."})];
+        let keep = |s: &str| without_echo(s, &[1, 2], &sources).into_owned();
+        assert_eq!(keep("Replace with `return x+2;` [cite 1, 2]."), "Replace with `return x+2;`");
+        assert_eq!(keep("The note says `return x + 1;` [cite 2]."), "The note says `return x + 1;`");
+        let bad = "The note says `return x` [cite 2].";
+        assert_eq!(keep(bad), bad);
+    }
+
+    #[test]
+    fn grounded_omissions_keep_both_citations_without_authorizing_the_patch() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":"Fix charge for 2 and 4 cases.",
+            "guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":"function charge(n){return n;}","file":{"path":"fee.js"}},
+            {"kind":"obsidian","cite":2,"text":"Each bill includes a fixed fee of five units."},
+            {"kind":"obsidian","cite":3,"text":"Draft: lower the fee."}]}),
+        };
+        compact::prepare(&mut p);
+        let raw = "NOW: Copies n [cite 1]. Omits the fixed fee of five units [cite 2].\nRULE: Add a fixed fee of five units [cite 2].\nFIX: `return n+5;`\nCHECK: `2` → `7`, `4` → `9`";
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        assert!(show(raw).unwrap().contains("Omits the fixed fee of five units [cite 2]"));
+        for bad in [
+            raw.replacen("five", "ten", 1),
+            raw.replacen("cite 2", "cite 3", 1),
+            raw.replace("Omits", "Returns"),
+            raw.replace(" [cite 1]", ""),
+            raw.replace("FIX: ", "FIX: The note specifies `return n+5;` [cite 2]. "),
+        ] {
+            assert!(show(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

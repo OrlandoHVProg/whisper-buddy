@@ -1,5 +1,15 @@
 # Cambios de WhisperBuddy
 
+## [0.1.69](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.69) · 2026-12-17
+
+[Informe técnico](docs/validacion-mac-0.1.69.md) · [Technical report](docs/validacion-mac-0.1.69.en.md) · [Comparar con la 0.1.68](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.68...v0.1.69)
+
+- **Código y requisitos.** Al preguntar qué hace una función y cómo cambiarla, puedes contrastar su comportamiento actual, la regla de tus notas y la propuesta de cambio. Las preguntas de arquitectura admiten respuestas en prosa.
+- **Fuentes con citas.** Breve y Estándar comparten la selección de fuentes y las comprobaciones. La búsqueda distingue mejor los archivos de pruebas de las funciones cuyo nombre contiene la palabra `test`.
+- **Ejemplos comprobables.** WhisperBuddy revisa cálculos compatibles con decimales, porcentajes y llamadas con varios argumentos. También comprueba que la respuesta cubra los casos pedidos, sin ejecutar tu proyecto.
+- **Gemini.** La app respeta el tiempo de espera del proveedor y pausa los envíos al modelo tras dos avisos consecutivos de indisponibilidad, incluso si llegan al responder una sola pregunta.
+- **Evaluación.** Las pruebas por parejas comparan el modelo, la pregunta y las líneas enviadas en el mismo orden. Distinguen la llegada del primer texto, el guardado y la relectura, y registran errores dentro de una respuesta HTTP 200.
+
 ## [0.1.68](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.68) · 2026-12-15
 
 [Resultados y límites](docs/validacion-mac-0.1.68.md) · [English release report](docs/validacion-mac-0.1.68.en.md) · [Comparar con la 0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.52...v0.1.68)

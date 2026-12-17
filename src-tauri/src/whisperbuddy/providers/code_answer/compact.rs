@@ -93,7 +93,7 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     let Some(goals) = super::flash_code::design_objectives(p) else { return };
     if p.evidence["guide"]["current_calls"].is_array() {
         p.instructions.push_str(
-            "Use current_calls for the original code only. Show helper and caller results together for each input first, citing both definitions. Separate proposed results from the original values. ",
+            "Use current_calls only for the original results. Cite caller and helper together per input. Give the proposed formula and its results separately without citations. ",
         );
     }
     let metric = goals.measurement_only();
