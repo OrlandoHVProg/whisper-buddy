@@ -65,19 +65,6 @@ La serie completa reutiliza preguntas. Los formatos y el turno seleccionado tamp
 | Imagen | 52/60 | 801/1040 | 419/520 | 382/520 | 121/208 |
 | Imagen con pie digital | 53/60 | 780/1040 | 388/520 | 392/520 | 111/208 |
 
-### Respuestas con citas
-
-En la instalación local de `03e9566`, `gemini-3.5-flash-lite` devolvió HTTP 429 por límite de uso. La app recuperó los dos pasajes en 538 ms. Para comprobar las citas se eligió `gemini-3.8-flash` solo en una entrevista ficticia. Se autorizaron un CV en inglés y una oferta en español, ambos de una página, sin otras fuentes. Las cuatro respuestas dieron las cifras correctas con referencias a la página 1 de ambos archivos. Una pregunta en inglés recibió respuesta en español. **Solo una de cuatro respuestas terminó en menos de cinco segundos.**
-
-| Pregunta | Resultado verificado | Recuperación | Total |
-| --- | --- | ---: | ---: |
-| Despliegue gradual | El 15 % del equipo supera el 10 % exigido en 5 puntos. | 24 ms | 20,457 s |
-| Arranque en frío | Reducir 900 ms un 30 % fija un máximo de 630 ms. Con 540 ms quedan 90 ms de margen. | 28 ms | 5,189 s |
-| Un taller menos | Cuatro talleres para seis personas. Con tres aún se cumple el mínimo. | 73 ms | 22,613 s |
-| Entregas de Android | Ocho frente a seis cubren el 133,33 % del mínimo, con dos entregas de margen. | 25 ms | 4,353 s |
-
-El despliegue fue una repetición de una pregunta que antes solo recuperaba un PDF. Las otras tres preguntas cambiaron el cálculo con respecto a la prueba anterior. El salario no constaba y la app se abstuvo en 8 ms, sin consultar a Gemini. Esa abstención se excluye de las cuatro respuestas. Esta comprobación de la interfaz es independiente de las tandas ciegas y no acredita el rendimiento de Gemini en preguntas de ingeniería.
-
 ## Evaluación anterior de `271207b`
 
 En los dos últimos exámenes ciegos con PDF de texto, la búsqueda acertó **9/10 y 7/10**. Con `f438384` se obtuvieron 8/20 en los mismos casos. En 8/10 comparaciones se recuperaron todos los fragmentos exigidos, cada uno en su archivo y página física. Con los tres primeros pasajes habrían sido 5/10. En 8/10 consultas sin respuesta no se devolvió ningún pasaje. Otro control con diez preguntas que sí tenían respuesta dio 8/10. Esta prueba local no usó Gemini.
@@ -97,7 +84,7 @@ Entrevista ordena los pasajes autorizados con un modelo multilingüe incluido en
 
 ## Comparaciones y datos ausentes en `f438384`
 
-En el **control ciego de `f438384`** se acertaron 5 de 10 búsquedas frente a 1 de 10 con `b340614`. La prueba usó diez preguntas nuevas sobre documentos ya conocidos, con el ejecutable congelado antes de leerlas. Se recuperaron todos los pasajes necesarios en 2 de 5 comparaciones. En 3 de 5 preguntas sin respuesta la búsqueda no devolvió pasajes. Son resultados de recuperación local. Gemini Flash devolvió HTTP 429 al pedirle que respondiera con citas, así que no hay una medición de precisión ni de tiempo de respuesta del modelo.
+En el **control ciego de `f438384`** se acertaron 5 de 10 búsquedas frente a 1 de 10 con `b340614`. La prueba usó diez preguntas nuevas sobre documentos ya conocidos, con el ejecutable congelado antes de leerlas. Se recuperaron todos los pasajes necesarios en 2 de 5 comparaciones. En 3 de 5 preguntas sin respuesta la búsqueda no devolvió pasajes. Son resultados de recuperación local.
 
 Se añadieron 74 preguntas a las 66 de la prueba anterior. El total combina casos de ajuste y controles. Cada caso se ejecutó por escrito y como intervención seleccionada en cuatro formatos, con los mismos documentos para cada versión. Ambos modos dieron los mismos aciertos. La tabla muestra tiempos de búsqueda manual en milisegundos, sin importación, red, generación ni interfaz.
 
@@ -112,7 +99,7 @@ Se añadieron 74 preguntas a las 66 de la prueba anterior. El total combina caso
 
 **Qué generaliza.** Las 74 preguntas añadidas pasaron de 27/41 a 38/41 comparaciones completas con texto y de 2/33 a 31/33 ausencias sin pasajes. Esas cifras incluyen preguntas usadas para ajustar el código. Los primeros intentos con `reserve`, `final`, `confirm` y `exam` dieron respectivamente 9/12, 7/10, 6/10 y 5/10 al sumar los dos criterios. Los tres primeros se usaron después para corregir fallos. El último quedó intacto. En ese control, E01 necesitaba dos páginas del CV además de la oferta. E04 y E05 perdieron evidencia al relacionar preguntas con pasajes en otro idioma. E08 y E09 recuperaron material relacionado que no identificaba los idiomas ni el programa solicitado. Un pasaje relacionado no demuestra que el modelo inventaría la respuesta. En escaneos también fallaron cuatro referencias literales por diferencias de OCR.
 
-**Comprobación en la app.** En `d86ed2c`, dos preguntas sin respaldo se resolvieron localmente en 6 y 8 ms en español e inglés. Al reabrir la reunión se conservaron los mensajes sin citas. En `f438384` una tercera se resolvió localmente en 6 ms. Las tres consultas de comparación a Gemini, incluida una con tres documentos, devolvieron HTTP 429. Se usaron exclusivamente reuniones ficticias sin grabación. Los rechazos del proveedor y los avisos locales se excluyen de cualquier puntuación de Gemini.
+**Comprobación en la app.** En `d86ed2c`, dos preguntas sin respaldo se resolvieron localmente en 6 y 8 ms en español e inglés. Al reabrir la reunión se conservaron los mensajes sin citas. En `f438384` una tercera se resolvió localmente en 6 ms. Se usaron exclusivamente reuniones ficticias sin grabación.
 
 [Resultados agregados](../src-tauri/tests/fixtures/pdf-interview/comparisons.csv) · [Mediciones individuales](../src-tauri/tests/fixtures/pdf-interview/comparisons-cases.csv) · [Reproducción](../src-tauri/tests/fixtures/pdf-interview/README.md)
 

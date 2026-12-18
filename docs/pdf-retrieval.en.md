@@ -65,19 +65,6 @@ The entire series includes repeated questions. Changing layout or selecting a tr
 | Scan | 52/60 | 801/1040 | 419/520 | 382/520 | 121/208 |
 | Scan with digital footer | 53/60 | 780/1040 | 388/520 | 392/520 | 111/208 |
 
-### Answers with citations
-
-On the installed `03e9566` build, `gemini-3.5-flash-lite` returned HTTP 429 due to a usage limit. Retrieval found both passages in 538 ms. A separate synthetic interview used `gemini-3.8-flash` for that session only. It had access to two one-page synthetic PDFs, an English CV and a Spanish job posting. All four calculations were correct with citations to page 1 of both PDFs. One English question received a Spanish answer. **Only one of four responses finished in under five seconds.**
-
-| Question | Verified result | Retrieval | Total |
-| --- | --- | ---: | ---: |
-| Staged rollout | The team's 15% exceeded the required 10% by 5 percentage points. | 24 ms | 20.457 s |
-| Cold start | A 30% reduction from 900 ms sets a ceiling of 630 ms. The result of 540 ms leaves 90 ms of headroom. | 28 ms | 5.189 s |
-| One fewer workshop | Four workshops for six attendees. Three would still meet the minimum. | 73 ms | 22.613 s |
-| Android releases | Eight versus six covers 133.33% of the minimum, two releases above it. | 25 ms | 4.353 s |
-
-The rollout was a repeat of a question for which the previous build found just one PDF. The other three questions requested different calculations from earlier tests. The salary was absent. The app declined to infer it locally in 8 ms without contacting Gemini. This abstention is excluded from the four answers. These UI checks are separate from blind retrieval tests and do not establish Gemini's performance on engineering questions.
-
 ## Earlier evaluation of `271207b`
 
 The last two blind sets scored **9/10 and 7/10** on text PDFs, compared with 8/20 combined for `f438384`. All 8/10 successful comparisons had every required excerpt in the correct file and on the correct physical page. Keeping only the first three passages would have passed 5/10. Search returned no PDF passages in 8/10 unanswerable cases. A separate set with ten answerable questions passed 8/10. No Gemini calls were made in this evaluation.
@@ -97,7 +84,7 @@ Interview mode ranks authorized excerpts with a bundled multilingual model and f
 
 ## Comparisons and missing facts in `f438384`
 
-The **blind check for `f438384`** passed 5 of 10 retrieval cases, up from 1 of 10 with `b340614`. Ten new questions used previously seen documents. The executable was frozen before reviewing them. Search returned every required excerpt for 2 of 5 comparisons and no excerpts for 3 of 5 unsupported questions. Gemini Flash returned HTTP 429 when asked for cited answers. The test provides no estimate of model accuracy or response time.
+The **blind check for `f438384`** passed 5 of 10 retrieval cases, up from 1 of 10 with `b340614`. Ten new questions used previously seen documents. The executable was frozen before reviewing them. Search returned every required excerpt for 2 of 5 comparisons and no excerpts for 3 of 5 unsupported questions. These results cover local retrieval.
 
 We added 74 questions to the original 66. The totals combine tuning cases and controls. Each version used identical inputs across four layouts, both as typed questions and as selected turns. The two paths produced the same success counts. Manual search time in milliseconds excludes import, network, generation and display.
 
@@ -112,7 +99,7 @@ We added 74 questions to the original 66. The totals combine tuning cases and co
 
 **Generalization.** Across the 74 additions, complete text comparisons rose from 27/41 to 38/41 and empty results for missing facts from 2/33 to 31/33. These include tuning cases. First passes on `reserve`, `final`, `confirm` and `exam` passed 9/12, 7/10, 6/10 and 5/10 respectively across both criteria. Only the first three were subsequently used for tuning. In the untouched exam, E01 required two résumé pages and a posting. E04 and E05 missed evidence across languages. E08 and E09 returned related passages without the requested languages or software. Related passages alone cannot establish that the model would invent an answer. OCR differences also caused four literal misses on scans.
 
-**Installed app.** Two missing facts triggered local messages in Spanish and English in 6 and 8 ms on `d86ed2c`. Both persisted without citations after reopening. On `f438384` a third took 6 ms locally. All three live Gemini comparisons, including a three-document request, returned HTTP 429. Synthetic sessions used no recordings. Neither errors nor local messages count as Gemini responses.
+**Installed app.** Two missing facts triggered local messages in Spanish and English in 6 and 8 ms on `d86ed2c`. Both persisted without citations after reopening. On `f438384` a third took 6 ms locally. Synthetic sessions used no recordings.
 
 [Aggregate results](../src-tauri/tests/fixtures/pdf-interview/comparisons.csv) · [Individual measurements](../src-tauri/tests/fixtures/pdf-interview/comparisons-cases.csv) · [Reproduction](../src-tauri/tests/fixtures/pdf-interview/README.md)
 
