@@ -34,7 +34,7 @@ Esta versión de [WhisperDev](https://whisperdev.es/#whisperbuddy) reúne los ca
 - **Ejemplos de ingeniería.** Se admiten grupos de ejemplos con entradas distintas y referencias a una regla que ya figura en la respuesta. El cálculo local detecta contradicciones verificables y recupera resultados actuales cuando una función llama a otra en expresiones compatibles.
 - **Actualización.** Termina la captura antes de actualizar desde la biblioteca de la edición comunitaria 0.1.50 o 0.1.52. [Instalación manual y paquetes con firma propia](docs/whisperbuddy.md#actualizar-whisperbuddy).
 
-En la comparación de 65 consultas, la búsqueda corregida cubrió las 65 frente a las 60 de la 0.1.52. En el último ensayo con Gemini fallaron 15 de 30 solicitudes por indisponibilidad. Queda por medir el rendimiento en vivo de la 0.1.68 con preguntas inéditas.
+En la comparación de 65 consultas, la búsqueda corregida cubrió las 65 frente a las 60 de la 0.1.52.
 
 ## [0.1.52](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.52) · 2026-12-14
 

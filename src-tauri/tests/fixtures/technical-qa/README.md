@@ -24,7 +24,7 @@ Additional suites such as `fresh` use the same five files, `a.json`, `b.json`, `
 
 ## Audit requests before using Gemini
 
-The [engineering review in Spanish](../../../../docs/revision-ingenieria-gemini-2026-12-14.md) explains the limits of these tests. In the macOS development environment, these commands rebuild synthetic requests twice and probe instructions, calculations and citations offline.
+In the macOS development environment, these commands rebuild synthetic requests twice and probe instructions, calculations and citations offline.
 
 ```sh
 python3 -B src-tauri/tests/fixtures/technical-qa/audit_requests.py --repeat --require-complete
@@ -36,7 +36,7 @@ The strict check keeps the historical masks unchanged and also requires every re
 
 ## Verify the published scores
 
-Run `python3 -B "$QA/score.py" --allow-incomplete` from the repository root to check the [CSV](../../../../docs/gemini-0.1.50.csv) against the frozen cases and cited line ranges. It keeps the recorded assessment of meaning. A truncated answer never passes the combined check. It recomputes combined and engineering passes with every available completion clock strictly below 5,000 ms. Pass a CSV path to check a different report. Omit `--allow-incomplete` to reject runs with missing trailing cases. An incomplete run cannot earn a pass.
+Run `python3 -B "$QA/score.py" --allow-incomplete` from the repository root to check the [CSV](../technical-recorded/gemini-0.1.50.csv) against the frozen cases and cited line ranges. It keeps the recorded assessment of meaning. A truncated answer never passes the combined check. It recomputes combined and engineering passes with every available completion clock strictly below 5,000 ms. Pass a CSV path to check a different report. Omit `--allow-incomplete` to reject runs with missing trailing cases. An incomplete run cannot earn a pass.
 
 ## Compare consecutive runs
 
@@ -44,8 +44,7 @@ From the repository root, pass the CSV files in execution order. Each run must o
 
 ```sh
 QA=src-tauri/tests/fixtures/technical-qa
-python3 -B "$QA/compare.py" docs/gemini-atlas-0.1.59.csv docs/gemini-boreal-0.1.60.csv \
-  docs/gemini-delta-0.1.61.csv docs/gemini-estela-0.1.62.csv
+python3 -B "$QA/compare.py" "$QA/../technical-recorded/gemini-atlas-0.1.59.csv" "$QA/../technical-recorded/gemini-faro-0.1.63.csv"
 python3 -B "$QA/test_compare.py"
 ```
 
@@ -55,13 +54,13 @@ The final check considers only the last two runs. `PASS` requires at least 24/30
 
 ## Detect regressions
 
-Before spending quota, run the seven known suites from the [version comparison](../../../../docs/regresiones-gemini-2026-12-14.md) with the development dependencies installed. The offline check reports the suite and case for each lost anchor, anchor split across citation keys or unexpected response schema in the final request.
+Before spending quota, run the seven known suites with the development dependencies installed. The offline check reports the suite and case for each lost anchor, anchor split across citation keys or unexpected response schema in the final request.
 
 ```sh
 source scripts/macos-env.sh
 (cd src-tauri && WB_TECHNICAL_MODEL=gemini-3.1-flash-lite cargo test --locked --offline --lib offline_technical_regressions -- --ignored --nocapture)
 QA=src-tauri/tests/fixtures/technical-qa
-python3 -B "$QA/compare.py" --explain docs/gemini-atlas-0.1.59.csv docs/gemini-iris-0.1.65.csv
+python3 -B "$QA/compare.py" --explain "$QA/../technical-recorded/gemini-atlas-0.1.59.csv" "$QA/../technical-recorded/gemini-faro-0.1.63.csv"
 ```
 
 `--explain` separates service errors, truncation, verification rejections, content or citation errors and late correct answers. The breakdown by minimum evidence count pools all supplied attempts, including repeats. Routing is an independent measure.
@@ -71,4 +70,4 @@ The `clock_source` column identifies the start of the external timer. Use `obser
 - `--require-no-loss baseline.csv candidate.csv` compares two distinct configurations with the same model, the same frozen suite, recorded routes and both clocks. It exits 1 on any case lost in cited correctness, timing, combined success or routing. Gains are listed separately. Invalid input exits 2. Investigate losses for both application changes and service variability.
 - `--require-sustained first.csv second.csv` exits 1 unless both final fresh runs meet the thresholds. Supply earlier reports in order to detect overlap. Mark reused cases with `repeat=1`. Run the paired comparison and fresh evaluation separately.
 
-To compare two prompts on three known projects, run `python3 -B paired_pilot.py ../../../../docs/gemini-piloto-pareado-0.1.66.csv` here. Each pair consists of consecutive `old` and `new` submissions of the same case. Alternate the order within each project. The tool checks recorded routes, clocks, sizes and counts. Equal byte counts do not guarantee identical text. The gains and losses help diagnose regressions. Mark all these cases as repeats.
+To compare two prompts on three known projects, run `python3 -B paired_pilot.py pairs.csv` here. Each pair consists of consecutive `old` and `new` submissions of the same case. Alternate the order within each project. The tool checks recorded routes, clocks, sizes and counts. Equal byte counts do not guarantee identical text. The gains and losses help diagnose regressions. Mark all these cases as repeats.

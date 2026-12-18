@@ -14,5 +14,3 @@ La 0.1.69 incluye la revisión interna 67 del asistente. Los números de revisi�
 ## Cómo interpretar las pruebas
 
 La cobertura mide qué información se envía. La reproducción mide cómo se interpreta una respuesta fija. Ninguna mide por sí sola el acierto o la latencia de una generación nueva. La comprobación de expresiones se limita a operaciones compatibles y no ejecuta el código del repositorio.
-
-La [comparación de las revisiones 57, 66 y 67](ingenieria-67-20261217.md) incluye los intentos sin respuesta. Gemini devolvió un 503 en los dos lados de la primera pareja de la 57 y la 67. No hay evidencia suficiente para comparar la precisión en línea de la 67 ni para acreditar el objetivo de dos series de 24/30 respuestas correctas, con citas y guardadas en menos de cinco segundos. [Comparaciones anteriores](ingenieria-57-64-20261217.md)

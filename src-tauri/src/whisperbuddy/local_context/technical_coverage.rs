@@ -172,7 +172,7 @@ async fn retrieve(index: &Index, case: &Case) -> Vec<Source> {
 }
 
 async fn summit_replay(root: &Path, pairs: &Path) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/gemini-summit-0.1.54.csv");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/technical-recorded/gemini-summit-0.1.54.csv");
     if !path.try_exists().unwrap() {
         return;
     }
@@ -613,7 +613,7 @@ async fn offline_technical_coverage() {
 
     // The frozen control CSV contains only unquoted, comma-free
     // columns. Use named columns so changes to their order do not affect us.
-    let mut baseline = include_str!("../../../../docs/diagnostico-gemini-0.1.52.csv").lines();
+    let mut baseline = include_str!("../../../tests/fixtures/technical-recorded/diagnostico-gemini-0.1.52.csv").lines();
     let columns: Vec<_> = baseline.next().unwrap().split(',').collect();
     let col = |key: &str| columns.iter().position(|v| *v == key).unwrap();
     let mut domains = BTreeMap::<_, BTreeMap<_, usize>>::new();

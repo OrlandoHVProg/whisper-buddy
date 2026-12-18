@@ -1,6 +1,6 @@
 # Recuperación de código y notas en preguntas técnicas
 
-Validación local del 2026-12-15 sobre la [revisión 42](validacion-ingenieria-revision-42.md) de WhisperBuddy 0.1.67. La comparación parte de `889003c`. La configuración de generación y los ejemplos congelados siguen iguales.
+Validación local del 2026-12-15 sobre la revisión 42 de WhisperBuddy 0.1.67. La comparación parte de `889003c`. La configuración de generación y los ejemplos congelados siguen iguales.
 
 ## Qué fallaba
 
@@ -86,4 +86,4 @@ python3 -B src-tauri/tests/fixtures/technical-qa/diagnose_objectives.py --check
 (cd src-tauri && cargo test --locked --offline --lib offline_technical_ -- --ignored --test-threads=1)
 ```
 
-El control estricto conserva las máscaras históricas y también falla ante cualquier referencia incompleta. El modo de comprobación de citas vuelve a abrir los resultados y verifica archivo, texto y líneas. La evaluación termina en la petición preparada. La corrección de las respuestas de Gemini, la pertinencia de las citas que elija y el objetivo de cinco segundos requieren el [ensayo con el proveedor](validacion-ingenieria-revision-42.md).
+El control estricto conserva las máscaras históricas y también falla ante cualquier referencia incompleta. El modo de comprobación de citas vuelve a abrir los resultados y verifica archivo, texto y líneas. La evaluación termina en la petición preparada. La corrección de las respuestas de Gemini, la pertinencia de las citas que elija y el objetivo de cinco segundos requieren el ensayo con el proveedor.

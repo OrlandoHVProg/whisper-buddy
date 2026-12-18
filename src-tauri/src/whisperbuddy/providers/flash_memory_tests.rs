@@ -482,8 +482,8 @@ async fn flash_joins_data_fields_and_keeps_ollama_line_based() {
 fn quick_code_replays_the_41_public_field_attempts_on_a_manual_clock() {
     // The diagnostic CSV lists the 29 resumed questions. The earlier 429
     // belongs to a different build. Both files report times from wb_ask.
-    let diagnostic = include_str!("../../../../docs/diagnostico-gemini-0.1.52.csv");
-    let results = include_str!("../../../../docs/gemini-field-0.1.52.csv");
+    let diagnostic = include_str!("../../../tests/fixtures/technical-recorded/diagnostico-gemini-0.1.52.csv");
+    let results = include_str!("../../../tests/fixtures/technical-recorded/gemini-field-0.1.52.csv");
     let mut attempts = 0;
     let mut unavailable = 0;
     let mut questions = 0;

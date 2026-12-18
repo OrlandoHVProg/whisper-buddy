@@ -35,7 +35,7 @@ node scripts/fetch-onnxruntime.mjs
 
 Los casos de Rust marcados `ignored` necesitan el audio, motor o servicio que indica el nombre de la prueba. Para la interfaz, sirve `dist/` con `npm run preview -- --host 127.0.0.1 --port 5314` y sigue el [guion de validación](validation.md). Para el archivo autoalojado, sigue la [prueba de Docker](self-hosted.md).
 
-Para cambios en la búsqueda técnica o las peticiones a Gemini, ejecuta también los [controles de regresión](../src-tauri/tests/fixtures/technical-qa/README.es.md#detectar-regresiones). Comparan la evidencia y el tipo de respuesta en 210 preguntas congeladas sin enviar datos. El [análisis de las ocho versiones](regresiones-gemini-2026-12-14.md) explica cómo separar ese control de las pruebas con el servicio.
+Para cambios en la búsqueda técnica o las peticiones a Gemini, ejecuta también los [controles de regresión](../src-tauri/tests/fixtures/technical-qa/README.es.md#detectar-regresiones). Comparan la evidencia y el tipo de respuesta en 210 preguntas congeladas sin enviar datos.
 
 ## Empaquetar para Apple Silicon
 

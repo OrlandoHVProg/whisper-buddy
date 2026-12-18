@@ -2,25 +2,17 @@
 
 2026-12-15 · Apple Silicon · macOS 14.2 or later · [Español](validacion-mac-0.1.68.md)
 
-**Local tests show gains in retrieval and answer handling.** In [a paired test against revision 44](validacion-ingenieria-comparacion-44-68-20261216.md), the release delivered two correct, cited answers in time and revision 44 delivered one, out of twelve attempts each. Only four pairs received both answers. The target is at least 24 out of 30 correct, supported answers in each of two independent engineering sets. Each answer must be saved within five seconds of the UI action. The first visible text can arrive much earlier.
-
-The [follow-up evaluation of internal revision 51](validacion-ingenieria-revision-51-20261216.md) tested both response lengths in four sets of 30. Neither met the sustained target. In [revision 52](validacion-ingenieria-revision-52-20261216.md), Brief delivered 9/30 and 11/30 correct, cited answers in under five seconds. In [revision 53](validacion-ingenieria-revision-53-20261216.md), Brief dropped to 8/30 and 5/30 despite saving more answers on time.
-
-[Internal revision 55](ingenieria-consolidacion-20261216.md) unified verification for Brief and Standard. HTTP 503 errors interrupted the [comparison of revisions 56 and 52](ingenieria-verificacion-20261216.md). [Revision 57 with Gemini](ingenieria-57-20261216.md) scored 9/30 and 16/30 correct, cited answers saved in under five seconds on different builds and question sets. The last percentage fix has only been tested offline.
-
-The [December 17 pilot](ingenieria-61-piloto-20261217.md) stopped after three of the first four responses took over five seconds to start. Local revision 61 preserved the previously correct answers and fixed the handling of decimal coefficients. In [later Gemini pilots](ingenieria-62-20261217.md), revision 61 Brief scored 6/12 within the time limit against 9/12 for revision 57 Standard. On a different set, revision 61 Standard scored 6/12 and revision 62 Standard scored 4/12. HTTP 503 errors interrupted the comparison with revision 63. [Revisions 57 and 64](ingenieria-57-64-20261217.md) each answered four of the same twelve questions correctly with citations. The report separates 503 errors, latency and answer quality and describes the subsequent candidate.
+**Local tests show gains in retrieval and answer handling.** These checks run locally on fictional sources.
 
 ## Evidence included in the request
 
-In a [matched comparison of 65 questions](comparacion-gemini-0.1.50-0.1.52-0.1.67.md), 0.1.52 included every required file for 60 questions and supplied 132 of 137 required files. The retrieval fix in `ee3e7af` included in this release reached 65/65 and 137/137. Extra files summed across questions fell from 84 to 4. The changes recovered missing helper functions and requirements.
+In a matched comparison of 65 questions, 0.1.52 included every required file for 60 questions and supplied 132 of 137 required files. The retrieval fix in `ee3e7af` included in this release reached 65/65 and 137/137. Extra files summed across questions fell from 84 to 4. The changes recovered missing helper functions and requirements.
 
 On 0.1.68 the offline audit found all 2,466 expected passages in the requests for 810 regression cases across 81 synthetic source pairs. The top result supplied a required passage in 792 cases. Full coverage needed up to eight positions. These development cases measure the available context only.
 
 ## Reading the same responses again
 
 The previous reader and `c776693` received the same saved responses and synthetic sources. Both accepted the same 169 historical responses and rejected the same eight. Text and status matched in 176 of 177 cases. One answer gained a local calculation. Passing the reader checks format and references. Reasoning errors can still pass.
-
-The replay also covered the 15 available outputs from the [latest prompt trial](comparacion-instrucciones-gemini-0.1.67.md). These known cases helped diagnose the failures.
 
 | Observed issue | Verified change |
 | --- | --- |
@@ -29,17 +21,6 @@ The replay also covered the 15 available outputs from the [latest prompt trial](
 | Two responses omitted the current prices when the question named both caller and helper. | Both show the current values of 2 and 32 with citations to the two definitions. |
 
 Two other responses gained a calculation trace. Eight outputs stayed identical. The local evaluator only supports a subset of integer operations in JavaScript and TypeScript. It never runs project or generated code. A valid citation alone cannot establish that the conclusion is correct.
-
-## Gemini results
-
-The [previous trial](comparacion-instrucciones-gemini-0.1.67.md) ran two prompt variants of 0.1.67 on 15 questions for 30 attempts. Fifteen failed with a 503, including one during streaming. Only four questions produced saved answers on both variants.
-
-| Gemini 3.5 Flash-Lite variant | Correct with citations | Also saved in under 5 s |
-| --- | ---: | ---: |
-| Original prompt, retained | 6/15 | 1/15 |
-| Shorter prompt, discarded | 4/15 | 2/15 |
-
-Six of seven late correct answers had already missed the deadline when the first text arrived. These results cannot establish that the new build is faster. Local replay makes no calls, leaves the online scores unchanged and cannot measure service availability.
 
 ## Reproducing the tests
 

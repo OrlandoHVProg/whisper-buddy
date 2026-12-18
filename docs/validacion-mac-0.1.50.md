@@ -36,7 +36,7 @@ En `3422348` (independent) se enviaron 26 de 30 preguntas. Gemini devolvió HTTP
 
 En la candidata `35482cf` (`field`), el primer envío devolvió HTTP 429 después de una pausa de cinco minutos. La app recuperó seis fragmentos de Git y dos de notas en 15 ms. Gemini no generó respuesta. Las 29 preguntas restantes siguen sin ejecutar. Este intento cuenta como fallo y no permite estimar la precisión de esta compilación.
 
-Cada batería usa proyectos distintos. La primera pasada de cada una era inédita cuando comenzó. Las repeticiones solo sirven para detectar regresiones. Con estas filas no se puede atribuir una diferencia a un cambio concreto de instrucciones. [Mediciones, líneas enlazadas y dictamen por pregunta](gemini-0.1.50.csv).
+Cada batería usa proyectos distintos. La primera pasada de cada una era inédita cuando comenzó. Las repeticiones solo sirven para detectar regresiones. Con estas filas no se puede atribuir una diferencia a un cambio concreto de instrucciones. [Mediciones, líneas enlazadas y dictamen por pregunta](../src-tauri/tests/fixtures/technical-recorded/gemini-0.1.50.csv).
 
 ### Última batería inédita completa · `74701b1`
 

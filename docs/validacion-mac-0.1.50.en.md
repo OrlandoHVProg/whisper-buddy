@@ -36,7 +36,7 @@ In `3422348` (independent), 26 of 30 questions were submitted. Gemini returned H
 
 On candidate `35482cf` (`field`), the first submission returned HTTP 429 after a five-minute pause. The app retrieved six Git and two note passages in 15 ms. Gemini returned no answer. The remaining 29 questions were never submitted. This attempt counts as a failure and cannot establish the accuracy of this build.
 
-Different suites use different projects. Each first run was unseen when it started. Repeated suites measure regression only. These rows cannot establish the effect of an individual prompt change. [Per-question measurements, linked lines and reasons in Spanish](gemini-0.1.50.csv).
+Different suites use different projects. Each first run was unseen when it started. Repeated suites measure regression only. These rows cannot establish the effect of an individual prompt change. [Per-question measurements, linked lines and reasons in Spanish](../src-tauri/tests/fixtures/technical-recorded/gemini-0.1.50.csv).
 
 ### Last full unseen set · `74701b1`
 

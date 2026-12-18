@@ -1,7 +1,0 @@
-serie,id,orden,revision,nivel,ruta,http,evento,resultado,fuentes_enviadas,citas_modelo,archivos_citados,correcta_con_citas,acierto_en_plazo,inicio_peticion_ms,cabeceras_ms,primer_texto_ms,fin_ms,guardado_ms,tokens_entrada,tokens_razonamiento,tokens_salida,revision_manual
-pilot,P02,1,af253c7fd4,MEDIUM,architecture,503,,503,1,0,0,0,0,61,3756,,3761,,,,,Sin respuesta.
-pilot,P03,2,af253c7fd4,MEDIUM,engineering,503,,503,1,0,0,0,0,57,2338,,2341,,,,,Sin respuesta.
-pilot,P01,3,af253c7fd4,MEDIUM,engineering,200,,late,1,1,1,1,0,59,7919,7919,8172,8205,651,1300,150,"Aplica el coste fijo después de la llamada, cita las dos funciones y la regla y comprueba ambos valores."
-pilot,P04,4,af253c7fd4,MEDIUM,code_trace,503,,503,1,0,0,0,0,62,6353,,6358,,,,,Sin respuesta.
-pilot,P05,5,af253c7fd4,MEDIUM,engineering,200,,ok,1,1,1,1,1,91,3865,3865,4020,4027,535,1298,90,Retorno y mutación descritos con sus fuentes. Lectura por índice verificada con la entrada intacta.
-pilot,P06,6,af253c7fd4,MEDIUM,engineering,503,,503,1,0,0,0,0,75,13365,,13371,,,,,Sin respuesta.

@@ -11,7 +11,7 @@ import re
 from prepare import DOMAINS, ROOT, frozen_files, require, validate_domain
 
 
-DEFAULT = ROOT.parents[3] / "docs" / "gemini-0.1.50.csv"
+DEFAULT = ROOT.parent / "technical-recorded" / "gemini-0.1.50.csv"
 RUN = ("revision", "suite", "repeat", "model")
 FLAGS = ("correct_with_evidence", "combined_pass", "truncated")
 CLOCKS = ("complete_ms", "button_to_saved_ms")

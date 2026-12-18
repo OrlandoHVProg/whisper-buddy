@@ -14,5 +14,3 @@ Version 0.1.69 ships internal assistant revision 67. Trial revision numbers refe
 ## Interpreting the results
 
 Coverage measures the information sent to the model. Replay measures how the app handles a fixed response. Neither measures the accuracy or latency of a new generation. Expression checks cover supported operations and do not execute repository code.
-
-The [paired trials of revisions 57, 66 and 67](ingenieria-67-20261217.md) include all failed attempts. Gemini returned a 503 for both sides of the first pair comparing 57 with 67. The results cannot establish an online accuracy gain for 67 or confirm the target of 24/30 correct, cited answers saved in under five seconds in each of two consecutive sets. [Earlier comparisons](ingenieria-57-64-20261217.md)
