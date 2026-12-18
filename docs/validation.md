@@ -132,7 +132,7 @@ La batería de Docker usa proyectos y volúmenes desechables para publicación, 
 
 ## Validación local de la versión 0.1.49
 
-[Recuperación de código, cobertura de citas, Gemini Live y empaquetado](validacion-mac-0.1.49.md).
+[Recuperación de código, búsqueda local y empaquetado](validacion-mac-0.1.49.md).
 
 ## Resultados de la versión 0.1.37
 

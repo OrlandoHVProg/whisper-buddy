@@ -2,79 +2,15 @@
 
 [Español](validacion-mac-0.1.49.md) · 2026-12-13 · Apple Silicon · Public baseline [0.1.48](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.48)
 
-This update improves source retrieval and reduces the wait for Gemini Live. Open-ended questions about behavior remain difficult. Before relying on an answer, open the cited passage and check the number, condition and approval status.
+This update improves source retrieval and reduces the wait for Gemini Live. Before relying on an answer, open the cited passage and check the number, condition and approval status.
 
-## Gemini in the installed app · `50ac75c`
-
-**23 of 42 answers were correct, supported by evidence and complete in under five seconds.** Median completion time was 4.06 s. Of eight previously unseen questions, five passed the rubric and two also met the deadline. This text-based engineering test falls short of the eight-in-ten target. Check calculations, references and failure cases before implementing a proposal.
-
-| Task | Correct | Under 5 s | Both | Median total |
-| --- | ---: | ---: | ---: | ---: |
-| Engineering solution | 15/28 | 24/28 | 12/28 | 4.36 s |
-| Code behavior | 5/7 | 7/7 | 5/7 | 2.42 s |
-| Code against notes | 6/7 | 7/7 | 6/7 | 2.92 s |
-| Total | 26/42 | 38/42 | 23/42 | 4.06 s |
-
-We graded the first response from `gemini-3.5-flash-lite` to each manual Spanish question in two text-only interviews at Standard length. Timing includes retrieval, network and generation through completion. Median local retrieval took 14 ms and the first token arrived after a median of 3.49 s. On B01–B12, median input dropped from 7,075 to 4,238 bytes and median completion from 5.31 to 3.92 s. Correct answers within the deadline rose from 5 to 10 on the same 12 questions. One trial per question cannot isolate the effect of individual changes.
-
-| Set | Correct | Under 5 s | Both | Median total |
-| --- | ---: | ---: | ---: | ---: |
-| [Print shop B and C](../src-tauri/tests/fixtures/gemini-engineering.json) | 17/22 | 22/22 | 17/22 | 3.41 s |
-| [Meeting rooms G11–G15 and G18](../src-tauri/tests/fixtures/gemini-code.json) | 2/6 | 6/6 | 2/6 | 4.32 s |
-| [Meeting rooms T](../src-tauri/tests/fixtures/gemini-transfer.json) | 2/6 | 6/6 | 2/6 | 3.95 s |
-| [Unseen questions N](../src-tauri/tests/fixtures/gemini-novel.json) | 5/8 | 4/8 | 2/8 | 4.79 s |
-
-To reproduce the test, create the files in G for the first interview, then ask the six G questions listed above, followed by T and N. Use only the print shop files for B and C in a separate interview. The `2b85e35` section explains how to set up both sources. Keep the rubrics outside the linked folders. Only N was unseen in this build. We grouped answers by what the question required. For example, N06 was routed to code tracing and graded as engineering.
-
-### Failure analysis
-
-All 94 attached excerpts matched the original files and line ranges. They covered 122 of 128 target passages. Equivalent evidence can support a fact. B07 got the calculation right but referred to a missing second source. In T03, Gemini rechecked expiry without ensuring that deletion applied to the same version. In C04 it recommended five labels where only four would fit. A faithful excerpt does not establish that the model drew the right conclusion.
-
-### Local retrieval and packaging
+## Local retrieval and packaging · `50ac75c`
 
 Across four repositories with no external provider, the expected line appeared in the first five citations for 135/170 queries, up from 133 on the same content with the previous engine. No previous hits were lost. The three groups scored 120/148, 10/10 and 5/12. In the last group, six questions had sufficient evidence for an answer. These twelve questions were already known. All 170 freshness and permission checks passed. In a separate test, indexing 10,000 notes took 3.64 s and the 95th percentile for search was 2.20 ms.
 
-326 Rust and 188 frontend tests passed. The default runs excluded 21 optional Rust tests and one frontend test. Separate checks covered GitHub release lookup, a signed update on a copy and nine native integrations on each disk image. Clippy retained 34 warnings. The community disk image and update archive contained the same 24 entries with identical content and permissions. The disk image is ad hoc signed and unnotarized. The voice and UI measurements below come from earlier builds.
+326 Rust and 188 frontend tests passed. The default runs excluded 21 optional Rust tests and one frontend test. Separate checks covered GitHub release lookup, a signed update on a copy and nine native integrations on each disk image. Clippy retained 34 warnings. The community disk image and update archive contained the same 24 entries with identical content and permissions. The disk image is ad hoc signed and unnotarized. The measurements below come from earlier builds.
 
-## Gemini with code and notes · `3dd64a5`
-
-All [22 print shop controls](../src-tauri/tests/fixtures/gemini-engineering.json) finished in under five seconds. **17 met all criteria**, including 8/12 engineering solutions, 5/5 code behavior answers and 4/5 comparisons. Citations covered all 66 required passages. One solution prevented a false delivery confirmation but omitted the required review.
-
-We scored the first complete answer from `gemini-3.5-flash-lite` to each written question in Spanish. We checked calculations, conclusions, citations and guarantees against fictional code and notes. Matching questions to sources revealed one B01–B12 run that used meeting files by mistake. We excluded it.
-
-| Cases | Build | Correct | Correct under 5 s | Median total |
-| --- | --- | ---: | ---: | ---: |
-| B01–B12 | Initial | 8/12 | 5/12 | 5.31 s |
-| B01–B12 | `2bd9182` | 8/12 | 8/12 | 2.57 s |
-| B01–B12 | `efbed9e` | 9/12 | 8/12 | 3.61 s |
-| B01–B12 | `c9c2279` | 9/12 | 9/12 | 3.77 s |
-| B01–B12 | `3dd64a5` | 10/12 | 10/12 | 3.34 s |
-| B01–B16 and C01–C06 | `c9c2279` | 14/22 | 13/22 | 3.62 s |
-| B01–B16 and C01–C06 | `3dd64a5` | 17/22 | 17/22 | 3.26 s |
-| [G11–G15 and G18](../src-tauri/tests/fixtures/gemini-code.json) | `2b85e35` | 1/6 | 0/6 | 8.39 s |
-| G11–G15 and G18 | `3dd64a5` | 2/6 | 1/6 | 3.86 s |
-| [T01–T06](../src-tauri/tests/fixtures/gemini-transfer.json) | `3dd64a5` | 2/6 | 2/6 | 3.67 s |
-
-The 22 controls include B01–B12. All six new T questions on meetings finished in time. Only two passed. In T03, a draft could still change between checking expiry and deleting it. The small sample and repeated use of known cases limit generalization. One run per question cannot guarantee latency.
-
-## Gemini with code and notes · `2b85e35`
-
-In the installed app, `gemini-3.5-flash-lite` answered twenty written questions in Spanish. The interview had access only to eight synthetic TypeScript files and six synthetic Markdown notes. Criteria were fixed before testing. The first attempt was graded on the answer, explanation, citations and, for designs, handling of failures. Times run from manual submission to the complete answer. Audio and Auto-Answer were outside this test.
-
-To reproduce the test, use the [synthetic data set](../src-tauri/tests/fixtures/gemini-code.json). Write the paths and contents from `files` into an empty folder and commit the eight files under `repo` in Git. Link only `repo` as a repository and `notes` as a Markdown folder in an interview with no other sources. Grant Gemini access to these two fixtures. Keep the JSON with the grading criteria outside both folders. Submit each `question` in order with standard length. Compare the first answer with `expected` and check each passage in `sources`. A correct conclusion with faulty reasoning or unsupported guarantees counts as a failure.
-
-| Question type | Correct with evidence | Correct within 5 s | Median total |
-| --- | ---: | ---: | ---: |
-| Code behavior | 8/8 | 7/8 | 3.76 s |
-| Code versus decisions and proposals | 6/6 | 4/6 | 4.43 s |
-| Engineering solutions | 1/6 | 0/6 | 8.39 s |
-| Total | 15/20 | 11/20 | 4.84 s |
-
-On the original thirteen questions, the score rose from 8 to 11 between `b91d6ac` and this version. Median latency rose from 1.20 to 3.77 s. The seventeen shared with `fa9b49d` went from 10 to 13 correct. Two of three held-out questions passed and none finished within five seconds. Across all twenty, median retrieval was 13 ms and median time to first token was 4.51 s. No answers were truncated. Retrieval, instructions and reasoning budgets all changed. One run per question cannot isolate their effects.
-
-All 88 citation markers resolved to stored excerpts. The app retrieved all 49 required passages in this small example. Gemini distinguished the seven-minute buffer in code, the ten minutes approved and the twelve under consideration. It proposed locking the room across the availability check and insertion. Its deduplication design missed recovery after a failed delivery. It also confused a snapshot with monthly savings and treated some code as proof of approval. Check assumptions and test boundary cases. This set fell short of the target of eight correct answers out of ten within five seconds.
-
-A separate `gemini-3.8-flash` control that named the symbols gave the correct buffer in 15.55 s on `f638470`. A concurrency question hit the 45 s timeout twice. On `2b85e35`, a deduplication question took 33.30 s. The proposed atomic operation could lose a notification if the app stopped before displaying it. This sample is too small to rank models.
+## Local retrieval and packaging · `2b85e35`
 
 Retrieval tests without sending code to Gemini kept 75 of 88 target citations in the top five. On 60 open questions, general search provided sufficient context in 36 and placed the exact target in the top five in 29. All four parallel open-question pilots missed their coverage target. Optimized p95 was 15.81 ms across those 60 parallel queries. Some debug batches exceeded 100 ms. Indexing 10,000 notes took 3.02 s, with a p95 of 1.99 ms over 100 queries.
 
@@ -182,44 +118,13 @@ In two Ollama runs using Gemma 3 4B on the saved transcript of the 50-minute bil
 
 In the [local pilot](validation.en.md), Ollama with Gemma 3 4B found the 37 days in a synthetic note and the three attempts configured in the working tree, despite two in the last commit. Both citations opened and the cloud search returned zero passages. A cold request took 6.76 s. On one run with 10,000 notes, indexing took 5.68 s and the 95th percentile of 100 searches was 5.24 ms. Another run under load took 19.36 s and 30.77 ms.
 
-## Ten distinct questions with Auto-Answer
-
-Five interviews used the same two synthetic tracks played at normal speed with Parakeet Ultra Auto. Each contained ten local statements and ten remote questions in English and Spanish, including pauses, corrections and negations. There were no attachments, notes, repositories, prior sessions or WAV recording. Only Live received audio. Flash received text. The review checked each answer against the cited turn.
-
-| Build and provider | Fact and supporting citation | Median from request | Under 5 s from request | Median from turn end | Under 5 s from end |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Previous 0.1.49 · Live | 9/10 | 3.99 s | 9/10 | 6.14 s | 0/10 |
-| `d3155bb` · Live | 10/10 | 3.91 s | 9/10 | 5.28 s | 3/10 |
-| `d3155bb` · Flash | 7/10 | 2.31 s | 5/10 | 4.45 s | 4/10 |
-| `ceab934` · Flash | 10/10 | 0.51 s | 10/10 | 1.85 s | 10/10 |
-| `ceab934` · Live | 10/10 | 2.05 s | 10/10 | 3.36 s | 9/10 |
-
-Request time ends when the full answer is available. The second clock estimates the delay between the end timestamp of the transcribed turn and the saved answer. It includes speech finalization and the Auto-Answer grace period. It does not measure screen rendering. Medians include only answers with the fact and its supporting citation. The score counts supported facts with citations to the relevant turns out of all ten questions.
-
-The earlier build missed the question starting with “Wait a second”. In `d3155bb`, Live identified the corrected limit of twelve users. Median delay before the request fell from 2.17 to 1.37 s. The last response distinguished the approved 30 days from the unapproved proposal of 90 days and cited each separately. It was the slowest Live answer at 6.73 s from turn end. Live answered the first English question in Spanish. Speech recognition also confused “se encarga” with “se carga” but the answer identified the right person. Flash left three questions unanswered and labeled two factual answers as proposals. The table counts those two because the facts and citations were verified. On the final question it retrieved both citations and flagged the agreement for human review.
-
-In `ceab934`, Flash selected turns and the app displayed the original words with citations. The correction from eight to twelve users appeared inside the quote in the speaker’s language. The 30-day agreement was marked for review and the 90 days remained an unapproved proposal. Live gave a short answer and retained both references in the final question. Both modes reached the target of eight supported answers in under five seconds from turn end on this script. These synthetic voices do not test spontaneous speech, long explanations or open-ended questions about code.
+## Transcription
 
 On an accelerated replay of both tracks of the 50-minute script, starting Parakeet decoding earlier preserved the same 34 confirmed turns, boundaries, channels and texts. Both runs had 30 errors over 396 words.
 
-## Earlier Gemini measurements
-
-Two synthetic bilingual tracks played at normal speed during an interview without attachments, linked sources or a previous meeting. The question concerned an approved 30-day policy and a pending proposal for 90 days. Repeating the question increased the turn count. These samples measure completed answers. A trial with ten distinct questions and spontaneous speech is still pending.
-
-| Provider and input | Total time | Audio frames sent |
-| --- | ---: | ---: |
-| Flash | 0.756 s | 0 |
-| Live with voice, three attempts | 5.069 / 3.872 / 3.704 s | 23 each |
-| Live during digital silence | 2.545 s | 0 |
-| Live while paused | 3.298 s | 0 |
-
-A 0.1.48 control took 15.49 s with voice and 10.76 s while paused. Delivering at the end of generation before trimming silence took 5.63 and 3.41 s. The default Live model uses the [generationComplete event](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent). Token totals may be absent when they arrive later. Client counters remain independent. Trimming silence at the edges may save no bytes during continuous speech.
-
-All three voice answers retained the agreement and the rejection. Two mentioned 90 days without citing the turn containing that number. The third omitted the proposed number. A subsequent duration warning was tested with digits and words in both languages. It leaves the citations intact. **Compare** also flags uncited groups. Open the references before acting. Two citations alone cannot establish that a conclusion is correct.
-
 ## Scope and distribution
 
-The initial Gemini and Ollama measurements used validation build `059de98`, before adding the duration warning, correcting the input byte count and completing work on the index. The earlier 50-minute call is documented in [0.1.48](validacion-mac-0.1.48.en.md). History and permissions were compared against a backup made with the app closed.
+The initial Ollama measurements used validation build `059de98`, before adding the duration warning, correcting the input byte count and completing work on the index. The earlier 50-minute call is documented in [0.1.48](validacion-mac-0.1.48.en.md). History and permissions were compared against a backup made with the app closed.
 
 The frontend passed 176 tests with one skipped. Rust passed 280 tests on `ceab934` with 19 optional tests excluded from the default run. Separate checks covered retrieval, permissions, scale, history, migration and Ollama. All 97 Chrome cases using a simulated Tauri bridge passed, along with native PDF, Vision and calendar tests and six offline packaging checks. Clippy reports the same 34 warnings as the baseline. The npm audit found no known vulnerabilities in the installed dependencies.
 

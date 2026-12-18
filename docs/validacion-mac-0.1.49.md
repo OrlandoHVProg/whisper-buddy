@@ -2,79 +2,15 @@
 
 [English](validacion-mac-0.1.49.en.md) · 2026-12-13 · Apple Silicon · Base pública [0.1.48](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.48)
 
-La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Las preguntas abiertas de comportamiento siguen siendo el punto débil. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
+La actualización mejora la recuperación de referencias y reduce la espera de Gemini Live. Para verificar una decisión, abre el fragmento citado y comprueba la cifra, la condición y el estado de aprobación.
 
-## Gemini en la app instalada · `50ac75c`
-
-**23 de 42 respuestas fueron correctas, con evidencia y en menos de cinco segundos.** La mediana hasta la respuesta completa fue de 4,06 s. En las ocho preguntas inéditas, cinco respuestas cumplieron la rúbrica y dos cumplieron además el plazo. Esta prueba de asistencia técnica por texto queda por debajo del objetivo de ocho de cada diez. Conviene verificar los cálculos, las referencias y el comportamiento ante fallos antes de aplicar una propuesta.
-
-| Tarea | Correctas | Antes de 5 s | Ambas | Mediana total |
-| --- | ---: | ---: | ---: | ---: |
-| Proponer una solución | 15/28 | 24/28 | 12/28 | 4,36 s |
-| Explicar el código | 5/7 | 7/7 | 5/7 | 2,42 s |
-| Contrastar código y notas | 6/7 | 7/7 | 6/7 | 2,92 s |
-| Total | 26/42 | 38/42 | 23/42 | 4,06 s |
-
-Se puntuó la primera respuesta de `gemini-3.5-flash-lite` en dos entrevistas sin audio, con preguntas manuales en español y longitud estándar. El tiempo incluye la recuperación, la red y la generación hasta terminar. Las medianas de búsqueda local y primer token fueron de 14 ms y 3,49 s. En B01–B12, la mediana de entrada pasó de 7.075 a 4.238 bytes y la duración de 5,31 a 3,92 s. Las respuestas correctas en plazo pasaron de 5 a 10 sobre las mismas 12 preguntas. Una ejecución por pregunta no aísla el efecto de cada cambio.
-
-| Conjunto | Correctas | Antes de 5 s | Ambas | Mediana total |
-| --- | ---: | ---: | ---: | ---: |
-| [Imprenta B y C](../src-tauri/tests/fixtures/gemini-engineering.json) | 17/22 | 22/22 | 17/22 | 3,41 s |
-| [Salas G11–G15 y G18](../src-tauri/tests/fixtures/gemini-code.json) | 2/6 | 6/6 | 2/6 | 4,32 s |
-| [Salas T](../src-tauri/tests/fixtures/gemini-transfer.json) | 2/6 | 6/6 | 2/6 | 3,95 s |
-| [Inéditas N](../src-tauri/tests/fixtures/gemini-novel.json) | 5/8 | 4/8 | 2/8 | 4,79 s |
-
-Para reproducirlo, crea los archivos de G en la primera entrevista y pregunta primero los seis G indicados, luego T y después N. En otra entrevista, usa solo los archivos de imprenta para B y C. El procedimiento de creación de las dos fuentes figura en la sección de `2b85e35`. Mantén las rúbricas fuera de la carpeta vinculada. Solo N era inédito en esta compilación. Se agruparon las respuestas según lo que pedía cada pregunta. Por ejemplo, N06 se clasificó como explicación del código y se evaluó como diseño.
-
-### Qué falló
-
-Los 94 fragmentos adjuntos coincidieron con sus archivos y líneas. Cubrieron 122 de los 128 pasajes de referencia. Se admite evidencia equivalente para un hecho. En B07 el cálculo era correcto, pero se mencionó una segunda referencia ausente. En T03, Gemini volvió a comprobar la caducidad sin garantizar que la eliminación se aplicara a la misma versión. En C04 recomendó cinco etiquetas donde solo cabían cuatro. La coincidencia del texto de una cita no acredita la conclusión del modelo.
-
-### Búsqueda local y paquete
+## Búsqueda local y paquete · `50ac75c`
 
 En cuatro repositorios, sin proveedor externo, la línea de referencia apareció entre las cinco primeras citas en 135/170 consultas, frente a 133 con el motor anterior sobre el mismo contenido. No se perdió ningún acierto. Los tres grupos dieron 120/148, 10/10 y 5/12. En este último grupo, seis respuestas podían fundamentarse con los fragmentos recuperados. Las doce consultas ya se conocían. Los 170 controles de vigencia y acceso pasaron. En otra prueba con 10.000 notas, la indexación tardó 3,64 s y el percentil 95 de búsqueda fue de 2,20 ms.
 
-Pasaron 326 pruebas de Rust y 188 de interfaz. La ejecución ordinaria excluyó 21 pruebas opcionales de Rust y una de interfaz. Se comprobaron aparte la consulta a GitHub, la actualización firmada sobre una copia y nueve integraciones nativas en cada DMG. Clippy mantuvo 34 advertencias. El instalador comunitario y el paquete de actualización contienen las mismas 24 entradas, con idénticos permisos y contenido. El DMG tiene firma ad hoc sin notarizar. Las mediciones de voz y de interfaz que siguen corresponden a compilaciones anteriores.
+Pasaron 326 pruebas de Rust y 188 de interfaz. La ejecución ordinaria excluyó 21 pruebas opcionales de Rust y una de interfaz. Se comprobaron aparte la consulta a GitHub, la actualización firmada sobre una copia y nueve integraciones nativas en cada DMG. Clippy mantuvo 34 advertencias. El instalador comunitario y el paquete de actualización contienen las mismas 24 entradas, con idénticos permisos y contenido. El DMG tiene firma ad hoc sin notarizar. Las mediciones que siguen corresponden a compilaciones anteriores.
 
-## Gemini con código y notas · `3dd64a5`
-
-Los [22 controles de imprenta](../src-tauri/tests/fixtures/gemini-engineering.json) terminaron en menos de cinco segundos. **Aprobaron 17**, con 8/12 en ingeniería, 5/5 en comportamiento y 4/5 en contraste. Las citas cubrieron los 66 pasajes exigidos. Una solución evitó una entrega falsa pero omitió la revisión obligatoria.
-
-Se evaluó la primera respuesta completa de `gemini-3.5-flash-lite` por pregunta escrita en español. Se comprobaron cálculos, conclusiones, citas y garantías sobre código y notas ficticios. Al cotejar preguntas y fuentes se excluyó una ejecución de B01–B12 que usó por error los archivos de reuniones.
-
-| Casos | Versión | Correctas | Correctas antes de 5 s | Mediana total |
-| --- | --- | ---: | ---: | ---: |
-| B01–B12 | Inicial | 8/12 | 5/12 | 5,31 s |
-| B01–B12 | `2bd9182` | 8/12 | 8/12 | 2,57 s |
-| B01–B12 | `efbed9e` | 9/12 | 8/12 | 3,61 s |
-| B01–B12 | `c9c2279` | 9/12 | 9/12 | 3,77 s |
-| B01–B12 | `3dd64a5` | 10/12 | 10/12 | 3,34 s |
-| B01–B16 y C01–C06 | `c9c2279` | 14/22 | 13/22 | 3,62 s |
-| B01–B16 y C01–C06 | `3dd64a5` | 17/22 | 17/22 | 3,26 s |
-| [G11–G15 y G18](../src-tauri/tests/fixtures/gemini-code.json) | `2b85e35` | 1/6 | 0/6 | 8,39 s |
-| G11–G15 y G18 | `3dd64a5` | 2/6 | 1/6 | 3,86 s |
-| [T01–T06](../src-tauri/tests/fixtures/gemini-transfer.json) | `3dd64a5` | 2/6 | 2/6 | 3,67 s |
-
-Los 22 controles incluyen B01–B12. Las seis T, nuevas preguntas sobre reuniones, terminaron en plazo. Solo dos aprobaron. En T03 todavía podía editarse un borrador entre comprobar su caducidad y borrarlo. La muestra pequeña y la repetición de casos conocidos limitan la generalización. Una ejecución por pregunta no garantiza la latencia.
-
-## Gemini con código y notas · `2b85e35`
-
-En la app instalada, `gemini-3.5-flash-lite` respondió por texto a veinte preguntas en español. La entrevista solo tenía acceso a ocho ficheros TypeScript y seis notas Markdown ficticias. Se fijaron los criterios antes de preguntar. Se puntuó el primer intento, incluida la explicación, las citas y, en los diseños, la viabilidad ante fallos. El tiempo va desde la consulta manual hasta la respuesta completa. Esta prueba no mide audio ni Auto-Answer.
-
-Para repetir la prueba usa el [conjunto ficticio](../src-tauri/tests/fixtures/gemini-code.json). En una carpeta vacía, crea los archivos indicados en `files` con su contenido y guarda los ocho archivos de `repo` en un commit Git. Vincula únicamente `repo` como repositorio y `notes` como carpeta Markdown en una entrevista sin otras fuentes, con permiso para Gemini. Mantén fuera el JSON con los criterios. Envía cada `question` en orden, con longitud estándar. Compara el primer resultado con `expected` y verifica cada pasaje de `sources`. Cuenta un fallo si la conclusión es correcta pero el razonamiento o las garantías no lo son.
-
-| Preguntas | Correctas con evidencia | Correctas antes de 5 s | Mediana total |
-| --- | ---: | ---: | ---: |
-| Comportamiento del código | 8/8 | 7/8 | 3,76 s |
-| Código frente a acuerdos y propuestas | 6/6 | 4/6 | 4,43 s |
-| Soluciones de ingeniería | 1/6 | 0/6 | 8,39 s |
-| Total | 15/20 | 11/20 | 4,84 s |
-
-Las trece preguntas iniciales pasaron de 8 a 11 aciertos entre `b91d6ac` y esta versión. La mediana subió de 1,20 a 3,77 s. Las diecisiete comunes con `fa9b49d` pasaron de 10 a 13 aciertos. De las tres reservadas para el final, dos pasaron y ninguna terminó antes de cinco segundos. En las veinte la mediana de búsqueda fue de 13 ms y la del primer token de 4,51 s. No hubo respuestas cortadas. Cambiaron la búsqueda, las instrucciones y el presupuesto de razonamiento. Una ejecución por pregunta no aísla el efecto de cada cambio.
-
-Las 88 marcas de cita correspondieron a fragmentos registrados. La app recuperó los 49 pasajes exigidos en este ejemplo pequeño. Gemini distinguió los siete minutos de margen en el código de los diez aprobados y los doce en estudio. Propuso bloquear la sala durante la comprobación e inserción. En cambio, su propuesta para evitar duplicados no garantizaba la recuperación tras una entrega fallida. También confundió una estimación puntual con un ahorro mensual y atribuyó reglas al equipo basándose solo en el código. Conviene verificar supuestos y probar los casos límite. El objetivo de ocho respuestas correctas de cada diez en menos de cinco segundos sigue sin alcanzarse en este conjunto.
-
-Un control separado con `gemini-3.8-flash` y los símbolos nombrados acertó el margen en 15,55 s en `f638470`. Una consulta de concurrencia agotó dos veces los 45 s. En `2b85e35`, una consulta sobre duplicados tardó 33,30 s. La operación atómica propuesta podía perder un aviso si la app se interrumpía antes de mostrarlo. Estas pruebas son demasiado pequeñas para comparar modelos en general.
+## Búsqueda local y paquete · `2b85e35`
 
 En búsquedas sin enviar código a Gemini, los 88 controles conservaron 75 citas objetivo entre las primeras cinco. En 60 preguntas abiertas, la búsqueda general aportó contexto suficiente en 36 y encontró la cita exacta entre las primeras cinco en 29. Los cuatro pilotos paralelos de preguntas abiertas quedaron por debajo del umbral de cobertura. El percentil 95 optimizado fue de 15,81 ms en esas 60 búsquedas paralelas. En depuración algunos lotes superaron los 100 ms. Con 10.000 notas el índice tardó 3,02 s y el percentil 95 fue de 1,99 ms en 100 consultas.
 
@@ -182,44 +118,13 @@ En dos pasadas de Ollama con Gemma 3 4B sobre la transcripción guardada del gui
 
 En el [piloto local](validation.md#recuperación-nativa-con-markdown-y-git), Ollama con Gemma 3 4B identificó los 37 días de una nota ficticia y los tres intentos configurados en Git, aunque el último commit indicaba dos. Se abrieron las dos citas y el acceso para la nube devolvió cero fragmentos. La consulta en frío tardó 6,76 s. En una pasada con 10.000 notas, el índice tardó 5,68 s y el percentil 95 de 100 búsquedas fue 5,24 ms. Bajo carga concurrente se midieron también 19,36 s y 30,77 ms.
 
-## Diez preguntas distintas con Auto-Answer
-
-Se reprodujeron las mismas dos pistas ficticias a velocidad normal en cinco entrevistas con Parakeet Ultra Auto. Cada una tenía diez intervenciones locales y diez preguntas remotas en español e inglés, con pausas, correcciones y negativas. Sin adjuntos, notas, repositorios, sesiones previas ni grabación WAV. Solo Live recibió audio. Flash recibió texto. La revisión comprobó la respuesta y el turno citado en cada caso.
-
-| Versión y proveedor | Respuestas con el dato y la cita | Mediana desde petición | Menos de 5 s desde petición | Mediana desde fin del turno | Menos de 5 s desde fin |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 0.1.49 previa · Live | 9/10 | 3,99 s | 9/10 | 6,14 s | 0/10 |
-| `d3155bb` · Live | 10/10 | 3,91 s | 9/10 | 5,28 s | 3/10 |
-| `d3155bb` · Flash | 7/10 | 2,31 s | 5/10 | 4,45 s | 4/10 |
-| `ceab934` · Flash | 10/10 | 0,51 s | 10/10 | 1,85 s | 10/10 |
-| `ceab934` · Live | 10/10 | 2,05 s | 10/10 | 3,36 s | 9/10 |
-
-El tiempo de petición termina al completarse la respuesta. El segundo reloj estima la espera a partir de la marca final del turno transcrito y la hora de guardado de la respuesta. Incluye la confirmación de voz y el margen de Auto-Answer. No cronometra el último fotograma de la interfaz. Las medianas incluyen solo respuestas con el dato y la cita. Se contaron aciertos con datos y citas de los turnos pertinentes, con las diez preguntas como denominador.
-
-La primera versión omitió la pregunta que comenzaba por «Wait a second». En `d3155bb`, Live recuperó el límite corregido de doce usuarios. La espera mediana previa al envío bajó de 2,17 a 1,37 s. La última respuesta separó los 30 días aprobados de los 90 propuestos sin aprobar, con una cita por cada cifra. Fue la más lenta de Live, con 6,73 s desde el fin de turno. En la primera pregunta, Live respondió en español a una pregunta en inglés. La transcripción también confundió «se encarga» con «se carga», aunque se identificó a la responsable correcta. Flash dejó tres preguntas sin respuesta y etiquetó como «Propuesta» dos respuestas factuales. La tabla cuenta esas dos porque se comprobó el dato y la cita. En la última consulta recuperó ambas citas y mostró el acuerdo como pendiente de revisión humana.
-
-En `ceab934` Flash seleccionó turnos y la aplicación mostró las palabras originales con sus citas. La corrección de ocho a doce usuarios quedó visible dentro de la cita, en el idioma de la intervención. El acuerdo de 30 días se marcó para revisión y los 90 días se mantuvieron como propuesta sin aprobar. Live respondió con una frase corta y conservó las dos referencias en la última pregunta. Las dos modalidades alcanzaron el objetivo de ocho respuestas con evidencia en menos de cinco segundos desde el final de la voz en este guion. La prueba usa voces sintéticas y no mide habla espontánea, explicaciones largas ni consultas abiertas sobre código.
+## Transcripción
 
 En una reproducción acelerada de las dos pistas del guion de 50 minutos, adelantar el cálculo de Parakeet mantuvo las mismas 34 intervenciones confirmadas, sus límites, los canales y los textos. Se midieron 30 errores sobre 396 palabras antes y después.
 
-## Primeras mediciones de Gemini
-
-Se reprodujeron dos pistas bilingües sintéticas a velocidad normal en una entrevista sin adjuntos, fuentes ni reunión anterior. Se preguntó por el acuerdo de 30 días y el cambio pendiente a 90. Se repitió la misma pregunta, con lo que aumentó el número de intervenciones. Las muestras miden la espera hasta la respuesta completa y no sustituyen diez preguntas distintas con habla espontánea.
-
-| Proveedor y entrada | Tiempo total | Tramas de audio enviadas |
-| --- | ---: | ---: |
-| Flash | 0,756 s | 0 |
-| Live con voz, tres intentos | 5,069 / 3,872 / 3,704 s | 23 cada uno |
-| Live con silencio digital | 2,545 s | 0 |
-| Live en pausa | 3,298 s | 0 |
-
-En un control con 0.1.48 se midieron 15,49 s con voz y 10,76 s en pausa. Con la entrega al terminar la generación, antes de recortar el silencio, se midieron 5,63 y 3,41 s. El modelo Live predeterminado aprovecha el evento [generationComplete](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent). Si los tokens del servicio llegan después, el registro puede carecer de ese dato. Los contadores locales son independientes. Cuando hay voz continua, recortar los extremos en silencio puede no ahorrar ningún byte.
-
-Las tres respuestas con voz mantuvieron el acuerdo y la negativa. Dos mencionaron 90 días sin citar el turno que contenía esa cifra. La tercera omitió la cifra propuesta. Se añadió después el aviso de plazos sin respaldo literal, probado con texto, cifras y palabras en ambos idiomas. El aviso no modifica las citas. **Contrastar** señala también los grupos sin citar. Comprueba los textos antes de decidir. La presencia de dos citas no demuestra que la conclusión sea correcta.
-
 ## Alcance y distribución
 
-Las primeras mediciones de Gemini y el ensayo de Ollama corresponden a la instalación de validación `059de98`, anterior al aviso de plazos, al ajuste de los bytes de entrada y a los últimos cambios en el índice. La llamada de 50 minutos sigue documentada en [0.1.48](validacion-mac-0.1.48.md). El historial y los permisos se verificaron contra una copia con la app cerrada.
+El primer ensayo de Ollama corresponde a la instalación de validación `059de98`, anterior al aviso de plazos, al ajuste de los bytes de entrada y a los últimos cambios en el índice. La llamada de 50 minutos sigue documentada en [0.1.48](validacion-mac-0.1.48.md). El historial y los permisos se verificaron contra una copia con la app cerrada.
 
 Pasaron 176 pruebas de frontend, con una omitida, y 280 de Rust en `ceab934`, con 19 opcionales excluidas de la ejecución normal. Se ejecutaron aparte pruebas de recuperación, permisos, escala, historial, migración y Ollama. Pasaron 97 casos en Chrome con el puente Tauri simulado, las pruebas nativas de PDF, Vision y calendario y seis comprobaciones sin conexión del empaquetado. Clippy conserva las mismas 34 advertencias de la base. El análisis de npm no encontró vulnerabilidades conocidas en las dependencias instaladas.
 
