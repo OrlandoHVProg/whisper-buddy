@@ -6,7 +6,7 @@
 
 **WhisperBuddy es el asistente de reuniones y entrevistas de código abierto de [WhisperDev](https://whisperdev.es/#whisperbuddy).** Transcribe en tu Mac el micrófono y el audio de la llamada por separado, en español e inglés. Durante la conversación puedes preguntar qué se acordó y abrir la cita para comprobar el minuto, la página de un PDF o la línea de código.
 
-[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.69](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.69) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
+[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.76](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.76) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
 
 ![Reunión ficticia con la transcripción bilingüe y una respuesta que cita el acuerdo de 30 días y la propuesta pendiente de 90 días](docs/media/whisperbuddy-live.webp)
 
@@ -20,13 +20,13 @@
 
 La transcripción se ejecuta en el Mac. Para las respuestas de IA puedes usar un modelo local con Ollama o configurar Gemini con tu propia clave. Tú eliges qué fuentes pueden enviar fragmentos a Gemini. Gemini Live requiere un permiso adicional para el audio. [Datos y permisos](docs/whisperbuddy.md#proveedores) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
 
-## Qué cambia en la 0.1.69
+## Qué cambia en la 0.1.76
 
-«¿Cuánto cobra hoy esta función y qué cambiaría si aplicáramos la tarifa de la nota?» Breve y Estándar ya usan las mismas fuentes y comprobaciones. Puedes comparar el cálculo actual con el cambio propuesto y abrir las líneas citadas de cada fuente.
+Al crear una reunión eliges qué PDF y fuentes del perfil quieres usar. La biblioteca muestra del mismo modo las reuniones de una o varias sesiones, la cabecera se mantiene en su sitio al cambiar de pantalla y los selectores siguen el estilo de la app.
 
-WhisperBuddy comprueba ejemplos compatibles con decimales, porcentajes y varios argumentos sin ejecutar tu código. Si preguntas por arquitectura o requisitos, puede explicarte las opciones sin incluir código.
+También hay mejoras en las respuestas sobre código y notas, y en los reintentos cuando Gemini no está disponible.
 
-[Informe técnico](docs/validacion-mac-0.1.69.md) · [Búsqueda en PDF](docs/validacion-mac-0.1.52.md) · [Historial de cambios](CHANGELOG.md)
+[Informe técnico](docs/validacion-mac-0.1.76.md) · [Búsqueda en PDF](docs/validacion-mac-0.1.52.md) · [Historial de cambios](CHANGELOG.md)
 
 ## Instalar
 

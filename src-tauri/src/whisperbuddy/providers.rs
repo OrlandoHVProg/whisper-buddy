@@ -27,7 +27,7 @@ mod file_focus;
 // Shared by the UI and the offline request audit, after user exclusions
 // and before preferred files are restored.
 pub(super) fn select_technical_sources(question: &str, sources: &mut Vec<Source>) {
-    memory::select_technical_sources(question, sources, flash_code::note_scope(question));
+    memory::select_technical_sources(question, sources, flash_code::excludes_notes(question));
 }
 mod request_stats;
 mod availability;
@@ -1674,9 +1674,48 @@ fn citation_group(group: &str) -> Option<Vec<usize>> {
     }).collect()
 }
 
+// Flash can repeat the label inside one group: "[cite 1, cite 2]". Read it as
+// a single group only when every item is a known source.
+fn joined_citations(text: &str, count: usize) -> std::borrow::Cow<'_, str> {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let (before, tail) = rest.split_at(open);
+        let Some((group, after)) = tail[1..].split_once(']') else { break };
+        let ids = group.split(',').map(|item| {
+            let (label, number) = item.trim().split_once(' ')?;
+            let number = number.trim();
+            (label.eq_ignore_ascii_case("cite") && !number.is_empty()
+                && number.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| number.parse().ok()).flatten().filter(|n| (1..=count).contains(n))
+        }).collect::<Option<Vec<usize>>>();
+        out.push_str(before);
+        match ids {
+            Some(ids) if ids.len() > 1 && !before.ends_with(['!', '\\', '[', ']'])
+                && !after.starts_with(['(', '[', ':']) =>
+            {
+                let ids: Vec<_> = ids.iter().map(usize::to_string).collect();
+                out.push_str(&format!("[cite {}]", ids.join(", ")));
+                rest = after;
+            }
+            _ => {
+                out.push('[');
+                rest = &tail[1..];
+            }
+        }
+    }
+    if out.is_empty() {
+        return text.into();
+    }
+    out.push_str(rest);
+    out.into()
+}
+
 // Normalize a provider spelling only in plain text. Never infer a source
 // from a bare index or rewrite code, links, reference definitions or escapes.
-fn citation_prose(out: &mut String, mut text: &str, count: usize) {
+fn citation_prose(out: &mut String, text: &str, count: usize) {
+    let joined = joined_citations(text, count);
+    let mut text = joined.as_ref();
     while let Some((before, tail)) = text.split_once("[cite:") {
         out.push_str(before);
         if let Some((group, after)) = tail.split_once(']') {
@@ -2045,7 +2084,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
                 && prompt.evidence["sources"].as_array().is_some_and(|sources|
                     !sources.is_empty() && sources.iter().all(|s| s["kind"] == "git"))
                 && ask.question.split_whitespace().count() <= 22 => ("LOW", 1024),
-            (ResponseLength::Standard, _) => ("MEDIUM", 1536),
+            (ResponseLength::Standard, _) => ("LOW", 1536),
             (ResponseLength::Detailed, _) => ("HIGH", 3072),
         };
         config["thinkingConfig"] = json!({"thinkingLevel": level});
@@ -2304,11 +2343,12 @@ fn code_retry_fits(elapsed: Duration, wait: Duration) -> bool {
 
 // Structured answers are held until validated. A confirmed 503 inside
 // a 200 stream can therefore discard the entire draft and use the same
-// single retry as an HTTP 503. Keep the 2245 ms p75 plus 605 ms for
-// variance and persistence. Other errors retain the p90 reserve.
+// single retry as an HTTP 503. Gemini often reports it after several
+// seconds. A late answer is better than none, so only the deadline of the
+// question limits that retry. Other errors retain the p90 reserve.
 fn quick_retry_fits(elapsed: Duration, wait: Duration, unavailable: bool) -> bool {
     if unavailable {
-        elapsed + wait + Duration::from_millis(2850) < Duration::from_secs(5)
+        elapsed + wait + Duration::from_secs(2) < ASK_TIMEOUT
     } else {
         code_retry_fits(elapsed, wait)
     }
@@ -3100,7 +3140,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":67,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":78,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3571,4 +3611,4 @@ mod tests;
 mod credential_tests;
 
 #[cfg(test)]
-pub(super) use tests::{attachment_payloads, verify_passage_contract};
+pub(super) use tests::{attachment_payloads, question_request, verify_passage_contract};

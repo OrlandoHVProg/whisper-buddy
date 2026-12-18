@@ -250,3 +250,72 @@ fn offline_technical_verification() {
         assert!(render(&p, "Returns 4 [cite 1].", None).is_err());
     }
 }
+
+/// Build one request exactly as the app does and, when given an answer, pass
+/// it through the same reader. No provider is contacted.
+fn request(question: &str, sources: &[Source], raw: Option<&str>) -> Value {
+    let model = DEFAULT_GEMINI_FLASH_MODEL;
+    let mut ask = super::policy_test_ask(Provider::GeminiFlash, false);
+    ask.question = question.into();
+    ask.model = Some(model.into());
+    let mut meeting = super::prompt_test_meeting();
+    meeting.profile = memory::Profile::Interview;
+    let Some(mode) = flash_code::mode(&ask, question, sources) else { return json!({"mode":null}) };
+    let mut p = flash_code::prompt(mode, &ask, question, &meeting, sources, None);
+    let contract = code_answer::Contract::select(model, &p, &ask);
+    contract.prepare(&mut p);
+    let body = gemini_text_body(&p, flash_answer_config(model, &p, &ask, false));
+    let shown = raw.map(|raw| {
+        let render = if contract == code_answer::Contract::Compact { render } else { code_answer::render };
+        match render(&p, raw, Some("STOP")) {
+            Ok(text) => json!({"text":text}),
+            Err(reason) => json!({"rejected":reason.code()}),
+        }
+    });
+    json!({"mode":mode.label(),"contract":format!("{contract:?}"),"body":body,"shown":shown})
+}
+
+pub(in crate::whisperbuddy) fn question_request(question: &str, sources: &[Source]) -> Value {
+    request(question, sources, None)
+}
+
+// Reader changes are judged against every stored answer, not against the
+// example that motivated them. Input and output are JSON lines in a private
+// folder. Each row has the sent sources, the question and the raw answer.
+#[test]
+#[ignore = "replays a private file of stored answers: WB_STORED_ANSWERS, WB_REPLAY_OUTPUT"]
+fn offline_answer_replay() {
+    use std::io::Write;
+    let path = |name| std::path::PathBuf::from(std::env::var_os(name).expect(name));
+    let mut output = std::fs::File::create(path("WB_REPLAY_OUTPUT")).unwrap();
+    for line in std::fs::read_to_string(path("WB_STORED_ANSWERS")).unwrap().lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        let sources: Vec<_> = row["sources"].as_array().unwrap().iter().enumerate().map(|(i, s)| {
+            let mut source = transcript(&format!("s{i}"), s["text"].as_str().unwrap(), 0);
+            source.kind = if s["kind"] == "git" { SourceKind::Git } else { SourceKind::Obsidian };
+            source.start_ms = None;
+            source.speaker = None;
+            source.status = None;
+            source.citation_number = Some(i + 1);
+            let line = |n: usize| s["file"]["lines"][n].as_u64().unwrap_or(1) as usize;
+            let file = s["file"]["path"].as_str().unwrap();
+            source.local = Some(memory::LocalCitation {
+                source_id: if s["kind"] == "git" { "repo" } else { "notes" }.into(),
+                label: file.into(),
+                title: file.into(),
+                path: file.into(),
+                heading: s["file"]["heading"].as_str().map(str::to_owned),
+                block: None,
+                start_line: line(0),
+                end_line: line(1),
+                revision: "stored".into(),
+                commit: None,
+                dirty: false,
+            });
+            source
+        }).collect();
+        let mut result = request(row["question"].as_str().unwrap(), &sources, row["output"].as_str());
+        result["id"] = row["id"].clone();
+        writeln!(output, "{result}").unwrap();
+    }
+}

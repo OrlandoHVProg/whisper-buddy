@@ -46,10 +46,11 @@ requirement="identifier \"$identifier\" and certificate leaf = H\"$fingerprint\"
 /usr/bin/csreq -r "=$requirement" -b "$work/requirement"
 
 # rcodesign 0.29.0 needs the compatibility PFX encoding. The persisted key remains AES-encrypted.
+# OpenSSL 4.1 opens a console session even with -passin, and fails when stdin is a socket.
 WB_SIGN_PASSWORD="$signing_password" openssl pkcs12 -export -legacy \
   -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -iter 200000 \
   -inkey "$identity/key.pem" -in "$identity/certificate.pem" \
-  -passin env:WB_SIGN_PASSWORD -passout env:WB_SIGN_PASSWORD -out "$work/identity.p12"
+  -passin env:WB_SIGN_PASSWORD -passout env:WB_SIGN_PASSWORD -out "$work/identity.p12" </dev/null
 
 # The legacy Keychain additionally partitions approvals by cdhash without an
 # Apple Team ID, even if the main app's requirement is unchanged. Reuse this

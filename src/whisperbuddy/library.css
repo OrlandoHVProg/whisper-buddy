@@ -73,22 +73,24 @@
 .library .library-search input[type=search] { padding: 8px 4px; border: 0; background: transparent; caret-color: var(--accent); }
 .library .library-tools select, .library .library-evidence select { width: auto; max-width: 46%; min-height: 40px; background: var(--panel); border-color: transparent; font-size: 13px; }
 .library .library-list { gap: 0; margin-top: 0; }
-.library .library-series { border: 0; background: transparent; border-radius: 0; }
+.library .library-series { border: 0; background: transparent; border-radius: 0; overflow: visible; }
 .library .library-series + .library-series, .library .library-entry + .library-entry, .library .library-hit + .library-hit {
   border-top: 1px solid var(--line);
 }
 .library .library-entry, .library .library-row, .library .library-series-toggle { background: transparent; }
 .library .library-list button, .library .library-evidence button { scroll-margin-block: 82px 6px; }
-.library .library-series-toggle { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 16px 12px 16px 0; min-height: 64px; }
-.library .library-series-toggle svg { order: -1; }
+/* A meeting reads the same with one session or many: title and details on the left edge, controls in the last column. */
+.library .library-series-toggle { grid-template-columns: minmax(0, 1fr) 34px; align-items: center; justify-items: start; gap: 16px; width: calc(100% + 8px); padding: 12px 0; min-height: 60px; }
+.library .library-series-toggle svg { justify-self: center; }
 .library .library-series-toggle[aria-expanded=true] svg { color: var(--accent); }
-.library .library-series-count { font-size: 13px; }
-.library .library-series-heading + .library-sessions { margin-left: 26px; border: 0; }
+.library .library-series-heading + .library-sessions { margin-left: 20px; border: 0; border-top: 1px solid var(--line); }
+.library .library-series[role=group] .library-sessions strong { font-size: 15px; font-weight: 500; }
 .library .library-series[role=group] .library-row, .library .library-row { padding: 12px 0; }
-.library .library-entry:has(.library-row:hover:enabled),
+/* The target starts 8px before the text, so the focus ring and hover never touch it. */
+.library .library-list .library-row, .library .library-list .library-series-toggle { margin-inline-start: -8px; padding-inline-start: 8px; }
+.library .library-entry:has(.library-row:hover:enabled), .library .library-row:hover:enabled,
 .library .library-series-toggle:hover:enabled,
 .library .library-hit:hover:enabled { background: var(--panel); }
-.library .library-row:hover:enabled { background: transparent; }
 .library .library-row-title {
   width: 100%;
   display: grid;

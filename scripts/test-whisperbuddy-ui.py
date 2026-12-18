@@ -585,6 +585,17 @@ def check_whisperdev_credit(browser, url, artifacts, results):
     check(results, "WhisperDev credit, keyboard, fixed destination and retry in both languages at 760 × 580", start)
 
 
+def fixed_bar(page):
+    """Rule, window controls, brand and Settings. They stay put between screens."""
+    return page.evaluate("""() => {
+      const bar = document.querySelector('.topbar, .live-toolbar');
+      const settings = [...bar.querySelectorAll('button')].find(el => ['Ajustes', 'Settings'].includes(el.ariaLabel));
+      const below = bar.matches('.topbar') ? bar.getBoundingClientRect().bottom - 1 : bar.querySelector('.live-tracks').getBoundingClientRect().top;
+      const box = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
+      return [Math.round(below), box(bar.querySelector('.window-controls')), box(bar.querySelector('.brand img')), box(settings)];
+    }""")
+
+
 def check_mac_window_and_recovery(browser, url, artifacts, results):
     meeting = {"id": "window-probe", "title": "Project Pavo", "profile": "interview",
                "language": "auto", "createdAt": "2026-11-27T14:00:00Z",
@@ -617,6 +628,7 @@ def check_mac_window_and_recovery(browser, url, artifacts, results):
                 assert button.get_attribute("title").startswith(button.get_attribute("aria-label"))
                 assert button.bounding_box()["width"] >= 24 and button.bounding_box()["height"] >= 24
             assert page.locator(".topbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+            library_bar = fixed_bar(page)
             if artifacts:
                 page.screenshot(path=artifacts / f"mac-titlebar-{locale}.png")
             close.focus()
@@ -633,9 +645,13 @@ def check_mac_window_and_recovery(browser, url, artifacts, results):
             assert page.evaluate("fixture.calls.filter(c=>c.name==='plugin:window|toggle_maximize').length") == 2
             page.get_by_role("button", name=meeting["title"]).click()
             expect(controls).to_be_visible()
+            expect(page.locator(".meeting-heading")).to_be_visible()
+            assert page.locator(".topbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+            assert fixed_bar(page) == library_bar
             page.get_by_role("button", name="Iniciar captura" if spanish else "Start capture").click()
             toolbar = page.locator(".live-toolbar")
             expect(toolbar).to_have_attribute("data-tauri-drag-region", "deep")
+            assert fixed_bar(page) == library_bar
             assert toolbar.evaluate("el => el.scrollWidth <= el.clientWidth")
             compact = toolbar.get_by_role("button", name="Modo compacto" if spanish else "Compact mode")
             zoom.click(modifiers=["Alt"])
@@ -2071,6 +2087,17 @@ def run(page, manifest, url, artifact_dir, results):
             text = panels.locator(selector).first
             expect(text).to_have_css("font-size", "15px")
             expect(text).to_have_css("font-weight", "450")
+        # The list is drawn inside the window, so every provider has to fit at its smallest size.
+        provider_list = page.locator(".provider-select select")
+        provider_list.click()
+        options = provider_list.locator("option")
+        assert options.count() > 1
+        for index in range(options.count()):
+            expect(options.nth(index)).to_be_in_viewport(ratio=0.9)
+        capture(f"whisperbuddy-floating-provider-{width}.png")
+        page.keyboard.press("Escape")
+        expect(page.locator("select:open")).to_have_count(0)
+        expect(page.locator(".workspace")).to_have_class(re.compile("compact-mode"))
     overlay_viewport()
     expect(live.get_by_role("button", name="Asistencia", pressed=True)).to_be_visible()
     expect(live.get_by_role("button", name="Transcripción", exact=True, pressed=True)).to_be_visible()

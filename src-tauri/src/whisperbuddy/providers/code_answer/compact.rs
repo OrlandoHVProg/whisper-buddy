@@ -93,7 +93,7 @@ pub(in crate::whisperbuddy::providers) fn prepare(p: &mut ProviderPrompt) {
     let Some(goals) = super::flash_code::design_objectives(p) else { return };
     if p.evidence["guide"]["current_calls"].is_array() {
         p.instructions.push_str(
-            "Use current_calls only for the original results. Cite caller and helper together per input. Give the proposed formula and its results separately without citations. ",
+            "First state every current_calls result as the value today, citing caller and helper together per input. Then give the proposed formula and its new results separately without citations. Never present a new result as current. ",
         );
     }
     let metric = goals.measurement_only();
@@ -207,6 +207,44 @@ fn current_trace(p: &ProviderPrompt, source: &serde_json::Value, cite: bool) -> 
     Some(rows.join("  \n"))
 }
 
+// The question names both ends of a call. The results today were computed
+// locally, so show them first when the answer leaves any of them out.
+fn omitted_calls(p: &ProviderPrompt, answer: &str) -> Option<String> {
+    let guide = &p.evidence["guide"];
+    let [helper, caller] = guide["current_calls"].as_array()?.as_slice() else { return None };
+    let [edge] = guide["check_calls"].as_array()?.as_slice() else { return None };
+    let (helper, caller) = (helper.as_array()?, caller.as_array()?);
+    let stated = |row: &serde_json::Value| -> Option<bool> {
+        let (call, result) = (row["call"].as_str()?, row["result"].as_str()?);
+        Some(answer.match_indices(call).any(|(i, _)| {
+            let tail = answer[i + call.len()..].trim_start_matches(|c: char| !c.is_ascii_digit() && c != '-');
+            tail.strip_prefix(result).is_some_and(|after| {
+                let mut next = after.chars();
+                match next.next() {
+                    Some('.') => !next.next().is_some_and(|c| c.is_ascii_digit()),
+                    Some(c) => !c.is_alphanumeric(),
+                    None => true,
+                }
+            })
+        }))
+    };
+    let rows = helper.iter().chain(caller).map(stated).collect::<Option<Vec<_>>>()?;
+    if rows.is_empty() || rows.into_iter().all(|shown| shown) {
+        return None;
+    }
+    let label = if super::language(p) == Some(whatlang::Lang::Spa) {
+        "Cálculo local del código actual"
+    } else {
+        "Local calculation of current code"
+    };
+    let mut lines = vec![format!("**{label}** [cite {}, {}]", edge[0].as_u64()?, edge[1].as_u64()?)];
+    for (inner, outer) in helper.iter().zip(caller) {
+        lines.push(format!("`{}` → `{}`, `{}` → `{}`", inner["call"].as_str()?, inner["result"].as_str()?,
+            outer["call"].as_str()?, outer["result"].as_str()?));
+    }
+    Some(lines.join("  \n"))
+}
+
 // Only explicit source tags count. A bracketed value in the output must
 // never acquire authority just because its number is in range.
 fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<String, Rejection> {
@@ -273,6 +311,11 @@ fn validate(p: &ProviderPrompt, raw: &str, final_answer: bool, includes_trace: b
     text = rendered.text;
     // The independently computed rows already include both sets of results.
     if includes_trace || rendered.local_trace { return Ok(text); }
+    if final_answer {
+        if let Some(rows) = omitted_calls(p, checked) {
+            text = format!("{rows}\n\n{text}");
+        }
+    }
     // Append a trace only when the model explicitly cited that definition,
     // the replacement is a single expression and every calculation succeeds.
     if let Some(src) = scalar_source(p, goals.measurement_only()).filter(|s| ids.iter().any(|n| s["cite"] == *n)) {
@@ -641,5 +684,33 @@ mod tests {
         assert!(check("Not the same return type.").is_ok());
         assert!(check("No conserva el mismo tipo de retorno.").is_ok());
         assert!(check("The parameters retain their types.").is_ok());
+    }
+
+    #[test]
+    fn a_question_about_both_ends_of_a_call_keeps_the_current_results_first() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":"What does crates return and what does freight charge for 9 and 21 jars? Fix the charge and give both corrected values.",
+            "guide":{"named_code":[1,2],"check_calls":[[1,2]],"check_policy":[3]},
+            "sources":[{"kind":"git","cite":1,"text":"function freight(jars:number){return crates(jars) * 5;}","file":{"path":"freight.ts"}},
+            {"kind":"git","cite":2,"text":"function crates(jars:number){return Math.ceil(jars/8);}","file":{"path":"crates.ts"}},
+            {"kind":"obsidian","cite":3,"text":"Each crate costs five dollars. Loading adds two dollars once."}]}),
+        };
+        prepare(&mut p);
+        assert!(p.evidence["guide"]["current_calls"].is_array());
+        assert!(p.instructions.contains("First state every current_calls result as the value today"));
+        let only_new = "Use `crates(jars) * 5 + 2` [cite 1, 2].\n\nFor 9 jars `crates(9)` returns `2` [cite 2] and `freight(9)` charges `2 * 5 + 2 = 12` [cite 1].";
+        let text = render(&p, only_new, Some("STOP")).unwrap();
+        let body = text.strip_prefix("PROPUESTA: ").unwrap_or(&text);
+        assert!(body.starts_with("**Local calculation of current code** [cite 1, 2]"), "{text}");
+        assert!(body.contains("`crates(9)` → `2`, `freight(9)` → `10`"));
+        assert!(body.contains("`crates(21)` → `3`, `freight(21)` → `15`"));
+        assert!(body.ends_with("[cite 1]."));
+        // Do not repeat the rows an answer already states.
+        let both = "Today `crates(9)` returns `2` and `freight(9)` charges `10` [cite 1, 2]. `crates(21)` returns `3` and `freight(21)` charges `15` [cite 1, 2].\n\nUse `crates(jars) * 5 + 2`.";
+        assert!(!render(&p, both, Some("STOP")).unwrap().contains("Local calculation"));
+        // Two edges do not identify one caller.
+        p.evidence["guide"]["check_calls"] = json!([[1,2],[2,1]]);
+        assert!(!render(&p, only_new, Some("STOP")).unwrap().contains("Local calculation"));
     }
 }

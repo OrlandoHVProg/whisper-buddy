@@ -9,6 +9,10 @@ description: Asistente de reuniones para macOS.
 
 La biblioteca organiza sesiones, la preparación las configura en dos pasos y la llamada combina transcripción y asistencia. La ventana flotante mantiene a mano los controles y permite plegar sus paneles. [Interfaz](docs/interface.md).
 
+## Cabecera
+
+La biblioteca, la reunión y la captura comparten una barra de 68 px con los controles de ventana y la marca a la izquierda y Ajustes al final. La línea separadora queda siempre a la misma altura. El título y el estado de la reunión van en una franja debajo. Los avisos de progreso flotan sobre el contenido. Al estrechar la ventana, los botones de una reunión pasan a iconos.
+
 ## Ajustes y controles en directo
 
 Ajustes reúne audio, transcripción, asistencia, ventana e idioma y publicación en una barra lateral. Usa las flechas para cambiar de sección, Inicio o Fin para saltar a un extremo, Tab para entrar en los controles y Escape para volver. Desde la biblioteca, la barra lateral muestra el proveedor predeterminado para nuevas reuniones.
@@ -28,6 +32,10 @@ Las expresiones cortas usan la tipografía monoespaciada del sistema. Los bloque
 El tema oscuro usa carbón para las superficies y lavanda para las selecciones, el foco y las acciones principales. El ámbar señala incidencias y el coral identifica la grabación y las acciones destructivas. El fondo de la ventana flotante sigue el control de opacidad entre 32 % y 100 %. Respeta la preferencia del sistema para reducir la transparencia.
 
 Instrument Sans se incluye bajo SIL OFL. Las marcas de tiempo usan una fuente monoespaciada. Mantén visibles el foco de teclado, el estado de cada pista y las citas. [Estilos](src/whisperbuddy/workspace.css) · [Licencia de la fuente](docs/licenses/instrument-sans-OFL.txt).
+
+Los selectores abren una lista con los colores de la app y conservan el teclado del sistema. Los paneles que se desplazan reservan el ancho de la barra para que el contenido no se mueva cuando aparece.
+
+Una reunión se lee igual con una sesión o con varias: título y datos en el mismo margen y los controles en la última columna. El grupo indica cuántas sesiones tiene y la fecha de la última.
 
 En la biblioteca, la fila de ejemplo seleccionada y su cita muestran el mismo minuto. En una llamada, las marcas de tiempo usan cifras de ancho fijo y los atajos se distinguen del nombre del botón. En el flotante, los dos paneles comparten texto de 15 px, peso 450 e interlineado 1,42. La marca de tiempo ámbar y la etiqueta de estado distinguen el texto provisional.
 

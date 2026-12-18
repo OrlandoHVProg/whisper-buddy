@@ -362,7 +362,6 @@ pub(super) fn schema(p: &ProviderPrompt) -> Value {
         .unwrap()
         .keys()
         .filter(|k| measurement || k.as_str() != "missing")
-        .filter(|k| k.as_str() != "decisions" || !flash_code::code_trace_only(p))
         .collect::<Vec<_>>();
     json!({"type":"object","properties":fields,"additionalProperties":false,"required":required})
 }
@@ -722,7 +721,7 @@ pub(super) fn render(
     let discussion = matches!(p.flash_mode, Some(Mode::Discussion(_)));
     let notes = has_notes(p);
     if (!notes && a.decisions.is_some())
-        || (notes && a.decisions.is_none() && !flash_code::code_trace_only(p))
+        || (notes && a.decisions.is_none())
         || a.actual.len() > 4
         || a.decisions.as_ref().is_some_and(|d| d.len() > 4)
         || requires_goal(p) != a.goal.is_some()

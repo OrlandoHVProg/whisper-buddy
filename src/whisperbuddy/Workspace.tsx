@@ -14,7 +14,7 @@ import { AnswerText } from "./AnswerText";
 import { ConsultedFiles, NextQuestionFiles } from "./ConsultedFiles";
 import { eligibleSource, focusForQuestion, updateFileFocus, type FocusOption } from "./fileFocus";
 import { PinAnswer } from "./PinnedAnswers";
-import { BrandIcon } from "./BrandIcon";
+import { Brand } from "./BrandIcon";
 import { customTitlebar, useMainTitlebar } from "./WindowControls";
 import { WhisperDevLink } from "./WhisperDevLink";
 import { CalendarPicker } from "./CalendarPicker";
@@ -23,7 +23,7 @@ import { DialogFeedback, Modal, TranscriptCitation, type Feedback } from "./Dial
 import { useI18n, type Translate } from "./i18n";
 import { ReviewForm, statusLabels, displaySpeaker } from "./ReviewForm";
 import { EvidenceSearch, FirstMeeting, SeriesAgenda, SessionDetails, useLibraryCounts } from "./Library";
-import { validResponseModel, verifyCaptureSources } from "./setupPolicy";
+import { leftOut, validResponseModel, verifyCaptureSources } from "./setupPolicy";
 import { RecordingControls } from "./RecordingControls";
 import { uncitedDurations } from "./review";
 import { AudioProbe } from "./AudioProbe";
@@ -816,6 +816,9 @@ export function Workspace() {
         provider: previous.meeting.options?.provider ?? "ollama", model: previous.meeting.options?.responseModel ?? "",
         localSources: sources.filter((source) => source.scope.kind === "meeting" && source.scope.id === meeting.id)
           .map(({ kind, path, allowGemini }) => ({ kind, path, scope: "meeting", allowGemini: false, previouslyAllowedGemini: allowGemini })),
+        // Repeat the files that session used, not everything saved to the profile since.
+        includedSourceIds: sources.filter((source) => source.scope.kind === "profile").map(({ id }) => id),
+        includedDocumentIds: previous.documents.filter((document) => document.meetingId !== meeting.id).map(({ id }) => id),
         reuse: {
           meetingId: meeting.id, title: previous.meeting.title, createdAt: previous.meeting.createdAt,
           documents: previous.documents.filter((document) => document.meetingId === meeting.id),
@@ -929,11 +932,15 @@ export function Workspace() {
         }
         return { name, pages, path };
       }));
+      // Read the profile again: a file saved to it after this form opened stays out too.
+      const [profileSources, profileDocuments] = await Promise.all([
+        commands.localSources({ profile: draft.profile }), commands.profileDocuments(draft.profile),
+      ]);
       const created = await commands.create({
         title: draft.title.trim(), profile: draft.profile, language: draft.language, brief: draft.brief.trim() || undefined,
         calendarEvent: selectedEvent ? JSON.stringify(selectedEvent) : undefined,
-        geminiDocumentIds: draft.geminiDocumentIds, excludedDocumentIds: draft.excludedDocumentIds,
-        excludedSourceIds: draft.excludedSourceIds, reminders: reminders.length ? reminders : undefined,
+        geminiDocumentIds: draft.geminiDocumentIds, excludedDocumentIds: leftOut(profileDocuments, draft.includedDocumentIds),
+        excludedSourceIds: leftOut(profileSources, draft.includedSourceIds), reminders: reminders.length ? reminders : undefined,
         options: {
           captureModel: model,
           provider: draft.provider, responseModel: draft.model.trim() || undefined,
@@ -1723,31 +1730,25 @@ export function Workspace() {
         onMove={moveFloatingWindow}
         onSettings={() => void settings().catch(report)} /> :
         <header className="topbar" data-record={Boolean(record)} data-tauri-drag-region={titlebar?.dragRegion}>
-          <div className="topbar-heading">
-            <div className="topbar-context">
-              {titlebar?.controls}
-              <div className="brand"><BrandIcon className="brand-icon" /><span>Whisper<span className="brand-end">Buddy</span></span></div>
-              {!record && <WhisperDevLink compact />}
-              {record && <button type="button" className="library-return" onClick={() => {
-                currentId.current = "";
-                setRecord(undefined);
-                setQuery("");
-                requestAnimationFrame(() => document.getElementById("workspace-title")?.focus({ preventScroll: true }));
-              }}><ArrowLeft size={16} aria-hidden="true" /> {t("Reuniones", "Meetings")}</button>}
-            </div>
-            <h1 id="workspace-title" className={record ? undefined : "visually-hidden"} tabIndex={record ? undefined : -1} title={record?.meeting.title}>{record?.meeting.title ?? t("Reuniones", "Meetings")}</h1>
-            {record && <p className="meeting-heading-meta"><span>{meetingStatus(record.meeting, t)}</span><span aria-hidden="true">·</span><time dateTime={record.meeting.createdAt}>{fmtDate(record.meeting.createdAt, locale)}</time></p>}
-            {previousContext && <p className="meeting-history-context">{t("Contexto anterior ·", "Previous context ·")} {previousContext.title}</p>}
+          <div className="topbar-context">
+            {titlebar?.controls}
+            <Brand />
+            {!record && <WhisperDevLink compact />}
+            {record && <button type="button" className="library-return" onClick={() => {
+              currentId.current = "";
+              setRecord(undefined);
+              setQuery("");
+              requestAnimationFrame(() => document.getElementById("workspace-title")?.focus({ preventScroll: true }));
+            }}><ArrowLeft size={16} aria-hidden="true" /> {t("Reuniones", "Meetings")}</button>}
+            {!record && <h1 id="workspace-title" className="visually-hidden" tabIndex={-1}>{t("Reuniones", "Meetings")}</h1>}
           </div>
           <div className="top-actions">
             {record ? <>
               {!record.meeting.endedAt && <>
-                <CaptureModelDownload className="capture-start-download" model={captureModel} available={readyModels.includes(captureModel)} download={download}
-                  buttonLabel={t(`Descargar ${captureModels[captureModel].label}`, `Download ${captureModels[captureModel].label}`)} onDownload={downloadCaptureModel} onCancelDownload={cancelCaptureDownload} />
+                <button className={confirmFinish ? "confirm-finish" : undefined} title={t("Terminar", "End meeting")} disabled={Boolean(busy)} onClick={requestFinish}><Square size={14} /> <span className="top-action-label">{confirmFinish ? t("Confirmar fin", "Confirm end") : t("Terminar", "End meeting")}</span></button>
+                <button title={t("Entregables", "Deliverables")} disabled={Boolean(busy)} onClick={showExports}><FolderDown size={17} /> <span className="top-action-label">{t("Entregables", "Deliverables")}</span></button>
                 <button className="primary" disabled={Boolean(busy) || !readyModels.includes(captureModel)} onClick={startCapture}><Play size={15} /> {record.meeting.captureStartedMs != null ? t("Reanudar", "Resume") : t("Iniciar captura", "Start capture")}</button>
-                <button className={confirmFinish ? "confirm-finish" : undefined} disabled={Boolean(busy)} onClick={requestFinish}><Square size={14} /> {confirmFinish ? t("Confirmar fin", "Confirm end") : t("Terminar", "End meeting")}</button>
               </>}
-              {!record.meeting.endedAt && <button disabled={Boolean(busy)} onClick={showExports}><FolderDown size={17} /> {t("Entregables", "Deliverables")}</button>}
               {record.meeting.endedAt && <button ref={summaryTrigger} className="primary" disabled={Boolean(busy)} onClick={() => setModal("summary")}><ListChecks size={17} aria-hidden="true" /> {t("Revisar y entregar", "Review and deliver")}</button>}
             </> : <>
               <button disabled={Boolean(busy)} onClick={(event) => { calendarTrigger.current = event.currentTarget; setCalendarFromSetup(false); setModal("calendar"); }}><CalendarDays size={16} /> {t("Elegir del calendario", "Choose from Calendar")}</button>
@@ -1760,7 +1761,7 @@ export function Workspace() {
               }}><Settings2 size={17} aria-hidden="true" /></button>
           </div>
         </header>}
-      {!modal && !preview && (failure || notice || providerFailure || busy) && <div ref={workspaceBanner} className={failure ? "banner warning" : "banner"}><span role={failure ? "alert" : "status"}>{failure || notice || (providerFailure && `${t("El asistente no está disponible.", "The assistant is unavailable.")} ${providerFailure}`) || `${busy}…`}</span>{(failure || notice || providerFailure) && <button className="icon-button" aria-label={t("Descartar aviso", "Dismiss notice")} onClick={() => { setFailure(""); setNotice(""); setProviderFailure(""); }}><X size={15} /></button>}</div>}
+      {!modal && !preview && (failure || notice || providerFailure || busy) && <div ref={workspaceBanner} className={failure ? "banner warning" : notice || providerFailure ? "banner" : "banner busy"}><span role={failure ? "alert" : "status"}>{failure || notice || (providerFailure && `${t("El asistente no está disponible.", "The assistant is unavailable.")} ${providerFailure}`) || `${busy}…`}</span>{(failure || notice || providerFailure) && <button className="icon-button" aria-label={t("Descartar aviso", "Dismiss notice")} onClick={() => { setFailure(""); setNotice(""); setProviderFailure(""); }}><X size={15} /></button>}</div>}
       {!record && !modal && !preview && !busy && <UpdateNotice updates={updates} review={() => setModal("updates")} />}
       {!record ? <section className="library">
         {meetings.length > 0 ? <div className="library-tools">
@@ -1770,10 +1771,7 @@ export function Workspace() {
           }} />
             {libraryQuery && (libraryMode !== "meetings" || library.length > 0) && <button className="icon-button" type="button" aria-label={t("Limpiar búsqueda", "Clear search")} onClick={() => { setLibraryQuery(""); librarySearch.current?.focus(); }}><X size={16} aria-hidden="true" /></button>}
           </div>
-          <select aria-label={t("Buscar en", "Search in")} value={libraryMode} onChange={(event) => {
-            setLibraryMode(event.target.value);
-            librarySearch.current?.focus();
-          }}>
+          <select aria-label={t("Buscar en", "Search in")} value={libraryMode} onChange={(event) => setLibraryMode(event.target.value)}>
             <option value="meetings">{t("Reuniones", "Meetings")}</option>
             <option value="decisions">{t("Acuerdos confirmados", "Confirmed decisions")}</option>
             <option value="transcript">{t("Todas las citas", "All excerpts")}</option>
@@ -1792,11 +1790,14 @@ export function Workspace() {
             const groupHeadingId = groupTitle ? `library-series-${id}` : undefined;
             const groupBodyId = groupTitle ? `library-sessions-${id}` : undefined;
             const expanded = !groupTitle || (libraryNeedle ? !foldedLibraryResults.includes(id) : expandedLibrarySeries.includes(id));
+            const latest = groupTitle && sessions.length === total ? sessions.map(({ createdAt }) => createdAt).sort().pop() : undefined;
             return <div key={id} className="library-series" role={groupTitle ? "group" : undefined} aria-labelledby={groupHeadingId}>
               {groupTitle && <h2 className="library-series-heading" id={groupHeadingId}>
                 <button type="button" className="library-series-toggle" aria-expanded={expanded} aria-controls={groupBodyId}
                   onClick={() => toggleLibrarySeries(id)}>
-                  <span>{groupTitle}</span><span className="library-series-count">{sessions.length < total ? t(`${sessions.length} de ${total}`, `${sessions.length} of ${total}`) : total} {t("sesiones", "sessions")}</span><ChevronRight size={16} aria-hidden="true" />
+                  <span className="library-row-title"><strong title={groupTitle}>{groupTitle}</strong>{" "}
+                    <small>{sessions.length < total ? t(`${sessions.length} de ${total}`, `${sessions.length} of ${total}`) : total} {t("sesiones", "sessions")}{latest && ` · ${t("Última:", "Latest:")} ${fmtDate(latest, locale)}`}</small></span>
+                  <ChevronRight size={16} aria-hidden="true" />
                 </button>
               </h2>}
               <div id={groupBodyId} className="library-sessions" hidden={!expanded}>{expanded && sessions.map((meeting) => {
@@ -1830,9 +1831,16 @@ export function Workspace() {
           <button type="button" onClick={() => { setLibraryQuery(""); librarySearch.current?.focus(); }}>{t("Limpiar búsqueda", "Clear search")}</button>
         </section> : <FirstMeeting create={() => beginSetup()} busy={Boolean(busy)} />}
       </section> : <>
+        {!live && <div className="meeting-heading">
+          <h1 id="workspace-title" title={record.meeting.title}>{record.meeting.title}</h1>
+          <p className="meeting-heading-meta"><span>{meetingStatus(record.meeting, t)}</span><span aria-hidden="true">·</span><time dateTime={record.meeting.createdAt}>{fmtDate(record.meeting.createdAt, locale)}</time>
+            {previousContext && <><span aria-hidden="true">·</span><span className="meeting-history-context">{t("Contexto anterior:", "Previous context:")} {previousContext.title}</span></>}</p>
+        </div>}
         {!live && !record.meeting.endedAt && <div className="capture-bar">
           <AudioTrack channel="mic" tracks={liveTracks} />
           <AudioTrack channel="system" tracks={liveTracks} />
+          <CaptureModelDownload className="capture-start-download" model={captureModel} available={readyModels.includes(captureModel)} download={download}
+                buttonLabel={t(`Descargar ${captureModels[captureModel].label}`, `Download ${captureModels[captureModel].label}`)} onDownload={downloadCaptureModel} onCancelDownload={cancelCaptureDownload} />
           <span className="local-label">{captureModels[captureModel].label} · {transcriptionLanguageLabel(effectiveTranscriptionLanguage(captureModel, language), t)}</span>
         </div>}
         <div className="panes" data-panel={live ? panel : assistantHidden ? "transcript" : "split"} hidden={live && panel === "none"}>

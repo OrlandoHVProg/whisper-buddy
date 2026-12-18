@@ -85,7 +85,7 @@ Al terminar, usa **Revisar y entregar → Asuntos**. Para cambiar el texto o el 
 
 En **Preparar otra sesión**, selecciona los **Pendientes de la serie** que quieras ver durante la llamada. Son enlaces locales al texto vigente. No se copian al contexto escrito ni se autorizan para Gemini. El botón **Pendientes** de la transcripción permite resolver o reabrir recordatorios. Resolver uno lo retira de futuras preparaciones sin cambiar el acta. Al borrar la reunión de origen se eliminan sus enlaces.
 
-En la fila de una sesión, pulsa el icono **Preparar otra sesión**. El formulario recupera el título, la descripción, el perfil y el idioma. Revisa los PDF y las fuentes de la sesión. Las copias de PDF necesitan una autorización nueva para Gemini. La nueva sesión aparece agrupada con las demás de esa preparación.
+En la fila de una sesión, pulsa el icono **Preparar otra sesión**. El formulario recupera el título, la descripción, el perfil, el idioma y los archivos del perfil que usó esa sesión. Revisa los PDF y las fuentes de la sesión. Las copias de PDF necesitan una autorización nueva para Gemini. La nueva sesión aparece agrupada con las demás de esa preparación.
 
 Activa **Usar la conversación anterior como contexto** si quieres hacer seguimiento. El asistente recupera extractos de la sesión de origen y muestra su nombre, minuto y hablante disponible en la cita. Para incluir esos extractos en consultas remotas, activa **Permitir el envío a la nube** para la conversación anterior. Las intervenciones nuevas quedan en una transcripción propia.
 
@@ -126,7 +126,7 @@ Al reabrir una reunión, **Asistencia** muestra sus respuestas guardadas y permi
 
 ## Adjuntar PDF y capturas
 
-En **Fuentes y adjuntos**, **PDF para la reunión** permite consultar el documento en una sesión. **PDF para el perfil** lo hace accesible en las sesiones del mismo perfil. Durante la preparación, desmarca **Incluir en esta sesión** para excluirlo. Elige por separado qué PDF pueden aportar extractos a Gemini. El permiso se guarda para esta sesión. Los PDF de versiones anteriores empiezan como locales.
+En **Fuentes y adjuntos**, **PDF para la reunión** permite consultar el documento en una sesión. **PDF para el perfil** lo guarda para las sesiones del mismo perfil. Al preparar una reunión nueva no se incluye solo: marca **Incluir en la sesión** si lo quieres usar. Elige por separado qué PDF pueden aportar extractos a Gemini. El permiso se guarda para esta sesión. Los PDF de versiones anteriores empiezan como locales.
 
 En Entrevista, separa CV, oferta y guía de práctica. Si un PDF antiguo perdió texto escaneado, vuelve a importar el original. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
 
@@ -135,7 +135,7 @@ Durante la llamada, pulsa **Captura** o `⌘⇧↩`. Revisa la imagen y pulsa **
 ## Usar notas y código durante la reunión
 
 1. En **Preparar reunión → Fuentes locales**, añade un archivo `.md`, una carpeta de notas Markdown o la raíz de un repo Git. Si una nota tiene una propiedad `ruta` que señala un repo local, **Autorizar repositorio** permite añadirlo por separado.
-2. Deja **Solo esta reunión** para limitar el permiso a esa sesión o elige **Todas las sesiones del perfil** para reutilizar la fuente en reuniones o entrevistas del perfil correspondiente. Desmarca **Incluir en esta sesión** para omitir una fuente heredada del perfil sin desvincularla de otras sesiones. Cada fuente se indexa en segundo plano.
+2. Deja **Solo esta reunión** para limitar el permiso a esa sesión o elige **Guardar en el perfil** para reutilizar la fuente. Estará en las sesiones actuales de ese perfil. En las reuniones nuevas aparece sin marcar: activa **Incluir en esta sesión** en las que necesites. Cada fuente se indexa en segundo plano.
 3. Usa el buscador de la transcripción, una pregunta al asistente o **Responder ⌘↩**. Una cita Markdown muestra el pasaje con su encabezado o bloque. Una cita de Git muestra el archivo, las líneas y el commit o la indicación **Cambios locales**. **Abrir archivo original** abre la nota en tu editor de texto o, si pertenece a un vault reconocido, intenta saltar al pasaje en Obsidian.
 4. En **Asistencia**, **Fuentes y adjuntos** suma los PDF, las capturas adjuntas y las fuentes locales de la reunión y su perfil. El resumen de fuentes indica cuántas están enlazadas y cuántas puede usar el proveedor seleccionado. Abre **Fuentes locales** para consultar su estado, añadir, reindexar o retirar una fuente durante la reunión o desde el historial. **Permitir el envío a la nube** autoriza extractos de esa fuente en consultas remotas. El interruptor está desactivado al añadir una fuente. El permiso de audio de Live se configura aparte.
 

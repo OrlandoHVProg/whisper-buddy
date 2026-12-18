@@ -9,6 +9,10 @@ description: Meeting assistant for macOS.
 
 The library groups sessions, setup configures them in two steps, and the live view combines transcription and assistance. The floating window keeps the controls within reach and lets you collapse each panel. [Interface](docs/interface.en.md).
 
+## Header
+
+The library, meeting and capture screens share a 68 px bar, with the window controls and brand on the left and Settings at the end. The divider always sits at the same height. The meeting title and status go in a strip below it. Progress notices float over the content. In a narrow window, meeting buttons collapse to icons.
+
 ## Settings and live controls
 
 Settings groups audio, transcription, the assistant, window and language, and publishing in a sidebar. Use the arrow keys to switch sections, Home or End to jump, Tab to enter the controls and Escape to return. The sidebar shows the default provider for new meetings. Selecting another provider to edit its model leaves that default unchanged.
@@ -26,6 +30,10 @@ Inline expressions use the system monospace font. Code blocks preserve indentati
 The dark theme uses charcoal surfaces and lavender for selection, focus, and primary actions. Amber indicates issues. Coral marks recording and destructive actions. The floating window's background opacity setting ranges from 32% to 100%. The app respects the system's reduced transparency setting.
 
 Instrument Sans is bundled under the SIL OFL. Timestamps use a monospaced font. Keep keyboard focus, track status, and citations visible. [Styles](src/whisperbuddy/workspace.css) · [Font license](docs/licenses/instrument-sans-OFL.txt).
+
+Selectors open a list in the app's colors and keep the system's keyboard behavior. Scrolling panes reserve the width of the scrollbar so content does not move when it appears.
+
+A meeting reads the same with one session or several: title and details on the same edge and controls in the last column. A group shows its session count and the date of the latest one.
 
 In the library, the selected example and its quote show the same timestamp. Live timestamps use tabular figures and shortcuts sit in keycaps next to the button label. The floating panes share 15 px text, weight 450 and a line height of 1.42. An amber timestamp and a status label mark provisional text.
 

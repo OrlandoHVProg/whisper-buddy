@@ -1,0 +1,637 @@
+[
+ {
+  "id": "ac01",
+  "lang": "es",
+  "files": {
+   "repo/boarding/laneMetres.ts": "export type DeckVehicle = { lengthCm: number; towing?: boolean };\n\nexport function laneMetresFor(vehicle: DeckVehicle): number {\n  const whole = Math.ceil(vehicle.lengthCm / 100);\n  return vehicle.towing ? whole + 1 : whole;\n}\n",
+   "notes/cubierta/metros-de-carril.md": "# Metros de carril en el Brumaluz\n\nVendemos la cubierta por metros enteros, siempre redondeando hacia arriba.\n\nSi el vehículo remolca algo, sumamos un metro más para que la tripulación pueda pasar por detrás. Lo pidió el equipo de cubierta después del verano.\n\nLas motos van aparte y no cuentan aquí.\n"
+  },
+  "question": "A ver, con lengthCm 520 y towing activado, ¿cuántos metros de carril da laneMetresFor? Y con el mismo largo pero sin towing, ¿cuántos?",
+  "required_paths": [
+   "repo/boarding/laneMetres.ts"
+  ],
+  "expected": "With lengthCm 520 and towing true, laneMetresFor returns 7. With lengthCm 520 and no towing it returns 6. Reason: 520 / 100 = 5.2, rounded up to 6, plus 1 only when towing is true. This agrees with the note (whole metres rounded up, one extra metre when towing), so no change is needed. Wrong if the answer gives 5.2, 5, 6.2 or 6 for the towing case, adds the extra metre in both cases, or claims a mismatch with the note.",
+  "check": "assert.deepStrictEqual(laneMetresFor({ lengthCm: 520, towing: true }), 7); assert.deepStrictEqual(laneMetresFor({ lengthCm: 520 }), 6); assert.deepStrictEqual(laneMetresFor({ lengthCm: 520, towing: false }), 6);"
+ },
+ {
+  "id": "ac02",
+  "lang": "en",
+  "files": {
+   "repo/tickets/cancellation.ts": "export function refundShare(hoursBefore: number, weatherCancelled = false): number {\n  if (weatherCancelled) return 1;\n  if (hoursBefore > 48) return 1;\n  if (hoursBefore >= 24) return 0.5;\n  return 0;\n}\n",
+   "notes/policies/ostrelle-refunds.md": "# Refunds on the Ostrelle line\n\nAgreed on 3 March with the ticket desk.\n\n- 48 hours or more before departure: full refund.\n- From 24 hours up to, but not including, 48: half.\n- Less than 24 hours: nothing.\n\nException: if we cancel because of weather, the passenger always gets everything back, whatever the time.\n"
+  },
+  "question": "If somebody cancels exactly forty-eight hours before departure, no weather involved, does refundShare do what we agreed? And if it doesn't, what's the smallest fix?",
+  "required_paths": [
+   "repo/tickets/cancellation.ts",
+   "notes/policies/ostrelle-refunds.md"
+  ],
+  "expected": "No, it does not match. refundShare(48) returns 0.5 today because the full refund condition is hoursBefore > 48, so exactly 48 falls through to the half refund branch. The note requires a full refund, value 1, at 48 hours or more. Smallest fix: change > 48 to >= 48. The 24 hour boundary (0.5 at exactly 24) and the weather exception (always 1) are already correct and must not change. Wrong if the answer says it returns 1 today, says the code matches, or changes the 24 hour rule.",
+  "check": "assert.deepStrictEqual(refundShare(48), 0.5); assert.deepStrictEqual(refundShare(49), 1); assert.deepStrictEqual(refundShare(24), 0.5); assert.deepStrictEqual(refundShare(23), 0); assert.deepStrictEqual(refundShare(48, true), 1);"
+ },
+ {
+  "id": "ac03",
+  "lang": "es",
+  "files": {
+   "repo/cabins/cabinStock.ts": "const free = new Map<string, number>();\n\nexport function setFree(ship: string, amount: number): void {\n  free.set(ship, amount);\n}\n\nexport function countFree(ship: string): number {\n  return free.get(ship) ?? 0;\n}\n\nexport function takeCabin(ship: string): number {\n  const left = countFree(ship) - 1;\n  free.set(ship, left);\n  return left;\n}\n",
+   "repo/cabins/holdCabin.ts": "import { countFree, takeCabin } from './cabinStock';\n\nexport async function holdCabin(ship: string, authorise: () => Promise<boolean>): Promise<boolean> {\n  if (countFree(ship) === 0) return false;\n  const accepted = await authorise();\n  if (!accepted) return false;\n  takeCabin(ship);\n  return true;\n}\n",
+   "notes/reservas/ultimo-camarote.md": "# El último camarote\n\nEl camarote se aparta antes de pedir la autorización de la tarjeta. Si la tarjeta se rechaza o la llamada falla, se devuelve al cupo.\n\nPreferimos decirle a alguien que espere un minuto antes que vender dos veces la misma cama. Ya nos pasó en el Tornaviento y hubo que recolocar a una familia.\n"
+  },
+  "question": "Queda un solo camarote y entran dos personas casi a la vez. Con holdCabin tal como está, ¿se lo podrían quedar las dos? ¿Qué orden habría que seguir según la nota?",
+  "required_paths": [
+   "repo/cabins/holdCabin.ts",
+   "repo/cabins/cabinStock.ts",
+   "notes/reservas/ultimo-camarote.md"
+  ],
+  "expected": "Yes, both can get it. holdCabin checks countFree, then awaits authorise, and only afterwards calls takeCabin. Two overlapping calls can both see 1 free cabin before either one subtracts it; if both cards are accepted, both calls return true. takeCabin has no guard against going below zero, so the stock goes from 1 to 0 and then to -1. The note requires setting the cabin aside before asking for card authorisation, and giving it back if the card is rejected or the call fails. So the check and takeCabin must happen together before the await, with a release on rejection or error. Wrong if the answer says JavaScript being single threaded prevents it, says takeCabin blocks the second person, or only adds the early subtraction without returning the cabin on rejection or failure.",
+  "check": "setFree('Tornaviento', 1); assert.deepStrictEqual(countFree('Tornaviento'), 1); assert.deepStrictEqual(takeCabin('Tornaviento'), 0); assert.deepStrictEqual(takeCabin('Tornaviento'), -1); assert.deepStrictEqual(countFree('Tornaviento'), -1);"
+ },
+ {
+  "id": "ac04",
+  "lang": "en",
+  "files": {
+   "repo/weather/windHold.ts": "export function shouldHoldSailing(gustKnots: number, limitKnots: number): boolean {\n  return gustKnots >= limitKnots;\n}\n",
+   "notes/operaciones/limite-de-viento.md": "# BORRADOR: límite de viento para el Merrowin\n\nTodavía sin decidir.\n\n- Los capitanes proponen 38 nudos.\n- Operaciones propone 42, porque con 38 habríamos perdido once salidas el invierno pasado.\n\nLo cerramos cuando llegue el informe del astillero. Hasta entonces, no poner ningún valor por defecto en el código.\n"
+  },
+  "question": "Forecast says forty-knot gusts tomorrow. Can we tell from shouldHoldSailing whether the Merrowin stays in port, or is there something we still don't know?",
+  "required_paths": [
+   "repo/weather/windHold.ts",
+   "notes/operaciones/limite-de-viento.md"
+  ],
+  "expected": "It cannot be concluded yet. shouldHoldSailing compares the gust with a limit supplied by the caller and has no default, and the note is a draft with no agreed limit. With the captains' proposal of 38 knots, a gust of 40 returns true (hold). With the operations proposal of 42, it returns false (sail). The missing fact is the final limit, which is waiting for the shipyard report. Wrong if the answer states firmly that the ship sails or stays, treats 38 or 42 as decided, or recommends adding a default now.",
+  "check": "assert.deepStrictEqual(shouldHoldSailing(40, 38), true); assert.deepStrictEqual(shouldHoldSailing(40, 42), false);"
+ },
+ {
+  "id": "ac05",
+  "lang": "es",
+  "files": {
+   "repo/harbour/berthCode.ts": "export type Berth = { quay: string; slot: number };\n\nexport function parseBerth(text: string): Berth | null {\n  const match = /^([A-Z])-?(\\d{1,2})$/.exec(text.trim().toUpperCase());\n  if (!match) return null;\n  const slot = Number(match[2]);\n  return slot === 0 ? null : { quay: match[1], slot };\n}\n",
+   "repo/harbour/berthCases.ts": "import type { Berth } from './berthCode';\n\n// Table used by the unit tests of parseBerth\nexport const berthCases: Array<[string, Berth | null]> = [\n  ['C-4', { quay: 'C', slot: 4 }],\n  ['c12', { quay: 'C', slot: 12 }],\n  [' B-7 ', { quay: 'B', slot: 7 }],\n  ['44', null],\n];\n",
+   "notes/harbour/berth-codes.md": "# Berth codes at Port Sarnewick\n\nWhat the harbour office types is messy, so we accept:\n\n1. The hyphen is optional.\n2. Lower case and spaces around the code are fine.\n3. A code without a quay letter is invalid and gives null.\n4. Slot zero does not exist. It gives null too, even though the old paper map shows an A-0.\n"
+  },
+  "question": "Mirando parseBerth y la tabla berthCases, ¿qué regla de la nota se nos ha quedado sin probar? Y si añadimos ese caso, ¿pasaría hoy o habría que arreglar algo?",
+  "required_paths": [
+   "repo/harbour/berthCode.ts",
+   "repo/harbour/berthCases.ts",
+   "notes/harbour/berth-codes.md"
+  ],
+  "expected": "The untested rule is number 4: slot zero does not exist and must give null. A suitable case is 'A-0' with expected value null. It would pass today, because parseBerth('A-0') returns null through the slot === 0 check, so no code fix is needed, only the new row. The other rules are already covered: 'c12' covers the optional hyphen and lower case, ' B-7 ' covers surrounding spaces, and '44' covers the missing quay letter. Wrong if the answer names another rule as untested, says the new case would fail, or expects { quay: 'A', slot: 0 }.",
+  "check": "assert.deepStrictEqual(parseBerth('A-0'), null); assert.deepStrictEqual(parseBerth('C-4'), { quay: 'C', slot: 4 }); assert.deepStrictEqual(parseBerth('c12'), { quay: 'C', slot: 12 }); assert.deepStrictEqual(parseBerth(' B-7 '), { quay: 'B', slot: 7 }); assert.deepStrictEqual(parseBerth('44'), null);"
+ },
+ {
+  "id": "ac06",
+  "lang": "en",
+  "files": {
+   "repo/lending/loanTerm.ts": "export type SeedLoan = { rare: boolean; borrower: 'home' | 'school' };\n\nexport function loanDays(loan: SeedLoan): number {\n  if (loan.borrower === 'school') return 120;\n  if (loan.rare) return 30;\n  return 90;\n}\n",
+   "notes/prestamos/plazos.md": "# Plazos de préstamo en Semillero Gavorna\n\nPlazo normal: 90 días.\n\nLas escuelas tienen 120, porque dependen del calendario del curso.\n\nLas variedades raras se devuelven a los 30 días, sea quien sea el que las pide, también las escuelas. Quedan muy pocos sobres y no podemos tenerlos fuera un trimestre entero.\n"
+  },
+  "question": "So a school borrows one of the rare beans. Two rules could apply there, right? Which one wins, and is that what loanDays gives us?",
+  "required_paths": [
+   "repo/lending/loanTerm.ts",
+   "notes/prestamos/plazos.md"
+  ],
+  "expected": "The rare variety rule wins: the note says rare varieties come back after 30 days whoever borrows them, schools included. loanDays does not follow that: for { rare: true, borrower: 'school' } it returns 120 today, because the school check runs first. The required value is 30. Fix: check loan.rare before the school check. The other combinations are already right: ordinary seeds for a school give 120, rare seeds for a home borrower give 30, ordinary seeds for a home borrower give 90. Wrong if the answer says the school rule wins or that the code returns 30 today for this case.",
+  "check": "assert.deepStrictEqual(loanDays({ rare: true, borrower: 'school' }), 120); assert.deepStrictEqual(loanDays({ rare: false, borrower: 'school' }), 120); assert.deepStrictEqual(loanDays({ rare: true, borrower: 'home' }), 30); assert.deepStrictEqual(loanDays({ rare: false, borrower: 'home' }), 90);"
+ },
+ {
+  "id": "ac07",
+  "lang": "es",
+  "files": {
+   "repo/trials/germination.ts": "export function germinationPct(sprouted: number, sown: number): number | null {\n  if (sown <= 0) return null;\n  return Math.round((sprouted * 100) / sown);\n}\n",
+   "notes/trials/printed-percentage.md": "# Percentage printed on Pellwether packets\n\nWe print a whole number and drop the decimals, never rounding up. Growers complained when a packet promised more than they got.\n\nIf nothing was sown, there is no percentage at all. The value is null, not zero, because zero would look like a failed trial.\n"
+  },
+  "question": "Dos cositas sobre germinationPct: si brotan 17 de 40, ¿qué porcentaje saca? Y cuando no se ha sembrado nada, ¿qué devuelve? Dime también si las dos cosas encajan con la nota.",
+  "required_paths": [
+   "repo/trials/germination.ts",
+   "notes/trials/printed-percentage.md"
+  ],
+  "expected": "For 17 of 40, germinationPct returns 43 today: the exact value is 42.5 and Math.round takes it up. That does not match the note, which says to drop the decimals and never round up, so the required value is 42. The fix is Math.floor (or Math.trunc) instead of Math.round. When nothing was sown, for example germinationPct(0, 0), it returns null, which does match the note. Wrong if the answer says it returns 42 or 42.5 today, says the nothing sown case returns 0, or treats both parts as matching or both as failing.",
+  "check": "assert.deepStrictEqual(germinationPct(17, 40), 43); assert.deepStrictEqual(germinationPct(0, 0), null);"
+ },
+ {
+  "id": "ac08",
+  "lang": "en",
+  "files": {
+   "repo/catalogue/findVarieties.ts": "export type Variety = { name: string; tags: string[] };\n\nexport function findVarieties(all: Variety[], term: string): Variety[] {\n  const needle = term.trim().toLowerCase();\n  if (!needle) return [];\n  return all.filter(\n    (item) => item.name.toLowerCase().includes(needle) || item.tags.includes(needle),\n  );\n}\n",
+   "notes/catalogue/search-speed.md": "# Is catalogue search fast enough?\n\nThe Hollin Tarn catalogue has about 900 varieties. Measured on the shed laptop, a search takes 4 ms.\n\nVolunteers correct entries all day long, and a correction has to show up in the very next search. That one is not negotiable.\n\nIdeas on the table:\n\n- keep results in a cache for five minutes\n- build a search index every night\n\nWe reopen this if a search ever goes above 50 ms.\n"
+  },
+  "question": "No code, just tell me which way you'd go: five-minute cache in front of findVarieties, the nightly index, or leave it as it is? Go by what the team wrote down.",
+  "required_paths": [
+   "repo/catalogue/findVarieties.ts",
+   "notes/catalogue/search-speed.md"
+  ],
+  "expected": "Leave it as it is. findVarieties filters the list it is given on every call and keeps no stored results, so a correction present in that list shows up in the next search. The note makes that a fixed requirement. A five-minute cache could show old results for up to five minutes, and a nightly index could be out of date until the next night, so both ideas as written break the requirement. Speed is not a reason to change either: about 900 varieties and 4 ms, far below the 50 ms that would reopen the discussion. Wrong if the answer recommends the cache or the nightly index as described, ignores the next search requirement, or says the 50 ms limit has been reached.",
+  "check": ""
+ },
+ {
+  "id": "ac09",
+  "lang": "es",
+  "files": {
+   "repo/shelves/oldestBatch.ts": "export type SeedBatch = { id: string; harvested: number };\n\nexport function pickOldestBatch(batches: SeedBatch[]): SeedBatch | undefined {\n  return batches.sort((a, b) => a.harvested - b.harvested)[0];\n}\n",
+   "repo/shelves/shelfRows.ts": "import type { SeedBatch } from './oldestBatch';\n\nexport function shelfRows(batches: SeedBatch[]): string[] {\n  return batches.map((batch) => batch.id);\n}\n",
+   "notes/estanterias/orden-en-pantalla.md": "# Orden de los lotes en pantalla\n\nLa pantalla enseña los lotes en el mismo orden en que están en la estantería, de izquierda a derecha. Así se encuentran sin leer etiquetas.\n\nNinguna función auxiliar debe cambiar ese orden. Para saber qué lote toca resembrar usamos el de cosecha más antigua, pero solo como consulta.\n"
+  },
+  "question": "Oye, las filas de shelfRows salen en otro orden después de llamar a pickOldestBatch con la misma lista. ¿Por qué pasa eso, y el lote que devuelve es el correcto?",
+  "required_paths": [
+   "repo/shelves/oldestBatch.ts",
+   "repo/shelves/shelfRows.ts",
+   "notes/estanterias/orden-en-pantalla.md"
+  ],
+  "expected": "It happens because pickOldestBatch calls batches.sort, which reorders the caller's own array in place. shelfRows only maps over that same array, so it shows the new order, from oldest to newest harvest. The returned batch is correct: it is the one with the lowest harvested value. Example: with tovin 2023, marl 2019, esk 2021, the rows are tovin, marl, esk before the call; it returns marl 2019; afterwards the rows are marl, esk, tovin. The note says no helper may change the shelf order, so the side effect is the bug. Fix: sort a copy, or find the minimum without sorting. Wrong if the answer blames shelfRows, says the returned batch is wrong, or says sort creates a new array.",
+  "check": "const shelf = [{ id: 'tovin', harvested: 2023 }, { id: 'marl', harvested: 2019 }, { id: 'esk', harvested: 2021 }]; assert.deepStrictEqual(shelfRows(shelf), ['tovin', 'marl', 'esk']); assert.deepStrictEqual(pickOldestBatch(shelf), { id: 'marl', harvested: 2019 }); assert.deepStrictEqual(shelfRows(shelf), ['marl', 'esk', 'tovin']);"
+ },
+ {
+  "id": "ac10",
+  "lang": "en",
+  "files": {
+   "repo/donations/donationRef.ts": "export function donationRef(year: number, seq: number): string {\n  return ['SD', String(year).slice(-2), seq].join('-');\n}\n",
+   "notes/donaciones/referencias.md": "# Referencias de donación en la Casa Umbrela\n\nDecidido el 14 de enero: prefijo SD, año con cuatro cifras y número de orden con cuatro cifras, rellenando con ceros. Todo separado por guiones.\n\nMotivo: con el formato corto, las referencias se ordenan mal en la hoja de inventario.\n\nLos sobres que ya están impresos se quedan como están. No se reetiqueta nada.\n"
+  },
+  "question": "What exactly has to change in donationRef to get the format we settled on? Take the seventh donation of 2026 as the example. Oh, and do the old envelopes need new labels?",
+  "required_paths": [
+   "repo/donations/donationRef.ts",
+   "notes/donaciones/referencias.md"
+  ],
+  "expected": "Two changes: use the full four-digit year instead of its last two digits (remove the slice(-2)), and pad the sequence number with zeros to four digits (for example String(seq).padStart(4, '0')). The SD prefix and the hyphens stay. For year 2026 and sequence 7, donationRef returns 'SD-26-7' today and must return 'SD-2026-0007'. The old envelopes do not need new labels: the note says those already printed stay as they are. Wrong if the answer mentions only one of the two changes, gives another target such as 'SD-26-0007', or says old envelopes must be relabelled.",
+  "check": "assert.deepStrictEqual(donationRef(2026, 7), 'SD-26-7');"
+ },
+ {
+  "id": "ac11",
+  "lang": "es",
+  "files": {
+   "repo/billing/halfHours.ts": "export function halfHourBlocks(minutes: number): number {\n  return Math.ceil(minutes / 30);\n}\n",
+   "repo/billing/roomRates.ts": "const perBlock: Record<string, number> = { cobre: 22, musgo: 18 };\n\nexport function blockRate(room: string): number {\n  return perBlock[room] ?? 0;\n}\n",
+   "repo/billing/sessionCharge.ts": "import { halfHourBlocks } from './halfHours';\nimport { blockRate } from './roomRates';\n\nexport function sessionCharge(room: string, minutes: number, withEngineer: boolean): number {\n  const blocks = halfHourBlocks(minutes);\n  const engineer = withEngineer ? Math.max(blocks - 1, 0) * 15 : 0;\n  return blocks * blockRate(room) + engineer;\n}\n",
+   "notes/tarifas/salas-y-tecnico.md": "# Tarifas de Estudio Calandria\n\nCobramos por medias horas empezadas.\n\n- Sala cobre: 22 € por media hora.\n- Sala musgo: 18 € por media hora.\n- Técnico: 15 € por media hora, pero la primera no se cobra porque se va en colocar micros.\n\nLa sala sí se cobra desde el primer minuto.\n"
+  },
+  "question": "Sesión de 135 minutos en la sala cobre, con técnico. ¿Qué importe saca sessionCharge, y cuadra con las tarifas que acordamos?",
+  "required_paths": [
+   "repo/billing/sessionCharge.ts",
+   "repo/billing/halfHours.ts",
+   "repo/billing/roomRates.ts",
+   "notes/tarifas/salas-y-tecnico.md"
+  ],
+  "expected": "sessionCharge('cobre', 135, true) returns 170, and it matches the note. 135 minutes are 5 started half hours. Room: 5 x 22 = 110. Engineer: the first half hour is free, so 4 x 15 = 60. Total 170 euros. No change is needed. Wrong if the answer gives 185 (charging the engineer for all 5 blocks), uses 4 or 4.5 blocks, makes the first room block free, or claims a mismatch.",
+  "check": "assert.deepStrictEqual(halfHourBlocks(135), 5); assert.deepStrictEqual(blockRate('cobre'), 22); assert.deepStrictEqual(sessionCharge('cobre', 135, false), 110); assert.deepStrictEqual(sessionCharge('cobre', 135, true), 170);"
+ },
+ {
+  "id": "ac12",
+  "lang": "en",
+  "files": {
+   "repo/credits/creditLine.ts": "export type CreditedTrack = { title: string; performer?: string; alias?: string };\n\nexport function creditLine(track: CreditedTrack): string {\n  return `${track.title} / ${track.alias ?? track.performer ?? 'Uncredited'}`;\n}\n",
+   "notes/creditos/alias.md": "# Alias en los créditos\n\nSi la persona tiene alias, se imprime el alias. Si no, su nombre. Si no hay ninguno de los dos, ponemos Uncredited.\n\nOjo: un alias vacío o con solo espacios cuenta como no tener alias. El formulario de importación manda el campo siempre, aunque nadie lo rellene.\n"
+  },
+  "question": "The import form sends the alias as an empty string. For the track Low Lantern, performer Ilka Brunmoor, what does creditLine print, and are we okay with that according to the note?",
+  "required_paths": [
+   "repo/credits/creditLine.ts",
+   "notes/creditos/alias.md"
+  ],
+  "expected": "With title 'Low Lantern', performer 'Ilka Brunmoor' and alias '', creditLine returns 'Low Lantern / ' with nothing after the slash and space. The ?? operator only skips null and undefined, so the empty string is kept. That is not okay: the note says an empty or spaces-only alias counts as no alias, so the required output is 'Low Lantern / Ilka Brunmoor'. Fix: trim the alias and fall back when the result is empty, for example track.alias?.trim() || track.performer. Replacing ?? with || alone fixes the empty string but not an alias made only of spaces. Wrong if the answer says it prints the performer or Uncredited today, or says the behaviour matches the note.",
+  "check": "assert.deepStrictEqual(creditLine({ title: 'Low Lantern', performer: 'Ilka Brunmoor', alias: '' }), 'Low Lantern / '); assert.deepStrictEqual(creditLine({ title: 'Low Lantern', performer: 'Ilka Brunmoor' }), 'Low Lantern / Ilka Brunmoor'); assert.deepStrictEqual(creditLine({ title: 'Low Lantern' }), 'Low Lantern / Uncredited');"
+ },
+ {
+  "id": "ac13",
+  "lang": "es",
+  "files": {
+   "repo/takes/takeLabel.ts": "let takes = 0;\n\nexport function nextTakeLabel(room: string): string {\n  takes += 1;\n  return `${room.toUpperCase()}-T${takes}`;\n}\n",
+   "notes/sessions/take-numbers.md": "# Take numbers at Fennimar Sound\n\nEach room counts its own takes, starting at 1. The two rooms often record at the same time and the editors look for T1 of each room first.\n\nNumbers start again when the service restarts in the morning. We are fine with that.\n"
+  },
+  "question": "Con el servicio recién arrancado, graban dos tomas en ambar y después la primera en indigo. ¿Qué etiqueta le pone nextTakeLabel a la de indigo, y cuál debería ser?",
+  "required_paths": [
+   "repo/takes/takeLabel.ts",
+   "notes/sessions/take-numbers.md"
+  ],
+  "expected": "nextTakeLabel gives 'INDIGO-T3' for indigo. The counter takes is a single module variable shared by all rooms, and the two ambar takes ('AMBAR-T1' and 'AMBAR-T2') already raised it to 2. According to the note each room counts its own takes from 1, so it should be 'INDIGO-T1'. Fix: keep one counter per room, for example a Map keyed by room. Numbers starting again after a restart is accepted by the note and is not the problem. Wrong if the answer says it returns T1 today, or proposes storing the counter permanently as the fix.",
+  "check": "assert.deepStrictEqual(nextTakeLabel('ambar'), 'AMBAR-T1'); assert.deepStrictEqual(nextTakeLabel('ambar'), 'AMBAR-T2'); assert.deepStrictEqual(nextTakeLabel('indigo'), 'INDIGO-T3');"
+ },
+ {
+  "id": "ac14",
+  "lang": "en",
+  "files": {
+   "repo/editing/trimQuiet.ts": "export function trimQuiet(levels: number[], floor: number): number[] {\n  return levels.filter((level) => level >= floor);\n}\n",
+   "notes/editing/silence.md": "# Cutting silence\n\nWe cut the quiet part at the start and at the end of a take. Anything below the floor counts as quiet.\n\nPauses inside the take stay exactly as they were played. The Oskerby Trio sent back a mix because their rests had disappeared.\n"
+  },
+  "question": "I'm writing a test for trimQuiet with levels 0, 6, 0, 8, 0 and a floor of 3. What should I assert if I follow the silence note, and will it go green with the code we have?",
+  "required_paths": [
+   "repo/editing/trimQuiet.ts",
+   "notes/editing/silence.md"
+  ],
+  "expected": "The test should assert [6, 0, 8]: the quiet values at the start and the end are cut, and the 0 in the middle is a pause that must stay. It will not pass today: trimQuiet([0, 6, 0, 8, 0], 3) returns [6, 8], because filter removes every level below the floor, wherever it is. The code has to change to find the first and last levels at or above the floor and keep everything between them. Wrong if the answer tells the user to assert [6, 8], or says the test passes with the current code.",
+  "check": "assert.deepStrictEqual(trimQuiet([0, 6, 0, 8, 0], 3), [6, 8]);"
+ },
+ {
+  "id": "ac15",
+  "lang": "es",
+  "files": {
+   "repo/archive/masterKey.ts": "export function masterKey(session: string, version: number): string {\n  return `${session}/v${version}.wav`;\n}\n",
+   "repo/archive/retryPolicy.ts": "export function canRetry(attempt: number): boolean {\n  return attempt < 3;\n}\n",
+   "repo/archive/sendMaster.ts": "import { masterKey } from './masterKey';\nimport { canRetry } from './retryPolicy';\n\nexport type Upload = (key: string, data: Uint8Array) => Promise<void>;\n\nexport async function sendMaster(upload: Upload, session: string, version: number, data: Uint8Array): Promise<number> {\n  const key = masterKey(session, version);\n  for (let attempt = 1; ; attempt += 1) {\n    try {\n      await upload(key, data);\n      return attempt;\n    } catch (error) {\n      if (!canRetry(attempt)) throw error;\n    }\n  }\n}\n",
+   "notes/archivo/subida-de-masters.md": "# Subida de másters al archivo\n\nReintentamos porque la conexión del sótano se corta a menudo.\n\nPendiente: preguntar al proveedor del almacén qué hace si recibe dos veces la misma clave. Puede que sustituya el fichero o puede que guarde otra copia. A 9 de octubre no han contestado.\n\nLo que sí queremos es un solo fichero por sesión y versión.\n"
+  },
+  "question": "Si se corta la conexión a media subida y sendMaster lo vuelve a intentar, ¿podemos garantizar que no quedan másters duplicados en el archivo?",
+  "required_paths": [
+   "repo/archive/sendMaster.ts",
+   "notes/archivo/subida-de-masters.md"
+  ],
+  "expected": "No, it cannot be guaranteed yet. What is known: sendMaster builds the key once and uses the same key on every attempt (for example masterKey('niebla', 2) gives 'niebla/v2.wav'), and it makes at most 3 attempts in total, because canRetry is true after attempts 1 and 2 and false after attempt 3. What is missing: how the storage behaves when it receives the same key twice. The upload function is passed in from outside and its implementation is not in the files, and the note says the provider has not answered whether it replaces the file or keeps another copy. If it replaces, there would be a single file under that key; if it keeps copies, a retry could leave duplicates. The team wants one file per session and version. Wrong if the answer says firmly that duplicates are impossible or that they certainly happen, or says the key changes on each attempt.",
+  "check": "assert.deepStrictEqual(masterKey('niebla', 2), 'niebla/v2.wav'); assert.deepStrictEqual(canRetry(1), true); assert.deepStrictEqual(canRetry(2), true); assert.deepStrictEqual(canRetry(3), false);"
+ },
+ {
+  "id": "ac16",
+  "lang": "en",
+  "files": {
+   "repo/returns/lateCharge.ts": "export function lateCharge(hoursLate: number): number {\n  if (hoursLate <= 0) return 0;\n  return hoursLate <= 3 ? 12 : 35;\n}\n",
+   "notes/returns/late-fee-january.md": "# Late returns (12 January)\n\nWe charge 4 euros for each hour late, with a maximum of 40.\n\nTo be reviewed after the school holidays.\n",
+   "notes/returns/late-fee-march.md": "# Late returns, second version (6 March)\n\nThis replaces the January note. Counting hours at the desk caused too many arguments.\n\n- Up to and including 3 hours late: 12 euros flat.\n- More than 3 hours: a full extra day, 35 euros.\n- On time or early: nothing.\n"
+  },
+  "question": "We've got two notes about late returns and I never remember which one counts. Which is it for lateCharge, and what does a customer pay today at two hours late and at five?",
+  "required_paths": [
+   "repo/returns/lateCharge.ts",
+   "notes/returns/late-fee-march.md"
+  ],
+  "expected": "The 6 March note counts, because it says it replaces the January one. lateCharge follows it: 2 hours late costs 12 euros and 5 hours late costs 35 euros. Exactly 3 hours is still 12, and on time is 0, also as the March note says. No change is needed. Wrong if the answer applies the January rule (which would give 8 and 20), says the two notes are both in force, or says the code is out of date.",
+  "check": "assert.deepStrictEqual(lateCharge(2), 12); assert.deepStrictEqual(lateCharge(5), 35); assert.deepStrictEqual(lateCharge(3), 12); assert.deepStrictEqual(lateCharge(0), 0);"
+ },
+ {
+  "id": "ac17",
+  "lang": "es",
+  "files": {
+   "repo/extras/ageLimits.ts": "export const CHILD_UNDER = 12;\n",
+   "repo/extras/helmetOffer.ts": "import { CHILD_UNDER } from './ageLimits';\n\nexport function helmetIsFree(age: number): boolean {\n  return age < CHILD_UNDER;\n}\n",
+   "repo/extras/juniorPack.ts": "import { CHILD_UNDER } from './ageLimits';\n\nexport function juniorPackPrice(age: number): number | null {\n  return age < CHILD_UNDER ? 48 : null;\n}\n",
+   "notes/extras/casco-gratis.md": "# Casco gratis en Nevalta\n\nDesde el 1 de diciembre el casco es gratis para menores de 14 años. Antes era para menores de 12.\n\nEl pack júnior no cambia: sigue siendo para menores de 12, porque los esquís del pack no tienen tallas más grandes.\n"
+  },
+  "question": "Para que helmetIsFree incluya también a los de doce y trece, ¿basta con subir CHILD_UNDER a 14 o rompemos algo?",
+  "required_paths": [
+   "repo/extras/helmetOffer.ts",
+   "repo/extras/ageLimits.ts",
+   "repo/extras/juniorPack.ts",
+   "notes/extras/casco-gratis.md"
+  ],
+  "expected": "Raising CHILD_UNDER to 14 is not a valid solution. It would fix the helmet, but juniorPackPrice uses the same constant, so ages 12 and 13 would start getting the junior pack at 48, and the note says the pack stays for under 12. Today helmetIsFree(12) and helmetIsFree(13) return false, and the note requires true for both and false from 14. juniorPackPrice(12) and juniorPackPrice(13) return null today and must stay that way. Correct change: give the helmet its own limit of 14 (a separate constant) and leave CHILD_UNDER at 12 for the pack. Wrong if the answer says changing the shared constant is enough, or makes age 14 free.",
+  "check": "assert.deepStrictEqual(helmetIsFree(11), true); assert.deepStrictEqual(helmetIsFree(12), false); assert.deepStrictEqual(helmetIsFree(13), false); assert.deepStrictEqual(helmetIsFree(14), false); assert.deepStrictEqual(juniorPackPrice(11), 48); assert.deepStrictEqual(juniorPackPrice(12), null); assert.deepStrictEqual(juniorPackPrice(13), null);"
+ },
+ {
+  "id": "ac18",
+  "lang": "en",
+  "files": {
+   "repo/inventory/pairAvailability.ts": "export type PairBooking = { firstDay: number; lastDay: number };\n\nexport function isPairFree(bookings: PairBooking[], firstDay: number, lastDay: number): boolean {\n  return bookings.every(\n    (booking) => booking.lastDay < firstDay || booking.firstDay > lastDay,\n  );\n}\n",
+   "notes/taller/secado.md": "# Secado y revisión en el taller Picorvo\n\nUn par devuelto no vuelve a salir el mismo día. Pasa la noche en el cuarto de secado y por la mañana se revisan los cantos.\n\nPuede alquilarse otra vez desde el día siguiente a la devolución. Sabemos que perdemos algún alquiler en fines de semana llenos y lo aceptamos.\n"
+  },
+  "question": "Someone opened a bug saying isPairFree is wrong: the pair is booked from day 12 to day 14 and it refuses a new rental from 14 to 16. Is it really a bug? And would 15 to 16 go through?",
+  "required_paths": [
+   "repo/inventory/pairAvailability.ts",
+   "notes/taller/secado.md"
+  ],
+  "expected": "It is not a bug. With a booking from day 12 to 14, isPairFree returns false for 14 to 16, because the existing booking's last day must be strictly before the new first day. The note asks for exactly that: a returned pair does not go out again the same day, since it dries overnight and is checked in the morning. For 15 to 16 it returns true, which also matches the note (available from the day after the return). No change is needed. Wrong if the answer suggests changing < to <=, calls it an off-by-one error, or says 15 to 16 is refused.",
+  "check": "const booked = [{ firstDay: 12, lastDay: 14 }]; assert.deepStrictEqual(isPairFree(booked, 14, 16), false); assert.deepStrictEqual(isPairFree(booked, 15, 16), true);"
+ },
+ {
+  "id": "ac19",
+  "lang": "es",
+  "files": {
+   "repo/counter/prepareFitting.ts": "export type FittingLists = { skis: string[]; boots: string[] };\n\nexport async function prepareFitting(\n  loadSkis: () => Promise<string[]>,\n  loadBoots: () => Promise<string[]>,\n): Promise<FittingLists> {\n  const [skis, boots] = await Promise.all([loadSkis(), loadBoots()]);\n  return { skis, boots };\n}\n",
+   "notes/counter/partial-screen.md": "# Counter screen when a list fails\n\nThe staff at Korrigal Slopes would rather see half a screen than an error.\n\n- If one list fails, show the other one and mark the failed one as unavailable. An empty list is not enough, because it looks like we have no stock.\n- If both fail, show the error.\n\nBoth lists should still load at the same time. Loading one after the other was too slow.\n"
+  },
+  "question": "Imagina que los esquís cargan bien pero falla la carga de botas: ¿qué hace hoy prepareFitting y qué tendría que cambiar para cumplir la nota?",
+  "required_paths": [
+   "repo/counter/prepareFitting.ts",
+   "notes/counter/partial-screen.md"
+  ],
+  "expected": "Today prepareFitting rejects with the boots error. Promise.all fails as soon as one of the promises fails, so the caller gets no object and the skis list is lost even though it loaded. The note requires showing the skis and marking boots as unavailable. Change: wait for both results separately while still starting them together, for example with Promise.allSettled or by catching each load on its own; return the list that loaded plus an explicit unavailable mark for the failed one, so the return type must be able to express that; and fail only when both fail. Wrong if the answer says it returns the skis with empty boots today, proposes an empty list without a mark, loads the lists one after the other, or hides the error when both fail.",
+  "check": ""
+ },
+ {
+  "id": "ac20",
+  "lang": "en",
+  "files": {
+   "repo/agenda/clockLabel.ts": "export function clockLabel(minutes: number): string {\n  const hours = String(Math.floor(minutes / 60)).padStart(2, '0');\n  const rest = String(minutes % 60).padStart(2, '0');\n  return `${hours}:${rest}`;\n}\n",
+   "repo/agenda/fittingSlots.ts": "import { clockLabel } from './clockLabel';\n\n// open and close are minutes since midnight\nexport function fittingSlots(open: number, close: number, length: number): string[] {\n  const slots: string[] = [];\n  for (let start = open; start + length <= close; start += length) {\n    slots.push(clockLabel(start));\n  }\n  return slots;\n}\n",
+   "notes/agenda/boot-fittings.md": "# Boot fitting slots at Tamsel Ridge\n\nFittings run back to back from opening time. We never start one that cannot finish by closing time.\n\nAny minutes left over at the end are for tidying the benches, so please don't squeeze in a shorter slot.\n"
+  },
+  "question": "Walk me through fittingSlots for a morning from half past eight to ten with twenty-five minute fittings. How many do we get, when does the last one start, and is it right that there's time left over?",
+  "required_paths": [
+   "repo/agenda/fittingSlots.ts",
+   "notes/agenda/boot-fittings.md"
+  ],
+  "expected": "There are 3 slots: fittingSlots(510, 600, 25) returns ['08:30', '08:55', '09:20']. The last one starts at 09:20 and ends at 09:45. The next would start at 09:45 and end at 10:10, after closing, so the loop stops. That leaves 15 minutes free, from 09:45 to 10:00, which is right: the note says never to start a fitting that cannot finish by closing time and to keep the leftover minutes for tidying. No change is needed. Wrong if the answer gives 4 slots, includes 09:45, or suggests adding a shorter slot.",
+  "check": "assert.deepStrictEqual(fittingSlots(510, 600, 25), ['08:30', '08:55', '09:20']); assert.deepStrictEqual(fittingSlots(510, 600, 25).length, 3); assert.deepStrictEqual(clockLabel(585), '09:45');"
+ },
+ {
+  "id": "bc01",
+  "lang": "es",
+  "files": {
+   "repo/van/eligibility.ts": "export type Donation = { kind: 'whole' | 'plasma'; day: number };\n\nexport function daysUntilEligible(last: Donation | null, today: number): number {\n  if (last === null) return 0;\n  const gap = last.kind === 'whole' ? 90 : 14;\n  return Math.max(0, last.day + gap - today);\n}\n",
+   "notes/van-rules/waiting-periods.md": "# Esperas entre donaciones\n\nAcordado en la reunión de ruta del 4 de mayo:\n\n- Sangre total: 90 días desde la última donación.\n- Plasma: 14 días.\n- El día en que se cumple el plazo ya se puede donar, no hay que esperar al siguiente.\n- Quien viene por primera vez no espera nada.\n\nLos días se cuentan con el número de día de la campaña, no con fechas de calendario.\n"
+  },
+  "question": "A ver, tengo a alguien que dio sangre total el día 200 y hoy es el 260, ¿cuánto le dice daysUntilEligible que espere, y eso cuadra con lo que acordamos?",
+  "required_paths": [
+   "repo/van/eligibility.ts",
+   "notes/van-rules/waiting-periods.md"
+  ],
+  "expected": "daysUntilEligible returns 30 (200 + 90 - 260). This matches the note: whole blood requires 90 days, so the person can donate on day 290, when the function returns 0. No change is needed. Wrong if the answer uses the 14-day plasma gap, gives another number, or claims a mismatch with the note.",
+  "check": "assert.deepStrictEqual(daysUntilEligible({ kind: 'whole', day: 200 }, 260), 30); assert.deepStrictEqual(daysUntilEligible({ kind: 'whole', day: 200 }, 290), 0);"
+ },
+ {
+  "id": "bc02",
+  "lang": "en",
+  "files": {
+   "repo/cafe/table-fee.ts": "export function tableFee(people: number, hours: number): number {\n  const perPerson = 3 * Math.ceil(hours);\n  return people * Math.min(perPerson, 9);\n}\n",
+   "notes/cafe-pricing/cover-charge.md": "# Cover charge\n\nWe charge 3 per person per hour, billed in half-hour blocks (1.50 each). A block that has started is charged in full.\n\nNobody pays more than 9 per visit, however long the game drags on.\n\nWhy half hours: people were leaving at 2h05 and getting billed for three hours, and the front desk was tired of apologising.\n"
+  },
+  "question": "So four people stay two and a quarter hours. What does tableFee charge them right now, and what should it be if we follow the pricing note?",
+  "required_paths": [
+   "repo/cafe/table-fee.ts",
+   "notes/cafe-pricing/cover-charge.md"
+  ],
+  "expected": "Today tableFee(4, 2.25) returns 36: hours round up to 3, giving 9 per person, times 4. By the note it should be 30: 2.25 hours is 5 started half-hour blocks at 1.50, so 7.50 per person, times 4. The code rounds to whole hours instead of half hours; the fix is to compute 1.5 * Math.ceil(hours * 2) and keep the cap of 9 per person. Wrong if the answer says 36 is correct, gives 27 (no rounding), or removes the cap.",
+  "check": "assert.deepStrictEqual(tableFee(4, 2.25), 36);"
+ },
+ {
+  "id": "bc03",
+  "lang": "es",
+  "files": {
+   "repo/greenhouse/tank.ts": "export const tank = { litres: 100 };\n",
+   "repo/greenhouse/water-bench.ts": "import { tank } from './tank';\n\nexport type Valve = { pour(litres: number): Promise<void> };\n\nexport async function waterBench(valve: Valve, litres: number): Promise<boolean> {\n  if (tank.litres < litres) return false;\n  await valve.pour(litres);\n  tank.litres -= litres;\n  return true;\n}\n",
+   "notes/irrigation/tank-reserve.md": "# Tank reserve\n\nThe tank must never drop below 10 litres. The pump sucks air below that and we lose an afternoon bleeding it.\n\n- A watering that would eat into the reserve is rejected, not shortened.\n- Several benches can ask for water at the same time; that is normal in the morning.\n- If the valve fails, those litres count as not used.\n"
+  },
+  "question": "Si entran dos riegos de 60 litros casi a la vez y el depósito está a 100, ¿waterBench puede dejarlo en negativo? ¿Y cómo lo evitamos?",
+  "required_paths": [
+   "repo/greenhouse/water-bench.ts",
+   "repo/greenhouse/tank.ts",
+   "notes/irrigation/tank-reserve.md"
+  ],
+  "expected": "Yes. Both calls can pass the check while tank.litres is still 100, because the subtraction only happens after awaiting valve.pour. Both then subtract 60, the counter ends at -20 and both return true. To avoid it, check and subtract synchronously before the await, so the second call sees 40 litres and is rejected, and give the litres back if the valve fails, as the note says. The check must also respect the 10-litre reserve: reject when tank.litres - litres < 10, which the current code does not do. Wrong if the answer says it is safe because JavaScript is single-threaded, or only moves the check without reserving the litres before the await.",
+  "check": ""
+ },
+ {
+  "id": "bc04",
+  "lang": "en",
+  "files": {
+   "repo/lost/claim-tag.ts": "export function claimTag(item: { category: string; id: number }): string {\n  const prefix = item.category.slice(0, 3).toUpperCase();\n  return prefix + '-' + String(item.id).padStart(4, '0');\n}\n",
+   "notes/counter/tag-format.md": "# Formato de las etiquetas\n\nTres letras de la categoría en mayúsculas, un guion y el número del objeto.\n\nEl número se rellena con ceros hasta cuatro cifras. Cuando pasemos de 9999 se imprime entero, aunque la etiqueta quede más larga: cortar cifras haría que dos objetos compartieran etiqueta.\n"
+  },
+  "question": "Quick one on claimTag: what gets printed for umbrella number 57, and once we hit umbrella 12345 does it chop a digit off?",
+  "required_paths": [
+   "repo/lost/claim-tag.ts",
+   "notes/counter/tag-format.md"
+  ],
+  "expected": "For category umbrella and id 57 it returns 'UMB-0057'. For id 12345 it returns 'UMB-12345': padStart only adds zeros up to four characters and never truncates. That is what the note asks for, since numbers above 9999 are printed in full. No change is needed. Wrong if the answer says a digit is lost or that the tag is limited to four digits.",
+  "check": "assert.deepStrictEqual(claimTag({ category: 'umbrella', id: 57 }), 'UMB-0057'); assert.deepStrictEqual(claimTag({ category: 'umbrella', id: 12345 }), 'UMB-12345');"
+ },
+ {
+  "id": "bc05",
+  "lang": "es",
+  "files": {
+   "repo/cafe/seats-fit.ts": "export type Table = { seats: number; extraStool: boolean };\n\nexport function seatsFit(group: number, table: Table): boolean {\n  const max = table.seats + (table.extraStool ? 1 : 0);\n  return group >= 2 && group <= max;\n}\n",
+   "repo/cafe/seats-fit-cases.ts": "import type { Table } from './seats-fit';\n\nexport const seatsFitCases: { group: number; table: Table; fits: boolean }[] = [\n  { group: 4, table: { seats: 4, extraStool: false }, fits: true },\n  { group: 3, table: { seats: 4, extraStool: false }, fits: true },\n  { group: 8, table: { seats: 4, extraStool: false }, fits: false },\n];\n",
+   "notes/cafe-floor/seating-tests.md": "# Pruebas de aforo por mesa\n\nAntes de abrir las reservas queremos estos cuatro casos, siempre con una mesa de cuatro:\n\n1. Una persona sola: no se le reserva mesa, va a la barra.\n2. Grupo de cuatro, mesa justa: cabe.\n3. Grupo de cinco sin taburete extra: no cabe.\n4. Grupo de cinco con taburete extra: cabe.\n\nSe pueden añadir más, pero estos no pueden faltar.\n"
+  },
+  "question": "De las pruebas que pedimos para seatsFit, ¿cuáles nos faltan todavía en la lista de casos, y pasarían si las añado hoy?",
+  "required_paths": [
+   "repo/cafe/seats-fit.ts",
+   "repo/cafe/seats-fit-cases.ts",
+   "notes/cafe-floor/seating-tests.md"
+  ],
+  "expected": "Three of the four required cases are missing, all with a table of four: one person alone (expected false), a group of five without the extra stool (expected false), and a group of five with the extra stool (expected true). The exact-fit group of four is already there. All three would pass today: seatsFit returns false, false and true. The existing case with a group of 8 does not replace the group of five without a stool. Wrong if the answer says the list is complete, that group 8 covers the boundary, or that any of the new cases would fail.",
+  "check": "assert.deepStrictEqual(seatsFit(1, { seats: 4, extraStool: false }), false); assert.deepStrictEqual(seatsFit(5, { seats: 4, extraStool: false }), false); assert.deepStrictEqual(seatsFit(5, { seats: 4, extraStool: true }), true); assert.deepStrictEqual(seatsFit(4, { seats: 4, extraStool: false }), true);"
+ },
+ {
+  "id": "bc06",
+  "lang": "en",
+  "files": {
+   "repo/van/skip-stop.ts": "export function shouldSkipStop(stop: { bookings: number; hospital: boolean }): boolean {\n  return !stop.hospital && stop.bookings < 15;\n}\n",
+   "notes/van-routes/low-demand-stops.md": "# Low-demand stops (DRAFT)\n\nStatus: draft, not approved.\n\nAgreed so far: hospital stops are never skipped, even with few bookings.\n\nStill open: the minimum number of bookings for the other stops. The drivers propose 15, the nurses propose 20. We will pick one after the January route count. Until then nobody should treat either number as the rule.\n"
+  },
+  "question": "Somebody told me the cutoff in shouldSkipStop ought to be twenty, not fifteen. Is the code actually wrong, or is that not settled?",
+  "required_paths": [
+   "repo/van/skip-stop.ts",
+   "notes/van-routes/low-demand-stops.md"
+  ],
+  "expected": "It is not settled, so we cannot say the code is wrong. The code uses 15 (skips non-hospital stops with fewer than 15 bookings), but the note is an unapproved draft: 15 and 20 are both proposals and the choice waits for the January route count. The difference matters for 15 to 19 bookings: a non-hospital stop with 17 is not skipped today (returns false) and would be skipped with a minimum of 20. The only agreed part, never skipping hospital stops, is already respected. Wrong if the answer states that 15 or 20 is the approved rule, or recommends changing the code now as a required fix.",
+  "check": "assert.deepStrictEqual(shouldSkipStop({ bookings: 17, hospital: false }), false); assert.deepStrictEqual(shouldSkipStop({ bookings: 14, hospital: false }), true); assert.deepStrictEqual(shouldSkipStop({ bookings: 3, hospital: true }), false);"
+ },
+ {
+  "id": "bc07",
+  "lang": "es",
+  "files": {
+   "repo/lost/keep-table.ts": "export const keepTable: Record<string, number> = { food: 1, coat: 60, phone: 90 };\n",
+   "repo/lost/storage-days.ts": "import { keepTable } from './keep-table';\n\nexport type StoredItem = { kind: string; overrideDays?: number };\n\nexport function storageDays(item: StoredItem): number {\n  return item.overrideDays || (keepTable[item.kind] ?? 30);\n}\n",
+   "notes/storage/keeping-times.md": "# How long we keep things\n\nDefaults: food 1 day, coats 60, phones 90, anything else 30.\n\nThe person at the counter can override the default on a single item. The override always wins, and that includes 0, which means \"throw it out today\". We added the zero after the egg sandwich incident.\n"
+  },
+  "question": "Le pusimos overrideDays a cero a un bocadillo, que es de tipo food, y sigue en la estantería. ¿Qué está devolviendo storageDays y qué hay que tocar?",
+  "required_paths": [
+   "repo/lost/storage-days.ts",
+   "repo/lost/keep-table.ts",
+   "notes/storage/keeping-times.md"
+  ],
+  "expected": "storageDays({ kind: 'food', overrideDays: 0 }) returns 1, because || treats 0 as missing and falls back to the food default of 1 day. By the note it must return 0, since the override always wins and 0 means throw it out today. The fix is to replace || with ?? in storageDays, so that only a missing override uses the default. The table does not need to change. Wrong if the answer says it returns 0 or 30 today, or proposes setting the food default to 0.",
+  "check": "assert.deepStrictEqual(storageDays({ kind: 'food', overrideDays: 0 }), 1); assert.deepStrictEqual(storageDays({ kind: 'food' }), 1);"
+ },
+ {
+  "id": "bc08",
+  "lang": "en",
+  "files": {
+   "repo/greenhouse/vent-opening.ts": "export type Climate = { temp: number; wind: number; zone: string };\n\nexport function ventOpening(now: Climate): number {\n  if (now.wind > 40) return 0;\n  if (now.zone === 'orchids') return now.temp >= 26 ? 30 : 10;\n  return now.temp >= 26 ? 100 : 25;\n}\n",
+   "notes/climate/vents-spring.md": "# Vents, spring agreement\n\n12 April.\n\n- From 26 degrees: open to 100. Below that: 25.\n- Orchid room: 30 from 26 degrees, 10 below.\n- Wind above 40: close everything, whatever the temperature.\n",
+   "notes/climate/vents-orchid-exception.md": "# Orchid room exception\n\n3 September. Replaces the wind line of the spring agreement for the orchid room only.\n\nWith wind above 40 the orchid room stays at 10, it does not close. Its louvres are sheltered, and the two days we shut them we got mould. The other rooms still close fully.\n"
+  },
+  "question": "It's 29 degrees in the orchids zone and the wind is at 45. Which rule wins there, heat, wind or the orchid one, and is ventOpening doing that?",
+  "required_paths": [
+   "repo/greenhouse/vent-opening.ts",
+   "notes/climate/vents-orchid-exception.md",
+   "notes/climate/vents-spring.md"
+  ],
+  "expected": "The September orchid exception wins: with wind above 40 the orchid room stays at 10, so the required value is 10. It replaces the April rule of closing everything, but only for that room. ventOpening does not do that: it checks wind first and returns 0. It needs to return 10 for orchids when wind is above 40, and keep returning 0 for the other zones. Wrong if the answer says 0 is correct because of the April note, or says 30 because of the heat.",
+  "check": "assert.deepStrictEqual(ventOpening({ temp: 29, wind: 45, zone: 'orchids' }), 0);"
+ },
+ {
+  "id": "bc09",
+  "lang": "es",
+  "files": {
+   "repo/cafe/loan-reminder.ts": "export type Loan = { tableName: string; minutes: number };\n\nexport function scheduleReminder(loan: Loan, ring: (tableName: string) => void): void {\n  setTimeout(() => ring(loan.tableName), loan.minutes * 60_000);\n}\n",
+   "notes/cafe-loans/reminder-needs.md": "# Avisos de fin de préstamo\n\nLo que necesitamos del aviso cuando a una mesa se le acaba el tiempo con un juego:\n\n- Tiene que sobrevivir a un reinicio. El equipo de la barra se reinicia varias veces por semana, a veces con mesas jugando.\n- Puede llegar hasta un minuto tarde, no pasa nada.\n- No queremos montar ningún servicio nuevo. La base de datos de préstamos ya existe y se puede ampliar.\n"
+  },
+  "question": "Sin código, solo la idea: para scheduleReminder, ¿seguimos con el temporizador en memoria o guardamos la hora de fin en la base de préstamos y la repasamos cada treinta segundos?",
+  "required_paths": [
+   "repo/cafe/loan-reminder.ts",
+   "notes/cafe-loans/reminder-needs.md"
+  ],
+  "expected": "Store the end time in the existing loans database and check it every thirty seconds. The current function only uses setTimeout, so pending reminders live in memory and are lost when the bar computer restarts, which breaks the first requirement of the note. The periodic check survives restarts, is at most about thirty seconds late, within the allowed minute, and needs no new service. A good answer may add that each reminder should be marked as sent so it does not ring again. Wrong if the answer keeps the in-memory timer as sufficient, proposes a new service, or says a thirty-second delay is unacceptable.",
+  "check": ""
+ },
+ {
+  "id": "bc10",
+  "lang": "en",
+  "files": {
+   "repo/lost/word-overlap.ts": "export function wordOverlap(a: string[], b: string[]): number {\n  return a.filter((word) => b.includes(word)).length;\n}\n",
+   "repo/lost/rank-matches.ts": "import { wordOverlap } from './word-overlap';\n\nexport type Shelved = { id: string; words: string[] };\n\nexport function rankMatches(report: string[], shelf: Shelved[]): string[] {\n  return shelf\n    .map((item) => ({ id: item.id, score: wordOverlap(report, item.words) }))\n    .filter((match) => match.score >= 2)\n    .sort((x, y) => y.score - x.score)\n    .map((match) => match.id);\n}\n",
+   "notes/matching/suggestions.md": "# Suggesting items to the owner\n\nWe only suggest an item when at least two words of the report match. One word gave us forty black things per search.\n\nBest match first. If two items tie, leave them in shelf order.\n"
+  },
+  "question": "Someone reports a blue wool scarf. On the shelf we have K1 tagged blue and scarf, K2 tagged blue, wool, scarf, and K3 tagged blue and glove. What comes out of rankMatches, and in what order?",
+  "required_paths": [
+   "repo/lost/rank-matches.ts",
+   "repo/lost/word-overlap.ts"
+  ],
+  "expected": "It returns ['K2', 'K1']. K2 matches three words, K1 matches two, and K3 matches only one (blue), so it is filtered out by the minimum of two. Highest score goes first. This also agrees with the note. Wrong if K3 is included, if K1 comes first, or if the answer says it returns scores or whole items instead of ids.",
+  "check": "assert.deepStrictEqual(rankMatches(['blue', 'wool', 'scarf'], [{ id: 'K1', words: ['blue', 'scarf'] }, { id: 'K2', words: ['blue', 'wool', 'scarf'] }, { id: 'K3', words: ['blue', 'glove'] }]), ['K2', 'K1']); assert.deepStrictEqual(wordOverlap(['blue', 'wool', 'scarf'], ['blue', 'glove']), 1);"
+ },
+ {
+  "id": "bc11",
+  "lang": "es",
+  "files": {
+   "repo/van/route-minutes.ts": "export type Leg = { drive: number; stay: number };\n\nexport function routeMinutes(legs: Leg[]): number {\n  let total = 0;\n  for (const leg of legs) total += leg.drive + leg.stay;\n  return legs.length > 3 ? total + 20 : total;\n}\n",
+   "notes/van-crew/breaks.md": "# Descanso del equipo\n\nLas rutas de tres paradas o más llevan un descanso de 20 minutos, uno solo por ruta, y tiene que salir en la duración que ve el conductor.\n\nCon una o dos paradas no se añade nada: el equipo prefiere volver antes.\n"
+  },
+  "question": "En una ruta de tres paradas, cada una con 15 minutos de viaje y 60 de atención, me falta el descanso. ¿Qué total saca routeMinutes ahora, cuál debería salir y qué condición cambio?",
+  "required_paths": [
+   "repo/van/route-minutes.ts",
+   "notes/van-crew/breaks.md"
+  ],
+  "expected": "Today it returns 225 (3 × 75) with no break. It should be 245, because the note adds one 20-minute break to routes of three stops or more. The condition legs.length > 3 must become legs.length >= 3. One and two stops stay without a break. Wrong if the answer says 245 is returned today, adds a break per stop (285), or leaves the condition as it is.",
+  "check": "assert.deepStrictEqual(routeMinutes([{ drive: 15, stay: 60 }, { drive: 15, stay: 60 }, { drive: 15, stay: 60 }]), 225);"
+ },
+ {
+  "id": "bc12",
+  "lang": "en",
+  "files": {
+   "repo/greenhouse/parse-probe.ts": "export type Probe = { bench: string; humidity: number };\n\nexport function parseProbe(line: string): Probe | null {\n  const [bench, raw] = line.split(':');\n  if (!bench || raw === undefined) return null;\n  const humidity = Number(raw);\n  return Number.isNaN(humidity) ? null : { bench, humidity };\n}\n",
+   "notes/sensors/probe-lines.md": "# Líneas de las sondas\n\nCada sonda manda `banco:humedad`, por ejemplo `B7:41`.\n\n- Si la sonda está desenchufada llega el banco con los dos puntos y nada detrás. Eso es \"sin lectura\" y hay que devolver null.\n- Un 0 escrito sí es una lectura real: sustrato seco del todo, y dispara el riego.\n\nNo mezclar los dos casos. Ya regamos una noche entera un banco sin sonda.\n"
+  },
+  "question": "I want a test on parseProbe for an unplugged probe, so the line is B7, a colon, and nothing else. What should the test expect, and would it go green today?",
+  "required_paths": [
+   "repo/greenhouse/parse-probe.ts",
+   "notes/sensors/probe-lines.md"
+  ],
+  "expected": "The test should expect parseProbe('B7:') to be null, because the note defines an empty value as no reading. It would fail today: the function returns { bench: 'B7', humidity: 0 }, since Number('') is 0 and not NaN. The fix is to return null when raw is empty (for example raw.trim() === '') before converting. 'B7:0' must still return humidity 0, because a written zero is a real reading. Wrong if the answer says the test passes today, expects humidity 0 for the empty value, or rejects every zero.",
+  "check": "assert.deepStrictEqual(parseProbe('B7:'), { bench: 'B7', humidity: 0 }); assert.deepStrictEqual(parseProbe('B7:0'), { bench: 'B7', humidity: 0 });"
+ },
+ {
+  "id": "bc13",
+  "lang": "es",
+  "files": {
+   "repo/greenhouse/feed-rates.ts": "export const feedRates = { leaf: 2, bloom: 3 };\n",
+   "repo/greenhouse/mix-feed.ts": "import { feedRates } from './feed-rates';\n\nexport function mixFeed(litres: number, stage: 'leaf' | 'bloom') {\n  const grams = litres * feedRates[stage];\n  return { grams, bags: Math.ceil(grams / 50) };\n}\n",
+   "notes/feeding/bloom-rate-change.md": "# Bloom rate change\n\nApproved 9 December 2026.\n\nFrom 1 February 2027 the bloom rate drops from 3 to 2.5 grams per litre. Until that day we stay on 3, because the current batch is half way through flowering.\n\nLeaf stays at 2. Bags are still 50 grams and we always round up to whole bags.\n"
+  },
+  "question": "¿Qué me da mixFeed para 40 litros en bloom tal como está, y qué tendría que dar cuando entre el cambio de febrero?",
+  "required_paths": [
+   "repo/greenhouse/mix-feed.ts",
+   "repo/greenhouse/feed-rates.ts",
+   "notes/feeding/bloom-rate-change.md"
+  ],
+  "expected": "Today it returns { grams: 120, bags: 3 } (40 × 3, and 120 / 50 rounded up). From 1 February 2027 it must give { grams: 100, bags: 2 } (40 × 2.5). The change is the bloom rate in feedRates, from 3 to 2.5; leaf stays at 2 and the rounding does not change. Before that date 3 is still correct, so the code is not wrong today. Wrong if the answer says the code is already out of date, changes leaf, or gives 3 bags for 100 grams.",
+  "check": "assert.deepStrictEqual(mixFeed(40, 'bloom'), { grams: 120, bags: 3 });"
+ },
+ {
+  "id": "bc14",
+  "lang": "en",
+  "files": {
+   "repo/van/queue-ticket.ts": "let issued = 0;\n\nexport function nextTicket(prefix: string): string {\n  issued += 1;\n  return `${prefix}${issued}`;\n}\n",
+   "notes/van-checkin/two-tablets.md": "# Check-in with two tablets\n\nSince October there are two tablets at the door. Each one runs its own copy of the app, and both use the prefix V.\n\nA ticket must be unique in the van for the whole day. The nurse calls people by ticket, so two people with the same one means the wrong person sits down.\n"
+  },
+  "question": "Both tablets are checking people in at the same time. Can nextTicket give two donors the same ticket, and is that a timing thing or something else?",
+  "required_paths": [
+   "repo/van/queue-ticket.ts",
+   "notes/van-checkin/two-tablets.md"
+  ],
+  "expected": "Yes. The counter issued is a variable inside each running copy of the app, so each tablet counts from zero on its own and both produce V1, then V2, with the shared prefix V. It is not a timing problem: the duplicates appear even if the tablets are used at different moments, and within a single copy the function is synchronous and gives V1, V2 without repeats. It breaks the note's rule that a ticket is unique in the van for the whole day. It needs one counter shared by both tablets, or a different prefix per tablet; a restart also resets the in-memory counter, so it should be persisted. Wrong if the answer says the tablets share the counter, or that a lock inside the function solves it.",
+  "check": "assert.deepStrictEqual(nextTicket('V'), 'V1'); assert.deepStrictEqual(nextTicket('V'), 'V2');"
+ },
+ {
+  "id": "bc15",
+  "lang": "es",
+  "files": {
+   "repo/lost/release-decision.ts": "export type Claim = { hasId: boolean; value: number; proof?: string };\n\nexport function releaseDecision(claim: Claim): 'refuse' | 'supervisor' | 'release' {\n  if (!claim.hasId) return 'refuse';\n  if (claim.value > 100 && !claim.proof) return 'supervisor';\n  return 'release';\n}\n",
+   "notes/handover/who-can-collect.md": "# Entrega de objetos\n\n- Sin documento de identidad no se entrega nada, valga lo que valga.\n- Si el objeto vale más de 100 euros y no hay prueba de que es suyo, decide la persona supervisora.\n- Hasta 100 euros, incluidos los 100 justos, basta con el documento. Lo discutimos dos veces y se queda así: con el límite más bajo había cola todos los viernes.\n"
+  },
+  "question": "Me dicen que releaseDecision tiene un fallo porque entrega un reloj de cien euros justos sin ninguna prueba, solo con el documento. ¿Es un fallo o es lo que decidimos? ¿Y si tampoco trae documento?",
+  "required_paths": [
+   "repo/lost/release-decision.ts",
+   "notes/handover/who-can-collect.md"
+  ],
+  "expected": "It is not a bug. With ID, value 100 and no proof the function returns 'release', and the note says that up to and including 100 euros the ID is enough; the supervisor only decides above 100. Without ID it returns 'refuse', whatever the value, which also matches the note. No change is needed. Wrong if the answer proposes changing > to >=, or says that the case without ID goes to the supervisor.",
+  "check": "assert.deepStrictEqual(releaseDecision({ hasId: true, value: 100 }), 'release'); assert.deepStrictEqual(releaseDecision({ hasId: false, value: 100 }), 'refuse');"
+ },
+ {
+  "id": "bc16",
+  "lang": "en",
+  "files": {
+   "repo/cafe/game-types.ts": "export type Game = { title: string; copies: number; missingPieces: number };\nexport type Visitor = { member: boolean };\n",
+   "repo/cafe/rarity.ts": "import type { Game } from './game-types';\n\nexport function isRare(game: Game): boolean {\n  return game.copies === 1;\n}\n",
+   "repo/cafe/deposit.ts": "import type { Game, Visitor } from './game-types';\nimport { isRare } from './rarity';\n\nexport function depositFor(game: Game, visitor: Visitor): number {\n  const base = isRare(game) ? 25 : 10;\n  return game.missingPieces > 0 ? base / 2 : base;\n}\n",
+   "notes/cafe-members/deposits.md": "# Depósitos y socios\n\nA partir de ahora los socios no dejan depósito.\n\nExcepción: los juegos raros, es decir, aquellos de los que solo tenemos una copia. Ahí paga todo el mundo, también los socios, porque no los podemos reponer.\n\nLo demás sigue igual: 10 normal, 25 raro, y la mitad si al juego ya le faltan piezas.\n"
+  },
+  "question": "Members shouldn't be leaving a deposit any more. What do I have to change in depositFor, and is there any game where a member still pays?",
+  "required_paths": [
+   "repo/cafe/deposit.ts",
+   "repo/cafe/rarity.ts",
+   "notes/cafe-members/deposits.md"
+  ],
+  "expected": "depositFor receives visitor but never uses it, so a member pays 10 today for an ordinary complete game. Add an early return of 0 when visitor.member is true and the game is not rare. Members still pay on rare games, meaning those with a single copy (isRare): 25, or 12.5 if pieces are missing. Non-members do not change: 10 or 25, half with missing pieces. isRare does not need to change. Wrong if the answer exempts members from every deposit, changes the amounts, or says the member flag is already applied.",
+  "check": "assert.deepStrictEqual(depositFor({ title: 'Moss Harbor', copies: 4, missingPieces: 0 }, { member: true }), 10); assert.deepStrictEqual(depositFor({ title: 'Tin Comet', copies: 1, missingPieces: 0 }, { member: true }), 25); assert.deepStrictEqual(depositFor({ title: 'Tin Comet', copies: 1, missingPieces: 2 }, { member: true }), 12.5); assert.deepStrictEqual(depositFor({ title: 'Moss Harbor', copies: 4, missingPieces: 0 }, { member: false }), 10);"
+ },
+ {
+  "id": "bc17",
+  "lang": "es",
+  "files": {
+   "repo/van/fridge-alarm.ts": "const LIMIT = 6;\n\nexport const fridgeAlarm = undefined as never;\n",
+   "repo/van/fridge-check.ts": "export function fridgeTooWarm(readings: number[]): boolean {\n  return readings.filter((degrees) => degrees > 6).length >= 3;\n}\n",
+   "notes/van-fridge/alarm-rule.md": "# Fridge alarm\n\nThe alarm goes off after three readings in a row above 6 degrees.\n\nIn a row is the important part. Every time someone opens the door we get a single warm reading, and the first version drove the crew mad. A reading of 6 or less starts the count again.\n"
+  },
+  "question": "La nevera ha marcado 7, 5, 8, 5 y 9, y ha pitado. ¿Es normal que fridgeTooWarm salte con eso, o lo estamos contando mal?",
+  "required_paths": [
+   "repo/van/fridge-check.ts",
+   "notes/van-fridge/alarm-rule.md"
+  ],
+  "expected": "We are counting wrong. fridgeTooWarm([7, 5, 8, 5, 9]) returns true because it counts all readings above 6 anywhere in the list, and there are three (7, 8 and 9). The note requires three in a row, and each 5 restarts the count, so it must return false. The fix is to keep a running count that resets to zero at 6 or less and triggers on reaching 3. With 7, 8, 9 in a row, true is correct. Wrong if the answer says the alarm is right, or proposes changing the 6-degree limit.",
+  "check": "assert.deepStrictEqual(fridgeTooWarm([7, 5, 8, 5, 9]), true); assert.deepStrictEqual(fridgeTooWarm([7, 8, 9]), true);"
+ },
+ {
+  "id": "bc18",
+  "lang": "en",
+  "files": {
+   "repo/lost/text-key.ts": "export function textKey(tag: string): string {\n  return `found-${tag.toLowerCase()}`;\n}\n",
+   "repo/lost/notify-owner.ts": "import { textKey } from './text-key';\n\nexport type Gateway = {\n  send(phone: string, body: string, key: string): Promise<'sent' | 'timeout'>;\n};\n\nexport async function notifyOwner(gateway: Gateway, phone: string, tag: string): Promise<boolean> {\n  const key = textKey(tag);\n  const first = await gateway.send(phone, 'We found your item', key);\n  if (first === 'sent') return true;\n  return (await gateway.send(phone, 'We found your item', key)) === 'sent';\n}\n",
+   "notes/messages/gateway-questions.md": "# Open questions for the text gateway\n\n- A timeout only means we got no answer. The text may or may not have gone out.\n- We send a key with every text. We have asked the provider whether a second request with the same key is ignored. No reply yet.\n\nOwners must not get the same text twice, so do not close this until we have the answer in writing.\n"
+  },
+  "question": "If the first attempt times out, can we say for sure whether notifyOwner ends up texting the person twice?",
+  "required_paths": [
+   "repo/lost/notify-owner.ts",
+   "notes/messages/gateway-questions.md"
+  ],
+  "expected": "No, it cannot be concluded yet. After a timeout notifyOwner sends a second request with the same phone, body and key (for tag Q81 the key is 'found-q81'). The first text may already have gone out, because a timeout only means there was no answer. Whether the person gets two depends on whether the gateway ignores a repeated key, and the provider has not replied. If it ignores repeats there is no duplicate; if not, a duplicate is possible. What is missing is the provider's written answer. Wrong if the answer claims that the key guarantees no duplicates, that the person always gets two texts, or that a timeout means the first was not sent.",
+  "check": "assert.deepStrictEqual(textKey('Q81'), 'found-q81');"
+ },
+ {
+  "id": "bc19",
+  "lang": "es",
+  "files": {
+   "repo/cafe/pair-players.ts": "export function pairPlayers(names: string[]): string[][] {\n  const tables: string[][] = [];\n  for (let i = 0; i < names.length; i += 2) {\n    tables.push(names.slice(i, i + 2));\n  }\n  return tables;\n}\n",
+   "notes/cafe-tournaments/odd-players.md": "# Torneos con número impar\n\nLas mesas son de dos, por orden de inscripción.\n\nSi somos impares, la persona que sobra se une a la última mesa y esa partida es de tres. Nadie se queda mirando: probamos a dar la ronda por ganada y no le gustó a nadie.\n"
+  },
+  "question": "Se han apuntado Nilo, Brisa, Taro, Vela y Quim, en ese orden. ¿Cómo reparte las mesas pairPlayers ahora mismo y cómo deberían quedar?",
+  "required_paths": [
+   "repo/cafe/pair-players.ts",
+   "notes/cafe-tournaments/odd-players.md"
+  ],
+  "expected": "Today it returns [['Nilo', 'Brisa'], ['Taro', 'Vela'], ['Quim']], so Quim is alone at a third table. By the note there should be two tables: [['Nilo', 'Brisa'], ['Taro', 'Vela', 'Quim']], because the person left over joins the last table. The fix is to move a final one-person table into the previous one. Wrong if the answer says Quim gets a free win, is dropped from the result, or joins the first table.",
+  "check": "assert.deepStrictEqual(pairPlayers(['Nilo', 'Brisa', 'Taro', 'Vela', 'Quim']), [['Nilo', 'Brisa'], ['Taro', 'Vela'], ['Quim']]);"
+ },
+ {
+  "id": "bc20",
+  "lang": "en",
+  "files": {
+   "repo/greenhouse/lamp-plan.ts": "export type LampPlan = { version: number; hours: number[] };\nexport type PlanStore = {\n  read(zone: string): Promise<LampPlan>;\n  write(zone: string, plan: LampPlan): Promise<void>;\n};\n",
+   "repo/greenhouse/save-lamp-plan.ts": "import type { PlanStore } from './lamp-plan';\n\nexport async function saveLampPlan(store: PlanStore, zone: string, hours: number[]): Promise<void> {\n  const plan = await store.read(zone);\n  await store.write(zone, { ...plan, hours });\n}\n",
+   "notes/lighting/editing-together.md": "# Two growers editing the same plan\n\nIt happens most Mondays: two people open the same zone and both save.\n\nWhat we want:\n\n- Nobody's change disappears silently. The second person has to be told and shown the newer plan.\n- No locking a zone while someone edits it. Tablets lose signal among the benches and the zone would stay locked.\n- Asking the second person to save again is fine.\n"
+  },
+  "question": "No code please, just the approach. For saveLampPlan, when two growers save the same zone, do we go with last save wins, a lock on the zone, or checking the version?",
+  "required_paths": [
+   "repo/greenhouse/save-lamp-plan.ts",
+   "repo/greenhouse/lamp-plan.ts",
+   "notes/lighting/editing-together.md"
+  ],
+  "expected": "Check the version. Each grower saves with the version they opened, and the store accepts the write only if that is still the current one, increasing it in the same atomic step; otherwise the second person is told, sees the newer plan and saves again. Last save wins is what happens today: the function reads, overwrites the hours and never compares or increases version, so one change disappears silently, which the note forbids. A lock is ruled out by the note because a tablet that loses signal would leave the zone locked. The version must be the one from when the grower opened the plan, not one read again at save time. Wrong if the answer picks last save wins or a lock, or says the existing version field already protects the plan.",
+  "check": ""
+ }
+]

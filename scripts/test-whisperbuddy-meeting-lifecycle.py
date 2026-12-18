@@ -302,6 +302,7 @@ def run(page, url, results, check, capture):
     assert created["sourceMeetingId"] == "aster-source", created
     assert created["reuseDocumentIds"] == ["original-pdf"], created
     assert created["excludedDocumentIds"] == ["profile-pdf"], created
+    assert created["excludedSourceIds"] == [], created
     assert not created.get("geminiDocumentIds"), created
     assert created["brief"] == BRIEF + " Actualizar responsables.", created
     assert not created.get("usePreviousContext"), created
@@ -397,11 +398,34 @@ def run(page, url, results, check, capture):
     expect(sessions.locator(".library-entry")).to_have_count(3)
     expect(meeting_count).to_have_text("2 reuniones")
     expect(row(CONTROL)).to_be_visible()
+    title_edges = page.evaluate("""[...document.querySelectorAll('.library-series')].map((series) =>
+      series.querySelector('.library-row-title').getBoundingClientRect().left)""")
+    assert len(title_edges) == 2 and title_edges[0] == title_edges[1], title_edges
     capture("meeting-series")
+
+    # The scrollbar can appear when a meeting unfolds, so its width is always reserved.
+    assert page.locator(".library").evaluate("(item) => getComputedStyle(item).scrollbarGutter") == "stable"
+    scope = page.get_by_role("combobox", name="Buscar en", exact=True)
+    scope.click()
+    expect(page.locator("select:open")).to_have_count(1)
+    capture("library-scope-list")
+    page.keyboard.press("Escape")
+    expect(page.locator("select:open")).to_have_count(0)
+    scope.press("Space")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(scope).to_have_value("decisions")
+    expect(scope).to_be_focused()
+    scope.select_option("meetings")
+    expect(aster).to_be_visible()
 
     aster.press("Space")
     expect(aster).to_be_focused()
     expect(aster).to_have_attribute("aria-expanded", "false")
+    expect(aster).to_contain_text("3 sesiones · Última:")
+    heights = page.evaluate("[...document.querySelectorAll('.library-series')].map((series) => series.getBoundingClientRect().height)")
+    assert max(heights) - min(heights) <= 2, heights
+    capture("meeting-series-folded")
     expect(sessions).not_to_be_visible()
     expect(row(SECOND)).not_to_be_visible()
     expect(row(CONTROL)).to_be_visible()

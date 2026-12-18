@@ -90,7 +90,7 @@ function ScopeSelect({ label, value, change }: { label: string; value: DraftLoca
   const { t } = useI18n();
   return <select aria-label={label} value={value} onChange={(event) => change(event.target.value === "profile" ? "profile" : "meeting")}>
     <option value="meeting">{t("Solo esta reunión", "This meeting only")}</option>
-    <option value="profile">{t("Todas las sesiones del perfil", "All sessions in this profile")}</option>
+    <option value="profile">{t("Guardar en el perfil", "Save to this profile")}</option>
   </select>;
 }
 
@@ -173,11 +173,11 @@ export function useProfileLocalSources(profile: Profile) {
   } };
 }
 
-export function SetupLocalSources({ sources, inherited, profileError, retryProfile, availability, expanded, onExpand, summaryRef, onChange, excluded, onExclude }: {
+export function SetupLocalSources({ sources, inherited, profileError, retryProfile, availability, expanded, onExpand, summaryRef, onChange, included, onInclude }: {
   sources: DraftLocalSource[];
   inherited?: LocalSource[];
-  excluded?: string[];
-  onExclude: (ids: string[]) => void;
+  included?: string[];
+  onInclude: (ids: string[]) => void;
   profileError?: string;
   retryProfile: () => void;
   availability: string;
@@ -196,7 +196,7 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
   };
   const change = (target: DraftLocalSource, update: Partial<DraftLocalSource>) => onChange(sources.map((source) => source === target ? { ...source, ...update } : source));
 
-  const count = countLocalSources([...sources, ...(inherited ?? []).filter(source => !excluded?.includes(source.id))]);
+  const count = countLocalSources([...sources, ...(inherited ?? []).filter(source => included?.includes(source.id))]);
   const previousPermissions = sources.filter(({ previouslyAllowedGemini, scope }) => previouslyAllowedGemini && scope === "meeting");
   return <details className="local-sources-setup" open={expanded} onToggle={(event) => onExpand(event.currentTarget.open)}>
     <summary ref={summaryRef}>{t("Fuentes locales", "Local sources")} {count > 0 && <span>{count}</span>}</summary>
@@ -208,11 +208,11 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
       </div>}
       {!!inherited?.length && <ul className="local-source-list" aria-label={t("Fuentes del perfil", "Profile sources")}>
         {inherited.map((source) => <li className="local-source local-source-inherited" key={source.id}>
-          <LinkedSource source={source} showPermission={!excluded?.includes(source.id)} />
+          <LinkedSource source={source} showPermission={included?.includes(source.id)} />
           <label className="local-source-consent">
-            <input type="checkbox" checked={!excluded?.includes(source.id)}
+            <input type="checkbox" checked={!!included?.includes(source.id)}
               aria-label={t(`Incluir ${source.label} en esta sesión`, `Include ${source.label} in this session`)}
-              onChange={event => onExclude(withSelection(excluded, source.id, !event.target.checked))} />
+              onChange={event => onInclude(withSelection(included, source.id, event.target.checked))} />
             {t("Incluir en esta sesión", "Include in this session")}
           </label>
         </li>)}
@@ -240,8 +240,8 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
             <button className="icon-button" type="button" aria-label={t(`Retirar ${name}`, `Remove ${name}`)} onClick={() => onChange(sources.filter((item) => item !== source))}><X size={16} aria-hidden="true" /></button>
           </div>
           {source.scope === "profile" && <small className="muted-text">{source.allowGemini
-            ? t("Gemini podrá usar extractos en todas las sesiones de este perfil.", "Gemini may use excerpts in every session with this profile.")
-            : t("La fuente estará disponible en todas las sesiones de este perfil.", "This source will be available in every session with this profile.")}</small>}
+            ? t("Estará en las sesiones actuales del perfil, también para Gemini. En las nuevas podrás elegirla.", "Current sessions with this profile will include it, also for Gemini. You can choose it in new ones.")
+            : t("Estará en las sesiones actuales del perfil. En las nuevas podrás elegirla.", "Current sessions with this profile will include it. You can choose it in new ones.")}</small>}
         </li>;
       })}</ul>}
     </div>

@@ -293,7 +293,8 @@ fn manual_selection_prioritizes_the_named_operation_and_its_dependency() {
     let question = "Which call does publish.ts make when publishing a notice?";
     select_technical_sources(question, &mut list);
     let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids, ["main", "helper", "timer"]);
+    // No note is tied to this code, so the one found stays last in the list.
+    assert_eq!(ids, ["main", "helper", "timer", "calendar"]);
     assert_eq!(
         technical_context(question, &list).unwrap()["check_calls"],
         json!([[1, 2]])
@@ -391,42 +392,27 @@ fn same_range_different_text_or_grant_stays_citable() {
 }
 
 #[test]
-fn explicit_execution_and_rule_requests_keep_distinct_evidence() {
-    for (q, notes) in [
-        ("What does sendNotice return today?", false),
-        ("¿Qué devuelve sendNotice ahora?", false),
-        ("¿Qué devuelve hoy sendNotice en el código vigente?", false),
-        (
-            "¿Qué devuelve hoy sendNotice y dónde discrepa del protocolo vigente?",
-            true,
-        ),
-        (
-            "¿Coincide con los límites vigentes lo que hace hoy sendNotice?",
-            true,
-        ),
-        (
-            "¿La salida de sendNotice contradice el procedimiento en vigor?",
-            true,
-        ),
-        ("¿Qué devuelve sendNotice según la regla definida?", true),
-        ("¿Qué devuelve sendNotice y qué piden las pautas?", true),
-        ("¿Qué devuelve sendNotice y qué dice la directriz?", true),
-        ("¿Qué devuelve sendNotice y qué piden los lineamientos?", true),
-        (
-            "What does sendNotice return today and how would you change it?",
-            true,
-        ),
-        ("What does sendNotice return according to the policy?", true),
+fn a_note_is_left_out_on_request_or_for_a_better_one_never_for_the_wording() {
+    let select = |q: &str, exclude: bool, extra: Vec<Source>| {
+        let mut rows = vec![helper(), policy()];
+        rows.extend(extra);
+        super::select_technical_sources(q, &mut rows, exclude);
+        rows.into_iter().map(|s| s.id).collect::<Vec<_>>()
+    };
+    let note = policy().id;
+    for q in [
+        "What does sendNotice return today?",
+        "¿Qué devuelve sendNotice ahora?",
+        "¿Qué devuelve hoy sendNotice y dónde discrepa del protocolo vigente?",
+        "What does sendNotice return today and how would you change it?",
     ] {
-        let mut sources = vec![helper(), policy()];
-        select_technical_sources(q, &mut sources);
-        assert!(sources.iter().any(|s| s.kind == SourceKind::Git));
-        assert_eq!(
-            sources.iter().any(|s| s.kind == SourceKind::Obsidian),
-            notes,
-            "{q}"
-        );
+        assert!(select(q, false, vec![]).contains(&note), "{q}");
+        assert!(!select(q, true, vec![]).contains(&note), "{q}");
     }
+    let linked = source(Kind::Obsidian, "linked", "send.md", "sendNotice", "sendNotice waits for approval.");
+    let unrelated = source(Kind::Obsidian, "unrelated", "garden.md", "Garden", "Water the beds at dawn.");
+    let ids = select("What does sendNotice return today?", false, vec![linked, unrelated]);
+    assert!(ids.contains(&"linked".to_string()) && !ids.contains(&"unrelated".to_string()), "{ids:?}");
 }
 
 #[test]
@@ -554,7 +540,7 @@ fn a_plain_declared_symbol_outranks_an_incidental_operation_but_not_a_path() {
 }
 
 #[test]
-fn measurement_can_need_a_note_even_when_the_question_asks_for_actual_results() {
+fn a_linked_note_travels_with_measurements_and_plain_results() {
     let select = |question: &str| {
         let mut rows = vec![
             source(Kind::Git, "code", "src/rating.ts", "rating", "export function rating(n) { return n; }"),
@@ -564,7 +550,7 @@ fn measurement_can_need_a_note_even_when_the_question_asks_for_actual_results() 
         rows.len()
     };
     assert_eq!(select("What is the actual rating? Describe a procedure for measuring it from logs."), 2);
-    assert_eq!(select("¿Qué valor produce rating con el argumento cero?"), 1);
+    assert_eq!(select("¿Qué valor produce rating con el argumento cero?"), 2);
 }
 
 #[test]
@@ -678,4 +664,60 @@ fn the_entry_point_owns_the_policy_even_when_the_edited_helper_is_camel_case() {
         assert_eq!(guide["check_calls"], json!([[1, 2]]));
         assert_eq!(guide["check_policy"], json!([3]));
     }
+}
+
+// The question may name the helper first, but the requested edit belongs to
+// its caller. The note about a named caller is evidence, whichever leads.
+#[test]
+fn a_named_caller_keeps_its_note_when_its_helper_leads() {
+    let code = |name: &str, text: &str| source(Kind::Git, name, &format!("src/{name}.ts"), name, text);
+    let note = |name: &str, text: &str| source(Kind::Obsidian, &format!("{name}-note"), &format!("decisions/{name}.md"), name, text);
+    for question in [
+        "¿Cuántos tramos calcula tramos y cuánto da costeRuta para 4 y 9 paradas? Cambia solo la función que llama y muestra los dos importes corregidos.",
+        "How many legs does tramos give and what does costeRuta return for 4 and 9 stops? Change only the caller and show both corrected totals.",
+    ] {
+        let mut list = vec![
+            code("tramos", "export function tramos(paradas:number){return Math.ceil(paradas/4)}"),
+            code("costeRuta", "export function costeRuta(paradas:number){return tramos(paradas) * 6;}"),
+            note("costeRuta", "# costeRuta\n\nCada uno cuesta seis euros. La salida suma tres, una sola vez."),
+            note("pesoCaja", "# pesoCaja\n\nLa caja vacía pesa dos kilos."),
+        ];
+        select_technical_sources(question, &mut list);
+        let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
+        assert!(ids.contains(&"costeRuta-note"), "{question}: {ids:?}");
+        assert!(!ids.contains(&"pesoCaja-note"), "{question}: {ids:?}");
+    }
+}
+
+// A caller nobody asked about must not bring its own policy along.
+#[test]
+fn an_unnamed_caller_does_not_add_its_note() {
+    let mut list = vec![
+        source(Kind::Git, "tramos", "src/tramos.ts", "tramos", "export function tramos(paradas:number){return Math.ceil(paradas/4)}"),
+        source(Kind::Git, "costeRuta", "src/costeRuta.ts", "costeRuta", "export function costeRuta(paradas:number){return tramos(paradas) * 6;}"),
+        source(Kind::Obsidian, "tramos-note", "decisions/tramos.md", "tramos", "# tramos\n\nUn tramo admite cinco."),
+        source(Kind::Obsidian, "costeRuta-note", "decisions/costeRuta.md", "costeRuta", "# costeRuta\n\nLa salida suma tres euros."),
+    ];
+    select_technical_sources("¿Qué da tramos para 4 y 9? Corrige tramos y muestra ambos.", &mut list);
+    let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
+    assert!(ids.contains(&"tramos-note"), "{ids:?}");
+    assert!(!ids.contains(&"costeRuta-note"), "{ids:?}");
+}
+
+#[test]
+fn naming_a_helper_first_keeps_the_caller_that_the_question_also_names() {
+    let helper = source(Kind::Git, "a", "src/crateCount.ts", "crateCount",
+        "export function crateCount(jars:number){return Math.ceil(jars/8);}");
+    let caller = source(Kind::Git, "a", "src/packMinutes.ts", "packMinutes",
+        "export function packMinutes(jars:number){return crateCount(jars) * 5;}");
+    let sources = [helper, caller];
+    for q in ["¿Cuántas cajas calcula crateCount y qué minutos da packMinutes para 9 y 21? Cambia solo la función que llama.",
+              "What does packMinutes charge for 9 and 21, and what does crateCount return? Fix only the caller."] {
+        let guide = technical_context(q, &sources).unwrap();
+        assert_eq!(guide["named_code"], json!([1, 2]), "{q}");
+        assert_eq!(guide["check_calls"], json!([[2, 1]]), "{q}");
+    }
+    // A caller that the question does not name stays out.
+    let guide = technical_context("¿Qué devuelve crateCount para 9 y 21?", &sources).unwrap();
+    assert_eq!(guide["named_code"], json!([1]));
 }

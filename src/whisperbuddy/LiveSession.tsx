@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { Channel, Provider } from "./api";
-import { BrandIcon } from "./BrandIcon";
+import { Brand, BrandIcon } from "./BrandIcon";
 import type { MainTitlebar } from "./WindowControls";
 import { useI18n } from "./i18n";
 import type { LiveTracks } from "./liveCapture";
@@ -205,8 +205,7 @@ export function LiveSession({
             }}>
             <GripHorizontal size={15} aria-hidden="true" />
           </button>}
-          <BrandIcon className="live-brand" alt="WhisperBuddy" />
-          {!compact && <h1 title={title}>{title}</h1>}
+          {compact ? <BrandIcon className="live-brand" alt="WhisperBuddy" /> : <Brand className="live-brand" />}
           <LiveClock startedAt={startedAt} />
         </div>
         <div className="live-actions" role="group" aria-label={t("Controles de la reunión", "Meeting controls")}>
@@ -250,9 +249,6 @@ export function LiveSession({
             {compact ? <Maximize2 size={16} aria-hidden="true" /> : <Minimize2 size={16} aria-hidden="true" />}
             {!compact && <span>{t("Flotante", "Float")}</span>}
           </button>
-          {!compact && <button type="button" className="live-action live-icon" aria-label={t("Ajustes", "Settings")} title={t("Ajustes", "Settings")} onClick={onSettings}>
-            <Settings2 size={15} aria-hidden="true" />
-          </button>}
           <button type="button" className="live-action live-icon live-pause" aria-label={t("Pausar", "Pause")} title={t("Pausar", "Pause")}
             onClick={onPause} disabled={busy}>
             <Pause size={16} aria-hidden="true" />
@@ -265,8 +261,13 @@ export function LiveSession({
               <span>{finishArmed ? t("Confirmar fin", "Confirm end") : t("Terminar", "End")}</span>
             </span>
           </button>
+          {/* Same place as in the library and in a saved meeting. */}
+          {!compact && <button type="button" className="live-action live-icon live-settings" aria-label={t("Ajustes", "Settings")} title={t("Ajustes", "Settings")} onClick={onSettings}>
+            <Settings2 size={17} aria-hidden="true" />
+          </button>}
         </div>
         <div className="live-tracks" role="group" aria-label={t("Pistas de audio", "Audio tracks")}>
+          {!compact && <h1 title={title}>{title}</h1>}
           <AudioTrack channel="mic" tracks={tracks} compact={compact} onRetry={() => onRetryTranscription("mic")} />
           <AudioTrack channel="system" tracks={tracks} compact={compact} onRetry={() => onRetryTranscription("system")} />
           <button type="button" className="live-auto" aria-label={autoStatus} aria-pressed={autoActive}

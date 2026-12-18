@@ -299,6 +299,9 @@ impl Objectives {
                 for (i, &token) in tokens.iter().enumerate() {
                     if matches!(token, "which" | "what" | "how" | "que" | "cual" | "como") {
                         let tail = &tokens[i + 1..tokens.len().min(i + 10)];
+                        // "Las pruebas que pondrías" names the tests first.
+                        action.verify |= i > 0 && token == "que" && test_noun(tokens[i - 1])
+                            && tail.iter().take(3).any(|w| you_would(w));
                         action.interrogative(token, tail);
                     }
                 }
@@ -467,6 +470,16 @@ impl Objectives {
                 | "perder" | "duplicar" | "omitir" | "descartar" | "perdida"
                 | "losing" | "dropping" | "duplicating" | "skipping" | "loss"
                 | "effects" | "efecto" | "efectos" | "modifying" | "changing"))
+        {
+            self.change = true;
+            return true;
+        }
+        // "Remove" alone can name what the code does to its data. With the
+        // defect as its object it asks for an edit.
+        if matches!(verb, "remove" | "eliminate" | "quita" | "quitale" | "elimina" | "suprime")
+            && !artifact
+            && tail.iter().take(4).any(|w| matches!(*w, "effect" | "effects" | "efecto" | "efectos"
+                | "mutation" | "mutations" | "mutacion" | "mutaciones" | "bug" | "bugs" | "fallo" | "error"))
         {
             self.change = true;
             return true;
@@ -665,9 +678,7 @@ impl Objectives {
         let test_subject = tail.first().is_some_and(|s| test_noun(s))
             || matches!(tail, ["caso" | "casos", "de", "prueba", ..]);
         if matches!(question, "que" | "cuales") && test_subject
-            && tail.iter().skip(1).take(6).any(|s| matches!(*s,
-                "harias" | "hariamos" | "propondrias" | "escribirias" | "disenarias"
-                | "anadirias" | "incluirias" | "recomendarias" | "usarias" | "plantearias"))
+            && tail.iter().skip(1).take(6).any(|s| you_would(s))
         {
             self.verify = true;
         }
@@ -1131,6 +1142,14 @@ fn artifact_request(tail: &[&str]) -> bool {
             "informe" | "report" | "explanation" | "explicacion"))
 }
 
+// The person asked, in the Spanish conditional. Any verb can request tests:
+// "qué pruebas pondrías", "pasarías" or "montarías".
+fn you_would(word: &str) -> bool {
+    ["arias", "erias", "irias", "drias", "riamos", "riais"].iter().any(|end| word.ends_with(end))
+        && !matches!(word, "unitarias" | "varias" | "necesarias" | "diarias" | "binarias" | "primarias"
+            | "secundarias" | "ordinarias" | "contrarias" | "arbitrarias" | "baterias" | "prioritarias")
+}
+
 fn test_noun(word: &str) -> bool {
     matches!(
         word,
@@ -1401,6 +1420,43 @@ mod tests {
     }
 
     #[test]
+    fn asking_which_tests_to_write_never_asks_for_a_patch() {
+        for request in [
+            "¿Qué pruebas de regresión pondrías a fee con 27, 28 y 29? Da el resultado actual y el exigido de cada una, sin modificar el código.",
+            "¿Qué pruebas harías para fee con 39 y 40? Indica el resultado actual y el exigido, sin tocar el código.",
+            "¿Qué pruebas le darías a fee con 3 y 4?",
+            "¿Qué pruebas pasarías a fee antes de publicar?",
+            "¿Con qué pruebas cubrirías fee en 3 y 4? No cambies el código.",
+            "¿Qué prueba ejecutaríamos sobre fee en el límite?",
+            "Dime qué pruebas montarías para fee, sin modificar el código.",
+            "¿Cuáles son las pruebas que pondrías a fee?",
+            "¿Qué casos de prueba meterías para fee si el total es cero?",
+            "Which regression tests would you put on fee for 27, 28 and 29? Give the current and the required result of each, without changing the code.",
+            "What tests would you run on fee at 3 and 4? Do not change the code.",
+            "Tell me which tests you would add for fee, without modifying the code.",
+            "How would you test fee at 27, 28 and 29 without changing the code?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.tests_only(), "{request}");
+        }
+        for request in [
+            "¿Qué pruebas pondrías a fee? Corrige también el límite.",
+            "¿Qué cambio harías en fee y qué pruebas pondrías?",
+            "¿Qué pruebas pondrías a fee? Arregla la función sin tocar la auxiliar.",
+            "Which tests would you put on fee? Then fix the bound.",
+            "How would you fix fee without changing the helper, and which test would you add?",
+        ] {
+            let g = Objectives::parse(request);
+            assert!(g.change && g.verify, "{request}");
+        }
+        // These ask about tests that already exist.
+        for request in ["¿Qué pruebas unitarias cubren fee?", "¿Qué pruebas fallarían hoy?",
+                        "¿Qué pruebas son las que cubren varias categorías?"] {
+            assert!(!Objectives::parse(request).verify, "{request}");
+        }
+    }
+
+    #[test]
     fn verification_complements_a_requested_revision() {
         for request in [
             "Give a correction that preserves order and include a regression test.",
@@ -1661,6 +1717,20 @@ mod tests {
             "¿Qué verifica la función actual?",
         ] {
             assert!(!Objectives::parse(request).needs_proposal(), "{request}");
+        }
+    }
+
+    #[test]
+    fn removing_a_defect_is_an_edit_but_removing_data_is_not() {
+        for q in ["What does lastPair return for [4, 9]? Remove the side effect and give the output.",
+                  "¿Qué devuelve lastPair con [4, 9]? Quita el efecto secundario y di la salida.",
+                  "Explain lastPair([4, 9]), then eliminate the mutation.",
+                  "¿Qué hace lastPair? Elimina el fallo y muestra el resultado."] {
+            assert!(Objectives::parse(q).change, "{q}");
+        }
+        for q in ["What does remove(4) return?", "¿Qué elimina lastPair con [4, 9]?",
+                  "What does lastPair remove from the list?", "Does it remove the side effect?"] {
+            assert!(!Objectives::parse(q).change, "{q}");
         }
     }
 }

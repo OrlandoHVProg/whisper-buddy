@@ -1,5 +1,17 @@
 # Cambios de WhisperBuddy
 
+## [0.1.76](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.76) · 2026-12-18
+
+[Informe técnico](docs/validacion-mac-0.1.76.md) · [Technical report](docs/validacion-mac-0.1.76.en.md) · [Comparar con la 0.1.69](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.69...v0.1.76)
+
+- **Reunión nueva.** Los PDF y las fuentes guardados en el perfil aparecen sin marcar y eliges cuáles usar. «Preparar otra sesión» conserva los que usó la sesión de origen.
+- **Biblioteca.** Las reuniones de una y de varias sesiones comparten diseño. El grupo muestra la fecha de la última sesión.
+- **Cabecera.** La biblioteca, la reunión y la captura comparten la barra. La línea separadora, la marca y Ajustes no se mueven al cambiar de pantalla.
+- **Sin saltos.** El contenido ya no se desplaza al aparecer la barra de desplazamiento.
+- **Listas de opciones.** Los selectores abren una lista con los colores y la letra de la app. Si el sistema no lo admite, se abre la lista de macOS.
+- **Respuestas técnicas.** Mejoras en la selección de notas, las citas y las instrucciones para preguntas de código.
+- **Gemini.** Las preguntas de código se reintentan una vez ante un 503, aunque el error llegue tarde.
+
 ## [0.1.69](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.69) · 2026-12-17
 
 [Informe técnico](docs/validacion-mac-0.1.69.md) · [Technical report](docs/validacion-mac-0.1.69.en.md) · [Comparar con la 0.1.68](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.68...v0.1.69)

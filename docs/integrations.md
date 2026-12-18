@@ -4,7 +4,7 @@
 
 ## Añadir un PDF
 
-Abre una reunión o elige su perfil y selecciona un PDF desde la app. La reunión limita el acceso a ese encuentro. El perfil permite recuperarlo en las reuniones de ese perfil. En la preparación, desmarca **Incluir en esta sesión** para excluir un PDF del perfil de las búsquedas y consultas de esa reunión. Los demás encuentros conservan acceso.
+Abre una reunión o elige su perfil y selecciona un PDF desde la app. La reunión limita el acceso a ese encuentro. El perfil permite reutilizarlo en otras reuniones. Al preparar una nueva, marca **Incluir en la sesión** en los PDF del perfil que quieras consultar. Los que no marques quedan fuera de sus búsquedas y consultas.
 
 Elige **Compartir extractos con Gemini** junto a cada PDF que Gemini pueda consultar. También puedes cambiar el permiso **Gemini** en **Fuentes y adjuntos**. Se guarda por PDF y sesión, incluso si el PDF pertenece a un perfil. Los PDF anteriores a la versión 0.1.48 y las copias nuevas empiezan como locales.
 

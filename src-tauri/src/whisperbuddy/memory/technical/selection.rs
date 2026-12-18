@@ -231,89 +231,6 @@ impl Subject {
         }
     }
 
-    /// Only exclude decisions when the question asks about the current
-    /// output. A conditional verb, comparison with a rule or requested
-    /// change can make the authorized notes relevant after all.
-    fn execution_only(&self) -> bool {
-        if self.asks_notes || self.topic.is_none() {
-            return false;
-        }
-        let mut trace = false;
-        for word in self.question.split(|c: char| !c.is_alphabetic()) {
-            let starts = |roots: &[&str]| roots.iter().any(|r| word.starts_with(r));
-            let conditional = word.len() > 5
-                && ["aria", "arias", "eria", "erias", "iria", "irias", "riamos"]
-                    .iter()
-                    .any(|ending| word.ends_with(ending));
-            if conditional || super::edit_command(word) || matches!(word, "completa" | "complete")
-                || starts(&[
-                    "fix",
-                    "chang",
-                    "patch",
-                    "implement",
-                    "should",
-                    "would",
-                    "improv",
-                    "correct",
-                    "instead",
-                    "ensure",
-                    "prevent",
-                    "avoid",
-                    "suggest",
-                    "test",
-                    "solv",
-                    "guarantee",
-                    "measur",
-                    "metric",
-                    "medicion",
-                    "procedur",
-                    "procedimiento",
-                    "cambi",
-                    "arregl",
-                    "correg",
-                    "corrig",
-                    "corrij",
-                    "ajust",
-                    "solucion",
-                    "evit",
-                    "imped",
-                    "mejor",
-                    "garant",
-                    "propon",
-                    "prueb",
-                    "necesit",
-                    "quier",
-                    "probar",
-                    "alter",
-                    "modific",
-                    "compar",
-                    "defin",
-                    "permit",
-                    "autoriz",
-                    "allow",
-                    "forbid",
-                    "except",
-                    "pending",
-                    "pendient",
-                    "recomend",
-                    "recommend",
-                    "expect",
-                    "esperad",
-                    "document",
-                    "cumpl",
-                ])
-            {
-                return false;
-            }
-            trace |= starts(&[
-                "result", "retur", "print", "output", "happen", "count", "actual", "today", "now",
-                "current", "code", "execute", "devuel", "muestra", "salida", "cuant", "recib",
-                "codigo", "ahora", "pasar", "ocurre", "ejecut", "obtien", "queda", "entreg",
-            ]) || matches!(word, "many" | "much" | "hoy" | "da" | "dan" | "produce" | "producen");
-        }
-        trace
-    }
-
     fn scores(&self, text: &str) -> (u32, u32) {
         (
             self.topic.as_ref().map_or(0, |topic| concepts(topic, text)),
@@ -489,26 +406,6 @@ impl Subject {
             || token(&text, symbol)
             || (stem(file).len() >= 4 && stem(file).eq_ignore_ascii_case(stem(meta)))
     }
-
-    fn keep_note(&self, lead: Excerpt<'_>, note: Excerpt<'_>) -> bool {
-        // Retrieval must stay recall-oriented when a policy is requested,
-        // including a separate file with a decision, exception or dissent.
-        // Keep uncertain candidates available without endorsing them.
-        if self.asks_notes || self.topic.is_none() {
-            return true;
-        }
-        let (_, source, meta) = note;
-        let (words, ops) = self.scores(&format!(
-            "{} {} {}",
-            stem(meta),
-            meta.heading.as_deref().unwrap_or_default(),
-            source.text
-        ));
-        // Avoid introducing a note into a pure execution trace merely
-        // because it names the same project. An explicit dependency,
-        // multilingual operation or two independent terms are stronger.
-        words.count_ones() >= 2 || ops != 0 || stem(meta) == stem(lead.2)
-    }
 }
 
 /// Avoid introducing a different topic when both the named operation
@@ -522,7 +419,7 @@ pub(in crate::whisperbuddy) fn evidence_scope(question: &str, sources: &[Source]
         item.1.kind == SourceKind::Obsidian && super::note_topics(item.2, &item.1.text).0
             && code.iter().any(|&entry| subject.related(entry, item))
     });
-    EvidenceScope { named, notes: subject.asks_notes && !grounded }
+    EvidenceScope { named, notes: !grounded }
 }
 
 pub(in crate::whisperbuddy) struct EvidenceScope {
@@ -531,14 +428,10 @@ pub(in crate::whisperbuddy) struct EvidenceScope {
 }
 
 /// Keep the selected implementation alongside its declaration and helpers.
-pub(in crate::whisperbuddy) enum NoteScope {
-    Automatic,
-    Linked,
-    CodeOnly,
-}
-
+/// The wording of a question never decides whether a rule exists: a note is
+/// left out only when another one is tied to the code, or on request.
 pub(in crate::whisperbuddy) fn select_technical_sources(
-    question: &str, sources: &mut Vec<Source>, scope: NoteScope,
+    question: &str, sources: &mut Vec<Source>, exclude_notes: bool,
 ) {
     if sources.iter().any(|s| {
         !matches!(s.kind, SourceKind::Git | SourceKind::Obsidian)
@@ -582,25 +475,24 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
     let body = implementation(&ranked);
     let links = call_hints(&code);
     let named = ranked[0].named;
-    let execution_only = match scope {
-        NoteScope::Automatic => subject.execution_only(),
-        NoteScope::Linked => false,
-        NoteScope::CodeOnly => named || subject.execution_only(),
-    };
     // Keep the broad shortlist when no note can be tied to the entry point
     // (e.g. a policy in another language). Once linked, prefer that topic,
     // preserving decisions and drafts about the same operation or a helper.
     let linked_note = |item: Excerpt<'_>| {
         let (_, note, meta) = item;
         code.iter().any(|&entry @ (n, _, file)| {
-            (same_file(file, lead.2) || links.contains(&[body, n]))
+            // A caller the question names owns its note, even if its helper
+            // was mentioned first and became the lead.
+            (same_file(file, lead.2) || links.contains(&[body, n])
+                || (links.contains(&[n, body])
+                    && token(&subject.question, &fold(file.heading.as_deref().unwrap_or_default()))))
                 && ((stem(file).len() >= 4 && stem(file).eq_ignore_ascii_case(stem(meta)))
                     || token(&note.text, file.heading.as_deref().unwrap_or_default())
                     || subject.related(entry, item))
         })
     };
     let focused = named
-        && !execution_only
+        && !exclude_notes
         && local
             .iter()
             .any(|&item| item.1.kind == SourceKind::Obsidian && linked_note(item));
@@ -630,7 +522,7 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
     let mut priorities = Vec::with_capacity(local.len());
     for item @ (n, source, file) in local {
         let priority = if source.kind == SourceKind::Obsidian {
-            if execution_only {
+            if exclude_notes {
                 continue;
             }
             if subject.related(lead, item) {
@@ -644,10 +536,8 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
                     continue;
                 }
                 2
-            } else if subject.keep_note(lead, item) || translated(source) {
-                4
             } else {
-                continue;
+                4
             }
         } else if n == body {
             0

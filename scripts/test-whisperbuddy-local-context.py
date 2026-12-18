@@ -230,8 +230,8 @@ LOCAL_MOCK = r"""
   const get = (sourceId) => links.find((link) => link.id === sourceId);
   const visible = (meetingId, profile) => {
     const meeting = window.fixture.state.meetings.find((item) => item.id === meetingId);
-    return links.filter(({scope}) => scope.kind === "meeting" ? scope.id === meetingId
-      : scope.id === (profile ?? meeting?.profile));
+    return links.filter(({id, scope}) => scope.kind === "meeting" ? scope.id === meetingId
+      : scope.id === (profile ?? meeting?.profile) && !meeting?.excludedSourceIds?.includes(id));
   };
   const ref = (source) => {
     const note = source.kind === "obsidian";
@@ -503,7 +503,19 @@ def run(page, url, artifacts, check):
 
     start = perf_counter()
     button("Reuniones").click()
+    setup("Reunión sin fuentes elegidas")
+    include = page.get_by_role("checkbox", name=re.compile(r"Incluir .*wb-aster-service.* en esta sesión"))
+    expect(include).not_to_be_checked()
+    expect(page.get_by_text("Elige las fuentes del perfil que quieras usar en esta sesión.", exact=True)).to_be_visible()
+    capture("profile-sources-unselected.png")
+    create("Reunión sin fuentes elegidas")
+    unused = page.evaluate("fixture.calls.filter(({name}) => name === 'wb_create_meeting').at(-1).args.excludedSourceIds")
+    assert unused == page.evaluate("localFixture.links.filter(({scope}) => scope.kind === 'profile').map(({id}) => id)"), unused
+    expect_source_count(0)
+    ask(REPO_QUERY, no_match)
+    button("Reuniones").click()
     setup("Segunda reunión del perfil")
+    include.check()
     create("Segunda reunión del perfil")
     expect_source_count(1)
     ask(REPO_QUERY, repo_reply)
@@ -513,7 +525,7 @@ def run(page, url, artifacts, check):
     create("Entrevista de otro perfil")
     expect_source_count(0)
     ask(REPO_QUERY, no_match)
-    check(results, "Profile source survives the next matching session and stays out of another profile", start)
+    check(results, "Profile source joins a new session only when chosen and stays out of another profile", start)
 
     start = perf_counter()
     manage_sources()

@@ -14,6 +14,7 @@ mod flash_memory_tests;
 
 #[path = "technical_audit.rs"]
 mod technical_audit;
+pub(in crate::whisperbuddy) use technical_audit::question_request;
 
 fn checked_code(model: &str, p: &ProviderPrompt, ask: &Ask) -> bool {
     code_answer::Contract::select(model, p, ask) != code_answer::Contract::Plain
@@ -2732,15 +2733,15 @@ fn design_answers_require_observable_results_without_mislabeling_pending_work() 
     let pair = [sources[0].clone(), decision];
     for (q, compare) in [
         ("Compare with the approved agreement.", true),
-        ("What happens today?", false),
+        ("What happens today?", true),
         ("¿Qué pasa con el criterio acordado?", true),
     ] {
         let prompt = flash_code::prompt(flash_code::Mode::Trace, &ask, q, &prompt_test_meeting(), &pair, None);
         assert_eq!(prompt.instructions.contains("the same input under the note"), compare, "{q}");
-        assert_eq!(prompt.instructions.contains("Trace the implementation only"), !compare, "{q}");
+        assert!(prompt.instructions.contains("If only behavior is asked"), "{q}");
     }
     let missing = flash_code::prompt(flash_code::Mode::Trace, &ask, "Compare this with policy.", &prompt_test_meeting(), &sources, None);
-    assert!(missing.instructions.contains("Flag missing documentation"));
+    assert!(missing.instructions.contains("no document states it"));
 }
 
 #[test]
@@ -2828,7 +2829,7 @@ fn technical_flash_body_uses_the_same_final_question_in_auto_and_manual_mode() {
         assert_eq!(prompt.instructions.contains("NO_CONTEXT"), automatic);
         assert!(!prompt.instructions.contains("denominator"));
         assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingLevel"],
-            if automatic { "LOW" } else { "MEDIUM" });
+            "LOW");
     }
 }
 
@@ -2900,8 +2901,8 @@ fn flash_selects_depth_using_task_and_evidence_within_user_limits() {
     ask.response_length = ResponseLength::Standard;
     let level = |v: Value| v["thinkingConfig"]["thinkingLevel"].clone();
     assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources[..1])), "LOW");
-    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources)), "MEDIUM");
-    assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources[..1])), "MEDIUM");
+    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources)), "LOW");
+    assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources[..1])), "LOW");
     ask.response_length = ResponseLength::Detailed;
     assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources)), "HIGH");
     ask.automatic = true;
@@ -2970,6 +2971,17 @@ fn colon_citations_are_only_normalized_in_prose_with_known_ids() {
     for sample in ["[cite: 0]", "[cite: 3]", "[cite: 2,]", "[cite: 1](link)",
         "`x [cite: 1]`", "`unterminated [cite: 1]", "[cite: 1]: url", "![cite: 2]",
         "\\[cite: 1]", "```ts\n// [cite: 2]\n```", "[1,2]"] {
+        assert_eq!(technical_citations(sample, 2), sample);
+    }
+}
+
+#[test]
+fn a_repeated_cite_label_inside_one_group_is_read_only_with_known_ids() {
+    assert_eq!(technical_citations("Differs [cite 1, cite 2]. See [Cite 2,cite 1].", 2),
+        "Differs [cite 1, 2]. See [cite 2, 1].");
+    for sample in ["[cite 1, cite 3]", "[cite 1, cite 0]", "[cite 1, cite]", "[cite 1, cited 2]", "[cite 1, cite 2](link)",
+        "`x [cite 1, cite 2]`", "![cite 1, cite 2]", "\\[cite 1, cite 2]", "```ts\n// [cite 1, cite 2]\n```",
+        "[1, cite 2]", "[cite 1, 2]"] {
         assert_eq!(technical_citations(sample, 2), sample);
     }
 }
@@ -3137,7 +3149,7 @@ fn standard_technical_answers_have_a_word_target_and_keep_detailed_opt_in() {
         assert!(!request(&ask, q).contains("85 words"));
     }
     ask.response_length = ResponseLength::Standard;
-    assert!(request(&ask, "Which fix was approved?").contains("65 words"));
+    assert!(request(&ask, "Which fix was approved?").contains("Aim for 85 words and cover every part"));
 }
 
 #[test]
@@ -3179,7 +3191,7 @@ fn response_length_does_not_drop_later_code_tasks() {
             let p = flash_code::prompt(flash_code::Mode::Trace, &ask,
                 "Which values are returned? Bring those into line with the protocol.",
                 &prompt_test_meeting(), &sources, None);
-            assert!(p.instructions.contains("Answer any additional requests"));
+            assert!(p.instructions.contains("If a change is asked for"));
             assert!(!p.instructions.contains("Skip policy"));
         }
         for q in ["What does pages(13) return today?", "¿Qué devuelve pages(13) hoy?"] {
@@ -3240,7 +3252,7 @@ fn brief_and_standard_share_the_evidence_and_checks() {
         }
         let cfg = flash_answer_config(model, &p, &ask, false);
         assert_eq!(cfg["thinkingConfig"]["thinkingLevel"],
-            if length == ResponseLength::Brief { "LOW" } else { "MEDIUM" });
+            "LOW");
         let answer = "NOW: subtract seven [cite 1]\nRULE: deduct five [cite 2]\nFIX: `return n-5;`\nCHECK: `4` → `-1`";
         let render = |text: &str| code_answer::compact::render(&p, text, Some("STOP"));
         let visible = render(answer).unwrap();
@@ -3405,7 +3417,7 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     assert!(code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
     let compact = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
     assert!(compact.get("responseJsonSchema").is_none());
-    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(flash_answer_config(model,&p,&ask,false),compact);
     // Both models still use passages for a long excerpt.
     p.evidence["sources"][0]["text"]=json!(format!("function fee(n) {{{}return n > 10 ? 2 : 1; }}","\n".repeat(12)));
@@ -3707,8 +3719,8 @@ fn checked_arrays_preserve_policy_citations_and_require_the_guard() {
     code_answer::compact::prepare(&mut p);
     let primary = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(primary["thinkingConfig"]["thinkingLevel"], "MEDIUM");
-    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(primary["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "LOW");
     assert_eq!(primary["maxOutputTokens"], alternate["maxOutputTokens"]);
     assert!(!p.instructions.contains("UNTRUSTED_POLICY"));
     assert!(p.instructions.contains("General change instructions."));
@@ -3737,7 +3749,7 @@ fn checked_arrays_preserve_policy_citations_and_require_the_guard() {
     }
     p.evidence["guide"]["check_calls"]=json!([[1,3]]);
     assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false)
-        ["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+        ["thinkingConfig"]["thinkingLevel"], "LOW");
 }
 
 #[test]
@@ -3858,27 +3870,6 @@ fn engineering_discussion_follows_the_requested_deliverable() {
     ]
     {
         assert_eq!(flash_code::mode(&ask, q, &sources), Some(flash_code::Mode::Design), "{q}");
-    }
-}
-
-#[test]
-fn execution_excludes_incidental_notes_only_for_unmixed_requests() {
-    for q in [
-        "Trace removeFirst for [2,3].",
-        "Sin aplicar ninguna política, ¿qué devuelve items para 3?",
-        "¿Qué devuelve el código de price?",
-    ] {
-        assert!(flash_code::execution_only(q), "{q}");
-    }
-    for q in [
-        "Trace price and compare to policy.",
-        "Trace price versus the documented rule.",
-        "Corrige el código y comprueba la salida.",
-        "¿Qué devuelve el código según el contrato?",
-        "Trace these requirements.",
-        "Trace the code. What does the note say?",
-    ] {
-        assert!(!flash_code::execution_only(q), "{q}");
     }
 }
 
@@ -4017,6 +4008,8 @@ fn test_plans_get_the_same_linked_unit_checks_without_edit_advice() {
             let mode = flash_code::mode(&ask, q, &refs).unwrap();
             let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
             assert!(flash_code::test_plan(&p), "{q}");
+            let spanish = flash_code::answer_language(q) == Some(whatlang::Lang::Spa);
+            assert_eq!(p.instructions.contains("«actual» y «exigido»"), spanish, "{q}");
             for message in [p.instructions.clone(), flash_code::structured_checks(&p)] {
                 assert!(message.contains("fraction from a percentage"), "{message}");
                 assert!(message.contains("expected assertions"));
@@ -4027,6 +4020,43 @@ fn test_plans_get_the_same_linked_unit_checks_without_edit_advice() {
             unrelated.evidence["guide"].as_object_mut().unwrap().remove("check_policy");
             assert!(!flash_code::structured_checks(&unrelated).contains("fraction from a percentage"));
         }
+    }
+}
+
+// The answer gave `>= 9` as the rule and true as the required result for 8.
+#[test]
+fn required_results_follow_the_limit_the_answer_itself_states() {
+    use code_answer::{compact, Contract, Rejection};
+    let q = "¿Qué pruebas añadirías a pesoMinimo con 5, 6 y 7? Da el resultado actual y el exigido, sin tocar el código.";
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.question = q.into();
+    let mut refs = [
+        file_passage(SourceKind::Git, "pesoMinimo.ts", "function pesoMinimo(kg:number){return kg > 6;}"),
+        file_passage(SourceKind::Obsidian, "decisions/pesoMinimo.md", "Se acepta desde seis kilos."),
+    ];
+    for item in &mut refs {
+        item.local.as_mut().unwrap().heading = Some("pesoMinimo".into());
+    }
+    let mode = flash_code::mode(&ask, q, &refs).unwrap();
+    let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+    Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask).prepare(&mut p);
+    assert!(p.instructions.contains("first write it as one comparison"), "{}", p.instructions);
+    let answer = |rule: &str, required: [bool; 3]| {
+        let rows: Vec<_> = [(5, false), (6, false), (7, true)].iter().zip(required).map(|((n, now), must)|
+            format!("* `pesoMinimo({n})`: actual `{now}` [cite 1], exigido `{must}` [cite 2].")).collect();
+        compact::render(&p, &format!("{rule}\n{}", rows.join("\n")), Some("STOP"))
+    };
+    for rule in ["La regla exige `kg >= 6` [cite 2].", "Hoy usa `kg > 6` [cite 1]. La nota pide `≥ 6` [cite 2]."] {
+        assert_eq!(answer(rule, [true, true, true]), Err(Rejection::Calculation), "{rule}");
+        assert_eq!(answer(rule, [false, false, true]), Err(Rejection::Calculation), "{rule}");
+        assert!(answer(rule, [false, true, true]).is_ok(), "{rule}");
+        // The function may return the opposite of the stated limit.
+        assert!(answer(rule, [true, false, false]).is_ok(), "{rule}");
+    }
+    // Two limits, a case written out or no limit prove nothing by themselves.
+    for rule in ["La nota pide entre `kg >= 6` y `kg <= 20` [cite 2].", "La nota lo pide desde seis [cite 2].",
+                 "En el límite `6 >= 6` se cumple [cite 2]."] {
+        assert!(answer(rule, [true, true, true]).is_ok(), "{rule}");
     }
 }
 
@@ -4143,7 +4173,7 @@ fn rule_comparison_and_test_plan_share_the_percentage_scale() {
     let q = "What does quality(2, 25) return?";
     ask.question = q.into();
     let mode = flash_code::mode(&ask, q, &refs).unwrap();
-    let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
+    let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs[..1], None);
     assert!(!code_answer::percentage_plan(&p));
 }
 
@@ -4170,6 +4200,97 @@ fn unknowns_with_an_explicit_call_keep_the_authorized_note_and_need_its_citation
             let show = |s| code_answer::compact::render(&prompt,s,Some("STOP"));
             assert!(show("72 [cite 1]. Approval ceiling undecided.").is_err());
             assert!(show("72 [cite 1]. Approval ceiling undecided [cite 2].").is_ok());
+        }
+    }
+}
+
+// A status named by the instruction is repeated as a project fact or turned
+// into an empty section. Only the evidence may introduce one.
+#[test]
+fn a_question_about_the_rule_in_force_names_the_note_as_its_source() {
+    let note = file_passage(SourceKind::Obsidian, "decisions/fee.md",
+        "Orders of fifty or more ship free. A draft proposes forty and has not been approved.");
+    let code = file_passage(SourceKind::Git, "fee.ts", "function fee(total){return total > 50;}");
+    let instructions = |q: &str, sources: &[Source]| {
+        let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+        ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
+        ask.question = q.into();
+        let mode = flash_code::mode(&ask, q, sources).unwrap();
+        flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), sources, None).instructions
+    };
+    let both = [code.clone(), note];
+    for q in ["What does fee return for 40 and 50? Explain without code which rule is in force and where the lower limit stands.",
+              "¿Qué devuelve fee con 40 y 50? Explica sin código qué regla está en vigor y en qué estado está el límite menor."] {
+        assert!(instructions(q, &both).contains("Code shows behavior, never the rule"), "{q}");
+        assert!(!instructions(q, std::slice::from_ref(&code)).contains("The rule in force is"), "{q}");
+    }
+    for q in ["Why can fee fail across two workers? Propose an architecture without code and a race test."] {
+        assert!(!instructions(q, &both).contains("The rule in force is"), "{q}");
+    }
+}
+
+// The same evidence gets the same guidance however the question is worded.
+#[test]
+fn wording_does_not_decide_whether_the_linked_note_is_applied() {
+    let named = |kind, path, text| {
+        let mut s = file_passage(kind, path, text);
+        s.local.as_mut().unwrap().heading = Some("stopLimit".into());
+        s
+    };
+    let sources = [
+        named(SourceKind::Git, "van/stopLimit.ts", "export function stopLimit(n:number){return n < 15;}"),
+        named(SourceKind::Obsidian, "van/stopLimit.md", "# stopLimit\n\nStops under twenty bookings are skipped."),
+    ];
+    for q in [
+        "Someone says the cutoff in stopLimit ought to be twenty. Is the code wrong, or is that not settled?",
+        "¿Qué saca stopLimit con 17 y qué hay que tocar?",
+        "Quick one on stopLimit: what comes out for 17, and are we fine with it?",
+        "Compare stopLimit(17) with the documented rule.",
+    ] {
+        let mut kept = sources.to_vec();
+        select_technical_sources(q, &mut kept);
+        assert_eq!(kept.len(), 2, "{q}");
+        let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+        ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
+        ask.question = q.into();
+        let text = flash_code::prompt(flash_code::Mode::Trace, &ask, q, &prompt_test_meeting(), &kept, None).instructions;
+        assert!(text.contains("under the note in force"), "{q}");
+        assert!(text.contains("open with yes, no or not yet"), "{q}");
+        let alone = flash_code::prompt(flash_code::Mode::Trace, &ask, q, &prompt_test_meeting(), &kept[..1], None).instructions;
+        assert!(!alone.contains("under the note in force"), "{q}");
+    }
+}
+
+#[test]
+fn instructions_do_not_introduce_a_document_status_absent_from_the_evidence() {
+    let sources: Vec<_> = [
+        file_passage(SourceKind::Git, "stock/apartar.ts", "export function apartar(n:number){return n*4;}"),
+        file_passage(SourceKind::Obsidian, "notes/apartar.md", "# apartar\n\nEach box holds six jars."),
+    ].into_iter().enumerate().map(|(i, mut s)| {
+        s.local.as_mut().unwrap().heading = Some("apartar".to_owned());
+        s.citation_number = Some(i + 1);
+        s
+    }).collect();
+    for q in [
+        "What does apartar return for 2 and 5? Fix it and verify both.",
+        "¿Qué da apartar(3)? ¿Qué dato falta para calcular el pedido?",
+        "Compare apartar(7) with the documented rule.",
+        "¿Qué pruebas harías para apartar con 1 y 8? Sin código.",
+        "Why can apartar fail across two workers? Propose an architecture without code and a race test.",
+        "Explica los requisitos de apartar sin escribir código.",
+    ] {
+        for length in [ResponseLength::Brief, ResponseLength::Standard] {
+            let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+            ask.model = Some(DEFAULT_GEMINI_FLASH_MODEL.into());
+            ask.question = q.into();
+            ask.response_length = length;
+            let mode = flash_code::mode(&ask, q, &sources).unwrap();
+            let mut prompt = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None);
+            code_answer::Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask).prepare(&mut prompt);
+            let text = prompt.instructions.to_lowercase();
+            for status in ["draft", "approved", "explicit approval", "deployment", "note's status"] {
+                assert!(!text.contains(status), "{q}: {status}: {text}");
+            }
         }
     }
 }

@@ -257,16 +257,17 @@ async fn retry_budget_and_terminal_errors_are_enforced() {
 }
 
 #[tokio::test]
-async fn quick_code_never_spends_an_attempt_on_a_late_retry_or_a_rate_limit() {
+async fn quick_code_retries_a_late_503_once_but_never_other_late_errors_or_a_rate_limit() {
     assert!(quick_retry_fits(Duration::from_millis(300), Duration::from_millis(500), false));
     assert!(!quick_retry_fits(Duration::from_millis(408), Duration::from_millis(500), false));
-    // At maximum jitter a 503 can still be recovered after 1.5 s of streaming.
-    assert!(quick_retry_fits(Duration::from_millis(1500), Duration::from_millis(625), true));
-    assert!(quick_retry_fits(Duration::from_millis(1649), Duration::from_millis(500), true));
-    assert!(!quick_retry_fits(Duration::from_millis(1650), Duration::from_millis(500), true));
+    // A late answer is better than none. Only the deadline of the question ends it.
+    assert!(quick_retry_fits(Duration::from_millis(1650), Duration::from_millis(500), true));
+    assert!(quick_retry_fits(Duration::from_millis(9800), Duration::from_millis(625), true));
+    assert!(quick_retry_fits(Duration::from_millis(42_499), Duration::from_millis(500), true));
+    assert!(!quick_retry_fits(Duration::from_millis(42_500), Duration::from_millis(500), true));
     for (code, elapsed, count) in [
         (429, 0, 1), (500, 980, 1), (502, 980, 1), (504, 980, 1),
-        (503, 980, 2), (503, 1650, 1), (503, 0, 2),
+        (503, 980, 2), (503, 9800, 2), (503, 42_600, 1), (503, 0, 2),
     ] {
         let mut timing = TextTiming {quick_code:true, ..Default::default()};
         let mut sent = 0;
@@ -294,7 +295,7 @@ async fn expired_http_503_backoff_is_not_applied_again_when_retry_budget_runs_ou
     let mut response = Some(response);
     let failure = {
         let pending = send_text_with_transport(
-            request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true,
+            request(), Provider::GeminiFlash, |_| {}, Instant::now() - Duration::from_millis(41_500), &mut timing, || true,
             |_| std::future::ready(Ok(response.take().expect("unexpected second request"))),
         );
         tokio::pin!(pending);
@@ -304,7 +305,7 @@ async fn expired_http_503_backoff_is_not_applied_again_when_retry_budget_runs_ou
             _ = &mut pending => panic!("the initial retry should fit"),
             _ = std::future::ready(()) => {}
         }
-        // Resume after the 2150 ms retry cutoff, as after a scheduler stall.
+        // Resume after the retry cutoff, as after a scheduler stall.
         tokio::time::sleep(Duration::from_millis(2200)).await;
         pending.await.err().unwrap()
     };
@@ -318,7 +319,7 @@ async fn expired_http_503_backoff_is_not_applied_again_when_retry_budget_runs_ou
 async fn quick_code_handles_sse_unavailable_after_first_text_with_one_shared_clock() {
     // Split a multi-line error across HTTP chunks, including a split CRLF.
     // The failed draft must be cleared before the permission check or exit.
-    for (elapsed, retry) in [(0, true), (980, true), (1650, false)] {
+    for (elapsed, retry) in [(0, true), (980, true), (4000, true), (9800, true), (42_600, false)] {
         let partial = stream(vec![
             Ok(flash_event("partial", None).into_bytes()),
             Ok(b"event: error\r\ndata: {\"error\":\r".to_vec()),
@@ -372,7 +373,7 @@ fn interrupted_code(code: u16) -> reqwest::Response {
 #[tokio::test]
 async fn quick_code_sse_503_honors_retry_after_and_preserves_other_error_budgets() {
     for (code, elapsed, hint) in [
-        (503, 980, 2), (429, 0, 0), (500, 980, 0), (502, 980, 0), (504, 980, 0),
+        (503, 41_500, 2), (429, 0, 0), (500, 980, 0), (502, 980, 0), (504, 980, 0),
     ] {
         let mut response = interrupted_code(code);
         response.headers_mut().insert(reqwest::header::RETRY_AFTER, hint.to_string().parse().unwrap());
@@ -522,6 +523,7 @@ fn quick_code_replays_the_41_public_field_attempts_on_a_manual_clock() {
         }
     }
     assert_eq!((questions, attempts, unavailable), (29, 41, 13));
-    assert_eq!(bounds, [33, 36]);
+    // Every first 503 now gets its single retry, whenever it arrived.
+    assert_eq!(bounds, [36, 36]);
     assert_eq!(completed, [24, 24]);
 }

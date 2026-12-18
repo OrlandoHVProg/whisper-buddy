@@ -11,7 +11,7 @@ use super::{add, Fixture};
 use crate::whisperbuddy::{
     local_context::{Index, Kind, Scope, SearchScope},
     memory::{self, Source, SourceKind},
-    providers::verify_passage_contract,
+    providers::{question_request, verify_passage_contract},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -502,6 +502,50 @@ async fn offline_technical_requests() {
         eprintln!("synthetic_suite {name}");
         replay(&root, &pairs, name, true).await;
     }
+}
+
+// Questions written by someone who does not know how the app works. Every file
+// an answer must cite has to reach the model, however the question is worded.
+#[tokio::test]
+#[ignore = "offline requests for an independent question bank with Git and Python 3"]
+async fn offline_question_bank() {
+    #[derive(Deserialize)]
+    struct Question {
+        id: String,
+        question: String,
+        required_paths: Vec<String>,
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let root = std::env::var_os("WB_QUESTION_BANK").map_or_else(|| fixtures.join("question-bank"), PathBuf::from);
+    let work = Fixture::new();
+    let pairs = work.0.join("pairs");
+    let built = Command::new("python3")
+        .args(["-B", "-c", "import json,sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import prepare; \
+            prepare.materialize(Path(sys.argv[3]), {c['id']: c['files'] for c in json.loads(Path(sys.argv[2]).read_text())})"])
+        .args([fixtures.join("technical-qa"), root.join("cases.json"), pairs.clone()])
+        .output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let mut lost = Vec::new();
+    let cases: Vec<Question> = serde_json::from_slice(&fs::read(root.join("cases.json")).unwrap()).unwrap();
+    for case in cases {
+        let fixture = Fixture::new();
+        let index = index_pair(&fixture, &pairs.join(&case.id));
+        let query = Case { id: case.id.clone(), question: case.question.clone(), kind: String::new(),
+            sources: case.required_paths.iter().map(|p| Anchor { path: p.split_once('/').unwrap().1.into(), contains: String::new() }).collect() };
+        let sources = retrieve(&index, &query).await;
+        let sent: Vec<_> = sources.iter().map(|s| {
+            let root = if s.kind == SourceKind::Git { "repo" } else { "notes" };
+            format!("{root}/{}", s.local.as_ref().unwrap().path.display())
+        }).collect();
+        let missing: Vec<_> = case.required_paths.iter().filter(|p| !sent.contains(p)).collect();
+        let mut row = question_request(&case.question, &sources);
+        row["id"] = case.id.clone().into();
+        row["sent"] = sent.clone().into();
+        row["missing"] = serde_json::json!(missing);
+        if !missing.is_empty() { lost.push(case.id); }
+        eprintln!("question_bank {row}");
+    }
+    assert!(lost.is_empty(), "questions without a necessary source: {lost:?}");
 }
 
 #[tokio::test]

@@ -77,6 +77,55 @@ input:not([type="checkbox"], [type="radio"]), textarea, select {
   font-weight: 400;
 }
 select { cursor: pointer; }
+/* Draws the open list with the app's colors. Older WebKit keeps the system menu. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { align-items: center; gap: 8px; white-space: nowrap; }
+  select::picker-icon {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-inline-start: auto;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat;
+  }
+  ::picker(select) {
+    /* The minimum makes a short selector near the right edge open toward the side with room. */
+    min-width: max(anchor-size(width), min(200px, calc(100vw - 16px)));
+    max-width: max(anchor-size(width), min(420px, calc(100vw - 16px)));
+    margin-block: 4px;
+    padding: 4px;
+    color: var(--text);
+    background: var(--raised);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: #544b66 transparent;
+  }
+  option {
+    min-height: 32px;
+    padding: 6px 8px;
+    gap: 8px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 400;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  option:checked { color: var(--accent); background: transparent; }
+  option:is(:hover, :focus-visible):not(:disabled) { background: var(--accent-soft); outline: none; }
+  option:disabled { color: var(--subtle); cursor: default; }
+  option::checkmark {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 8.5 3 3 6-7' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat;
+  }
+}
 input::placeholder, textarea::placeholder { color: var(--subtle); opacity: 1; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 textarea { resize: vertical; }
@@ -95,6 +144,8 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 :where(.turn, .turn-assistance, .suggestion, .live-target) time, .live-clock { font-family: var(--time-font); }
 ::selection { color: var(--text); background: #684c8b; }
 :where(.feed, .suggestions, .library, .modal, .documents) { scrollbar-width: thin; scrollbar-color: #544b66 transparent; }
+/* Content grows and folds in place here: keep the scrollbar's width reserved so nothing moves sideways. */
+:where(.library, .feed, .suggestions, .session-setup-scroll, .settings-pane) { scrollbar-gutter: stable; }
 [hidden] { display: none !important; }
 
 .workspace {
@@ -104,23 +155,27 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
   height: 100dvh;
   min-height: 330px;
 }
-.topbar-context { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 4px; }
-.topbar[data-record="false"] .topbar-context { margin-bottom: 0; }
+/* Every full-size screen shares this bar: same height, rule and button
+   positions. What changes between screens goes below the rule. */
+.workspace { --bar-height: 68px; --bar-inline: 28px; }
+.topbar-context { display: flex; flex: none; align-items: center; gap: 8px; }
 .brand { display: flex; flex: none; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
 .brand-icon, .live-brand, .empty-glyph { display: block; flex: none; object-fit: contain; }
 .brand-icon { width: 28px; height: 28px; }
 .brand-end { color: var(--accent); }
 .library-return { min-height: 32px; padding: 4px 8px; color: var(--muted); background: transparent; border-color: transparent; }
-.main-area { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.main-area { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
+  box-sizing: content-box;
+  height: var(--bar-height);
   gap: 16px;
-  padding: 16px 28px 16px;
+  padding-inline: var(--bar-inline);
   border-bottom: 1px solid var(--line);
 }
-.topbar-heading { min-width: 0; max-width: 100%; }
 .topbar[data-tauri-drag-region], .live-toolbar[data-tauri-drag-region] {
   -webkit-user-select: none;
   user-select: none;
@@ -162,13 +217,13 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 @media (prefers-contrast: more), (forced-colors: active), (hover: none) {
   .window-controls svg { opacity: 1; }
 }
-.topbar h1 { font-size: 28px; line-height: 1.16; font-weight: 600; overflow-wrap: anywhere; }
-.topbar[data-record="true"] h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.meeting-heading-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.meeting-heading { flex: none; padding: 14px var(--bar-inline); border-bottom: 1px solid var(--line); }
+.meeting-heading h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 22px; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.meeting-heading-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .meeting-heading-meta > span:first-child { color: var(--text); font-weight: 600; }
-.meeting-history-context { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.meeting-history-context { min-width: 0; overflow-wrap: anywhere; }
 .top-actions, .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.top-actions { justify-content: flex-end; flex-shrink: 0; }
+.top-actions { justify-content: flex-end; flex-wrap: nowrap; min-width: 0; white-space: nowrap; }
 .library { flex: 1; min-height: 0; overflow: auto; padding: 20px 28px; }
 .library-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--subtle); font-size: 13px; }
 .library-tools > span { flex: none; font-variant-numeric: tabular-nums; }
@@ -202,7 +257,6 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .library-series-toggle:focus-visible { outline-offset: -3px; }
 .library-series-toggle svg { color: var(--muted); }
 .library-series-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
-.library-series-count { color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .library-series-heading + .library-sessions { border-top: 1px solid var(--line); }
 .library-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: var(--panel); }
 .library-entry + .library-entry { border-top: 1px solid var(--line); }
@@ -236,7 +290,7 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .empty-home h2 { font-size: 25px; font-weight: 600; }
 .empty-glyph { width: 61px; height: 61px; margin-bottom: 4px; }
 
-.capture-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 8px 24px; background: var(--rail); border-bottom: 1px solid var(--line); font-size: 12px; }
+.capture-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 8px var(--bar-inline); background: var(--rail); border-bottom: 1px solid var(--line); font-size: 12px; }
 .live-track, .live-track-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .live-track-state { color: var(--muted); font-size: 11px; }
 .live-track.live .live-track-state { color: var(--accent); }
@@ -512,6 +566,21 @@ label.local-source-consent { display: inline-flex; align-items: center; column-g
 .muted-text { color: var(--muted); font-size: 13px; }
 .warning { color: var(--warning); }
 .banner { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 16px; color: var(--text); background: var(--accent-soft); font-size: 13px; }
+/* Progress must not push the screen that is about to open. A short wait
+   passes without a flash. */
+.workspace:not(.compact-mode) .banner.busy {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--bar-height) + 9px);
+  left: 50%;
+  max-width: calc(100% - 2 * var(--bar-inline));
+  transform: translateX(-50%);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  pointer-events: none;
+  animation: busy-notice 120ms 200ms ease-out backwards;
+}
+@keyframes busy-notice { from { opacity: 0; } }
 .banner > span { min-width: 0; overflow-wrap: anywhere; }
 .banner.warning { color: var(--warning); background: #35251f; }
 .banner button { min-height: 24px; border-color: transparent; background: transparent; }
@@ -735,16 +804,21 @@ label.local-source-consent { display: inline-flex; align-items: center; column-g
 }
 .session-setup-error { flex: none; max-height: 24dvh; overflow: auto; margin: 0; padding: 8px 24px; overflow-wrap: anywhere; font-size: 13px; }
 
+@media (max-width: 1100px) {
+  /* The icon and its accessible name remain. A pending confirmation keeps its text. */
+  .topbar[data-record="true"] button:not(.confirm-finish) > .top-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 860px) {
+  .topbar[data-record="true"] .brand > span, .live-identity .brand > span { display: none; }
+}
 @media (max-width: 980px) {
-  .topbar, .library { padding-left: 16px; padding-right: 16px; }
-  .topbar h1 { font-size: 27px; }
-  .topbar[data-record="true"] { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+  .workspace { --bar-inline: 16px; }
+  .library { padding-left: 16px; padding-right: 16px; }
   .panes { grid-template-columns: minmax(0, 1fr) minmax(255px, .9fr); }
 }
 @media (max-width: 760px) {
-  .topbar { padding: 12px 12px 10px; align-items: flex-start; flex-wrap: wrap; }
-  .topbar h1 { font-size: 23px; }
-  .top-actions { flex-shrink: 1; justify-content: flex-start; }
+  .workspace { --bar-inline: 12px; }
+  .topbar { gap: 8px; }
   .live-actions { margin-left: 0; }
   .live-identity { flex-basis: 120px; }
   .session-setup { grid-template-columns: 164px minmax(0, 1fr); }

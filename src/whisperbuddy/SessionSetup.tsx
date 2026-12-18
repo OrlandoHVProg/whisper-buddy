@@ -246,8 +246,10 @@ export function SessionSetup({
   const { inherited, profileError, retryProfile } = useProfileLocalSources(draft.profile);
   const profilePdfs = useProfileDocuments(draft.profile);
   const documents = draftDocuments(draft, profilePdfs.files ?? []);
-  const local = [...(inherited ?? []).filter(source => !draft.excludedSourceIds?.includes(source.id)), ...draft.localSources];
-  const availability = !local.length && inherited && !profileError ? t("Sin notas ni repositorios", "No notes or repositories")
+  const local = [...(inherited ?? []).filter(source => draft.includedSourceIds?.includes(source.id)), ...draft.localSources];
+  const availability = !local.length && inherited && !profileError ? inherited.length
+    ? t("Elige las fuentes del perfil que quieras usar en esta sesión.", "Choose the profile sources to use in this session.")
+    : t("Sin notas ni repositorios", "No notes or repositories")
     : localSourceAvailability(inherited && local, draft.provider, { preparing: true, error: Boolean(profileError) }, t);
   const enabledPdfs = documents.filter(doc => doc.included);
   const profileUnavailable = !!(profileError || profilePdfs.error);
@@ -421,7 +423,7 @@ export function SessionSetup({
           </section>}
           {pdfEditor}
           <SetupLocalSources key={draft.profile} sources={draft.localSources} inherited={inherited} profileError={profileError} retryProfile={retryProfile}
-            excluded={draft.excludedSourceIds} onExclude={(excludedSourceIds) => update({ excludedSourceIds })}
+            included={draft.includedSourceIds} onInclude={(includedSourceIds) => update({ includedSourceIds })}
             availability={availability} expanded={sourcesExpanded} onExpand={setSourcesExpanded} summaryRef={sourceSummary}
             onChange={(localSources) => update({ localSources })} />
         </> : <div className="session-settings">

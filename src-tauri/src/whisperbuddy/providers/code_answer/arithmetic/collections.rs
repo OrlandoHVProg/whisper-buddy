@@ -55,6 +55,20 @@ fn show(xs: &[i64]) -> String {
     json!(xs).to_string()
 }
 
+// Only literal bounds, with the same negative and out-of-range rules as JS.
+fn slice<'a>(xs: &'a [i64], op: &str) -> Option<&'a [i64]> {
+    let args = op.strip_prefix(".slice(")?.strip_suffix(')')?;
+    let bounds = args.split(',').map(|n| integer(n.trim())).collect::<Option<Vec<_>>>()?;
+    let len = xs.len() as i64;
+    let at = |n: i64| if n < 0 { (len + n).max(0) } else { n.min(len) };
+    let (from, to) = match bounds.as_slice() {
+        [from] => (at(*from), len),
+        [from, to] => (at(*from), at(*to)),
+        _ => return None,
+    };
+    Some(&xs[from as usize..to.max(from) as usize])
+}
+
 // Report both the returned value and the state visible to the caller. A
 // destructive method on a copy has no observable effect on the input.
 pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
@@ -62,6 +76,7 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
     let result = match op {
         "" => show(xs),
         ".length" => xs.len().to_string(),
+        _ if op.starts_with(".slice(") && !op.starts_with(".slice()") => show(slice(xs, op)?),
         _ if op.starts_with('[') => {
             let raw = op.strip_prefix('[')?.strip_suffix(']')?.trim();
             let index = raw.parse::<usize>().ok()?;
@@ -72,7 +87,8 @@ pub(super) fn calculate(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
         }
         _ if op.starts_with(".reverse()") || op.starts_with(".slice().reverse()")
             || op.starts_with(".toReversed()") => {
-            let (method, tail) = op.split_at(op.find('[').unwrap_or(op.len()));
+            let end = op.find('[').or_else(|| op.rfind(".slice(").filter(|&i| i > 0)).unwrap_or(op.len());
+            let (method, tail) = op.split_at(end);
             let reversed = match method.trim_end() {
                 ".reverse()" => {
                     after.reverse();
@@ -176,7 +192,7 @@ pub(super) fn sorted(xs: &[i64], op: &str) -> Option<(String, Vec<i64>)> {
         _ => return None,
     }
     let suffix = tail.trim();
-    if !suffix.is_empty() && !suffix.starts_with('[') && suffix != ".length" {
+    if !suffix.is_empty() && !suffix.starts_with('[') && !suffix.starts_with(".slice(") && suffix != ".length" {
         return None;
     }
     Some((calculate(&after, suffix)?.0, after))
@@ -197,6 +213,12 @@ pub(super) fn evaluate(xs: &[i64], arg: &str, expression: &str) -> Option<(Strin
             _ => return None,
         };
         return Some((value.map_or_else(|| empty.to_owned(), ToString::to_string), xs.to_vec()));
+    }
+    // An explicit copy keeps the caller's array intact.
+    let copied = expression.strip_prefix("[...").and_then(|s| s.strip_prefix(arg)).and_then(|s| s.strip_prefix(']'))
+        .or_else(|| expression.strip_prefix(arg).and_then(|s| s.strip_prefix(".slice()")).filter(|s| s.starts_with(".sort(")));
+    if let Some(op) = copied {
+        return evaluate(xs, arg, &format!("{arg}{op}")).map(|(value, _)| (value, xs.to_vec()));
     }
     let op = expression.strip_prefix(arg)?.trim_start();
     if let Some(index) = op.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
@@ -384,5 +406,20 @@ mod tests {
         }
         v["guide"]["named_code"] = json!([1, 2]);
         assert!(compute(&v).is_none());
+    }
+
+    #[test]
+    fn a_literal_slice_after_a_sort_reports_the_result_and_the_mutation() {
+        let run = |xs: &[i64], e: &str| evaluate(xs, "t", e);
+        assert_eq!(run(&[31,28,30], "t.sort((a,b)=>a-b).slice(0, 2)"), Some(("[28,30]".into(), vec![28,30,31])));
+        assert_eq!(run(&[31,28,30], "[...t].sort((a,b)=>a-b).slice(0, 2)"), Some(("[28,30]".into(), vec![31,28,30])));
+        assert_eq!(run(&[31,28,30], "t.slice().sort((a,b)=>b-a).slice(0,1)"), Some(("[31]".into(), vec![31,28,30])));
+        assert_eq!(run(&[1,2,3], "t.reverse().slice(0,2)"), Some(("[3,2]".into(), vec![3,2,1])));
+        assert_eq!(run(&[1,2,3], "[...t].reverse().slice(0,2)"), Some(("[3,2]".into(), vec![1,2,3])));
+        assert_eq!(run(&[1,2,3], "t.slice(-2)"), Some(("[2,3]".into(), vec![1,2,3])));
+        assert_eq!(run(&[1], "t.slice(0, 2)"), Some(("[1]".into(), vec![1])));
+        for bad in ["t.slice(n)", "t.slice(0,2,1)", "t.slice(0,2).map(f)", "[...u].sort((a,b)=>a-b)", "t.sort().slice(0,2)", "[...t, 4]"] {
+            assert_eq!(run(&[1,2,3], bad), None, "{bad}");
+        }
     }
 }

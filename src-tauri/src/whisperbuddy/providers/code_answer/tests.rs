@@ -42,12 +42,10 @@ fn trace_before_fixes_and_keep_notes_in_scope() {
     p.flash_mode = Some(Mode::Trace);
     p.evidence["question"] = json!("What does fee(12) return?");
     prepare(&mut p);
-    assert!(p.instructions.contains("code alone omit decisions"));
     let mut trace = json!({"actual":[{"fact":"It returns zero.","refs":["S2.1"]}]});
-    assert!(!schema(&p)["required"]
-        .as_array()
-        .unwrap()
-        .contains(&json!("decisions")));
+    // An unrelated note is an empty list, never a silent omission.
+    assert_eq!(parse(&p, &trace), Err(Rejection::Shape));
+    trace["decisions"] = json!([]);
     assert!(parse(&p, &trace).is_ok());
     trace["decisions"] = json!([{"fact":"A rule","refs":["S2.1"],"outcomes":"4"}]);
     assert_eq!(parse(&p, &trace), Err(Rejection::WrongKind));

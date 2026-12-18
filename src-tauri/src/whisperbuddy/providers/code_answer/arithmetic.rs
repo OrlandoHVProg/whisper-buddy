@@ -855,7 +855,7 @@ pub(super) fn add_series(evidence: &mut Value) {
             row["result"] = json!(value.label());
         }
     }
-    if shared {
+    if shared && !limits_change_to(q, name, helper) {
         // We know both results but not which declaration the user intends
         // to edit. Keep them out of source fields that choose the answer
         // contract. A shared input never authorizes a change to the caller.
@@ -864,6 +864,23 @@ pub(super) fn add_series(evidence: &mut Value) {
         evidence["sources"][index]["input_series"] = json!(caller);
         evidence["sources"][target]["input_series"] = json!(values);
     }
+}
+
+// Shared inputs do not say which end of the call to edit. Only an explicit
+// limit in the question selects the caller and its answer contract.
+fn limits_change_to(question: &str, caller: &str, helper: &str) -> bool {
+    let words = |s: &str| super::flash_code::words(s);
+    let q = format!(" {} ", words(question));
+    let (caller, helper) = (words(caller), words(helper));
+    let has = |s: String| q.contains(&format!(" {s} "));
+    let only = |target: &str| ["only", "just", "solo", "unicamente"].iter().any(|w| has(format!("{w} {target}")));
+    let keep = |target: &str| ["without changing", "without touching", "without modifying", "do not change", "don t change",
+        "sin cambiar", "sin tocar", "sin modificar", "no cambies", "no toques"].iter().any(|w| has(format!("{w} {target}")));
+    let chosen = only("the caller") || only("la funcion que llama") || only("la que llama") || only(&caller)
+        || keep("the helper") || keep("el auxiliar") || keep("la auxiliar") || keep(&helper);
+    let other = only("the helper") || only("el auxiliar") || only("la auxiliar") || only(&helper)
+        || keep("the caller") || keep("la funcion que llama") || keep(&caller);
+    chosen && !other
 }
 
 // Only unconditional calls can provide a trace for every input. Both the

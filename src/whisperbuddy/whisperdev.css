@@ -24,4 +24,3 @@
   text-underline-offset: 3px;
 }
 .whisperdev-credit [role="alert"] { flex-basis: 100%; color: var(--warning); }
-.topbar[data-record="false"] .topbar-context { column-gap: 8px; }

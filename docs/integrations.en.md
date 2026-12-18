@@ -4,7 +4,7 @@
 
 ## Add a PDF
 
-Open a meeting and choose **Meeting PDF** or **Profile PDF** under **Sources and attachments**. A meeting PDF is available to that session. A profile PDF can be retrieved in meetings that use that profile. During setup, clear **Include in this session** to exclude that PDF from searches and requests for this session. Other meetings keep access.
+Open a meeting and choose **Meeting PDF** or **Profile PDF** under **Sources and attachments**. A meeting PDF is available to that session. A profile PDF can be reused in other meetings. When you set up a new one, select **Include in session** for each profile PDF you want to use. The rest stay out of its searches and requests.
 
 Choose **Allow Gemini excerpts in this session** for each PDF that Gemini can use. You can also change the **Gemini** checkbox in **Sources and attachments**. Permission is saved per PDF and session, even for profile PDFs. PDFs from before version 0.1.48 and new copies start with local access only.
 

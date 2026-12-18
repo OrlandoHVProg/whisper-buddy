@@ -121,14 +121,20 @@ button.settings-close:hover:not(:disabled),
 }
 .settings-section label { min-width: 0; font-size: 14px; font-weight: 500; gap: 8px; }
 .settings-section select {
-  /* macOS WebKit limits the native menulist to 22px even with min-height. */
-  appearance: none;
   min-height: 36px;
-  padding: 6px 32px 6px 12px;
-  background: var(--control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23aaa7b8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 8px center / 16px no-repeat;
+  padding: 6px 8px 6px 12px;
+  background-color: var(--control);
   border-color: var(--line-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+@supports not (appearance: base-select) {
+  .settings-section select {
+    /* macOS WebKit limits the native menulist to 22px even with min-height. */
+    appearance: none;
+    padding-inline-end: 32px;
+    background: var(--control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23aaa7b8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 8px center / 16px no-repeat;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 .settings-section select:hover:not(:disabled) { border-color: var(--subtle); }
 @media (forced-colors: active) {

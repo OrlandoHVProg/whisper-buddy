@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, type CalendarEvent, type CaptureOptions, type Document } from "./api";
 import { nearestCalendarEvent } from "./CalendarPicker";
 import catalog from "../../src-tauri/src/stt/local_engines/model_registry.rs?raw";
-import { draftDocuments, effectiveTranscriptionLanguage, selectDraftProfile, selectDraftProvider,
+import { draftDocuments, effectiveTranscriptionLanguage, leftOut, selectDraftProfile, selectDraftProvider,
   toggleDraftDocument, validResponseModel, validateCaptureSource, verifyCaptureSources, type SessionDraft } from "./setupPolicy";
 import { captureModels, draftLanguage } from "./SessionSetup";
 
@@ -13,7 +13,7 @@ const draft: SessionDraft = {
   auto: true, retainAudio: true, audioConsent: true,
   pdfPaths: ["/new.pdf"], geminiPdfPaths: ["/new.pdf"], geminiDocumentIds: ["p", "copy"],
   localSources: [{ kind: "git", path: "/demo", scope: "profile", allowGemini: true, previouslyAllowedGemini: true }],
-  excludedSourceIds: ["repo"], excludedDocumentIds: ["other"],
+  includedSourceIds: ["repo"], includedDocumentIds: ["p"],
   reuse: {
     meetingId: "previous", title: "Sprint", createdAt: "2026-01-01", hasConversation: true,
     documents: [{ ...pdf, id: "copy", meetingId: "previous", allowGemini: true }],
@@ -53,10 +53,10 @@ describe("session setup", () => {
     expect(selectDraftProvider(live, "gemini_flash").model).toBe("");
   });
 
-  it("resets sharing and inherited exclusions on a profile change without discarding the user's files", () => {
+  it("resets sharing and the files chosen from the profile on a profile change without discarding the user's files", () => {
     const next = selectDraftProfile(draft, "interview");
     expect(next).toMatchObject({ profile: "interview", audioConsent: false, pdfPaths: draft.pdfPaths,
-      geminiPdfPaths: [], geminiDocumentIds: [], excludedSourceIds: [], excludedDocumentIds: [],
+      geminiPdfPaths: [], geminiDocumentIds: [], includedSourceIds: [], includedDocumentIds: [],
       reuse: { usePreviousContext: false, allowPreviousContextInGemini: false },
       localSources: [{ path: "/demo", scope: "meeting", allowGemini: false, previouslyAllowedGemini: false }],
     });
@@ -79,6 +79,16 @@ describe("session setup", () => {
     const withoutFile = toggleDraftDocument(withoutCopy, picked, "include", false);
     expect(withoutFile.geminiPdfPaths).toEqual([]);
     expect(withoutFile.pdfPaths).toEqual([]);
+  });
+
+  it("offers profile files without adding them until they are chosen", () => {
+    const fresh = { ...draft, pdfPaths: [], geminiDocumentIds: [], includedDocumentIds: undefined, reuse: undefined };
+    expect(draftDocuments(fresh, [pdf])).toMatchObject([{ included: false, allowed: false }]);
+    expect(leftOut([{ id: "repo" }, { id: "notes" }])).toEqual(["repo", "notes"]);
+    expect(leftOut([{ id: "repo" }, { id: "added later" }], ["repo", "unlinked"])).toEqual(["added later"]);
+    const chosen = toggleDraftDocument(fresh, draftDocuments(fresh, [pdf])[0], "include", true);
+    expect(draftDocuments(chosen, [pdf])).toMatchObject([{ included: true, allowed: false }]);
+    expect(leftOut([pdf], chosen.includedDocumentIds)).toEqual([]);
   });
 
   it("follows language until a model is chosen manually and reports the decoder language", () => {

@@ -542,7 +542,9 @@ impl Discussion {
     pub(in crate::whisperbuddy::providers) fn instruct(self, question: &str, output: &mut String) {
         if self.race_proposal() {
             output.push_str(
-                "Cite the current behavior and the documented invariant separately. Explain the unsafe interleaving. \
+                "Cite the current behavior and the documented invariant separately. State where the current state lives and whether the participants share it. \
+                 If each participant keeps its own copy, the cause is that nobody sees what the others recorded, so it fails even when they act one after the other. Do not blame timing or the order of the checks. \
+                 Only if they share the same state, show the overlap that breaks the invariant. \
                  In a separate uncited proposal, name the atomic operation, its scope (full key if relevant) and why it preserves the invariant. ",
             );
             if self.requests_race_test(question) {
@@ -607,6 +609,21 @@ mod tests {
             let broken = "Two competing requests succeed, violating the invariant.";
             assert!(topic.missing_race_outcome(q, broken));
             assert!(!topic.missing_race_outcome(q, &format!("{broken} After the fix only one succeeds.")));
+        }
+    }
+
+    // Two actors with private copies fail even one after the other. Asking for
+    // an interleaving makes the answer describe a race the code cannot have.
+    #[test]
+    fn a_race_explanation_first_establishes_what_is_shared() {
+        for q in ["Two tasks are competing for a slot. Recommend a design without code.",
+                  "Hay dos procesos compitiendo. Propón un diseño sin código y una prueba."] {
+            let mut instructions = String::new();
+            Discussion::parse(q).unwrap().instruct(q, &mut instructions);
+            assert!(instructions.contains("whether the participants share it"), "{instructions}");
+            assert!(!instructions.contains("interleaving"), "{instructions}");
+            assert!(instructions.contains("one after the other"), "{instructions}");
+            assert!(instructions.contains("Only if they share the same state, show the overlap"), "{instructions}");
         }
     }
 

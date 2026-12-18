@@ -181,10 +181,8 @@ fn words(text: &str) -> String {
 // conversion only for contract tests of an unambiguous linked output rule.
 pub(in crate::whisperbuddy::providers) fn percentage_plan(p: &ProviderPrompt) -> bool {
     // Comparing a trace with its policy and designing a test for it
-    // require the same units. A code-only trace has no target scale.
-    let comparison = p.flash_mode == Some(super::Mode::Trace)
-        && !super::flash_code::code_trace_only(p);
-    if !comparison && !super::flash_code::test_plan(p) {
+    // require the same units.
+    if p.flash_mode != Some(super::Mode::Trace) && !super::flash_code::test_plan(p) {
         return false;
     }
     let Some(note) = policy(p) else { return false };
@@ -488,17 +486,16 @@ pub(super) fn check_support(p: &ProviderPrompt, text: &str, ids: &[usize]) -> Re
         }
     }
     if p.flash_mode == Some(super::Mode::Trace) {
-        // Distinguish an open decision in a linked note from a gap
-        // inferred solely from the implementation.
-        if super::flash_code::asks_about_unknowns(q) {
-            if let Some(rule) = policy(p).map(words) {
-                let pending = [" pending ", " undecided ", " to be determined ", " not decided ",
-                    " por determinar ", " pendiente ", " sin definir ", " sin decidir "];
-                if pending.iter().any(|term| rule.contains(term))
-                    && !ids.iter().any(|&id| p.evidence["guide"]["check_policy"][0] == id)
-                {
-                    return Err(Rejection::MissingRefs);
-                }
+        // An open decision comes from the linked note. Saying that something
+        // is undecided without citing it presents a gap in the code as a fact.
+        if let Some(rule) = policy(p).map(words) {
+            let pending = [" pending ", " undecided ", " to be determined ", " not decided ",
+                " por determinar ", " pendiente ", " sin definir ", " sin decidir "];
+            let open = |s: &str| pending.iter().any(|term| s.contains(term));
+            if open(&rule) && open(&words(text))
+                && !ids.iter().any(|&id| p.evidence["guide"]["check_policy"][0] == id)
+            {
+                return Err(Rejection::MissingRefs);
             }
         }
         // A boolean identity by itself cannot explain what a flag means.
@@ -588,10 +585,77 @@ pub(super) fn check_claims(p: &ProviderPrompt, rule: &str, fix: &str, check: &st
     Ok(())
 }
 
+// Comparisons of a name or of nothing with a literal. A literal on the left
+// is one case written out, not the limit. Skip arrows.
+fn limits(text: &str) -> Vec<(&'static str, f64)> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    let mut before = String::new();
+    while let Some(i) = rest.find(['<', '>', '≤', '≥']) {
+        before.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let (op, size) = [("<=", "<="), (">=", ">="), ("≤", "<="), ("≥", ">="), ("<", "<"), (">", ">")]
+            .into_iter().find_map(|(sign, op)| tail.starts_with(sign).then_some((op, sign.len())))
+            .unwrap_or(("<", 1));
+        let after = &tail[size..];
+        let digits: String = after.trim_start().chars()
+            .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '-')).collect();
+        let value = digits.trim_end_matches(['.', ',']).replace(',', ".").parse::<f64>();
+        let instance = before.trim_end().ends_with(|c: char| c.is_ascii_digit());
+        if let (Ok(value), false, false) = (value, instance, before.ends_with(['-', '='])) {
+            if !found.contains(&(op, value)) {
+                found.push((op, value));
+            }
+        }
+        before.push_str(&tail[..size]);
+        rest = after;
+    }
+    found
+}
+
+// The answer states one limit and then a required value for each case. Those
+// values must follow that limit or its opposite. Neither comes from the note
+// here, so this only finds an answer that contradicts itself.
+fn contradicts_own_limit(p: &ProviderPrompt, answer: &str) -> bool {
+    let Some(source) = entry(p) else { return false };
+    let Some((name, params, expr)) = super::arithmetic::function(source) else { return false };
+    if params.len() != 1 {
+        return false;
+    }
+    let current = limits(expr);
+    let mut stated = limits(answer);
+    stated.retain(|limit| !current.contains(limit));
+    let [(op, bound)] = stated.as_slice() else { return false };
+    let call = format!("{name}(");
+    let mut rows = Vec::new();
+    for line in answer.lines() {
+        let line = line.replace(['`', '*'], "");
+        let Some((_, tail)) = line.split_once(&call) else { continue };
+        let Some((input, tail)) = tail.split_once(')') else { continue };
+        let Ok(input) = input.trim().parse::<f64>() else { continue };
+        let tail = words(tail);
+        let tokens = tail.split_whitespace().skip_while(|word| !matches!(*word,
+            "exigido" | "exigida" | "esperado" | "requerido" | "required" | "expected"));
+        let Some(required) = tokens.skip(1).take(3)
+            .find_map(|word| word.parse::<bool>().ok()) else { continue };
+        let inside = match *op {
+            "<" => input < *bound,
+            "<=" => input <= *bound,
+            ">" => input > *bound,
+            _ => input >= *bound,
+        };
+        rows.push(inside == required);
+    }
+    rows.contains(&true) && rows.contains(&false)
+}
+
 pub(super) fn check_test_plan(p: &ProviderPrompt, answer: &str, ids: &[usize]) -> Result<(), Rejection> {
     let prose_only = matches!(p.flash_mode, Some(super::Mode::Discussion(topic)) if !topic.code_requested);
     if (prose_only || super::flash_code::test_plan(p)) && super::fields::contains_patch(answer) {
         return Err(Rejection::Constraint);
+    }
+    if super::flash_code::test_plan(p) && contradicts_own_limit(p, answer) {
+        return Err(Rejection::Calculation);
     }
     if !percentage_plan(p) {
         return Ok(());

@@ -4,7 +4,7 @@
 
 **[WhisperDev](https://whisperdev.es/#whisperbuddy)** builds this open-source meeting and interview assistant for Apple Silicon Macs. Transcribe the microphone and system audio separately in English and Spanish. Ask a question during a call and open the citation to check what was agreed, review a PDF page or read the original line of code.
 
-[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.69](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.69) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
+[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.76](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.76) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
 
 ![A sample meeting with the live transcript alongside an answer citing the agreed 30 days and a pending proposal for 90](docs/media/whisperbuddy-live.webp)
 
@@ -18,13 +18,13 @@
 
 Transcription runs on your Mac. For AI answers, choose a local model through Ollama or configure Gemini with your own key. You control which sources may send excerpts to Gemini. Gemini Live requires separate permission for audio. [Data and permissions](docs/whisperbuddy.en.md#answer-providers-and-permissions) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
 
-## What's new in 0.1.69
+## What's new in 0.1.76
 
-“What does this function charge today, and what would change if we followed the pricing note?” Brief and Standard now use the same evidence and checks. You can compare the current calculation with the proposed change and open the cited lines for each source.
+When you create a meeting, you choose which profile PDFs and sources to use. Meetings with one session or several share the same layout in the library, the header stays in place between screens, and selectors match the rest of the app.
 
-WhisperBuddy checks supported examples with decimals, percentages and multiple arguments without running your code. For architecture and requirements questions, it can explain the options in plain language.
+This version also improves answers about code and notes, and retries when Gemini is unavailable.
 
-[Technical report](docs/validacion-mac-0.1.69.en.md) · [PDF search](docs/validacion-mac-0.1.52.en.md) · [Changelog](CHANGELOG.md)
+[Technical report](docs/validacion-mac-0.1.76.en.md) · [PDF search](docs/validacion-mac-0.1.52.en.md) · [Changelog](CHANGELOG.md)
 
 ## Updating WhisperBuddy
 

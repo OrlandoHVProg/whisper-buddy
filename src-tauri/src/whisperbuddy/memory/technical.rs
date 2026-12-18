@@ -103,7 +103,7 @@ pub(in crate::whisperbuddy) fn edit_command(verb: &str) -> bool {
 
 mod selection;
 pub(in crate::whisperbuddy) use selection::{evidence_scope, EvidenceScope};
-pub(in crate::whisperbuddy) use selection::{select_technical_sources, NoteScope};
+pub(in crate::whisperbuddy) use selection::select_technical_sources;
 
 type Excerpt<'a> = (usize, &'a Source, &'a LocalCitation);
 
@@ -229,6 +229,16 @@ pub(in crate::whisperbuddy) fn technical_context(
                 .split(|ch: char| !ch.is_alphanumeric() && !matches!(ch, '_' | '$'))
                 .any(|token| token == name)
     };
+    // The helper can be the strongest match while the question also names the
+    // function that calls it. Keep that caller as an entry point of its own.
+    for &[from, to] in &links {
+        if to == lead.0 && !reachable.contains(&from) && code.iter().any(|&entry| {
+            entry.0 == from && entry.2.heading.as_deref().is_some_and(named)
+                && subject.unambiguous_name(entry)
+        }) {
+            reachable.push(from);
+        }
+    }
     let mut matched = Vec::new();
     for &entry @ (number, _, file) in &code {
         let heading = file.heading.as_deref();

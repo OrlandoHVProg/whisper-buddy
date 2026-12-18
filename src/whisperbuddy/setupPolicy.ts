@@ -18,8 +18,9 @@ export interface SessionDraft {
   pdfPaths: string[];
   geminiPdfPaths?: string[];
   geminiDocumentIds?: string[];
-  excludedDocumentIds?: string[];
-  excludedSourceIds?: string[];
+  // Profile files are offered, never added on their own. Only the ones chosen here reach the session.
+  includedDocumentIds?: string[];
+  includedSourceIds?: string[];
   localSources: DraftLocalSource[];
   reuse?: {
     meetingId: string;
@@ -43,7 +44,7 @@ export function selectDraftProfile(draft: SessionDraft, profile: Profile): Sessi
   // A new destination must not inherit the previous profile's grants or publish a draft source to it.
   return {
     ...draft, profile, audioConsent: false,
-    geminiPdfPaths: [], geminiDocumentIds: [], excludedDocumentIds: [], excludedSourceIds: [],
+    geminiPdfPaths: [], geminiDocumentIds: [], includedDocumentIds: [], includedSourceIds: [],
     localSources: draft.localSources.map(source => ({
       ...source, scope: "meeting", allowGemini: false, previouslyAllowedGemini: false,
     })),
@@ -107,7 +108,7 @@ export interface DraftDocument {
 
 export function draftDocuments(draft: SessionDraft, inherited: readonly Document[]): DraftDocument[] {
   const document = ({ id, name }: Document, kind: "profile" | "copy"): DraftDocument => {
-    const included = kind === "copy" || !draft.excludedDocumentIds?.includes(id);
+    const included = kind === "copy" || !!draft.includedDocumentIds?.includes(id);
     // Never use allowGemini from the previous meeting. Consent belongs to the new meeting.
     return { kind, key: id, name, included, allowed: included && !!draft.geminiDocumentIds?.includes(id) };
   };
@@ -121,6 +122,11 @@ export function draftDocuments(draft: SessionDraft, inherited: readonly Document
   ];
 }
 
+/** The backend stores what a session leaves out of its profile. */
+export function leftOut(profileFiles: readonly { id: string }[], included: readonly string[] = []) {
+  return profileFiles.filter(({ id }) => !included.includes(id)).map(({ id }) => id);
+}
+
 export function withSelection(values: readonly string[] = [], id: string, selected: boolean) {
   if (selected) return values.includes(id) ? [...values] : [...values, id];
   return values.filter(value => value !== id);
@@ -132,7 +138,7 @@ export function toggleDraftDocument(draft: SessionDraft, doc: DraftDocument, fie
   const allowed = field === "allow" && checked && doc.included;
   const next = { ...draft, [consent]: withSelection(draft[consent], key, allowed) };
   if (field === "include") {
-    if (kind === "profile") next.excludedDocumentIds = withSelection(draft.excludedDocumentIds, key, !checked);
+    if (kind === "profile") next.includedDocumentIds = withSelection(draft.includedDocumentIds, key, checked);
     if (kind === "file") next.pdfPaths = withSelection(draft.pdfPaths, key, checked);
     if (kind === "copy" && draft.reuse && !checked) {
       next.reuse = { ...draft.reuse, documents: draft.reuse.documents.filter(item => item.id !== key) };

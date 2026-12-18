@@ -75,7 +75,7 @@ pub(super) fn instruct(p: &mut ProviderPrompt, displays_trace: bool, goals: &fla
                     " citing Git. "
                 }
             }
-            Field::Rule => "documented requirement [cite M] if any. Preserve exact bounds. ",
+            Field::Rule => "if a note applies, what it requires in full with its exact bounds [cite M]. ",
             Field::Fix => "exact replacement implementing the requirement. Keep unrelated behavior. ",
             Field::Check => "pair each `input` → `new result` after the fix, in order. Include unchanged results. ",
             Field::Measure => "time filter, population, complete calculation in target units, empty case. ",
@@ -84,11 +84,16 @@ pub(super) fn instruct(p: &mut ProviderPrompt, displays_trace: bool, goals: &fla
         format.push_str(directive);
     }
     format.push_str(if layout.contains(&Field::Rule) {
-        "Git facts and citations in NOW. Notes only in RULE. No citations elsewhere. "
+        "Git facts and citations in NOW. Never cite a note in NOW. Notes only in RULE. No citations elsewhere. "
     } else {
         "Cite Git only in NOW. "
     });
     p.instructions.push_str(&format);
+    // The keys and their directives are in English. Restate the language
+    // after them, or short fields tend to follow the directives instead.
+    if language(p) == Some(whatlang::Lang::Spa) {
+        p.instructions.push_str("Redacta en español las explicaciones de cada campo. ");
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,6 +283,105 @@ fn implementation_clause<'a>(p: &ProviderPrompt, body: &'a str, rule: &str, sour
         return None;
     }
     Some(fact)
+}
+
+// A clause may restate the selected rule to explain why a result is wrong.
+// It needs an explicit cue and every other word must come from that note,
+// so it cannot introduce an amount, a result or an unrelated claim.
+fn restates_rule(clause: &str, note: &str) -> bool {
+    const CUES: &[&str] = &[
+        "ignoring", "ignores", "ignored", "omits", "omitting", "lacks", "lacking", "missing",
+        "violates", "violating", "contradicts", "contradicting", "breaks", "requires", "required",
+        "requirement", "requirements", "rule", "policy", "decision", "documented", "must",
+        "ignora", "ignorando", "omite", "omitiendo", "falta", "incumple", "incumpliendo",
+        "contradice", "exige", "requiere", "requisito", "regla", "norma", "politica",
+        "documentado", "documentada", "debe", "requerido", "requerida", "exigido", "exigida",
+        "without", "sin",
+    ];
+    const LINKS: &[&str] = &[
+        "the", "a", "an", "of", "to", "for", "in", "on", "and", "by", "per", "with", "which", "that",
+        "this", "it", "is", "are", "be", "el", "la", "los", "las", "un", "una", "de", "del", "al",
+        "en", "y", "por", "con", "que", "lo", "se", "es", "son", "segun", "decisions",
+        // What the code does not do with the amount the note names.
+        "add", "adding", "include", "including", "apply", "applying",
+        "sumar", "anadir", "incluir", "aplicar", "contar",
+    ];
+    // "una sola vez" and "única" state the same thing.
+    const ONCE: &[&str] = &["single", "unica", "unico"];
+    if clause.contains(['`', '→', '=', '*', '<', '>', '+', '/']) || clause.contains("->") {
+        return false;
+    }
+    let note = flash_code::words(note);
+    let known: Vec<_> = note.split(' ').collect();
+    // A bare "once" is also the number eleven in Spanish.
+    let once = ["una sola vez", "una vez", "once per", "only once", "just once", "one time"].iter()
+        .any(|phrase| format!(" {note} ").contains(&format!(" {phrase} ")));
+    let matches = |word: &str| (once && ONCE.contains(&word)) || known.iter().any(|k| *k == word || {
+        // Allow an inflection ("mean", "means"), not a different word.
+        let (short, long) = if k.len() < word.len() { (*k, word) } else { (word, *k) };
+        short.len() >= 4 && long.len() - short.len() <= 2 && long.starts_with(short)
+    });
+    let clause = flash_code::words(clause);
+    let (mut cue, mut shared) = (false, 0);
+    for word in clause.split(' ').filter(|w| !w.is_empty()) {
+        if CUES.contains(&word) {
+            cue = true;
+        } else if LINKS.contains(&word) {
+        } else if matches(word) {
+            shared += 1;
+        } else {
+            return false;
+        }
+    }
+    cue && shared >= 2
+}
+
+// Separate what the code establishes from a restatement of the rule that
+// RULE already cites. Returns the text to check as implementation and the
+// text to show. A result or a piece of code never rests on the note.
+fn separate_policy(p: &ProviderPrompt, body: &str, rule: &str, sources: &[Value]) -> Option<(String, String)> {
+    let ids = citation_indices(rule, sources.len());
+    let [policy] = ids.as_slice() else { return None };
+    let note = sources.get(policy.checked_sub(1)?)?;
+    if note["kind"] != "obsidian" || body.contains("```") || body.contains("~~~")
+        || p.evidence["guide"]["check_policy"].as_array()?.as_slice() != [*policy]
+    {
+        return None;
+    }
+    let (mut claim, mut shown) = (String::new(), String::new());
+    let mut rest = body;
+    let mut changed = false;
+    while let Some((text, tail)) = rest.split_once("[cite ") {
+        let (group, after) = tail.split_once(']')?;
+        let cited = group.split(',').map(|n| n.trim().parse::<usize>().ok()).collect::<Option<Vec<_>>>()?;
+        if text.matches('`').count() % 2 != 0 {
+            return None;
+        }
+        if cited == [*policy] {
+            if !restates_rule(text, note["text"].as_str()?) {
+                return None;
+            }
+            shown.push_str(&format!("{text}[cite {group}]"));
+            changed = true;
+        } else if cited.contains(policy) {
+            if text.contains(['`', '→']) || text.contains("->") || text.contains(|c: char| c.is_ascii_digit()) {
+                return None;
+            }
+            let code = cited.iter().filter(|n| *n != policy).map(usize::to_string).collect::<Vec<_>>().join(", ");
+            let kept = format!("{text}[cite {code}]");
+            claim.push_str(&kept);
+            shown.push_str(&kept);
+            changed = true;
+        } else {
+            let kept = format!("{text}[cite {group}]");
+            claim.push_str(&kept);
+            shown.push_str(&kept);
+        }
+        rest = after;
+    }
+    claim.push_str(rest);
+    shown.push_str(rest);
+    changed.then_some((claim, shown))
 }
 
 fn check_fact(
@@ -649,6 +753,13 @@ fn original_rule(p: &ProviderPrompt, body: &str, ids: &[usize]) -> Option<String
         return None;
     }
     let rule = super::arithmetic::quoted_rule(note)?;
+    // A label copied from the format says nothing about the rule.
+    let label = body.replace(&format!("[cite {id}]"), " ");
+    if flash_code::words(&label).split(' ').all(|w| matches!(w, "" | "documented" | "requirement"
+        | "rule" | "note" | "if" | "any" | "the" | "requisito" | "documentado" | "regla" | "nota"))
+    {
+        return Some(format!("«{rule}» [cite {id}]"));
+    }
     let target = language(p)?;
     let prose = body.split('`').step_by(2).collect::<Vec<_>>().join(" ");
     (prose.split_whitespace().count() >= 10 && flash_code::answer_language(&prose)? != target
@@ -668,6 +779,26 @@ fn verified_current(
     let ids = citation_indices(&facts, sources.len());
     let fix = without_echo(get(Field::Fix)?, &ids, sources);
     super::arithmetic::corrected_trace(entry(p)?, current, &fix, get(Field::Check)?)
+}
+
+// The results of the caller are known here. If the model states others but
+// its change and every new result check out, show the local trace instead.
+fn verified_helper_current(p: &ProviderPrompt, source: &Value, fields: &[(Field, String)], es: bool) -> Option<String> {
+    if p.evidence.get("prior_exchange").is_some() {
+        return None;
+    }
+    let sources = p.evidence["sources"].as_array()?;
+    let get = |field| fields.iter().find(|(k, _)| *k == field).map(|(_, v)| v.trim());
+    let current = get(Field::Now)?;
+    let ids = citation_indices(current, sources.len());
+    if !ids.iter().any(|id| source["cite"] == *id) || ids.iter().any(|&id| sources[id - 1]["kind"] != "git") {
+        return None;
+    }
+    let facts = [current, get(Field::Rule).unwrap_or_default()].join("\n");
+    let fix = without_echo(get(Field::Fix)?, &citation_indices(&facts, sources.len()), sources);
+    let check = get(Field::Check)?;
+    let changed = super::arithmetic::helper_change(&p.evidence, source, dependency(p, source)?, &fix, Some(check))?;
+    (super::arithmetic::check_list(&changed, check, None) == Some(true)).then(|| local_trace(p, es, "")).flatten()
 }
 
 pub(super) fn render(
@@ -816,14 +947,23 @@ pub(super) fn render(
         {
             return Err(Rejection::Empty);
         }
-        let claim = if field == Field::Now {
-            fields.iter().find(|(k, _)| *k == Field::Rule)
-                .and_then(|(_, rule)| implementation_clause(p, body, rule, sources))
-                .unwrap_or(body)
-        } else {
-            body
+        let rule = fields.iter().find(|(k, _)| *k == Field::Rule).filter(|_| field == Field::Now)
+            .map(|(_, rule)| rule.as_str());
+        let separated = rule.and_then(|rule| separate_policy(p, body, rule, sources));
+        let (claim, body) = match &separated {
+            Some((claim, shown)) => (claim.trim(), shown.as_str()),
+            None => (rule.and_then(|rule| implementation_clause(p, body, rule, sources)).unwrap_or(body), body),
         };
-        check_fact(p, field, claim, sources, &rule_ids)?;
+        if let Err(reason) = check_fact(p, field, claim, sources, &rule_ids) {
+            if reason != Rejection::Calculation || !complete || field != Field::Now || !goals.change || goals.measure {
+                return Err(reason);
+            }
+            let trace = verified_helper_current(p, source, &fields, es).ok_or(reason)?;
+            fact_ids = citation_indices(claim, sources.len());
+            computed = true;
+            output.push(trace);
+            continue;
+        }
         if field == Field::Now {
             fact_ids = citation_indices(claim, sources.len());
         } else if field == Field::Rule {
@@ -862,6 +1002,11 @@ pub(super) fn render(
                 if !complete || field != Field::Now || !goals.change || goals.measure {
                     return Err(Rejection::Calculation);
                 }
+                if let Some(trace) = verified_helper_current(p, source, &fields, es) {
+                    computed = true;
+                    output.push(trace);
+                    continue;
+                }
                 let trace = verified_current(p, &fields, body).ok_or(Rejection::Calculation)?;
                 let label = if es { "Cálculo local del código actual" } else { "Local calculation of current code" };
                 computed = true;
@@ -874,6 +1019,7 @@ pub(super) fn render(
                         && rows.iter().all(|r| r["input"] == r["input_after"])
                         && source["array_cases"].as_array().is_some_and(|original| original.iter()
                             .any(|r| r["input"] != r["input_after"]))
+                        && !["unchanged", "intact"].iter().any(|w| body.contains(w))
                     {
                         let after = if es { "Con el cambio la entrada queda intacta." }
                             else { "The proposed change leaves the input unchanged." };
@@ -912,6 +1058,30 @@ mod tests {
     use super::super::compact;
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_clause_may_say_which_part_of_the_note_the_code_lacks() {
+        let es = "Cada caja pesa doce kilos. El palé suma veinte kilos, una sola vez por envío.";
+        let en = "Each box weighs twelve kilos. The pallet adds twenty kilos, once per shipment.";
+        for (clause, note) in [
+            (", sin sumar el palé único de veinte kilos requerido ", es),
+            (" sin incluir los veinte kilos del palé ", es),
+            (" without adding the single pallet of twenty kilos ", en),
+        ] {
+            assert!(restates_rule(clause, note), "{clause}");
+        }
+        for (clause, note) in [
+            // Another amount, an unrelated claim, a result, or no omission.
+            (" sin sumar el palé único de treinta kilos ", es),
+            (" sin sumar el seguro del palé ", es),
+            (" sin sumar los 20 kilos del palé: 32 ", es),
+            (" el palé de veinte kilos por envío ", es),
+            // "Once" is eleven here and nothing says it happens one time.
+            (" sin sumar la caja única de once kilos ", "Cada caja pesa once kilos."),
+        ] {
+            assert!(!restates_rule(clause, note), "{clause}");
+        }
+    }
 
     #[test]
     fn localized_keys_work_inline_and_leave_code_intact() {
@@ -1142,7 +1312,7 @@ mod tests {
         assert!(p.instructions.contains("exact current expression [cite N]"));
         assert!(p.instructions.contains("FIX: exact replacement"));
         assert!(p.instructions.contains("Include unchanged results"));
-        assert!(p.instructions.contains("requirement [cite M]"));
+        assert!(p.instructions.contains("exact bounds [cite M]"));
         assert!(!p.instructions.contains("substitute inputs"));
         let raw = "NOW: `charge(2)` → `6` [cite 1]\nNOW: `charge(4)` → `12` [cite 1]\nRULE: Double [cite 2]\nFIX: `return 2*x;`\nCHECK: `charge(2)` → `4`\nCHECK: `charge(4)` → `8`";
         let show = |v: &str| compact::render(&p, v, Some("STOP"));
@@ -1453,5 +1623,122 @@ mod tests {
         assert!(show(&raw.replace("CHECK:", "")).is_err());
         assert!(show(&raw.replace("cite 2", "cite 9")).is_err());
         assert!(show(&raw.replace(" [cite 1]", "")).is_err());
+    }
+
+    fn two_sources(question: &str, code: &str, note: &str) -> ProviderPrompt {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":question,"guide":{"named_code":[1],"check_policy":[2]},
+            "sources":[{"kind":"git","cite":1,"text":code,"file":{"path":"src/unit.ts"}},
+            {"kind":"obsidian","cite":2,"text":note},
+            {"kind":"obsidian","cite":3,"text":"Draft: keep an empty delay for ten seconds."}]}),
+        };
+        compact::prepare(&mut p);
+        p
+    }
+
+    #[test]
+    fn the_selected_rule_can_explain_the_current_behavior_but_not_establish_it() {
+        let p = two_sources("What does pause return for 0 and for no value? Explain the cause and propose a fix.",
+            "function pause(ms?:number){return ms || 40;}",
+            "# pause\n\nWithout a value the wait is forty seconds. Zero means no wait and must be kept.");
+        let show = |now: &str| compact::render(&p, &format!(
+            "NOW: {now}\nRULE: Zero means no wait and must be kept [cite 2].\nFIX: `return ms ?? 40;`\nCHECK: `pause(0)` → `0`, `pause(undefined)` → `40`"), Some("STOP"));
+        for now in [
+            "`pause(0)` → `40` [cite 1] since OR treats `0` as falsy [cite 1], ignoring the documented zero wait requirement [cite 2].",
+            "`pause(0)` gives `40` [cite 1] since OR treats zero as falsy [cite 1]. Decision policy requires zero to mean no wait and be kept [cite 2].",
+        ] {
+            assert!(show(now).unwrap().contains(" [cite 2]"), "{now}");
+        }
+        // A shared reference on a cause keeps only the implementation it describes.
+        let shared = show("`pause(undefined)` → `40` [cite 1] due to the default fallback [cite 1, 2].").unwrap();
+        assert!(shared.contains("default fallback [cite 1]."));
+        for bad in [
+            // Results, code, new amounts or unrelated claims never rest on the rule.
+            "`pause(0)` → `40` [cite 1, 2].",
+            "Copies ms [cite 1]. The rule requires `return ms ?? 40` [cite 2].",
+            "Copies ms [cite 1]. The rule requires a wait of ninety seconds [cite 2].",
+            "Copies ms [cite 1], which lacks concurrency control [cite 2].",
+            "Copies ms [cite 1]. The wait is kept [cite 2].",
+            "Copies ms [cite 1], ignoring the documented zero wait requirement [cite 3].",
+            "Copies ms, ignoring the documented zero wait requirement [cite 2].",
+            "Copies ms and divides by 1000 [cite 1, 2].",
+            "Copies ms [cite 1]. It returns nothing, ignoring the documented zero wait requirement [cite 2].",
+        ] {
+            assert!(show(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_empty_rule_label_is_replaced_by_the_selected_note() {
+        let p = two_sources("¿Qué devuelve pausa con 0? Corrige el fallo.",
+            "function pausa(ms?:number){return ms || 40;}",
+            "# pausa\n\nCero significa sin espera y debe conservarse.");
+        let show = |rule: &str| compact::render(&p, &format!(
+            "NOW: `0` pasa a `40` [cite 1].\nRULE: {rule}\nFIX: `return ms ?? 40;`\nCHECK: `pausa(0)` → `0`"), Some("STOP")).unwrap();
+        for empty in ["requirement [cite 2].", "documented requirement [cite 2] if any.", "requisito documentado [cite 2]"] {
+            assert!(show(empty).contains("«Cero significa sin espera y debe conservarse.» [cite 2]"), "{empty}");
+        }
+        assert!(show("Conservar cero [cite 2].").contains("Conservar cero [cite 2]"));
+    }
+
+    #[test]
+    fn spanish_fields_are_explained_in_spanish_and_rules_are_spelled_out() {
+        let code = "function pausa(ms?:number){return ms || 40;}";
+        let es = two_sources("¿Qué devuelve pausa con 0? Corrige el fallo.", code, "Cero se conserva.");
+        assert!(es.instructions.trim_end().ends_with("Redacta en español las explicaciones de cada campo."));
+        let en = two_sources("What does pausa return for 0? Fix the bug.", code, "Zero is kept.");
+        assert!(!en.instructions.contains("Redacta"));
+        for p in [es, en] {
+            assert!(p.instructions.contains("RULE: if a note applies, what it requires in full"));
+            assert!(p.instructions.contains("Never cite a note in NOW."));
+        }
+    }
+
+    fn both_ends(question: &str) -> ProviderPrompt {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Design), lookup: None, instructions: String::new(),
+            evidence: json!({"question":question,"guide":{"named_code":[1,2],"check_calls":[[2,1]],"check_policy":[3]},
+            "sources":[{"kind":"git","cite":1,"text":"function crateCount(jars:number){return Math.ceil(jars/8);}","file":{"path":"a.ts"}},
+            {"kind":"git","cite":2,"text":"function packMinutes(jars:number){return crateCount(jars) * 5;}","file":{"path":"b.ts"}},
+            {"kind":"obsidian","cite":3,"text":"Each crate takes five minutes. Setup adds two minutes once."}]}),
+        };
+        compact::prepare(&mut p);
+        p
+    }
+
+    #[test]
+    fn a_change_limited_to_the_caller_uses_its_keyed_answer_and_local_trace() {
+        for q in ["What does crateCount return and what does packMinutes give for 9 and 21 jars? Fix only the caller.",
+                  "¿Qué calcula crateCount y qué da packMinutes para 9 y 21 botes? Cambia solo la función que llama.",
+                  "What do crateCount and packMinutes give for 9 and 21? Fix packMinutes without changing crateCount."] {
+            let p = both_ends(q);
+            assert!(p.evidence["guide"]["current_calls"].is_null(), "{q}");
+            assert_eq!(entry(&p).unwrap()["cite"], 2);
+            assert!(p.instructions.contains("NOW:") && p.instructions.contains("Client shows checked values"));
+        }
+        for q in ["What do crateCount and packMinutes give for 9 and 21? Fix only crateCount.",
+                  "What do crateCount and packMinutes give for 9 and 21? Fix crateCount without changing packMinutes.",
+                  "What do crateCount and packMinutes give for 9 and 21? How would you fix it?"] {
+            assert!(both_ends(q).evidence["guide"]["current_calls"].is_array(), "{q}");
+        }
+    }
+
+    #[test]
+    fn wrong_current_values_give_way_to_the_local_trace_only_when_the_change_checks_out() {
+        let p = both_ends("What does crateCount return and what does packMinutes give for 9 and 21 jars? Fix only the caller.");
+        let raw = "NOW: `crateCount(9)` → `2` (cause: `crateCount(9)` [cite 1]); `packMinutes(9)` → `25` (cause: `packMinutes(9)` [cite 2]); `crateCount(21)` → `3` [cite 1]; `packMinutes(21)` → `40` [cite 2].\nRULE: Each crate takes five minutes and setup adds two once [cite 3].\nFIX: `function packMinutes(jars:number){return crateCount(jars) * 5 + 2;}`\nCHECK: `packMinutes(9)` → `12`; `packMinutes(21)` → `17`.";
+        let show = |s: &str| compact::render(&p, s, Some("STOP"));
+        let text = show(raw).unwrap();
+        assert!(!text.contains("25") && !text.contains("40"), "{text}");
+        assert!(text.contains("`packMinutes(9)` → `crateCount(9)` = `2` → `packMinutes(9)` = `10`"), "{text}");
+        assert!(text.contains("[cite 2, 1]") && text.contains("[cite 3]"));
+        // Correct values stay in the model's own words.
+        assert!(show(&raw.replace("`25`", "`10`").replace("`40`", "`15`")).unwrap().contains("cause"));
+        for bad in [raw.replace("→ `12`", "→ `13`"), raw.replace("* 5 + 2", "* 5 + 3"),
+            raw.replace("CHECK: `packMinutes(9)` → `12`; `packMinutes(21)` → `17`.", "CHECK: both rise by two."),
+            raw.replace("[cite 2]", "[cite 3]")] {
+            assert!(show(&bad).is_err(), "{bad}");
+        }
     }
 }
