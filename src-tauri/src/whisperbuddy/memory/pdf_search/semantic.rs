@@ -126,23 +126,15 @@ fn spans(text: &str, page: usize) -> Vec<Span<'_>> {
     parts
 }
 
-pub(super) fn rank(
-    cache: &mut encoder::QueryVectors,
-    query: &str,
-    pages: &[&str],
-    names: &[String],
-    topic: &str,
-    groups: &[Option<&str>],
-) -> Vec<Match> {
-    let mut result = vec![Match::default(); pages.len()];
-    let mut all: Vec<_> = pages.iter().enumerate().map(|(i, p)| spans(p, i)).collect();
-    // Round-robin allocation keeps one long file from consuming the budget.
-    // Sample the whole page when there is not room for every span.
+// Round-robin allocation keeps one long file from consuming the budget.
+// Sample the whole page when there is not room for every span.
+fn sample<'a>(pages: &[&'a str]) -> Vec<Span<'a>> {
     let mut batch = Vec::new();
-    for (i, p) in all.iter_mut().enumerate() {
+    for (i, page) in pages.iter().enumerate() {
+        let mut p = spans(page, i);
         let available = MAX_SPANS / pages.len() + usize::from(i < MAX_SPANS % pages.len());
         if p.len() <= available {
-            batch.append(p);
+            batch.append(&mut p);
         } else {
             for j in 0..available {
                 let idx = j * (p.len() - 1) / (available - 1).max(1);
@@ -154,6 +146,36 @@ pub(super) fn rank(
             }
         }
     }
+    batch
+}
+
+/// The closest span of each page and its similarity, closest page first.
+pub(super) fn nearest(query: &str, pages: &[&str]) -> Option<Vec<(usize, usize, f32)>> {
+    let batch = sample(pages);
+    let snippets: Vec<_> = batch.iter().map(|span| span.text).collect();
+    let scores = encoder::scores(&[query], &snippets)?;
+    let mut best: Vec<(usize, usize, f32)> = Vec::new();
+    for (span, row) in batch.iter().zip(scores) {
+        match best.iter_mut().find(|(page, ..)| *page == span.page) {
+            Some(hit) if hit.2 >= row[0] => {}
+            Some(hit) => *hit = (span.page, span.center, row[0]),
+            None => best.push((span.page, span.center, row[0])),
+        }
+    }
+    best.sort_by(|a, b| b.2.total_cmp(&a.2));
+    Some(best)
+}
+
+pub(super) fn rank(
+    cache: &mut encoder::QueryVectors,
+    query: &str,
+    pages: &[&str],
+    names: &[String],
+    topic: &str,
+    groups: &[Option<&str>],
+) -> Vec<Match> {
+    let mut result = vec![Match::default(); pages.len()];
+    let batch = sample(pages);
     let raw = fold(query);
     let mut clean = raw.clone();
     for name in names {

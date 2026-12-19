@@ -136,6 +136,15 @@ fn implementation(ranked: &[Ranked<'_>]) -> usize {
         .map_or(n, |(i, _, _)| i)
 }
 
+/// Word beginnings join singular and plural or verb forms in both languages.
+fn subject_words(text: &str) -> std::collections::HashSet<String> {
+    fold(text)
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|word| word.chars().count() >= 4 && !crate::whisperbuddy::memory::STOP_WORDS.contains(word))
+        .map(|word| word.chars().take(5).collect())
+        .collect()
+}
+
 pub(super) struct Subject {
     topic: Option<FocusTopic>,
     question: String,
@@ -341,6 +350,18 @@ impl Subject {
         if (!named && lead.strength < 4) || lead.item.2.source_id != file.source_id {
             return false;
         }
+        // Cases, fixtures and variants extend the name of what they are about:
+        // depositCases.ts next to deposit.ts, or a table called parseRowCases.
+        let extends = |name: &str, base: &str| base.chars().count() >= 5 && fold(name).starts_with(&fold(base));
+        let symbol = lead.item.2.heading.as_deref().unwrap_or_default();
+        // Two files called index.ts share a role, not a subject.
+        let variant = !stem(file).eq_ignore_ascii_case(stem(lead.item.2)) && extends(stem(file), stem(lead.item.2));
+        if variant || extends(stem(file), symbol)
+            || ranked.iter().any(|r| same_file(file, r.item.2)
+                && extends(r.item.2.heading.as_deref().unwrap_or_default(), symbol))
+        {
+            return false;
+        }
         let mut has_body = false;
         for r in ranked {
             let (n, source, meta) = r.item;
@@ -353,6 +374,12 @@ impl Subject {
                 || (!named && r.strength >= 2)
                 || token(&self.question, &fold(name))
                 || links.iter().any(|pair| pair.contains(&n))
+                || local_context::declarations(&meta.path, &source.text).iter().any(|name| {
+                    ranked.iter().any(|other| {
+                        let (_, other, peer) = other.item;
+                        peer.source_id == file.source_id && peer.path != file.path && token(&other.text, name)
+                    })
+                })
                 || ranked.iter().any(|candidate| {
                     let (_, other, peer) = candidate.item;
                     peer.source_id == file.source_id
@@ -491,11 +518,26 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
                     || subject.related(entry, item))
         })
     };
-    let focused = named
-        && !exclude_notes
-        && local
+    let governing: Vec<_> = if named && !exclude_notes {
+        local
             .iter()
-            .any(|&item| item.1.kind == SourceKind::Obsidian && linked_note(item));
+            .filter(|&&item| item.1.kind == SourceKind::Obsidian && linked_note(item))
+            .map(|&(_, note, file)| (file, subject_words(&note.text)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let focused = !governing.is_empty();
+    // Teams file an exception, a draft or a replaced rule next to the rule
+    // itself. Those notes discuss the same matter but seldom name the code.
+    let filed_together = |file: &LocalCitation, note: &Source| {
+        governing.iter().any(|(rule, _)| same_file(rule, file)) || file.path.parent().is_some_and(|folder| {
+            !folder.as_os_str().is_empty() && governing.iter().any(|(rule, words)| {
+                rule.source_id == file.source_id && rule.path.parent() == Some(folder)
+                    && subject_words(&note.text).intersection(words).count() >= 3
+            })
+        })
+    };
     let bilingual = std::cell::OnceCell::new();
     let vocabulary = || bilingual.get_or_init(|| local_context::EvidenceQuery::new(question));
     let translated = |note: &Source| {
@@ -529,6 +571,7 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
                 2
             } else if focused {
                 if !linked_note(item)
+                    && !filed_together(file, source)
                     && !mentions_file(&subject.question, file)
                     && !translated(source)
                     && !token(&subject.question, &fold(stem(file)))

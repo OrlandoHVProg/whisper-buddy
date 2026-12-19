@@ -821,3 +821,41 @@ fn comparing_sources_still_requires_evidence_of_the_requested_benefit() {
         "Compare the health insurance I had as a garden centre manager with what the job offers.";
     assert!(ask(&mut db, &m, task).is_empty());
 }
+
+#[test]
+fn a_small_set_of_documents_arrives_whole_and_only_with_consent() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let long = format!("{} The last line names the porter.", "Seedlings are watered before nine. ".repeat(60));
+    let shared = attach(&mut db, &m, "handbook.pdf", &[&long, "The kiosk closes late."], true);
+    attach(&mut db, &m, "private.pdf", &["Give the keys back at the private gate."], false);
+    let complete = |db: &mut Connection, cloud| {
+        let tx = db.transaction().unwrap();
+        memory::pdf_search::complete(&tx, &m, "¿Quién guarda las llaves?", cloud, Vec::new()).unwrap()
+    };
+    let pages = complete(&mut db, true);
+    assert_eq!(pages.iter().map(|s| s.page.unwrap()).collect::<Vec<_>>(), [1, 2]);
+    assert!(pages[0].text.ends_with("names the porter."));
+    assert_eq!(complete(&mut db, false).len(), 3);
+    set_consent(&db, &m.id, &shared.id, false).unwrap();
+    assert!(complete(&mut db, true).is_empty());
+}
+
+#[test]
+#[ignore = "requires staged E5 assets and ONNX Runtime"]
+fn a_large_set_keeps_the_search_results_and_adds_the_closest_pages() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let filler: Vec<_> = (0..30).map(|i| format!("Greenhouse rota {i}. Seedlings are watered before nine.")).collect();
+    let mut pages: Vec<_> = filler.iter().map(String::as_str).collect();
+    pages.push("Volunteers hand in their keys at the porter's desk.");
+    attach(&mut db, &m, "handbook.pdf", &pages, true);
+    let tx = db.transaction().unwrap();
+    let complete = |found| {
+        memory::pdf_search::complete(&tx, &m, "¿Dónde se devuelven las llaves al terminar el turno?", true, found).unwrap()
+    };
+    let first = complete(Vec::new());
+    assert_eq!(first.len(), 3);
+    assert!(first.iter().any(|s| s.text.contains("porter's desk")));
+    assert_eq!(complete(first[..1].to_vec()).len(), 3);
+}

@@ -41,9 +41,11 @@ A new citation may include up to three lines of plain prose comments immediately
 
 When several functions match, retrieval distinguishes initial values, guards, reads and state changes. For Rust it considers whether a method can mutate its receiver, whether it returns a value and whether an example illustrates the explanation. A direct callee in the same file can move up when its score is close to the leading results. Ranking uses authorized excerpts only.
 
-When a local declaration splits a branch, a `:body1` citation can include the rest of the function from the same file. Its end must be unambiguous and the excerpt must fit within 42 lines and 1,450 characters. Older citations retain their original ranges. The engineering prompt asks for current behavior, a change and a test with an observable result. For retries it asks the model to distinguish pending work from completed operations.
+When a local declaration splits a branch, a `:body1` citation can include the rest of the function from the same file. Its end must be unambiguous and the excerpt must fit within 42 lines and 1,450 characters. Older citations retain their original ranges. A `:file1` citation holds the whole file when it fits within 60 lines and 1,450 characters, and is verified again when opened. The engineering prompt asks for current behavior, a change and a test with an observable result. For retries it asks the model to distinguish pending work from completed operations.
 
 Gemini Flash receives numbered references as data and the question in a separate final part. Code questions ask for the relevant branches, boundaries and units. Engineering requests ask for observed behavior with citations, a proposed mechanism and a test. Local diagnostics record the answer mode, instruction size, requested thinking level, output limit and whether a previous exchange was included. These fields contain no questions, excerpts or local paths.
+
+Notes from the same file are kept, as are notes from the same folder that share at least three terms with the main note, even when they use another language. Files declaring what the chosen code uses are kept too, along with case tables named after it.
 
 ## Graphify and citation verification
 

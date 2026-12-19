@@ -2370,6 +2370,14 @@ pub(super) fn context_for_turn(app: &AppHandle, meeting_id: &str, segment_id: &s
     Ok((sources, query.unwrap_or_default()))
 }
 
+pub(super) fn interview_pages(
+    app: &AppHandle, record: &Meeting, query: &str, cloud: bool, found: Vec<Source>,
+) -> Result<Vec<Source>> {
+    let mut connection = connect(app)?;
+    let tx = connection.transaction().map_err(db_error)?;
+    pdf_search::complete(&tx, record, query, cloud, found)
+}
+
 pub(super) fn previous_context_for(
     app: &AppHandle,
     meeting_id: &str,
@@ -2495,22 +2503,24 @@ async fn local_hits(
         local_context::merge_verified_hits(query, notes, limit)
     };
     let issues = [notes_issue, code_issue];
-    if manual_request && !hits.is_empty() && issues.iter().all(Option::is_none)
-        && query.split_whitespace().take(4).count() == 4 && Instant::now() < deadline
-    {
-        let index = index.clone();
-        let meeting = scope.meeting_id.to_owned();
-        let question = query.to_owned();
-        let original = hits.clone();
-        let search = tokio::task::spawn_blocking(move || {
-            let scope = SearchScope { meeting_id: &meeting, profile, project: None };
-            index.supplement(scope, &question, cloud, original, deadline)
-        });
-        if let Ok(Ok(Ok(Some(enriched)))) = tokio::time::timeout_at(deadline.into(), search).await {
-            return (enriched, issues);
-        }
+    // The search screen lists more passages and shows each one as it was found.
+    if !(5..=8).contains(&limit) || hits.is_empty() || Instant::now() >= deadline {
+        return (hits, issues);
     }
-    (hits, issues)
+    let supplement = manual_request && issues.iter().all(Option::is_none)
+        && query.split_whitespace().take(4).count() == 4;
+    let index = index.clone();
+    let meeting = scope.meeting_id.to_owned();
+    let question = query.to_owned();
+    let original = hits.clone();
+    let search = tokio::task::spawn_blocking(move || {
+        let scope = SearchScope { meeting_id: &meeting, profile, project: None };
+        index.complete(scope, &question, cloud, original, supplement, deadline)
+    });
+    match tokio::time::timeout_at(deadline.into(), search).await {
+        Ok(Ok(completed)) => (completed, issues),
+        _ => (hits, issues),
+    }
 }
 
 /// Exercise the meeting workers without creating a meeting or sending data to a provider.

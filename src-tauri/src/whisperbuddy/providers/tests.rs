@@ -2945,6 +2945,36 @@ fn technical_answer_language_follows_the_question_across_mixed_materials() {
 }
 
 #[test]
+fn interview_pages_do_not_limit_questions_about_the_trade() {
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    let sources = [interview_page("page", "page.pdf", 1, "The plant serves two towns.")];
+    for automatic in [false, true] {
+        let ask = policy_test_ask(Provider::GeminiFlash, automatic);
+        let p = interview_pdf_prompt(&ask, "How would you explain a jar test?", &record, &sources).unwrap();
+        let general = p.instructions.find("answer it fully from your own knowledge").unwrap();
+        let personal = p.instructions.find("only the excerpts count").unwrap();
+        assert!(general < personal && personal < p.instructions.find("Claim personal actions").unwrap());
+        assert!(p.instructions.contains("about the candidate, the job or a project"));
+    }
+}
+
+#[test]
+fn interview_answers_name_the_language_of_the_question_across_mixed_documents() {
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    for (page, q, rule) in [
+        ("Coordinó un equipo de seis personas.", "Does my resume mention a team I coordinated?", "Answer in English."),
+        ("She coordinated a team of six.", "¿Qué dice mi CV sobre coordinar equipos?", "Responde en español."),
+    ] {
+        let sources = [interview_page("page", "page.pdf", 1, page)];
+        let p = interview_pdf_prompt(&ask, q, &record, &sources).unwrap();
+        assert!(p.instructions.ends_with(rule), "{q}");
+    }
+}
+
+#[test]
 fn estimating_an_effect_is_not_a_request_to_change_eligibility() {
     let ask = policy_test_ask(Provider::GeminiFlash, false);
     for q in ["How should we measure the impact of the campaign?", "¿Cómo estimarías los ingresos?"] {

@@ -2976,7 +2976,7 @@ export function parcelCost(grams: number) {
     let question = "How do extra grams affect parcelCost for a package weighing 61 grams?";
     assert!(requests_graph(question));
     let hits = memory::pilot_meeting_hits(&index, meeting("delegate"), question, true, 8).await;
-    assert!(hits.len() <= 5);
+    assert!(hits.len() <= 6);
     assert!(hits.iter().any(|h| h.text.contains("round(grams)")));
     assert!(hits.iter().all(|h| !h.text.contains("999")));
     let found = hits.iter().find(|h| h.path == helper).unwrap();
@@ -2988,6 +2988,60 @@ export function parcelCost(grams: number) {
     fs::write(&helper, "export function round() { return 100; }").unwrap();
     let hits = memory::pilot_meeting_hits(&index, meeting("delegate"), question, true, 8).await;
     assert!(hits.iter().all(|h| h.path != helper));
+}
+
+// Neither the limit, the shared store nor the draft repeats a word of the
+// question. They must arrive from a large repository too, where passages are
+// not all in memory, and only with the permission of their own source.
+#[tokio::test]
+async fn selected_code_arrives_whole_with_what_it_uses() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let entry = "import { claims, CEILING as TOP } from '../store/ledger.js';\n\
+        import type { Seat } from './seat';\n\n\
+        export async function reserveSeat(id: string, seat?: Seat) {\n  if (claims.size >= TOP) return false;\n\
+        \x20 claims.add(id);\n  return true;\n}";
+    fixture.write("shop/desk/reserve.ts", entry);
+    fixture.write("shop/desk/seat.ts", "export type Seat = { row: number };");
+    let padding = "// Kept for the yearly inventory of the building.\n".repeat(40);
+    let ledger = fixture.write("shop/store/ledger.ts",
+        &format!("{padding}export const CEILING = 40;\n{padding}export const claims = new Set<string>();\n{padding}"));
+    for i in 0..90 {
+        fixture.write(&format!("shop/filler/part{i}.ts"),
+            &format!("export function paint{i}() {{ return {i}; }}\nexport function sand{i}() {{ return {i}; }}"));
+    }
+    fixture.write("notes/desk/limits.md", "# Limits\nreserveSeat stops at forty claims.\n\n## Draft\nGroups may go above that.");
+    let scope = Scope::Meeting("desk".into());
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    let shop = add(&index, Kind::Git, root, scope.clone(), true);
+    add(&index, Kind::Obsidian, fixture.0.join("notes"), scope, true);
+    let question = "What does reserveSeat return when two people book at once?";
+    for limit in [5, 8] {
+        let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, limit).await;
+        assert!(hits.len() <= 8);
+        let whole = hits.iter().find(|h| h.text.contains("claims.add(id)")).unwrap();
+        assert_eq!(whole.text, entry);
+        assert!(whole.id.ends_with(FILE_CITATION));
+        assert_eq!(whole.heading.as_deref(), Some("reserveSeat"));
+        assert_eq!(hits.iter().filter(|h| h.path == whole.path).count(), 1);
+        for text in ["const CEILING = 40;", "const claims = new Set", "type Seat =", "stops at forty", "Groups may go"] {
+            assert!(hits.iter().any(|h| h.text.contains(text)), "{limit}: {text}");
+        }
+        for hit in &hits {
+            let resolved = index.resolve(meeting("desk"), &hit.id).unwrap();
+            assert!(!resolved.changed);
+            assert_eq!((&resolved.hit.text, resolved.hit.start_line), (&hit.text, hit.start_line));
+        }
+        assert!(memory::pilot_meeting_hits(&index, meeting("other"), question, true, limit).await.is_empty());
+    }
+    fs::write(&ledger, "export const CEILING = 99;").unwrap();
+    let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, 8).await;
+    assert!(hits.iter().all(|h| h.path != ledger));
+    index.configure(&shop.id, false).unwrap();
+    let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, 8).await;
+    assert!(hits.iter().all(|h| h.kind == Kind::Obsidian));
 }
 
 #[test]

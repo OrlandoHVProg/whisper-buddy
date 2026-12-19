@@ -218,7 +218,7 @@ fn rank(
 }
 
 impl Index {
-    pub(in crate::whisperbuddy) fn supplement(
+    pub(super) fn supplement(
         &self,
         scope: SearchScope<'_>,
         question: &str,

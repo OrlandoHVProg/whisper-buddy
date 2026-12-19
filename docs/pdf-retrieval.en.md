@@ -6,6 +6,8 @@
 
 [Changes and results for local 0.1.51](validacion-mac-0.1.51.en.md)
 
+The measurements on this page cover passage search. Small document sets are now sent whole. [How it works](ARCHITECTURE.en.md).
+
 ## Interview retrieval with `03e9566`
 
 Version 0.1.50 scored **118/140 (84.3%)** on seven unseen sets, with 62/70 complete comparisons and 56/70 correct abstentions. Separate direct controls scored 20/28. The first four sets scored 14, 18, 19 and 14 out of 20. The next three met the threshold in a full independent block with the **same executable**.

@@ -6,6 +6,8 @@
 
 [Cambios y mediciones de la 0.1.51 local](validacion-mac-0.1.51.md)
 
+Las mediciones de esta página corresponden a la búsqueda por pasajes. Los conjuntos pequeños de documentos se envían ahora enteros. [Cómo funciona](ARCHITECTURE.md).
+
 ## Recuperación en entrevistas con `03e9566`
 
 La 0.1.50 acertó **118/140 (84,3 %)** en siete tandas inéditas. Recuperó las dos partes de 62/70 comparaciones y se abstuvo correctamente en 56/70 ausencias. Los controles directos dieron 20/28. Las cuatro primeras tandas obtuvieron 14, 18, 19 y 14 sobre 20. Las tres siguientes superaron el criterio en un bloque independiente con el **mismo ejecutable**.

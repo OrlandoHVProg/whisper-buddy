@@ -76,12 +76,20 @@ fn benchmark_dataset(dir: PathBuf) {
             )
             .unwrap();
             let elapsed = start.elapsed().as_micros();
-            let pages:Vec<_>=sources.iter().filter(|s|s.kind==SourceKind::Pdf).map(|s|json!({
-                "name":s.document_name,"page":s.page,"text":s.text.chars().take(1600).collect::<String>()
-            })).collect();
+            let shown = |sources: &[memory::Source]| sources.iter().filter(|s|s.kind==SourceKind::Pdf).map(|s|json!({
+                "name":s.document_name,"page":s.page,"text":s.text
+            })).collect::<Vec<_>>();
+            let pages = shown(&sources);
+            let start = Instant::now();
+            let found = sources.iter().filter(|s| s.kind == SourceKind::Pdf).cloned().collect();
+            let complete = {
+                let tx = db.transaction().unwrap();
+                shown(&memory::pdf_search::complete(&tx, &interview, q, true, found).unwrap())
+            };
+            let complete_us = start.elapsed().as_micros();
             println!(
                 "WB_CASE {}",
-                json!({"id":case["id"],"focused":focused,"us":elapsed,"hits":pages})
+                json!({"id":case["id"],"focused":focused,"us":elapsed,"hits":pages,"complete":complete,"complete_us":complete_us})
             );
             if focused {
                 db.execute("DELETE FROM segments WHERE meeting_id=?1", [&interview.id])

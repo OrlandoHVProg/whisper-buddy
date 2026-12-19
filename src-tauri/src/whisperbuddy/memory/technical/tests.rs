@@ -487,6 +487,22 @@ fn strong_topic_match_keeps_helpers_and_constants_but_skips_unrelated_files() {
 }
 
 #[test]
+fn cases_named_after_the_code_and_imported_contracts_stay_available() {
+    let code = |id: &str, name: &str, text: &str| source(Kind::Git, id, &format!("src/{id}.ts"), name, text);
+    let mut list = vec![
+        code("refund", "refundFor", "export function refundFor(desk: Desk, days: number) { return desk.open && days < 3 ? 20 : 0; }"),
+        code("refundCases", "refundCases", "export function refundCases() { return [{ days: 1, expected: 20 }]; }"),
+        code("counter", "createDesk", "export interface Desk { open: boolean }\nexport function createDesk() { return { open: true }; }"),
+        code("lamps", "dimLamps", "export function dimLamps() { return 0; }"),
+        source(Kind::Git, "twin", "garden/refund.ts", "waterBeds", "export function waterBeds() { return 0; }"),
+    ];
+    select_technical_sources("Which cases does refundFor return a refund for after two days?", &mut list);
+    let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
+    assert!(ids.contains(&"refundCases") && ids.contains(&"counter"), "{ids:?}");
+    assert!(!ids.contains(&"lamps") && !ids.contains(&"twin"), "{ids:?}");
+}
+
+#[test]
 fn weak_question_keeps_alternate_implementations() {
     let mut list = vec![
         helper(),
@@ -687,6 +703,24 @@ fn a_named_caller_keeps_its_note_when_its_helper_leads() {
         assert!(ids.contains(&"costeRuta-note"), "{question}: {ids:?}");
         assert!(!ids.contains(&"pesoCaja-note"), "{question}: {ids:?}");
     }
+}
+
+// Neither the draft nor the replaced rule names the code. The shared folder
+// alone does not relate a note about something else.
+#[test]
+fn notes_filed_with_the_rule_about_the_same_matter_stay_available() {
+    let note = |id: &str, path: &str, text: &str| source(Kind::Obsidian, id, path, "Status", text);
+    let mut list = vec![
+        source(Kind::Git, "code", "src/lendKayak.ts", "lendKayak", "export function lendKayak(age: number) { return age >= 12; }"),
+        note("rule", "rental/ages.md", "lendKayak accepts renters from fourteen. Younger renters need a guardian."),
+        note("draft", "rental/summer.md", "Draft. Younger renters might go without a guardian in summer."),
+        note("paint", "rental/paint.md", "Boats are painted in March."),
+        note("elsewhere", "office/summer.md", "Younger renters need a guardian."),
+    ];
+    select_technical_sources("What does lendKayak return for a twelve year old, and is that what we agreed?", &mut list);
+    let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
+    assert!(ids.contains(&"rule") && ids.contains(&"draft"), "{ids:?}");
+    assert!(!ids.contains(&"paint") && !ids.contains(&"elsewhere"), "{ids:?}");
 }
 
 // A caller nobody asked about must not bring its own policy along.

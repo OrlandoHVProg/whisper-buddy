@@ -6,6 +6,8 @@ mod content_policy;
 mod files;
 mod graphify;
 mod graphify_evidence;
+mod completion;
+pub(super) use completion::declarations;
 mod implementation;
 mod manual;
 pub(super) use manual::{manual_enabled, manual_hits, operations as technical_operations};
@@ -253,6 +255,7 @@ const API_CITATION: &str = ":api1";
 const ROUTINE_CITATION: &str = ":routine1";
 const DOCUMENTED_ROUTINE_CITATION: &str = ":routine2";
 const COMPLETE_BODY_CITATION: &str = ":body1";
+const FILE_CITATION: &str = ":file1";
 
 impl Candidate {
     fn complete_body(&mut self, text: &str, declaration: usize) -> bool {
@@ -274,6 +277,24 @@ impl Candidate {
             return true;
         }
         false
+    }
+
+    /// A small file is shorter than the pieces, gaps and labels that replace it.
+    fn align_file(&mut self, text: &str) -> bool {
+        if self.hit.kind != Kind::Git || text.len() > 4 * files::MAX_FRAGMENT_CHARS {
+            return false;
+        }
+        let body = text.trim_end();
+        let (lines, chars) = (body.lines().count(), body.chars().count());
+        if body.trim().is_empty() || lines > 60 || chars > files::MAX_FRAGMENT_CHARS {
+            return false;
+        }
+        self.hit.id = citation(&self.fragment_id, &self.hit.revision);
+        self.hit.id.push_str(FILE_CITATION);
+        self.hit.start_line = 1;
+        self.hit.end_line = lines;
+        self.hit.text = body.into();
+        true
     }
 
     fn align_api(&mut self, text: &str) -> bool {
@@ -570,9 +591,6 @@ pub(super) fn merge_verified_hits(query: &str, mut hits: Vec<ContextHit>, limit:
             }
         }
         include_comparison_note(query, &terms, &mut hits, limit);
-        if limit >= 5 && hits.len() > limit && !terms.prefers_tests() {
-            implementation::keep_called_sibling(&mut hits, limit);
-        }
     }
     hits.truncate(limit);
     hits
@@ -1247,21 +1265,6 @@ impl Index {
                 .map_or_else(Vec::new, |(direction, _)| {
                     self.graph_candidates(&connection, &candidates, &terms, direction, leading)
                 });
-            // A question about behaviour can also request impact analysis.
-            // Without graph neighbours, retain a directly called definition
-            // even if its name was never spoken. Verify it as usual below.
-            let imported = scoped.as_ref().filter(|_| {
-                kind == Some(Kind::Git) && limit >= 5 && related.is_empty()
-                && graph_query.is_none_or(|(_, count)| count > 1)
-                && !terms.prefers_tests() && query.split_whitespace().count() >= 4
-                && spare_time
-            }).and_then(|local| implementation::imported_call(&candidates.first()?.hit, &local.passages));
-            if let Some(row) = imported {
-                if !candidates.iter().take(2).any(|p| p.fragment_id == row.fragment_id) {
-                    candidates.retain(|p| p.fragment_id != row.fragment_id);
-                    candidates.insert(2.min(candidates.len()), row.clone());
-                }
-            }
             // A broad question about a flow may request graph context even
             // when a repository has none. Keep graph anchors and neighbours
             // at their indexed ranges, independently for each repository.
@@ -1338,7 +1341,6 @@ impl Index {
                 let declaration = candidate.hit.start_line;
                 let api = candidate.align_api(&file.text);
                 if graph_query.is_none()
-                    || imported.is_some_and(|row| row.fragment_id == candidate.fragment_id)
                     || (descriptive_flow && !graph_roots.contains(&candidate.source.root_id))
                 {
                     let expanded = !api && kind == Some(Kind::Git)
@@ -1679,6 +1681,9 @@ impl Index {
             if !candidate.complete_body(&file.text, declaration) && !changed {
                 return Err(tr("La función ya no está disponible", "The function is no longer available").into());
             }
+        }
+        if citation_id.ends_with(FILE_CITATION) && !candidate.align_file(&file.text) && !changed {
+            return Err(tr("El archivo ya no está disponible", "The file is no longer available").into());
         }
         if citation_id.ends_with(API_CITATION) && !candidate.align_api(&file.text) && !changed {
             return Err(tr("El pasaje de la API ya no está disponible", "The API passage is no longer available").into());
@@ -2125,6 +2130,7 @@ fn parse_citation(id: &str) -> Result<(&str, &str)> {
         .or_else(|| id.strip_suffix(ROUTINE_CITATION))
         .or_else(|| id.strip_suffix(DOCUMENTED_ROUTINE_CITATION))
         .or_else(|| id.strip_suffix(COMPLETE_BODY_CITATION))
+        .or_else(|| id.strip_suffix(FILE_CITATION))
         .unwrap_or(id);
     let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]
