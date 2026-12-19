@@ -2828,8 +2828,9 @@ fn technical_flash_body_uses_the_same_final_question_in_auto_and_manual_mode() {
         assert!(prompt.instructions.contains("conditional write"));
         assert_eq!(prompt.instructions.contains("NO_CONTEXT"), automatic);
         assert!(!prompt.instructions.contains("denominator"));
+        // A live answer needs its first sentence promptly. A requested one can reason first.
         assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingLevel"],
-            "LOW");
+            if automatic { "LOW" } else { "MEDIUM" });
     }
 }
 
@@ -2901,8 +2902,8 @@ fn flash_selects_depth_using_task_and_evidence_within_user_limits() {
     ask.response_length = ResponseLength::Standard;
     let level = |v: Value| v["thinkingConfig"]["thinkingLevel"].clone();
     assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources[..1])), "LOW");
-    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources)), "LOW");
-    assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources[..1])), "LOW");
+    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources)), "MEDIUM");
+    assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources[..1])), "MEDIUM");
     ask.response_length = ResponseLength::Detailed;
     assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources)), "HIGH");
     ask.automatic = true;
@@ -3249,8 +3250,8 @@ fn brief_and_standard_share_the_evidence_and_checks() {
             assert_eq!(p.instructions.matches(key).count(), 1);
         }
         let cfg = flash_answer_config(model, &p, &ask, false);
-        assert_eq!(cfg["thinkingConfig"]["thinkingLevel"],
-            "LOW");
+        let expected = if length == ResponseLength::Brief { "LOW" } else { "MEDIUM" };
+        assert_eq!(cfg["thinkingConfig"]["thinkingLevel"], expected);
         let answer = "NOW: subtract seven [cite 1]\nRULE: deduct five [cite 2]\nFIX: `return n-5;`\nCHECK: `4` → `-1`";
         let render = |text: &str| code_answer::compact::render(&p, text, Some("STOP"));
         assert!(render(answer).unwrap().contains("`return n-5;`"));
@@ -3412,7 +3413,8 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     assert!(code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
     let compact = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
     assert!(compact.get("responseJsonSchema").is_none());
-    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "LOW");
+    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(compact["maxOutputTokens"], 4096);
     assert_eq!(flash_answer_config(model,&p,&ask,false),compact);
     // Both models still use passages for a long excerpt.
     p.evidence["sources"][0]["text"]=json!(format!("function fee(n) {{{}return n > 10 ? 2 : 1; }}","\n".repeat(12)));

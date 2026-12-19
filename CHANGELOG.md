@@ -1,5 +1,14 @@
 # Cambios de WhisperBuddy
 
+## [0.1.77](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.77) · 2026-12-19
+
+[Informe técnico](docs/validacion-mac-0.1.77.md) · [Technical report](docs/validacion-mac-0.1.77.en.md) · [Comparar con la 0.1.76](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.76...v0.1.77)
+
+- **Buscar en la reunión.** El asistente encuentra las intervenciones por palabras y por significado, también si preguntas en otro idioma. La comparación se hace en el Mac.
+- **Auto-Answer.** Distingue mejor las preguntas habladas de las frases que solo empiezan como una pregunta.
+- **Respuestas técnicas.** En Estándar, Gemini razona más antes de responder y dispone de más espacio. La respuesta tarda unos segundos más. Breve mantiene el ritmo anterior.
+- **Fuentes del perfil.** Un PDF o una fuente nueva se añade solo a la sesión en la que lo incluyes, no a las demás reuniones del perfil.
+
 ## [0.1.76](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.76) · 2026-12-18
 
 [Informe técnico](docs/validacion-mac-0.1.76.md) · [Technical report](docs/validacion-mac-0.1.76.en.md) · [Comparar con la 0.1.69](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.69...v0.1.76)

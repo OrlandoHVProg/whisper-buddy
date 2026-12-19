@@ -2082,7 +2082,8 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
                 && prompt.evidence["sources"].as_array().is_some_and(|sources|
                     !sources.is_empty() && sources.iter().all(|s| s["kind"] == "git"))
                 && ask.question.split_whitespace().count() <= 22 => ("LOW", 1024),
-            (ResponseLength::Standard, _) => ("LOW", 1536),
+            // Reasoning shares the output budget. Leave room for it and for the whole answer.
+            (ResponseLength::Standard, _) => ("MEDIUM", 3072),
             (ResponseLength::Detailed, _) => ("HIGH", 3072),
         };
         config["thinkingConfig"] = json!({"thinkingLevel": level});
@@ -3132,7 +3133,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":79,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":80,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
