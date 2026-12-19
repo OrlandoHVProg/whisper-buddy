@@ -289,6 +289,7 @@ fn answer_history_refreshes_prior_turns_and_hides_withdrawn_citations() {
             text: "TextoPrivadoFicticioPDF apoya la respuesta.".into(),
             ocr: false,
         }],
+        None,
     )
     .unwrap();
     let pdf_source = memory::retrieve(

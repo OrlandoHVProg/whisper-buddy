@@ -48,11 +48,13 @@ The transcription selector uses the language to determine which model to recomme
 
 ## Assistant and sources
 
-`providers.rs` combines FTS5 search over the whole session, recent context, PDF pages, and relevant OCR text from up to three screenshots per query. Vision processes each PNG outside the audio path. Gemini permission for screenshot text applies to that screenshot ID and resets when the screenshot is replaced.
+`providers.rs` combines search over the whole session, recent context, PDF pages, and relevant OCR text from up to three screenshots per query. Vision processes each PNG outside the audio path. Gemini permission for screenshot text applies to that screenshot ID and resets when the screenshot is replaced.
+
+Transcript search merges two lists: the ten best turns by words (FTS5) and the ten best by meaning, according to the bundled E5 model. They are ordered by their position in both, and each one brings the turn that follows. A question in other words or another language can then reach its answer. The previous meeting in a series uses the same order. Each turn is prepared when it is confirmed during capture. In a finished meeting, the first question loads the model. If the model is unavailable, keyword search remains.
 
 The `accessible_documents` view enforces PDF scope and session exclusions. Gemini retrieval also requires a grant for the session and document before ranking and limiting pages. Copies receive a new ID and a fresh permission choice. The provider rechecks the attachments used by both the current query and the proposal being refined, including on retries.
 
-macOS identifies nouns in the question locally. FTS5 and a second query through the same permission view shortlist at most 20 pages in total. The bundled E5 encoder compares up to 48 spans without a network request. The in-memory cache holds up to 512 passage vectors keyed by content hash. It has no document identifiers, raw text or queries. A cache hit requires re-reading that exact text with current permissions. Keyword search remains available if the model cannot load.
+macOS identifies nouns in the question locally. FTS5 and a second query through the same permission view shortlist at most 20 pages in total. The bundled E5 encoder compares up to 48 spans without a network request. The in-memory cache holds up to 4,096 passage vectors keyed by content hash. It has no document identifiers, raw text or queries. A cache hit requires re-reading that exact text with current permissions. Keyword search remains available if the model cannot load.
 
 In Interview mode, `memory/pdf_search.rs` distinguishes field lookups from calculations across sources. It ranks up to three primary passages by topic, word proximity and document role. It can add two supporting passages. A sixth requires at least three files with a maximum of two passages each. A seventh or eighth also requires four files and additional evidence of relevance. Direct lookups have a combined limit of 4,200 characters. Comparisons requiring synthesis allow up to 7,200. The search checks the association between subject, value and unit before expanding a passage. The selected turn stays first in anchored replies. A filename can guide ranking. Claims must be backed by authorized text. [Interview PDF retrieval](pdf-retrieval.en.md).
 
@@ -66,15 +68,15 @@ When time remains in a manual query’s 400 ms budget, `local_context/supplement
 
 This path requires Flash-Lite, a manual code question in Brief or Standard mode, Git excerpts and optional Markdown notes. It excludes requests with a selected turn, a brief, a previous exchange, other sources or a factual lookup. In revision 24, the request separates Git behavior (`actual`), documented rules (`decisions`) and missing facts (`missing`). In a trace, every cited rule requires `outcomes` to apply the rule to each case, including those where the code agrees. When a question requests a change and a test, both are required. The request reserves `actual` for the original calculation and `verification` for corrected results. The `goal` field captures the requirements and `proposal` describes the change. The schema only includes `witness` for a change that also requests a test. Strings should use parentheses for numeric lists. Measurement plans include `missing` even if the answer is an empty string.
 
-The local JS and TS evaluator checks explicit calls to functions with one to three integer parameters and a single supported return expression. It skips ambiguous names, unsupported expressions and unsafe integers. It never runs project code.
+The reader never runs or evaluates code. `providers/code_answer/declaration.rs` recognizes the signature and return of a short JS or TS function to check the result type, stated numeric limits and some direct violations of cost, number of passes, order or mutation. It abstains when the shape is ambiguous.
 
-The short prose path can show supported calculations as a local draft. The stream can preview an initial passage with a Git citation after validating that passage and checking access again. Partial JSON remains hidden. Retries clear drafts and the app never saves them. The app records `localPreviewMs` and `citedPreviewMs` separately from the first text received from Gemini and the completed answer.
+The stream can preview an initial passage with a Git citation after validating that passage and checking access again. Partial JSON remains hidden. Retries clear drafts and the app never saves them. The app records `citedPreviewMs` separately from the first text received from Gemini and the completed answer.
 
 Rust waits for `STOP`, rechecks sources and validates references by type before delivering the final answer. It rejects embedded references and distinguishes ambiguous numeric groups (`inline_numeric_group`). These checks cannot establish the correctness of every claim. `providers/request_stats.rs` measures bytes in the JSON body, its components and the output, and counts sources and passages. Size metrics exclude content. Decoded parts need not add up to the serialized body size.
 
-As of [0.1.68](validacion-mac-0.1.68.en.md), `providers/code_answer/arithmetic.rs` can follow one unambiguous helper call inside a supported integer expression. It keeps both functions’ inputs and results. To check a change in prose it requires cited definitions and a single explicit replacement with the same signature. It evaluates a copy with previous results removed. It never runs code from the project or the model.
+Up to 0.1.76 a local evaluator calculated the results of simple functions. Revision 79 removed it: it played no part in the independent question bank, and removing it discards no correct stored answer.
 
-When both functions are named before the values or the list comes first, 0.1.69 supplies computations to Gemini in the guide if one unambiguous call passes all parameters unchanged and in order. Shared inputs do not determine which function to change. If the question also asks which inputs are needed or missing, selection retains linked notes. The reader continues to check citations against the original passages. Internal revision 66 asks for an exact replacement and the expected outputs for every example, including unchanged results. Locally calculated values describe the current implementation. The reasoning settings remain those of revision 64.
+If the question also asks which inputs are needed or missing, selection retains linked notes. The reader continues to check citations against the original passages. Internal revision 66 asks for an exact replacement and the expected outputs for every example, including unchanged results.
 
 0.1.74 stops inferring from the wording whether a question needs notes. `select_technical_sources` drops a note only when another one is tied to the code or `excludes_notes` finds an express request. With a note, `flash_code.rs` always adds `COMPARE`, and `ANSWER_EACH` asks for every question to be answered. Any change to selection or instructions is measured first with `offline_question_bank`, 40 questions written by an independent session, and with `offline_answer_replay` over stored answers.
 
@@ -84,9 +86,9 @@ When both functions are named before the values or the list comes first, 0.1.69 
 
 0.1.71 lets the description of current behavior cite the note if it only states which part of the rule the code lacks. `restates_rule` in `fields.rs` requires an omission cue, and every amount and term must appear in the note.
 
-0.1.70 uses LOW thinking for short-prose technical answers in Brief and Standard. It computes both ends of the call when the question limits the change to the caller. `arithmetic/collections.rs` evaluates `.slice(a, b)` with literal bounds after a sort or reverse and reports the resulting list state. `fields.rs` replaces wrong current results with the local trace only if the change and the new examples can be verified.
+0.1.70 uses LOW thinking for short-prose technical answers in Brief and Standard.
 
-`fields.rs` accepts repeated example headings for distinct inputs. A final comparison in the current behavior section can cite the sole requested rule when the code already has its own citation. The reader rejects an explicit result that conflicts with a verifiable calculation before saving the answer.
+`fields.rs` accepts repeated example headings for distinct inputs. A final comparison in the current behavior section can cite the sole requested rule when the code already has its own citation.
 
 ### Providers and context
 

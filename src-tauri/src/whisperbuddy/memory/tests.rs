@@ -260,6 +260,7 @@ fn lifecycle_reuses_pdf_pages_and_limits_transcript_to_authorized_direct_parent(
     let pdf = add_document(
         &mut connection, Some(prior.id.clone()), None, "anexo.pdf".into(),
         vec![Page { page: 3, text: "evidencia escaneada".into(), ocr: true }],
+        None,
     ).unwrap();
     save_segments(&mut connection, &prior.id, vec![turn(
         "retention", 180_000, Channel::System, "es", "Acordamos retener los recibos durante treinta días.",
@@ -298,12 +299,12 @@ fn lifecycle_reuses_pdf_pages_and_limits_transcript_to_authorized_direct_parent(
 #[test]
 fn lifecycle_deletes_origin_without_removing_followups_or_shared_documents() {
     let mut connection = database();
+    let shared = add_document(&mut connection, None, Some(Profile::Meeting), "general.pdf".into(),
+        vec![Page { page: 1, text: "documento general".into(), ocr: false }], None).unwrap();
     let origin = meeting(&connection, Profile::Meeting);
     let mut followup = meeting(&connection, Profile::Meeting);
-    let shared = add_document(&mut connection, None, Some(Profile::Meeting), "general.pdf".into(),
-        vec![Page { page: 1, text: "documento general".into(), ocr: false }]).unwrap();
     let original_pdf = add_document(&mut connection, Some(origin.id.clone()), None, "requisitos.pdf".into(),
-        vec![Page { page: 1, text: "requisito reutilizable".into(), ocr: false }]).unwrap();
+        vec![Page { page: 1, text: "requisito reutilizable".into(), ocr: false }], None).unwrap();
     lifecycle::reuse_preparation(&connection, &mut followup, Some(&origin.id), &[original_pdf.id.clone()], true, true).unwrap();
     save_segments(&mut connection, &origin.id, vec![turn("old", 180_000, Channel::Mic, "es", "Obsoleto")]).unwrap();
     save_segments(&mut connection, &followup.id, vec![turn("new", 180_000, Channel::Mic, "es", "Plan vigente")]).unwrap();
@@ -497,6 +498,19 @@ fn simulated_fifty_minute_call_restores_evidence_and_exports_after_provider_outa
 #[test]
 fn document_evidence_is_scoped_by_meeting_or_profile_and_keeps_original_page() {
     let mut connection = database();
+    add_document(
+        &mut connection,
+        None,
+        Some(Profile::Meeting),
+        "Perfil.pdf".into(),
+        vec![Page {
+            page: 1,
+            text: "Manual Álamo".into(),
+            ocr: false,
+        }],
+        None,
+    )
+    .unwrap();
     let primary = meeting(&connection, Profile::Meeting);
     let sibling = meeting(&connection, Profile::Meeting);
     let interview = meeting(&connection, Profile::Interview);
@@ -517,18 +531,7 @@ fn document_evidence_is_scoped_by_meeting_or_profile_and_keeps_original_page() {
                 ocr: true,
             },
         ],
-    )
-    .unwrap();
-    add_document(
-        &mut connection,
         None,
-        Some(Profile::Meeting),
-        "Perfil.pdf".into(),
-        vec![Page {
-            page: 1,
-            text: "Manual Álamo".into(),
-            ocr: false,
-        }],
     )
     .unwrap();
     let primary_sources = retrieve(&mut connection, &primary.id, "Alamo", false).unwrap();
@@ -902,6 +905,7 @@ fn focused_fragment_uses_preceding_turns_for_topic_and_evidence() {
         None,
         "Diseño de facturación".into(),
         vec![Page { page: 1, text: "PostgreSQL aplica la restricción del identificador de webhooks de facturación.".into(), ocr: false }],
+        None,
     ).unwrap();
 
     let (sources, query) = retrieve_with_focus(&mut connection, &record.id, "", true, Some("focus"), false, false).unwrap();
@@ -1089,7 +1093,8 @@ fn a_question_brings_the_reply_that_does_not_repeat_its_words() {
     };
     let sources = ids("How long do we keep invoices?");
     assert_eq!(&sources[..2], ["ask", "reply"]);
-    assert!(!sources.contains(&"late".to_owned()));
+    // With the local model a short meeting fits whole, but unrelated turns stay behind.
+    assert!(sources.iter().position(|id| id == "late").is_none_or(|index| index >= 2));
     assert_eq!(ids("¿Qué se dijo de QA?")[0], "qa");
 }
 

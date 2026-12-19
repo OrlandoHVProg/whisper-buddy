@@ -50,6 +50,20 @@ fn set_consent(db: &Connection, meeting_id: &str, document_id: &str, allow: bool
     Ok(())
 }
 
+/// A profile PDF starts in the session that adds it. Other sessions that
+/// already exist keep the documents they were prepared with.
+pub(super) fn keep_out_of_other_meetings(
+    db: &Connection, document_id: &str, profile: Profile, current: Option<&str>,
+) -> Result<()> {
+    db.execute(
+        "INSERT INTO meeting_document_permissions(meeting_id,document_id,excluded)
+         SELECT id,?1,1 FROM meetings WHERE profile=?2 AND id IS NOT ?3",
+        params![document_id, profile.as_str(), current],
+    )
+    .map_err(db_error)?;
+    Ok(())
+}
+
 pub(super) fn apply_setup(
     db: &Connection,
     meeting: &Meeting,

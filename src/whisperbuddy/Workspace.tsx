@@ -968,7 +968,7 @@ export function Workspace() {
       if (attachments.length) await load(created.id);
       for (const { kind, path, allowGemini, scope } of draft.localSources) {
         try {
-          await commands.linkLocalSource({ kind, path, allowGemini, ...(scope === "meeting" ? { meetingId: created.id } : { profile: draft.profile }) });
+          await commands.linkLocalSource({ kind, path, allowGemini, ...(scope === "meeting" ? { meetingId: created.id } : { profile: draft.profile, currentMeetingId: created.id }) });
         } catch (error) { failed.push(`${localSourceName(path)} (${errorText(error)})`); }
       }
       if (draft.localSources.length) setSourceRevision((value) => value + 1);
@@ -1502,11 +1502,12 @@ export function Workspace() {
       if (!path || typeof path !== "string") return;
       const pages = await commands.pdf(path);
       const name = path.split(/[\\/]/).pop() ?? t("Documento PDF", "PDF document");
-      await commands.addPdf(name, pages, scope === "meeting" ? selected : undefined, scope === "profile" ? record.meeting.profile : undefined);
+      if (scope === "meeting") await commands.addPdf(name, pages, selected);
+      else await commands.addPdf(name, pages, undefined, record.meeting.profile, selected);
       await load(selected);
       setNotice(scope === "meeting"
         ? t(`${name} disponible para esta reunión.`, `${name} is available for this meeting.`)
-        : t(`${name} disponible para este perfil.`, `${name} is available for this profile.`));
+        : t(`${name} disponible en esta sesión y para las nuevas del perfil.`, `${name} is available in this session and for new ones with this profile.`));
     });
   }
 

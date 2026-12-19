@@ -74,6 +74,8 @@ export interface LocalSourceInput {
   allowGemini: boolean;
   meetingId?: string;
   profile?: Profile;
+  /** The session that adds a profile source. */
+  currentMeetingId?: string;
 }
 export interface ResolvedCitation {
   title: string;
@@ -207,7 +209,7 @@ export const commands = {
   pdf: (path: string) => invoke<Page[]>("wb_pdf_pages", { path }),
   profileDocuments: (profile: Profile) => invoke<Document[]>("wb_profile_documents", { profile }),
   setDocumentConsent: (meetingId: string, documentId: string, allow: boolean) => invoke<void>("wb_set_document_consent", { meetingId, documentId, allow }),
-  addPdf: (name: string, pages: Page[], meetingId?: string, profile?: Profile) => invoke<Document>("wb_add_document", { name, pages, meetingId, profile }),
+  addPdf: (name: string, pages: Page[], meetingId?: string, profile?: Profile, currentMeetingId?: string) => invoke<Document>("wb_add_document", { name, pages, meetingId, profile, currentMeetingId }),
   removePdf: (meetingId: string, documentId: string) => invoke("wb_remove_document", { meetingId, documentId }),
   page: (meetingId: string, documentId: string, page: number) => invoke<Page>("wb_document_page", { meetingId, documentId, page }),
   localSources: (scope: { meetingId?: string; profile?: Profile }) => invoke<LocalSource[]>("wb_local_context_list", scope),

@@ -1,23 +1,5 @@
 //! Validate an explicit proposal, never a description of a bug in the existing code.
-use super::{flash_code::Constraints, ProviderPrompt, Rejection, Value};
-
-// A single directed call between the only two named definitions. Both
-// the calculator and the answer reader must agree on which one is the caller.
-pub(super) fn named_call(evidence: &Value) -> Option<(&Value, &Value)> {
-    let guide = &evidence["guide"];
-    let [edge] = guide["check_calls"].as_array()?.as_slice() else { return None };
-    let [from, to] = edge.as_array()?.as_slice() else { return None };
-    let [x, y] = guide["named_code"].as_array()?.as_slice() else { return None };
-    if from == to || !((from == x && to == y) || (from == y && to == x)) {
-        return None;
-    }
-    let resolve = |id: &Value| {
-        let i = usize::try_from(id.as_u64()?.checked_sub(1)?).ok()?;
-        let s = evidence["sources"].get(i)?;
-        (s["kind"] == "git" && s["cite"] == *id).then_some(s)
-    };
-    Some((resolve(from)?, resolve(to)?))
-}
+use super::{declaration, flash_code::Constraints, ProviderPrompt, Rejection, Value};
 
 pub(super) fn entry(p: &ProviderPrompt) -> Option<&Value> {
     match p.evidence["guide"]["named_code"].as_array()?.as_slice() {
@@ -25,15 +7,6 @@ pub(super) fn entry(p: &ProviderPrompt) -> Option<&Value> {
             let i = usize::try_from(id.as_u64()?.checked_sub(1)?).ok()?;
             let src = p.evidence["sources"].get(i)?;
             (src["kind"] == "git" && src["cite"] == *id).then_some(src)
-        }
-        [_, _] => {
-            let (caller, helper) = named_call(&p.evidence)?;
-            for s in [caller, helper] {
-                if s["input_series"].as_array()?.is_empty() {
-                    return None;
-                }
-            }
-            Some(caller)
         }
         _ => None,
     }
@@ -187,7 +160,7 @@ pub(in crate::whisperbuddy::providers) fn percentage_plan(p: &ProviderPrompt) ->
     }
     let Some(note) = policy(p) else { return false };
     let Some(source) = entry(p) else { return false };
-    let Some((_, params, body)) = super::arithmetic::function(source) else { return false };
+    let Some((_, params, body)) = declaration::function(source) else { return false };
     let [a, b] = params.as_slice() else { return false };
     let Some((n, d)) = body.split_once('/') else { return false };
     if (n.trim(), d.trim()) != (*a, *b) {
@@ -502,7 +475,7 @@ pub(super) fn check_support(p: &ProviderPrompt, text: &str, ids: &[usize]) -> Re
         // For a known flag plus an undecided requirement the affirmative
         // interpretation needs a note, not just the citation for the gap.
         let Some(source) = entry(p) else { return Ok(()) };
-        let Some((_, params, expr)) = super::arithmetic::declaration(source, "boolean") else { return Ok(()) };
+        let Some((_, params, expr)) = declaration::declaration(source, "boolean") else { return Ok(()) };
         if params.as_slice() != [expr.trim()] || !q.contains("(true)") && !q.contains("(false)") {
             return Ok(());
         }
@@ -537,6 +510,36 @@ pub(super) fn check_support(p: &ProviderPrompt, text: &str, ids: &[usize]) -> Re
     Ok(())
 }
 
+// Strict ranges exclude their endpoints. Only compare explicit scalar
+// outputs of the replacement, not arguments or values in the old trace.
+fn outside_strict_interval(rule: &str, check: &str) -> bool {
+    let rule = rule.to_lowercase().replace('`', "");
+    let Some((head, tail)) = ["strictly between ", "estrictamente entre "].iter()
+        .find_map(|s| rule.split_once(s)) else {return false;};
+    let subject = head.rsplit(['.', ';', '\n']).next().unwrap_or_default();
+    if subject.split_whitespace().any(|w| matches!(w, "not" | "no" | "never" | "nunca"
+        | "input" | "inputs" | "argument" | "arguments" | "parameter" | "parameters"
+        | "entrada" | "entradas" | "argumento" | "argumentos" | "parámetro" | "parámetros")) {
+        return false;
+    }
+    let mut parts = tail.split_whitespace();
+    let Some(low) = parts.next().and_then(decimal_literal) else {return false;};
+    if !matches!(parts.next(), Some("and" | "y")) {return false;}
+    let Some(high) = parts.next().and_then(|v| decimal_literal(v.trim_end_matches(['.',',',';']))) else {return false;};
+    if low >= high {return false;}
+    let pieces: Vec<_> = check.split('`').collect();
+    pieces.windows(5).step_by(2).any(|row| matches!(row[2].trim(),"→"|"->")
+        && decimal_literal(row[3]).is_some_and(|v| v <= low || v >= high))
+}
+
+fn decimal_literal(s: &str) -> Option<f64> {
+    let token = s.trim();
+    let digits = token.strip_prefix('-').unwrap_or(token);
+    (token.len() <= 16 && digits.starts_with(|c: char| c.is_ascii_digit())
+        && digits.bytes().all(|c| c.is_ascii_digit() || c == b'.'))
+        .then(|| token.parse().ok()).flatten()
+}
+
 // Check only a contradiction in the answer itself. A plan for a
 // future test is not a report of an observed passing test.
 pub(super) fn check_claims(p: &ProviderPrompt, rule: &str, fix: &str, check: &str) -> Result<(), Rejection> {
@@ -556,12 +559,12 @@ pub(super) fn check_claims(p: &ProviderPrompt, rule: &str, fix: &str, check: &st
     if reports_run {
         return Err(Rejection::Constraint);
     }
-    if super::arithmetic::outside_strict_interval(rule, check) {
+    if outside_strict_interval(rule, check) {
         return Err(Rejection::Constraint);
     }
     // Array insertion returns the new length, not an array. Returning
     // a copy preserves the argument type, but changes the return type.
-    if let Some((_, args, expr)) = super::arithmetic::declaration(source, "number[]") {
+    if let Some((_, args, expr)) = declaration::declaration(source, "number[]") {
         let stable = [" same return type ", " preserves the return type ", " preserving types ",
             " unchanged return type ", " mismo tipo de retorno ", " conserva los tipos ", " preservando tipos "];
         let promises_same_type = fix.split('`').step_by(2).any(|prose| {
@@ -618,7 +621,7 @@ fn limits(text: &str) -> Vec<(&'static str, f64)> {
 // here, so this only finds an answer that contradicts itself.
 fn contradicts_own_limit(p: &ProviderPrompt, answer: &str) -> bool {
     let Some(source) = entry(p) else { return false };
-    let Some((name, params, expr)) = super::arithmetic::function(source) else { return false };
+    let Some((name, params, expr)) = declaration::function(source) else { return false };
     if params.len() != 1 {
         return false;
     }
@@ -664,7 +667,7 @@ pub(super) fn check_test_plan(p: &ProviderPrompt, answer: &str, ids: &[usize]) -
     if !ids.iter().any(|id| note == *id) {
         return Err(Rejection::MissingRefs);
     }
-    let Some((name, _, _)) = entry(p).and_then(super::arithmetic::function) else { return Ok(()) };
+    let Some((name, _, _)) = entry(p).and_then(declaration::function) else { return Ok(()) };
     if super::flash_code::test_plan(p) {
         let q = p.evidence["question"].as_str().unwrap_or_default();
         let supplied = q.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).count();
@@ -680,7 +683,7 @@ pub(super) fn check_test_plan(p: &ProviderPrompt, answer: &str, ids: &[usize]) -
 // A scalar count and a tuple containing that count are incompatible.
 // Do not infer the result shape from an array input or from a sample alone.
 fn changes_count_shape(p: &ProviderPrompt, source: &Value, change: &str) -> Option<bool> {
-    let (name, params, body) = super::arithmetic::function(source)?;
+    let (name, params, body) = declaration::function(source)?;
     let rule = words(policy(p)?);
     let q = words(p.evidence["question"].as_str()?);
     // An input may also be a count. Only an explicit output instruction
@@ -749,7 +752,7 @@ fn changes_count_shape(p: &ProviderPrompt, source: &Value, change: &str) -> Opti
         s.trim().trim_end_matches(';')
     } else {
         let snippet = serde_json::json!({"file":source["file"], "text":code});
-        let (target, args, expression) = super::arithmetic::function(&snippet)?;
+        let (target, args, expression) = declaration::function(&snippet)?;
         if target != name || args != params {
             return None;
         }
@@ -758,81 +761,8 @@ fn changes_count_shape(p: &ProviderPrompt, source: &Value, change: &str) -> Opti
     Some(expr.starts_with('[') && expr.ends_with(']'))
 }
 
-// If the input is events per period, the interval in a named time unit
-// must have the corresponding number of those units in the numerator.
-// Do not guess the old unit just because the patch names a target unit.
-pub(super) fn wrong_duration(p: &ProviderPrompt, source: &Value, claim: &str) -> Option<bool> {
-    let (_, params, expr) = super::arithmetic::function(source)?;
-    let [param] = params.as_slice() else { return None };
-    let (k, divisor) = expr.split_once('/')?;
-    if divisor.trim() != *param || !source["input_series"].is_array() {
-        return None;
-    }
-    let numerator: u64 = k.trim().parse().ok()?;
-    let rule = words(policy(p)?);
-    if ![
-        " seconds ",
-        " milliseconds ",
-        " minutes ",
-        " hours ",
-        " segundos ",
-        " milisegundos ",
-        " minutos ",
-        " horas ",
-    ]
-    .iter()
-    .any(|unit| rule.contains(unit))
-    {
-        return None;
-    }
-    let periods = [
-        ([" per second ", " por segundo "], 1_000u64),
-        ([" per minute ", " por minuto "], 60_000),
-        ([" per hour ", " por hora "], 3_600_000),
-    ];
-    let mut periods = periods.iter().filter(|(terms, _)| terms.iter().any(|s| rule.contains(s)));
-    let period = periods.next()?.1;
-    if periods.next().is_some() {
-        return None;
-    }
-    let prose = words(&claim.split('`').step_by(2).collect::<Vec<_>>().join(" "));
-    if [" if ", " si ", " assuming ", " suponiendo ", " when ", " cuando ", " would ", " should "]
-        .iter()
-        .any(|condition| prose.contains(condition))
-    {
-        return None;
-    }
-    for verb in [" returns ", " returning ", " yields ", " devuelve ", " devuelve en ", " da como resultado "]
-    {
-        let Some((before, after)) = prose.split_once(verb) else { continue };
-        if before.ends_with(" not") || before.ends_with(" no") || before.ends_with(" never") {
-            continue;
-        }
-        let unit = match after.split_whitespace().next()? {
-            "milliseconds" | "milisegundos" | "ms" => 1,
-            "seconds" | "segundos" => 1_000,
-            "minutes" | "minutos" => 60_000,
-            "hours" | "horas" => 3_600_000,
-            _ => continue,
-        };
-        return Some(numerator.checked_mul(unit)? != period);
-    }
-    None
-}
-
 pub(super) fn check_change(p: &ProviderPrompt, change: &str) -> Result<(), Rejection> {
     let Some(source) = entry(p) else { return Ok(()) };
-    if source["input_series"].as_array().is_some_and(|rows| !rows.is_empty())
-        && policy(p).is_some()
-        && super::arithmetic::repeats_return(source, change) == Some(true)
-    {
-        let q = words(p.evidence["question"].as_str().unwrap_or_default());
-        let repair = [" fix ", " correct ", " repair ", " corrige ", " arregla ", " ajusta "];
-        let optional = [" if ", " si ", " whether ", " without ", " sin ", " no ", " not "];
-        if repair.iter().any(|word| q.contains(word)) && !optional.iter().any(|word| q.contains(word)) {
-            return Err(Rejection::Constraint);
-        }
-    }
     if changes_count_shape(p, source, change) == Some(true) {
         return Err(Rejection::Constraint);
     }

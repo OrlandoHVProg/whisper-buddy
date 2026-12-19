@@ -240,8 +240,8 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
             <button className="icon-button" type="button" aria-label={t(`Retirar ${name}`, `Remove ${name}`)} onClick={() => onChange(sources.filter((item) => item !== source))}><X size={16} aria-hidden="true" /></button>
           </div>
           {source.scope === "profile" && <small className="muted-text">{source.allowGemini
-            ? t("Estará en las sesiones actuales del perfil, también para Gemini. En las nuevas podrás elegirla.", "Current sessions with this profile will include it, also for Gemini. You can choose it in new ones.")
-            : t("Estará en las sesiones actuales del perfil. En las nuevas podrás elegirla.", "Current sessions with this profile will include it. You can choose it in new ones.")}</small>}
+            ? t("Se incluirá en esta sesión, también para Gemini. En las nuevas del perfil podrás elegirla.", "This session will include it, also for Gemini. You can choose it in new ones with this profile.")
+            : t("Se incluirá en esta sesión. En las nuevas del perfil podrás elegirla.", "This session will include it. You can choose it in new ones with this profile.")}</small>}
         </li>;
       })}</ul>}
     </div>
@@ -326,7 +326,7 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
 
   async function add(kind: LocalSourceKind, path: string) {
     await mutate(t("Vinculando fuente…", "Linking source…"), async () => {
-      await commands.linkLocalSource({ kind, path, allowGemini: false, ...(scope === "meeting" ? { meetingId } : { profile }) });
+      await commands.linkLocalSource({ kind, path, allowGemini: false, ...(scope === "meeting" ? { meetingId } : { profile, currentMeetingId: meetingId }) });
       setHint(await relatedRepo(kind, path));
     });
   }

@@ -40,6 +40,7 @@ fn benchmark_dataset(dir: PathBuf) {
             None,
             name.into(),
             pages,
+            None,
         )
         .unwrap();
         set_consent(&db, &interview.id, &doc.id, true).unwrap();

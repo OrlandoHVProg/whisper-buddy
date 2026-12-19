@@ -33,6 +33,7 @@ fn pdf(db: &mut Connection, meeting: Option<&Meeting>, name: &str) -> Document {
             text: format!("El proyecto Jacaranda usa {name}."),
             ocr: false,
         }],
+        None,
     )
     .unwrap()
 }
@@ -62,10 +63,10 @@ fn assert_payloads(db: &mut Connection, meeting: &Meeting, shared: bool, single:
 #[test]
 fn cloud_opt_in_is_per_pdf_per_session_and_rechecked_for_followups() {
     let mut db = database();
+    let shared = pdf(&mut db, None, "ProfileMarker738");
     let a = session(&db, Profile::Meeting);
     let b = session(&db, Profile::Meeting);
     let c = session(&db, Profile::Interview);
-    let shared = pdf(&mut db, None, "ProfileMarker738");
     let single = pdf(&mut db, Some(&a), "SessionMarker172");
     assert_payloads(&mut db, &a, false, false);
     assert_eq!(
@@ -115,11 +116,30 @@ fn cloud_opt_in_is_per_pdf_per_session_and_rechecked_for_followups() {
 }
 
 #[test]
+fn a_new_profile_pdf_joins_the_session_that_adds_it_and_not_the_others() {
+    let mut db = database();
+    let current = session(&db, Profile::Meeting);
+    let earlier = session(&db, Profile::Meeting);
+    let other = session(&db, Profile::Interview);
+    let page = || vec![Page { page: 1, text: "Jacaranda".into(), ocr: false }];
+    let added = memory::add_document(
+        &mut db, None, Some(Profile::Meeting), "Perfil.pdf".into(), page(), Some(&current.id),
+    ).unwrap();
+    let later = session(&db, Profile::Meeting);
+    let visible = |m: &Meeting| memory::documents(&db, m).unwrap().iter().any(|d| d.id == added.id);
+    assert!(visible(&current) && visible(&later));
+    assert!(!visible(&earlier) && !visible(&other));
+    assert!(set_consent(&db, &earlier.id, &added.id, true).is_err());
+    // The profile still lists it, so a new session can choose it.
+    assert_eq!(memory::list_documents(&db, None, Profile::Meeting).unwrap().len(), 1);
+}
+
+#[test]
 fn copied_pdf_has_a_fresh_identity_and_profile_exclusion_applies_locally() {
     let mut db = database();
+    let shared = pdf(&mut db, None, "ProfileMarker738");
     let a = session(&db, Profile::Meeting);
     let mut b = session(&db, Profile::Meeting);
-    let shared = pdf(&mut db, None, "ProfileMarker738");
     let single = pdf(&mut db, Some(&a), "SessionMarker172");
     set_consent(&db, &a.id, &single.id, true).unwrap();
     let copies = memory::lifecycle::reuse_preparation(

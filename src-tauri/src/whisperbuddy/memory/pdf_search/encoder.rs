@@ -1,5 +1,5 @@
-//! Multilingual E5 only scores text already selected locally. No network,
-//! document names, persistent index, text logs or stored query vectors.
+//! Multilingual E5 only scores meeting turns and authorized excerpts locally. No
+//! network, document names, persistent index, text logs or stored query vectors.
 use ort::{session::Session, value::Tensor};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -10,7 +10,7 @@ use tokenizers::Tokenizer;
 type Vector = Arc<[f32]>;
 static ENCODER: OnceLock<Option<Mutex<Encoder>>> = OnceLock::new();
 const LIMIT: usize = 160;
-const CACHE: usize = 512;
+const CACHE: usize = 4096;
 
 struct Encoder {
     tokenizer: Tokenizer,
@@ -106,11 +106,30 @@ impl Encoder {
     }
 }
 
+fn encoder() -> Option<&'static Mutex<Encoder>> {
+    ENCODER
+        .get_or_init(|| {
+            let model = Encoder::open();
+            if model.is_none() {
+                eprintln!("[search] local multilingual model unavailable, using keyword search");
+            }
+            model.map(Mutex::new)
+        })
+        .as_ref()
+}
+
+/// Scores of this text will reuse the vector computed here.
+pub(in crate::whisperbuddy::memory) fn prepare(text: &str) {
+    if let Some(Ok(mut encoder)) = encoder().map(Mutex::lock) {
+        encoder.passage(text);
+    }
+}
+
 fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-pub(super) fn scores(queries: &[&str], passages: &[&str]) -> Option<Vec<Vec<f32>>> {
+pub(in crate::whisperbuddy::memory) fn scores(queries: &[&str], passages: &[&str]) -> Option<Vec<Vec<f32>>> {
     QueryVectors::default().scores(queries, passages)
 }
 
@@ -124,19 +143,7 @@ impl QueryVectors {
         if queries.is_empty() || passages.is_empty() {
             return None;
         }
-        let mut encoder = ENCODER
-            .get_or_init(|| {
-                let model = Encoder::open();
-                if model.is_none() {
-                    eprintln!(
-                        "[interview] local multilingual model unavailable, using keyword search"
-                    );
-                }
-                model.map(Mutex::new)
-            })
-            .as_ref()?
-            .lock()
-            .ok()?;
+        let mut encoder = encoder()?.lock().ok()?;
         let questions: Vec<_> = queries
             .iter()
             .map(|&q| {

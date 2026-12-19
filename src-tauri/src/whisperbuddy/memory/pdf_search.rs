@@ -10,7 +10,7 @@ const PAGE_LIMIT: usize = 3;
 const WINDOW: usize = 112;
 const MAX_CHARS: usize = 760;
 
-mod encoder;
+pub(super) mod encoder;
 mod evidence;
 mod facts;
 mod lookup;

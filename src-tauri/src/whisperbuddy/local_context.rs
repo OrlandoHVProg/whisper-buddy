@@ -860,6 +860,12 @@ impl Index {
     }
 
     pub fn add(&self, source: NewSource) -> Result<LocalSource> {
+        self.link(source, None, &[])
+    }
+
+    /// A profile source starts in the session that adds it. Other sessions
+    /// that already exist keep the sources they were prepared with.
+    pub(super) fn link(&self, source: NewSource, current: Option<&str>, others: &[String]) -> Result<LocalSource> {
         let path = files::registration_path(source.kind, &source.path)?;
         let path_text = path_text(&path)?;
         let single_file = path.is_file();
@@ -877,7 +883,18 @@ impl Index {
             "SELECT id FROM local_sources WHERE path=?1 AND kind=?2 AND scope_kind=?3 AND scope_id=?4",
             params![path_text, source.kind.as_str(), scope, id], |row| row.get::<_, String>(0),
         ).optional().map_err(index_error)?;
-        if duplicate.is_some() {
+        if let Some(linked) = duplicate {
+            // Adding a source that this session left out brings it back.
+            let restored = tx.execute(
+                "DELETE FROM local_exclusions WHERE meeting_id=?1 AND source_id=?2",
+                params![current, linked],
+            ).map_err(index_error)?;
+            if restored > 0 {
+                let linked = source_by_id(&tx, &linked)?;
+                tx.commit().map_err(index_error)?;
+                self.vocabulary_revision.fetch_add(2, Ordering::AcqRel);
+                return Ok(linked);
+            }
             return Err(tr("Esta fuente ya está vinculada a ese alcance", "This source is already linked to that scope").into());
         }
         let new_id = Uuid::new_v4().to_string();
@@ -913,6 +930,10 @@ impl Index {
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
             params![new_id, source.kind.as_str(), label, path_text, scope, id, source.allow_cloud, single_file, root_id, updated_at, error],
         ).map_err(index_error)?;
+        for meeting in others {
+            tx.execute("INSERT INTO local_exclusions(meeting_id,source_id) VALUES (?1,?2)", params![meeting, new_id])
+                .map_err(index_error)?;
+        }
         let linked = source_by_id(&tx, &new_id)?;
         tx.commit().map_err(index_error)?;
         self.vocabulary_revision.fetch_add(2, Ordering::AcqRel);
@@ -2266,6 +2287,8 @@ fn replace_file(
 pub struct LocalSourceRequest {
     meeting_id: Option<String>,
     profile: Option<Profile>,
+    /// The session that adds a profile source.
+    current_meeting_id: Option<String>,
     kind: Kind,
     path: PathBuf,
     #[serde(default)]
@@ -2366,18 +2389,23 @@ pub async fn wb_local_context_link(
     let index = index.inner().clone();
     let worker = index.clone();
     let mut linked = tauri::async_runtime::spawn_blocking(move || {
-        let meeting_id = match &scope {
-            Scope::Meeting(id) => Some(id.clone()),
-            _ => None,
+        let (meeting_id, others) = match &scope {
+            Scope::Meeting(id) => (Some(id.clone()), vec![]),
+            _ => {
+                let current = source.current_meeting_id;
+                let profile = source.profile.ok_or_else(|| tr("Elige un perfil", "Choose a profile"))?;
+                let others = memory::other_meetings(&app, profile, current.as_deref())?;
+                (current, others)
+            }
         };
-        let add = || index.add(NewSource {
+        let add = || index.link(NewSource {
             kind: source.kind,
             path: source.path,
             scope,
             allow_cloud: source.allow_gemini,
-        });
-        if let Some(id) = meeting_id {
-            memory::with_meeting_write(&app, &id, add)
+        }, meeting_id.as_deref(), &others);
+        if let Some(id) = &meeting_id {
+            memory::with_meeting_write(&app, id, add)
         } else {
             add()
         }

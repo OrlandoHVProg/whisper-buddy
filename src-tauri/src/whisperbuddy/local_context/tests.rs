@@ -2248,6 +2248,27 @@ fn profile_exclusions_follow_every_read_path_and_are_deleted_with_the_session() 
 }
 
 #[test]
+fn a_new_profile_source_joins_only_the_session_that_adds_it() {
+    let fixture = Fixture::new();
+    let path = fixture.write("Project/Redwood.md", "# Redwood\nRetención en Jacaranda durante treinta días.");
+    let index = fixture.index();
+    let new = || NewSource { kind: Kind::Obsidian, path: path.clone(), scope: Scope::Profile("meeting".into()), allow_cloud: true };
+    let source = index.link(new(), Some("current"), &["earlier".into()]).unwrap();
+    index.refresh(&source.id).unwrap();
+    for cloud in [false, true] {
+        assert_eq!(index.search(meeting("current"), "Jacaranda", cloud, 4).unwrap().len(), 1);
+        assert!(index.search(meeting("earlier"), "Jacaranda", cloud, 4).unwrap().is_empty());
+    }
+    // A session created later chooses it in its own setup.
+    assert_eq!(index.sources(meeting("later")).unwrap().len(), 1);
+    // Adding it again brings it into an earlier session, once.
+    assert!(index.link(new(), Some("current"), &[]).is_err());
+    assert_eq!(index.link(new(), Some("earlier"), &[]).unwrap().id, source.id);
+    assert_eq!(index.search(meeting("earlier"), "Jacaranda", true, 4).unwrap().len(), 1);
+    assert!(index.link(new(), Some("earlier"), &[]).is_err());
+}
+
+#[test]
 fn bulk_refresh_preserves_anchors_and_rolls_back_a_stale_plan() {
     let (fixture, root, _) = graph_repo();
     for i in 0..65 {

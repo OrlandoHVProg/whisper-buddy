@@ -7,12 +7,11 @@ use super::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-mod arithmetic;
 mod contracts;
+mod declaration;
 pub(super) use contracts::percentage_plan;
 mod fields;
 mod measurement;
-mod recovery;
 pub(super) mod compact;
 
 /// The same decision controls the prompt, generation settings, streaming,
@@ -52,13 +51,6 @@ impl Contract {
     }
 }
 
-fn add_calculations(evidence: &mut Value) {
-    arithmetic::add_literals(evidence);
-    arithmetic::add_examples(evidence);
-    arithmetic::add_series(evidence);
-    arithmetic::add_collections(evidence);
-}
-
 fn language(p: &ProviderPrompt) -> Option<whatlang::Lang> {
     flash_code::answer_language(p.evidence["question"].as_str().unwrap_or_default())
 }
@@ -75,7 +67,6 @@ pub(super) fn prepare(p: &mut ProviderPrompt) {
         p.instructions = instructions;
         return;
     }
-    add_calculations(&mut p.evidence);
     // Keep the wire format here and the meaning of each field in schema().
     // Repeating the original calculation in the replay can give two answers.
     let mut system = String::from(
@@ -665,9 +656,6 @@ fn claim(
         if wrong_symbol(text, sources, &refs) {
             return Err(Rejection::Scope);
         }
-        if arithmetic::contradiction(text, &refs, sources) {
-            return Err(Rejection::Calculation);
-        }
     }
     let ids = refs
         .iter()
@@ -767,13 +755,7 @@ pub(super) fn render(
         flash_code::measurement(p) && a.decisions.as_ref().is_some_and(|d| !d.is_empty());
     let proposal = design && (!a.actual.is_empty() || defined_measure || discussion && !expected.is_empty()) && !gap_only;
     if proposal {
-        let checked = |value: &str| {
-            let text = clean(value)?;
-            if arithmetic::contradiction(text, &[], &[]) {
-                return Err(Rejection::Calculation);
-            }
-            Ok(text.to_owned())
-        };
+        let checked = |value: &str| clean(value).map(str::to_owned);
         if let Some(goal) = &a.goal {
             parts.push(checked(goal)?);
         }

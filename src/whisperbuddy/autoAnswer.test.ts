@@ -519,3 +519,25 @@ describe("Automatic answer turn handling", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 });
+
+describe("spoken English", () => {
+  it.each([
+    "Which now depends on the second supplier.",
+    "What we have today is a single warehouse.",
+    "how the second team reads the form.",
+    "When anybody opens that page the badge disappears.",
+  ])("does not answer a statement that opens with a question word: %s", (text) => {
+    expect(isQuestion(text)).toBe(false);
+  });
+
+  it.each([
+    "How do we renew the licence",
+    "What kind of forms do they sign",
+    "What are you looking for?",
+    "Isn't there a shorter route?",
+    "I mean, we already pay for storage, so why do we need a second copy?",
+    "Wh- what what is the renewal date?",
+  ])("recognises a question without tidy wording: %s", (text) => {
+    expect(isQuestion(text)).toBe(true);
+  });
+});

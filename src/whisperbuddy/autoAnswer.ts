@@ -11,7 +11,10 @@ const duplicateMs = 8_000;
 
 const acknowledgements = /^(?:(?:oh|ok(?:ay)?|uh|um|well|so|yeah|yes|vale|bueno|claro|sí|a ver|qué bien|qué bueno|está bien)[,;: ]+)+/iu;
 const conversational = /^(?:how (?:are|have) you (?:doing|been)|how are you|how's it going|can (?:you|everyone) (?:hear|see) me|you know(?: what i mean)?|do you know what i mean|do you see what i mean|does that make sense|isn't that (?:nice|great|interesting)|who (?:cares|knows)|why not|how about that|cómo (?:estás|están|vas|va todo)|qué tal(?: (?:todo|vas|estás))?|qué (?:bueno|bien)|(?:me escuchas|me oyes|se me escucha|me podéis oír)|sabes(?: a qué me refiero)?|me explico|(?:no )?te parece|no sé|verdad|cierto|right|correct|no)$/iu;
-const englishQuestion = /^(?:(?:what|which|how|why|when|where|who|whose)(?:['’](?:s|re|d|ll)|\s+\p{L})|(?:can|could|would|will|shall|should|do|does|did|is|are|was|were|have|has|had) (?:you|we|i|it|he|she|they|this|that|there|the|any|a|an)\b)/iu;
+const englishQuestion = /^(?:(?:what|which|how|why|when|where|who|whose)(?:['’](?:s|re|d|ll)|\s+\p{L})|(?:can|could|would|will|shall|should|do|does|did|is|are|was|were|have|has|had)(?:n['’]t)? (?:you|we|i|it|he|she|they|this|that|there|the|any|a|an)\b)/iu;
+// Without a question mark, an English wh- word opens a question only when the verb
+// comes before its subject: «how do we…», not «which is based on…» or «what we have is…».
+const invertedQuestion = /^(?:(?:what|how|why|when|where|who|whose)['’](?:s|re|d|ll)|(?:what|how|why|when|where|who)|(?:what|which|whose)(?: (?!(?:i|you|we|they|he|she|it|this|that|these|those|there)\b)\p{L}+){1,4}|how (?!(?:i|you|we|they|he|she|it|this|that|these|those|there|the|to)\b)\p{L}+(?: \p{L}+){0,2}) (?:is|are|was|were|do|does|did|can|could|would|will|shall|should|have|has|had)(?:n['’]t)?\b/iu;
 const spanishQuestion = /^(?:por qu[eé]|qu[eé]|cu[aá](?:l(?:es)?|ndo|nt[oa]s?)|c[oó]mo|qui[eé]n(?:es)?|d[oó]nde|ad[oó]nde)\s+[\p{L}\p{N}]/iu;
 const spanishDirect = /^(?:(?:pued[eo]s?|pueden|pod[eé]is|podemos|podr[ií]a(?:s|mos|n|is)?) (?:explicar|describir|contar|decir|compartir|aclarar|mostrar|confirmar|dar)\b|(?:sabes|sab[eé]is) (?:por qu[eé]|qu[eé]|c[oó]mo|cu[aá]ndo|d[oó]nde)\b)/iu;
 const spanishPolar = /^(?:pued[eo]s?|pueden|pod[eé]is|podemos|podr[ií]a(?:s|mos|n|is)?|sabes|sab[eé]is|saben|hay|habr[aá]|tenemos|tienes|debemos|deber[ií]amos|vamos a|vas a|vais a|te parece|les parece|quieres|quieren|has|hab[eé]is|han|usas|trabajas|crees|consideras|recuerdas)\s+\p{L}/iu;
@@ -19,6 +22,8 @@ const interviewPrompt = /^(?:(?:please )?(?:walk me through|tell (?:me|us) (?:ab
 const conditionalLead = /^(?:what if|how about|and|y|pero)\s+/iu;
 const reportedOrEmbedded = /^(?:(?:how|when|where|why) (?:you|we|they|i) (?!can\b|could\b|would\b|should\b)|(?:como (?:ya|si|es sabido)|(?:que|qu[eé]) (?:bueno|bien|pena|l[aá]stima|alegr[ií]a|raro|interesante))\b)/iu;
 const trailingFragment = /(?:\.{2,}|…|[-–—])\s*[?？!]*$|(?:^|[^\p{L}\p{N}])(?:the|a|an|of|to|and|or|because|about|with|for|your|de|del|la|el|los|las|un|una|y|o|para|por|con|que|en|sobre|tu|su)[?？!.,;:\s]*$/iu;
+// «What are you looking for?» is complete; «what are the benefits of…» is not.
+const strandedPreposition = /^(?:what|which|who|where)\b.*\p{L}\s(?:of|to|about|with|for|on)\?$/iu;
 const correctionLead = /^(?:actually\b|rather\b|sorry\b|instead\b|wait\b|no[,;:]|mejor\b|perd[oó]n\b|rectifico\b|quiero decir\b)/iu;
 const withdrawn = /^(?:(?:actually|sorry|wait|no|perd[oó]n|mejor)[, ]+)?(?:never ?mind|forget (?:that|it)|ignore (?:that|it)|ya no importa|no importa|olvida eso|olvídalo|d[eé]jalo)(?:[.! ]|$)/iu;
 // Questions phrased as a statement: «me gustaría saber cómo…», «I was wondering if…».
@@ -57,8 +62,14 @@ function sentences(text: string): string[] {
   return text.trim().match(/(?:[^.!?？…\n]|(?<=\d)\.(?=\d))+(?:[.!?？…]+|(?=\n)|$)/gu) ?? [];
 }
 
+/** Leaves out cut-off words and immediate repetitions: «wh- what- what is the…». */
+function withoutStumbles(text: string) {
+  return text.replace(/(?<![\p{L}\p{N}])\p{L}{1,4}-(?:\s+-)?\s+/gu, "")
+    .replace(/(?<![\p{L}\p{N}'’])(\p{L}+(?:['’]\p{L}+)?(?:\s+\p{L}+)?)(?:(?:\s+[-–—]|,)?\s+\1(?![\p{L}\p{N}'’]))+/giu, "$1");
+}
+
 function sentenceBody(sentence: string) {
-  return sentence.trim().replace(/^[¿¡\s]+/u, "").replace(acknowledgements, "").replace(/^[¿¡\s]+/u, "");
+  return withoutStumbles(sentence).trim().replace(/^[¿¡\s]+/u, "").replace(acknowledgements, "").replace(/^[¿¡\s]+/u, "");
 }
 
 /** The clause between «¿» and «?» when the speech-to-text model marked one. */
@@ -67,13 +78,29 @@ function markedQuestion(sentence: string) {
   if (match && !/[“"'«]\s*$/u.test(sentence.slice(0, match.index))) return match[1].trim();
 }
 
+function asksInEnglish(body: string) {
+  return englishQuestion.test(body)
+    && (questionEnd.test(body) || !/^wh|^how/iu.test(body) || invertedQuestion.test(body));
+}
+
 function asks(body: string) {
-  return englishQuestion.test(body) || spanishQuestion.test(body) || spanishDirect.test(body) || interviewPrompt.test(body)
+  return asksInEnglish(body) || spanishQuestion.test(body) || spanishDirect.test(body) || interviewPrompt.test(body)
     || (/[?？]$/.test(body) && (spanishPolar.test(body) || /^(?:what if|how about)\s+/iu.test(body)));
 }
 
+/** English has no opening mark: «we have the notes, so why do we need this?» asks in its last clause. */
+function closingClause(body: string) {
+  if (!questionEnd.test(body) || asks(body)) return body;
+  const clauses = body.split(/(?:[,;:]|\s[-–—])\s+/u);
+  for (let index = 1; index < clauses.length; index++) {
+    const clause = sentenceBody(clauses.slice(index).join(", ")).replace(lead, "");
+    if (englishQuestion.test(clause) && (!/^(?:wh|how)/iu.test(clause) || invertedQuestion.test(clause))) return clause;
+  }
+  return body;
+}
+
 function questionBody(sentence: string, marked = markedQuestion(sentence)) {
-  const body = sentenceBody(marked ? `${marked}?` : sentence).replace(lead, "");
+  const body = closingClause(sentenceBody(marked ? `${marked}?` : sentence).replace(lead, ""));
   // A request to pause can also introduce a statement. Only strip it from
   // punctuated questions, then apply the usual filters to the remaining text.
   return questionEnd.test(body) ? body.replace(pauseLead, "") : body;
@@ -105,7 +132,7 @@ function actionableQuestion(sentence: string, index: number, parts: string[]) {
   const marked = markedQuestion(sentence);
   const body = questionBody(sentence, marked);
   const words = spokenWords(body);
-  if (words.length < 3 || trailingFragment.test(body) || /^[“"'«]/u.test(body)) return false;
+  if (words.length < 3 || (trailingFragment.test(body) && !strandedPreposition.test(body)) || /^[“"'«]/u.test(body)) return false;
   const spoken = words.join(" ");
   if (conversational.test(spoken) || reportedOrEmbedded.test(body) || aboutTheCall.test(spoken)
     || namingFollowup.test(body) || thinkingAloud.test(body)) return false;

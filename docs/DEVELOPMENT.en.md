@@ -35,6 +35,8 @@ node scripts/fetch-onnxruntime.mjs
 
 Rust cases marked `ignored` require the audio, engine, or service named in the test. For interface testing, serve `dist/` with `npm run preview -- --host 127.0.0.1 --port 5314` and follow the [validation guide](validation.en.md). For the self-hosted archive, follow the [Docker test](self-hosted.en.md).
 
+For changes to transcript search, `cargo test --lib meeting_question_bank -- --ignored --nocapture` reads a JSON file named in `WB_MEETING_BANK` with `meetings` (turns per meeting: `id`, `startMs`, `endMs`, `text`) and `cases` (`id`, `meeting`, `question`). It prints the sources retrieved for each question and sends nothing.
+
 ## Package for Apple Silicon
 
 Use `./build-mac.sh --bundles app,dmg` to create the DMG in `src-tauri/target/release/bundle/dmg/`. The script replaces the builder’s home directory with `/build` in the paths that Rust and Clang embed in the executable. This also applies to local delivery builds. License notices are copied into `Contents/Resources`. [Notices and regeneration](licenses/README.en.md).

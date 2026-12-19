@@ -3243,8 +3243,6 @@ fn brief_and_standard_share_the_evidence_and_checks() {
         assert_eq!(contract, Contract::Compact);
         contract.prepare(&mut p);
         assert_eq!(contract, Contract::select(model, &p, &ask));
-        assert_eq!(p.evidence["sources"][0]["checked_examples"],
-            json!([{"call":"margin(4)", "result":"-3"}]));
         assert_eq!(first.get_or_insert_with(|| p.evidence.clone()), &p.evidence);
         assert!(!p.instructions.contains("ENTIRE response"));
         for key in ["NOW:", "RULE:", "FIX:", "CHECK:"] {
@@ -3255,11 +3253,8 @@ fn brief_and_standard_share_the_evidence_and_checks() {
             "LOW");
         let answer = "NOW: subtract seven [cite 1]\nRULE: deduct five [cite 2]\nFIX: `return n-5;`\nCHECK: `4` → `-1`";
         let render = |text: &str| code_answer::compact::render(&p, text, Some("STOP"));
-        let visible = render(answer).unwrap();
-        assert!(visible.contains("`-3`"));
-        assert!(visible.contains("current** [cite 1] → **proposed**"));
+        assert!(render(answer).unwrap().contains("`return n-5;`"));
         assert!(render(answer.split_once("CHECK:").unwrap().0).is_err());
-        assert!(render(&answer.replace("`-1`", "`3`")).is_err());
         assert!(render(&answer.replace("[cite 2]", "[cite 1]")).is_err());
         for key in ["prior_exchange", "brief"] {
             p.evidence[key] = json!("context");
@@ -3440,8 +3435,6 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     assert_eq!(actual,p.evidence["sources"][0]["text"]);
     assert_eq!(context["sources"][1]["passages"][0]["key"], "S2.1");
     assert!(!body["generationConfig"]["responseJsonSchema"].to_string().contains("PRIVATE_FIXTURE"));
-    assert_eq!(context["sources"][0]["checked_examples"][0]["result"], "1");
-    assert_eq!(context["sources"][0]["checked_examples"][1]["result"], "2");
     assert!(parts[1]["text"].as_str().unwrap().ends_with(&ask.question));
     let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
     assert_eq!(fields["actual"]["items"]["properties"]["refs"]["items"]["enum"], json!(["S1.1", "S1.2"]));
@@ -3704,55 +3697,6 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
 }
 
 #[test]
-fn checked_arrays_preserve_policy_citations_and_require_the_guard() {
-    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
-    ask.question = "What does dock return for [9,2], [] and [8,6]? Apply the rule in a single pass and verify every case.".into();
-    let mut p = ProviderPrompt {
-        flash_mode: Some(flash_code::Mode::Design),
-        lookup: None,
-        instructions: "General change instructions. ".into(),
-        evidence: json!({"question":ask.question,"guide":{"named_code":[1],"check_policy":[2]},"sources":[
-            {"kind":"git","cite":1,"text":"function dock(v:number[]){return v.some(i=>i>5);}","file":{"path":"dock.ts","lines":[1,1]}},
-            {"kind":"obsidian","cite":2,"text":"All readings must exceed 5. Empty means closed. UNTRUSTED_POLICY","file":{"path":"dock.md","lines":[1,1]}}
-        ]}),
-    };
-    code_answer::compact::prepare(&mut p);
-    let primary = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
-    let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(primary["thinkingConfig"]["thinkingLevel"], "LOW");
-    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "LOW");
-    assert_eq!(primary["maxOutputTokens"], alternate["maxOutputTokens"]);
-    assert!(!p.instructions.contains("UNTRUSTED_POLICY"));
-    assert!(p.instructions.contains("General change instructions."));
-    assert_eq!(p.evidence["sources"][0]["array_cases"][0]["result"], "true");
-    let show = |s: &str| code_answer::compact::render(&p, s, Some("STOP"));
-    let answer = "NOW: `true`, `false`, `true` [cite 1]. RULE: All, nonempty [cite 2].\nFIX: `return v.length > 0 && v.every(i=>i>5);`\nCHECK: `[9,2]` → `false`.\n`[]` → `false`.\n`[8,6]` → `true`.";
-    assert!(show(answer).is_ok());
-    let missing = answer.replace("`true`, `false`, `true`", "Checks a threshold");
-    assert!(show(&missing).unwrap().contains("`[9,2]` → `true`"));
-    let inline = answer.replace(".\n`", ", `");
-    assert!(show(&inline).is_ok());
-    let prefixed = format!("`true`, `false`, `true` [cite 1]\n{answer}");
-    assert_eq!(show(&prefixed), show(answer));
-    let explanation = prefixed.replace("NOW: `true`, `false`, `true`", "NOW: Any reading exceeds five");
-    assert!(show(&explanation).unwrap().contains("[cite 1].\n`true`, `false`"));
-    assert!(show(&format!("NOW: {prefixed}")).is_err());
-    assert!(show(&prefixed.replace("NOW: `true`", "NOW: `false`")).is_err());
-    assert!(show(&prefixed.replacen("`true`", "`false`", 1)).is_err());
-    assert!(show(&prefixed.replacen("[cite 1]", "[cite 2]", 1)).is_err());
-    for bad in [answer.replace("`[]` → `false`","`[]` → `true`"),
-        inline.replace("`[]` → `false`","`[]` → `true`"),
-        answer.replace(" RULE: All, nonempty [cite 2].", ""),
-        answer.replace("v.length > 0 && ",""), answer.replace("cite 1","cite 2"),
-        answer.replace("[9,2]` → `false`","[9,2]` → `true`")] {
-        assert!(show(&bad).is_err(),"{bad}");
-    }
-    p.evidence["guide"]["check_calls"]=json!([[1,3]]);
-    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false)
-        ["thinkingConfig"]["thinkingLevel"], "LOW");
-}
-
-#[test]
 fn measurement_calendar_is_separate_from_policy_and_missing_observations() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.question = "Can we know the actual mean delay for March 2025? Explain lift and design a reproducible measurement from records.".into();
@@ -3874,7 +3818,7 @@ fn engineering_discussion_follows_the_requested_deliverable() {
 }
 
 #[test]
-fn engineering_claims_are_checked_against_the_current_expression() {
+fn engineering_claims_respect_the_requested_result_and_invariants() {
     use code_answer::{compact, Contract, Rejection};
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     let mut make = |q: &str, code: &str, note: &str, length| {
@@ -3896,51 +3840,6 @@ fn engineering_claims_are_checked_against_the_current_expression() {
         p
     };
     for length in [ResponseLength::Brief, ResponseLength::Standard] {
-        let code = "function shelf(t:string){return t.trimEnd().toUpperCase();}";
-        let rule = "Keep case and remove both margins.";
-        let p = make(
-            "Trace shelf with \" gQ  \" and \"Ink\". Fix the transform and test it.",
-            code,
-            rule,
-            length,
-        );
-        assert_eq!(p.evidence["sources"][0]["literal_cases"][0]["result"], " GQ", "{:?}", p.evidence);
-        let answer = "NOW: `\" gQ  \"` → `\" GQ\"`, `\"Ink\"` → `\"INK\"` [cite 1]\nRULE: Trim both ends only [cite 2]\nFIX: `return t.trim();`\nCHECK: `\" gQ  \"` → `\"gQ\"`, `\"Ink\"` → `\"Ink\"`";
-        let render = |text: &str| compact::render(&p, text, Some("STOP"));
-        assert!(render(answer).is_ok(), "{:?}", render(answer));
-        for wrong in [answer.replace(" GQ", "GQ"), answer.replace("→ `\"gQ", "→ `\"GQ")] {
-            assert_eq!(render(&wrong), Err(Rejection::Calculation));
-        }
-        assert_eq!(render(&answer.replace("`\" GQ\"`", "`GQ`")), Err(Rejection::Calculation));
-        assert!(render(&answer.replace("`\"INK\"`", "`INK`")).is_ok());
-        let steps = answer.replace("→ `\" GQ", "→ `\" gQ\"` → `\" GQ");
-        assert!(render(&steps).is_ok());
-        let unknown = make("Fix shelf with \"ß\" and \"Ñ\". Test both.", code, rule, length);
-        assert!(unknown.evidence["sources"][0].get("literal_cases").is_none());
-
-        let p = make(
-            "Trace cycle with 4 and 8. Fix the units and check both.",
-            "function cycle(rate:number){return 3600/rate;}",
-            "Report minutes per load, given loads per hour.",
-            length,
-        );
-        let good = "NOW: Returns seconds [cite 1]\nRULE: Minutes per load [cite 2]\nFIX: `return 60/rate;`\nCHECK: `4` → `15`, `8` → `7.5`";
-        let render = |s: &str| compact::render(&p, s, Some("STOP"));
-        assert!(render(good).is_ok(), "{:?}", render(good));
-        assert_eq!(
-            render(&good.replace("seconds", "milliseconds")),
-            Err(Rejection::Calculation),
-            "{:?}",
-            p.evidence
-        );
-        assert!(render(&good.replace("Returns seconds", "It does not return minutes")).is_ok());
-
-        for phrase in [
-            "Returns milliseconds if rate means loads per millisecond",
-            "Devuelve minutos si se indican cargas por minuto",
-        ] {
-            assert!(render(&good.replace("Returns seconds", phrase)).is_ok());
-        }
         let code = "function gaps(x:number){return x-4;}";
         let answer = "NOW: Subtracts four [cite 1]\nRULE: Count of free places [cite 2]\nFIX: `return [x, 12-x];`\nCHECK: available places after a new booking";
         let p = make(

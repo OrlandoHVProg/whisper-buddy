@@ -236,6 +236,22 @@ pub(super) fn previous_sources(
             let priority = source.decision_priority();
             std::cmp::Reverse((topics, priority, cues))
         });
+        if !expanded.terms.is_empty() {
+            let turns = connection
+                .prepare(&format!(
+                    "SELECT {SEGMENT_COLUMNS} FROM segments s
+                     WHERE s.meeting_id=?1 AND s.status<>'question' ORDER BY s.start_ms,s.rowid"
+                ))
+                .map_err(db_error)?
+                .query_map([&origin.id], Segment::from_row)
+                .map_err(db_error)?
+                .map(|row| row.map(|segment| prior_source(segment, &origin)))
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(db_error)?;
+            if let Some(order) = super::turn_order(query, turns, &mut sources) {
+                sources.sort_by_key(|source| order.get(&source.id).copied().unwrap_or(usize::MAX));
+            }
+        }
         sources.truncate(limit);
         // A generic follow-up should still find the latest explicitly reviewed decisions.
         if sources.len() < 2 {

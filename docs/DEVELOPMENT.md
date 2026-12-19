@@ -37,6 +37,8 @@ Los casos de Rust marcados `ignored` necesitan el audio, motor o servicio que in
 
 Para cambios en la búsqueda técnica o las peticiones a Gemini, ejecuta también los [controles de regresión](../src-tauri/tests/fixtures/technical-qa/README.es.md#detectar-regresiones). Comparan la evidencia y el tipo de respuesta en 210 preguntas congeladas sin enviar datos.
 
+Para cambios en la búsqueda de intervenciones, `cargo test --lib meeting_question_bank -- --ignored --nocapture` lee un JSON indicado en `WB_MEETING_BANK` con `meetings` (intervenciones por reunión: `id`, `startMs`, `endMs`, `text`) y `cases` (`id`, `meeting`, `question`). Imprime las fuentes recuperadas para cada pregunta, sin enviar datos.
+
 ## Empaquetar para Apple Silicon
 
 Usa `./build-mac.sh --bundles app,dmg` para crear el DMG en `src-tauri/target/release/bundle/dmg/`. El script sustituye la carpeta personal por `/build` en las rutas que Rust y Clang incorporan al ejecutable. La sustitución también se aplica al preparar la entrega local. Los avisos de licencia se copian a `Contents/Resources`. [Avisos y regeneración](licenses/README.md).

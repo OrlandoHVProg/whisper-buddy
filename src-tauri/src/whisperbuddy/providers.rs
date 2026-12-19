@@ -582,8 +582,6 @@ struct TextTiming {
     #[serde(skip)]
     sizes: Option<request_stats::Sizes>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    local_preview_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     cited_preview_ms: Option<u64>,
     preparation_ms: Option<u64>,
     attempts: Vec<TextAttempt>,
@@ -2196,12 +2194,6 @@ async fn stream_text(
     let stream_plain = !ask.automatic && prompt.lookup.is_none() && !timing.quick_code;
     let mut preview = code_answer::compact::Preview::default();
     let mut cited_preview_ms = None;
-    if compact {
-        if let Some(local) = code_answer::compact::local_preview(prompt) {
-            emit_progress(app, &ask.request_id, &local);
-            timing.local_preview_ms = Some(start.elapsed().as_millis() as u64);
-        }
-    }
     let mut result = send_text_answer(
         request,
         ask.provider,
@@ -3140,7 +3132,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":78,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":79,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

@@ -155,7 +155,7 @@ pub(super) fn clarify(p: &ProviderPrompt, body: &str, es: bool) -> Option<String
                 .as_bytes()
                 .windows(2)
                 .any(|s| s[0].is_ascii_lowercase() && s[1].is_ascii_uppercase());
-        if matches!(token, "NaN" | "calendar_hint" | "array_cases")
+        if matches!(token, "NaN" | "calendar_hint")
             || !column
             || token.len() > 64
             || !token.starts_with(|c: char| c.is_ascii_alphabetic())

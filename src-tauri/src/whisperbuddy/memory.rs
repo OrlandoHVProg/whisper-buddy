@@ -6,7 +6,7 @@ use rusqlite::{
     named_params, params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -1466,6 +1466,7 @@ fn add_document(
     profile: Option<Profile>,
     name: String,
     pages: Vec<Page>,
+    current_meeting_id: Option<&str>,
 ) -> Result<Document> {
     if meeting_id.is_some() == profile.is_some() {
         return Err(tr("Selecciona una reunión o un perfil para autorizar el documento", "Choose a meeting or profile to authorize the document").into());
@@ -1505,6 +1506,9 @@ fn add_document(
                 .execute(params![document.id, page.page, page.text.trim(), page.ocr])
                 .map_err(db_error)?;
         }
+    }
+    if let Some(profile) = document.profile {
+        attachments::keep_out_of_other_meetings(&tx, &document.id, profile, current_meeting_id)?;
     }
     tx.commit().map_err(db_error)?;
     Ok(document)
@@ -1634,6 +1638,8 @@ const EQUIVALENTS: &[&[&str]] = &[
     &["ambiente", "entorno", "environment", "staging"],
 ];
 const FOLLOWING_TURNS: usize = 5;
+/// Turns compared by meaning as well as by words. People rarely repeat the wording of a meeting.
+const RELATED_TURNS: usize = 10;
 const FOLLOWING_WINDOW_MS: i64 = 30_000;
 const FOCUS_PRECEDING_TURNS: usize = 4;
 const FOCUS_PRECEDING_MS: i64 = 40_000;
@@ -1920,6 +1926,34 @@ fn decision_fallback(
     Ok(result)
 }
 
+/// Merges the keyword ranking in `sources` with the local multilingual model's ranking of every
+/// turn, so a question in other words or another language still reaches its answer. Turns found
+/// only by meaning are added to `sources`. Returns nothing when the model is unavailable.
+fn turn_order(query: &str, turns: Vec<Source>, sources: &mut Vec<Source>) -> Option<HashMap<String, usize>> {
+    let texts = turns.iter().map(|turn| turn.text.as_str()).collect::<Vec<_>>();
+    let scores = pdf_search::encoder::scores(&[query], &texts)?;
+    let mut related = turns.into_iter().zip(scores).collect::<Vec<_>>();
+    related.sort_by(|(_, a), (_, b)| b[0].total_cmp(&a[0]));
+    related.truncate(RELATED_TURNS);
+    // The two scores are not comparable, their positions are. Past the best few, a shared
+    // everyday word only adds noise.
+    let mut merged = HashMap::<String, f32>::new();
+    let words = sources.iter().filter(|source| source.kind == SourceKind::Transcript).take(RELATED_TURNS);
+    for (position, id) in words.map(|source| &source.id).enumerate()
+        .chain(related.iter().map(|(turn, _)| &turn.id).enumerate())
+    {
+        *merged.entry(id.clone()).or_default() += 1.0 / (60.0 + position as f32);
+    }
+    for (turn, _) in related {
+        if !sources.iter().any(|source| source.kind == SourceKind::Transcript && source.id == turn.id) {
+            sources.push(turn);
+        }
+    }
+    let mut order = merged.into_iter().collect::<Vec<_>>();
+    order.sort_by(|(a, x), (b, y)| y.total_cmp(x).then_with(|| a.cmp(b)));
+    Some(order.into_iter().enumerate().map(|(position, (id, _))| (id, position)).collect())
+}
+
 fn matched(
     tx: &Transaction<'_>,
     meeting: &Meeting,
@@ -2080,6 +2114,27 @@ fn retrieve_with_focus(
                 .collect::<String>()
         };
         let question_key = normalize(&normalized_question);
+        // A bare «and that?» has no topic of its own. Leave it to the recent turns below.
+        let order = if expanded.terms.is_empty() {
+            None
+        } else {
+            let turns = tx.prepare_cached(&format!(
+                "SELECT {SEGMENT_COLUMNS} FROM segments s
+                 WHERE s.meeting_id=:meeting AND {BEFORE_FOCUS} ORDER BY s.start_ms,s.rowid"
+            )).map_err(db_error)?.query_map(
+                named_params! {
+                    ":meeting": meeting_id,
+                    ":focus_start": focus.as_ref().map(|focus| focus.segment.capture.start_ms),
+                    ":focus_row": focus.as_ref().map(|focus| focus.rowid),
+                    ":focus_end": focus.as_ref().map(|focus| focus.segment.capture.end_ms),
+                },
+                Segment::from_row,
+            ).map_err(db_error)?
+                .map(|row| row.map(Segment::source))
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(db_error)?;
+            turn_order(query, turns, &mut sources)
+        };
         let mut ranked: Vec<_> = sources
             .drain(..)
             // An earlier question stays as the anchor of the reply that follows it.
@@ -2096,15 +2151,19 @@ fn retrieve_with_focus(
             std::cmp::Reverse((*topics, *priority, *cues))
         });
         let best = ranked.first().map_or(0, |(topics, _, _, _)| *topics);
-        let threshold = if expanded.total_topic_weight > 0 {
+        let threshold = if order.is_none() && expanded.total_topic_weight > 0 {
             TOPIC_WEIGHT.max(best - TOPIC_WEIGHT)
         } else {
             0
         };
+        if let Some(order) = &order {
+            ranked.sort_by_key(|(_, _, _, source)| order.get(&source.id).copied().unwrap_or(usize::MAX));
+        }
+        let limit = if order.is_some() { RELATED_TURNS } else { 5 };
         let mut selected = 0;
         let mut anchors = Vec::new();
         for (topics, _, _, source) in ranked {
-            if topics < threshold || (source.kind == SourceKind::Transcript && selected == 5) {
+            if topics < threshold || (source.kind == SourceKind::Transcript && selected == limit) {
                 continue;
             }
             if source.kind == SourceKind::Transcript {
@@ -2139,7 +2198,7 @@ fn retrieve_with_focus(
             .map_err(db_error)?;
         let mut added = 0;
         for (id, question) in anchors {
-            if added >= FOLLOWING_TURNS {
+            if added >= if order.is_some() { RELATED_TURNS } else { FOLLOWING_TURNS } {
                 break;
             }
             let rows = following
@@ -2163,10 +2222,18 @@ fn retrieve_with_focus(
                 .position(|source| source.kind == SourceKind::Transcript && source.id == id)
                 .map_or(sources.len(), |index| index + 1);
             for row in rows {
-                let known = sources.iter().any(|source| {
+                if normalize(&fold(&row.capture.text)) == question_key {
+                    continue;
+                }
+                let known = sources.iter().position(|source| {
                     source.kind == SourceKind::Transcript && source.id == row.capture.id
                 });
-                if known || normalize(&fold(&row.capture.text)) == question_key {
+                if let Some(index) = known {
+                    // Read a reply right after its question, even if both matched.
+                    if index > position {
+                        sources[position..=index].rotate_right(1);
+                        position += 1;
+                    }
                     continue;
                 }
                 sources.insert(position, row.source());
@@ -2569,6 +2636,10 @@ pub(super) fn save_confirmed(
 ) -> Result<Segment> {
     let mut connection = connect(app)?;
     let id = segment.id.clone();
+    // Prepare each live turn for `turn_order` as it arrives, so a question does not wait for them
+    // all. Opening a finished meeting does not load the model, which takes about 450 MB.
+    let text = segment.text.clone();
+    tauri::async_runtime::spawn_blocking(move || pdf_search::encoder::prepare(&text));
     write_segments(&mut connection, meeting_id, [(segment, original_text)])?;
     connection.query_row(
         &format!("SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"),
@@ -2902,8 +2973,18 @@ pub fn wb_add_document(
     profile: Option<Profile>,
     name: String,
     pages: Vec<Page>,
+    current_meeting_id: Option<String>,
 ) -> Result<Document> {
-    add_document(&mut connect(&app)?, meeting_id, profile, name, pages)
+    add_document(&mut connect(&app)?, meeting_id, profile, name, pages, current_meeting_id.as_deref())
+}
+
+pub(super) fn other_meetings(app: &AppHandle, profile: Profile, current: Option<&str>) -> Result<Vec<String>> {
+    let connection = connect(app)?;
+    let mut statement = connection
+        .prepare("SELECT id FROM meetings WHERE profile=?1 AND id IS NOT ?2")
+        .map_err(db_error)?;
+    let rows = statement.query_map(params![profile.as_str(), current], |row| row.get(0)).map_err(db_error)?;
+    rows.collect::<rusqlite::Result<_>>().map_err(db_error)
 }
 
 #[tauri::command]
@@ -3133,3 +3214,6 @@ mod eval;
 
 #[cfg(all(test, target_os = "macos"))]
 mod pilot;
+
+#[cfg(test)]
+mod real_meetings;

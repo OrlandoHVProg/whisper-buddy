@@ -20,6 +20,7 @@ fn attach(
                 ocr: false,
             })
             .collect(),
+        None,
     )
     .unwrap();
     if allow {

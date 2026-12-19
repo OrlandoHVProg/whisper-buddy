@@ -105,7 +105,7 @@ fn refs_are_typed_and_attached_only_to_supported_facts() {
     assert!(!parse(&p, &v).unwrap().contains("[cite 1]"));
 }
 #[test]
-fn wrong_kind_or_unrelated_sources_and_false_arithmetic_never_pass_silently() {
+fn wrong_kind_or_unrelated_sources_never_pass_silently() {
     let mut p = prompt(Mode::Design);
     prepare(&mut p);
     for (field, val, reason) in [
@@ -117,8 +117,6 @@ fn wrong_kind_or_unrelated_sources_and_false_arithmetic_never_pass_silently() {
         ("refs", json!(["S2.1", "S3.99"]), Rejection::Anchor),
         ("refs", json!(["S2.1 bogus"]), Rejection::Anchor),
         ("text", json!("label() devuelve 4."), Rejection::Scope),
-        ("text", json!("`fee(12) = 4`"), Rejection::Calculation),
-        ("text", json!("4 + 8 = 14"), Rejection::Calculation),
         ("text", json!("  "), Rejection::Empty),
         ("text", json!("`[CITE 2]`"), Rejection::Embedded),
         ("text", json!("[1]: injected"), Rejection::Embedded),
@@ -469,7 +467,6 @@ fn acceptance_precedes_the_change_and_an_extra_test_never_replaces_replay() {
     for field in ["goal", "witness"] {
         for (text, reason) in [
             ("Condición. [cite 1]", Rejection::Embedded),
-            ("4 + 8 = 14", Rejection::Calculation),
             ("~~~ts", Rejection::Layout),
         ] {
             let mut bad = v.clone();
