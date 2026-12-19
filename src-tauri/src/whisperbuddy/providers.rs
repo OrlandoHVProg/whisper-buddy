@@ -31,6 +31,7 @@ pub(super) fn select_technical_sources(question: &str, sources: &mut Vec<Source>
 }
 mod request_stats;
 mod availability;
+mod search_terms;
 
 #[derive(Default)]
 pub struct Requests {
@@ -584,6 +585,8 @@ struct TextTiming {
     #[serde(skip_serializing_if = "Option::is_none")]
     cited_preview_ms: Option<u64>,
     preparation_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    term_search: Option<search_terms::Report>,
     attempts: Vec<TextAttempt>,
 }
 
@@ -594,6 +597,20 @@ impl TextTiming {
         matches!(self.attempts.as_slice(), [.., prev, last]
             if prev.provider_status.or(prev.http_status) == Some(503)
             && last.provider_status.or(last.http_status) == Some(503))
+    }
+}
+
+impl TextAttempt {
+    fn started(start: Instant) -> Self {
+        Self {
+            request_started_ms: start.elapsed().as_millis() as u64,
+            headers_received_ms: None,
+            first_text_ms: None,
+            response_read_end_ms: None,
+            http_status: None,
+            provider_status: None,
+            incomplete_reason: None,
+        }
     }
 }
 
@@ -1251,6 +1268,16 @@ fn pdf_filename(source: &Source) -> Option<&str> {
     source.document_name.as_deref()?.rsplit(['/', '\\']).next().filter(|name| !name.is_empty())
 }
 
+/// Characters of a source that reach the model. Pages and declarations arrive
+/// bounded already. Cutting one would hide what it says last.
+pub(super) fn sent_chars(source: &Source) -> usize {
+    match source.kind {
+        SourceKind::Pdf => usize::MAX,
+        SourceKind::Git => local_context::MAX_DECLARATION_CHARS,
+        _ => 1600,
+    }
+}
+
 fn numbered_references(sources: &[Source]) -> Vec<Value> {
     sources.iter().enumerate().map(|(i, source)| json!({
         "cite": i + 1, "kind":source.kind, "status": source.evidence_status(), "transcript_ms": source.start_ms,
@@ -1262,8 +1289,7 @@ fn numbered_references(sources: &[Source]) -> Vec<Value> {
             "commit": local.commit, "working_tree_changed": local.dirty,
         })),
         "summary": source.summary.as_ref().map(|text| text.chars().take(800).collect::<String>()),
-        // Pages arrive bounded as a set. Cutting one would hide what it says last.
-        "text": source.text.chars().take(if source.kind == SourceKind::Pdf { usize::MAX } else { 1600 }).collect::<String>(),
+        "text": source.text.chars().take(sent_chars(source)).collect::<String>(),
     })).collect()
 }
 
@@ -2021,12 +2047,16 @@ fn gemini_text_request(
     prompt: &ProviderPrompt,
     config: Value,
 ) -> Result<reqwest::RequestBuilder, String> {
+    gemini_request(client, model, key, gemini_text_body(prompt, config))
+}
+
+fn gemini_request(client: &reqwest::Client, model: &str, key: &str, body: Value) -> Result<reqwest::RequestBuilder, String> {
     let mut header = reqwest::header::HeaderValue::from_str(key)
         .map_err(|_| tr("La clave de Gemini no tiene un formato válido", "The Gemini key format is invalid"))?;
     header.set_sensitive(true);
     Ok(client.post(format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"))
         .header("x-goog-api-key", header)
-        .json(&gemini_text_body(prompt, config)))
+        .json(&body))
 }
 
 fn gemini_generation_config(prompt: &ProviderPrompt, output_tokens: u32) -> Value {
@@ -2405,15 +2435,7 @@ where
             .then(|| request.try_clone()).flatten();
         let request_started_ms = start.elapsed().as_millis() as u64;
         timing.preparation_ms.get_or_insert(request_started_ms);
-        timing.attempts.push(TextAttempt {
-            request_started_ms,
-            headers_received_ms: None,
-            first_text_ms: None,
-            response_read_end_ms: None,
-            http_status: None,
-            provider_status: None,
-            incomplete_reason: None,
-        });
+        timing.attempts.push(TextAttempt::started(start));
         let attempt = timing.attempts.last_mut().expect("just added text attempt");
         let sizes = &mut timing.sizes;
         if let Some(stats) = sizes.as_mut() {
@@ -2944,7 +2966,25 @@ pub async fn wb_ask(
         } else {
             5
         };
-        let local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), local_limit).await;
+        let mut local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), local_limit).await;
+        // The question describes code and names nothing: look for it with the
+        // words of a programmer. Any failure keeps what was already found.
+        let mut described = false;
+        if ask.provider == Provider::GeminiFlash && ask.turn_action.is_none() && ask.previous_reply_id.is_none()
+            && ask.file_focus.is_empty() && !local.described.is_empty()
+        {
+            let gate = state.flash_availability.begin(&model, Instant::now()).ok();
+            if let (Some(_), Ok(client), Ok(key)) = (gate, state.flash_http(), gemini.authorized_key().await) {
+                check_response_policy(&app, &ask, &model)?;
+                let (terms, report) = search_terms::propose(&client, &model, &key, search_text, start).await;
+                text_timing.term_search = Some(report);
+                let found = std::mem::take(&mut local.described);
+                if let Some(sources) = memory::search_described(&app, &record, search_text, &terms, found).await {
+                    local.sources = sources;
+                    described = true;
+                }
+            }
+        }
         let (local_search_timed_out, local_search_failed) = (local.timed_out, local.failed);
         let mut local_sources = local.sources;
         let mut previous = if let Some(id) = ask.previous_reply_id.as_deref() {
@@ -2984,7 +3024,7 @@ pub async fn wb_ask(
                 authorized(std::slice::from_ref(&citation.source_id))
             })
         });
-        if let Some(topic) = focus_topic.filter(|_| focused) {
+        if let Some(topic) = focus_topic.filter(|_| focused && !described) {
             topic.retain_related(&mut local_sources);
         }
         let current_previous = memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())?;
@@ -3151,8 +3191,8 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":81,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
-                "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(1600).is_some()).count(),
+                "revision":83,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
                 "usesPrior":prompt.evidence.get("prior_exchange").is_some()})

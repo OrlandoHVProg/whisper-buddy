@@ -2,8 +2,8 @@
 //! small fragments, so a constant, shared state or a helper in another file may
 //! share no word with the question. Follow only what the verified code uses.
 use super::{
-    files, graphify, parse_citation, graphify_evidence, index_error, read_candidate, still_allowed, Candidate,
-    ContextHit, Index, Kind, Result, SearchScope, CANDIDATE_COLUMNS,
+    definitions, files, graphify, parse_citation, graphify_evidence, index_error, read_candidate, still_allowed, Candidate,
+    ContextHit, Index, Kind, Result, SearchScope, CANDIDATE_COLUMNS, GRANT,
 };
 use crate::whisperbuddy::providers;
 use rusqlite::{params, Connection};
@@ -18,9 +18,17 @@ const MAX_IMPORTERS: usize = 2;
 /// What the leading passages use, and what anything else uses.
 const MAX_ADDED: [usize; 2] = [6, 4];
 const MAX_HITS: usize = 8;
+const MAX_TESTS: usize = 3;
+/// Two routines can share the name that a question gives. More say too little.
+const MAX_NAMED: usize = 2;
 /// A name can go through several index files before its declaration.
 const MAX_FORWARDS: usize = 3;
 const PROJECT_FILES: [&str; 4] = ["tsconfig.json", "jsconfig.json", "tsconfig.app.json", "tsconfig.base.json"];
+/// Words before a plain noun, never before the name of a routine.
+const DETERMINERS: [&str; 34] = [
+    "a", "an", "the", "this", "that", "these", "those", "our", "your", "their", "its", "my", "of", "any", "each",
+    "un", "una", "el", "la", "los", "las", "al", "del", "de", "este", "esta", "ese", "esa", "su", "sus", "cada", "para", "por", "con",
+];
 const EXTENSIONS: [&str; 5] = ["ts", "tsx", "js", "jsx", "mjs"];
 
 #[derive(Debug, PartialEq)]
@@ -35,6 +43,20 @@ struct Import {
 fn script(path: &Path) -> bool {
     path.extension().and_then(|s| s.to_str()).is_some_and(|s| EXTENSIONS.contains(&s))
         && !graphify::is_test_path(path)
+}
+
+/// Code of any language outside the tests.
+fn followed(path: &Path) -> bool {
+    files::is_code(path) && !graphify::is_test_path(path)
+}
+
+/// `fun backoff(` and `Duration backoff(`, not a type or a value called like that.
+fn opens_routine(line: &str, name: &str) -> bool {
+    line.match_indices(name).any(|(i, _)| {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        !line[..i].ends_with(word) && !line[..i].trim().is_empty() && !line[..i].contains(['(', '=', '.'])
+            && line[i + name.len()..].starts_with(['(', '<'])
+    })
 }
 
 fn join(folder: &Path, specifier: &str) -> Option<PathBuf> {
@@ -130,6 +152,11 @@ fn resolve(importer: &Path, specifier: &str, aliases: &[Alias]) -> Vec<PathBuf> 
         let name = specifier.strip_prefix(&alias.prefix)?.strip_suffix(&alias.suffix)?;
         join(&alias.target.0, &alias.target.1.replacen('*', name, 1))
     }).collect()
+}
+
+/// A name that cannot be a plain word of the question.
+fn compound(name: &str) -> bool {
+    name.contains('_') || name.chars().skip(1).any(char::is_uppercase)
 }
 
 fn words(text: &str) -> impl Iterator<Item = &str> {
@@ -258,7 +285,7 @@ fn declaration(code: &str) -> Option<&str> {
 /// Everything a passage declares for the rest of its module or its importers.
 pub(in crate::whisperbuddy) fn declarations(path: &Path, text: &str) -> Vec<String> {
     if !script(path) {
-        return Vec::new();
+        return if followed(path) { definitions::declared(path, text) } else { Vec::new() };
     }
     graphify_evidence::code_lines(path, text)
         .filter_map(|(_, code)| declaration(&code).map(str::to_owned)).collect()
@@ -317,10 +344,21 @@ struct Completion<'a> {
     cloud: bool,
     checks: Checks,
     aliases: HashMap<File, Vec<Alias>>,
+    /// Folder of each package of a source, by the name that imports use.
+    packages: HashMap<String, Vec<(String, PathBuf)>>,
     added: usize,
+    /// Passages that nothing added later may replace.
+    fixed: Vec<String>,
 }
 
-impl Completion<'_> {
+impl<'a> Completion<'a> {
+    fn new(connection: Connection, scope: SearchScope<'a>, question: &'a str, cloud: bool) -> Self {
+        Self {
+            connection, scope, question, cloud,
+            checks: HashMap::new(), aliases: HashMap::new(), packages: HashMap::new(), added: 0, fixed: Vec::new(),
+        }
+    }
+
     /// The question names what this passage declares.
     fn asked(&self, hit: &ContextHit) -> bool {
         hit.heading.as_deref().is_some_and(|name| words(self.question).any(|w| w.eq_ignore_ascii_case(name)))
@@ -357,10 +395,44 @@ impl Completion<'_> {
         Ok(&self.aliases[&key])
     }
 
+    /// Files that the name of another package of the same repository stands for.
+    fn package(&mut self, source: &str, specifier: &str) -> Result<Vec<PathBuf>> {
+        if specifier.starts_with('.') {
+            return Ok(Vec::new());
+        }
+        if !self.packages.contains_key(source) {
+            let found = self.connection
+                .prepare_cached(
+                    "SELECT f.path, g.text FROM local_sources s JOIN local_files f ON f.source_id=s.root_id
+                     JOIN local_fragments g ON g.file_id=f.id
+                     WHERE s.id=?1 AND f.path LIKE '%package.json' AND g.start_line=1",
+                )
+                .map_err(index_error)?
+                .query_map([source], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+                .map_err(index_error)?
+                .filter_map(|row| {
+                    let (path, text) = row.ok()?;
+                    let name = text.split_once("\"name\"")?.1.split('"').nth(1)?.to_owned();
+                    Some((name, Path::new(&path).parent()?.to_path_buf()))
+                })
+                .collect();
+            self.packages.insert(source.to_owned(), found);
+        }
+        Ok(self.packages[source].iter()
+            .filter_map(|(name, folder)| {
+                let inner = specifier.strip_prefix(name.as_str())?;
+                (inner.is_empty() || inner.starts_with('/')).then_some((folder, inner.trim_start_matches('/')))
+            })
+            .flat_map(|(folder, inner)| [folder.join("src").join(inner), folder.join(inner)])
+            .filter_map(|path| join(&path, "."))
+            .collect())
+    }
+
     /// The passage that declares an imported name, through the modules that only
     /// pass it on.
     fn declared(&mut self, source: &str, importer: &Path, import: &Import, steps: usize) -> Result<Option<Candidate>> {
-        let modules = resolve(importer, &import.module, self.project(source, importer)?);
+        let mut modules = resolve(importer, &import.module, self.project(source, importer)?);
+        modules.extend(self.package(source, &import.module)?);
         for path in modules {
             let rows = module(&self.connection, source, &path)?;
             let Some(first) = rows.first().filter(|p| script(&p.hit.relative_path)) else { continue };
@@ -380,24 +452,65 @@ impl Completion<'_> {
         Ok(None)
     }
 
+    /// What these passages use and do not show, in languages without JavaScript
+    /// imports: first from their own file, then from the rest of the source.
+    fn defined(&mut self, source: &str, path: &Path, text: &str, own: &[Candidate], hits: &[ContextHit], deadline: Instant)
+        -> Result<Vec<(Candidate, bool)>> {
+        let declarations = definitions::Declarations::of(path, text);
+        let mut found = Vec::new();
+        let mut seen = Vec::new();
+        for used in hits.iter().flat_map(|hit| definitions::used(path, &hit.text)) {
+            if seen.contains(&used.name) {
+                continue;
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            seen.push(used.name.clone());
+            if let Some(line) = declarations.line_of(&used.name) {
+                let passage = own.iter().find(|p| (p.hit.start_line..=p.hit.end_line).contains(&line));
+                found.extend(passage.map(|passage| (passage.clone(), false)));
+            } else if !used.own {
+                for row in definitions::elsewhere(&self.connection, source, path, text, &used.name)? {
+                    let Some(file) = self.verified(&row)? else { break };
+                    let line = definitions::Declarations::of(&row.hit.relative_path, &file.text).line_of(&used.name);
+                    if line.is_some_and(|line| (row.hit.start_line..=row.hit.end_line).contains(&line)) {
+                        found.push((row, true));
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(found)
+    }
+
     /// Give the leading passages the rest of their routine, whatever its length
     /// or the shape of its signature.
     fn whole_routines(&mut self, hits: &mut Vec<ContextHit>) -> Result<()> {
         for id in self.lead(hits) {
-            let Some(i) = hits.iter().position(|h| h.id == id) else { continue };
-            let (fragment, _) = parse_citation(&id)?;
-            let Some(mut candidate) = Index::citation_candidate(&self.connection, self.scope, fragment)? else { continue };
-            let Some(file) = self.verified(&candidate)? else { continue };
-            if !candidate.align_declaration(&file.text) || !covers(&candidate.hit, &hits[i]) {
-                continue;
-            }
-            candidate.hit.allow_cloud = hits[i].allow_cloud;
-            candidate.hit.commit = file.commit;
-            candidate.hit.dirty = candidate.hit.commit.is_none();
-            let whole = candidate.hit;
-            hits[i] = whole.clone();
-            hits.retain(|h| h.id == whole.id || !covers(&whole, h));
+            self.grow(hits, &id)?;
         }
+        Ok(())
+    }
+
+    /// Extend a passage to the declaration that holds it.
+    fn grow(&mut self, hits: &mut Vec<ContextHit>, id: &str) -> Result<()> {
+        let Some(i) = hits.iter().position(|h| h.id == id) else { return Ok(()) };
+        let (fragment, _) = parse_citation(id)?;
+        let Some(mut candidate) = Index::citation_candidate(&self.connection, self.scope, fragment)? else { return Ok(()) };
+        let Some(file) = self.verified(&candidate)? else { return Ok(()) };
+        if !candidate.align_declaration(&file.text) || !covers(&candidate.hit, &hits[i]) {
+            return Ok(());
+        }
+        candidate.hit.allow_cloud = hits[i].allow_cloud;
+        candidate.hit.commit = file.commit;
+        candidate.hit.dirty = candidate.hit.commit.is_none();
+        let whole = candidate.hit;
+        for fixed in self.fixed.iter_mut().filter(|fixed| *fixed == id) {
+            fixed.clone_from(&whole.id);
+        }
+        hits[i] = whole.clone();
+        hits.retain(|h| h.id == whole.id || !covers(&whole, h));
         Ok(())
     }
 
@@ -406,10 +519,9 @@ impl Completion<'_> {
         let code = || hits.iter().filter(|h| h.kind == Kind::Git && files::is_code(&h.relative_path));
         let mut lead: Vec<_> = code().filter(|h| self.asked(h)).collect();
         // `limits` can be a plain word of the question. `readLimits` cannot.
-        let compound = |h: &&ContextHit| h.heading.as_deref()
-            .is_some_and(|name| name.contains('_') || name.chars().skip(1).any(char::is_uppercase));
-        if lead.iter().any(compound) {
-            lead.retain(compound);
+        let exact = |h: &&ContextHit| h.heading.as_deref().is_some_and(compound);
+        if lead.iter().any(exact) {
+            lead.retain(exact);
         }
         if lead.is_empty() {
             lead.extend(code().next());
@@ -478,9 +590,103 @@ impl Completion<'_> {
         Ok(())
     }
 
+    /// The search can miss a routine that the question names, above all if it is
+    /// called `backoff` and reads as a plain word. Few routines can have the name,
+    /// and nobody says `the backoff` to mean it.
+    fn named(&mut self, hits: &mut Vec<ContextHit>) -> Result<()> {
+        let found = |hits: &[ContextHit], name: &str|
+            hits.iter().any(|h| h.heading.as_deref().is_some_and(|heading| heading.eq_ignore_ascii_case(name)));
+        let said: Vec<_> = words(self.question).collect();
+        let before = [""].into_iter().chain(said.iter().copied());
+        let (exact, plain): (Vec<_>, Vec<_>) = said.iter().copied().zip(before).partition(|(name, _)| compound(name));
+        let plain = plain.into_iter().filter(|(name, before)| exact.is_empty() && name.len() >= 4
+            && !DETERMINERS.contains(&before.to_lowercase().as_str())
+            // `How would you test streams?` names one routine, not two.
+            && !definitions::asks_tests(name));
+        let mut routines = Vec::new();
+        for (name, _) in exact.iter().copied().chain(plain) {
+            if found(hits, name) {
+                continue;
+            }
+            let phrase = name.replace(['_', '$'], " ");
+            let mut rows: Vec<_> = self.connection
+                .prepare_cached(&format!(
+                    "SELECT {CANDIDATE_COLUMNS} FROM local_fts JOIN local_fragments g ON local_fts.rowid=g.rowid
+                     JOIN local_files f ON f.id=g.file_id JOIN local_sources s ON s.root_id=f.source_id AND s.id={GRANT}
+                     WHERE local_fts MATCH ?5 AND lower(g.heading)=lower(?6) AND s.kind='git'
+                     ORDER BY g.start_line,g.rowid LIMIT 60"
+                ))
+                .map_err(index_error)?
+                .query_map(
+                    params![self.scope.meeting_id, self.scope.profile, self.scope.project, self.cloud,
+                        format!("heading : \"{phrase}\""), name],
+                    read_candidate,
+                )
+                .map_err(index_error)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(index_error)?;
+            rows.retain(|row| followed(&row.hit.relative_path) && row.hit.text.lines().take(60).any(|line| opens_routine(line, name)));
+            if !rows.is_empty() {
+                routines.push(rows);
+            }
+        }
+        // `How does usable decide?` can match a verb too. The rarest name goes first.
+        routines.sort_by_key(Vec::len);
+        let mut left = MAX_NAMED;
+        for rows in routines {
+            if rows.len() > left {
+                break;
+            }
+            left -= rows.len();
+            for row in rows {
+                if self.add(hits, row, &[], &self.fixed.clone(), true)? {
+                    hits.rotate_right(1);
+                    self.fixed.push(hits[0].id.clone());
+                }
+            }
+        }
+        self.added = 0;
+        Ok(())
+    }
+
+    /// A question about tests needs the tests that call the routine, or the
+    /// table of cases next to it.
+    fn tests(&mut self, hits: &mut Vec<ContextHit>, deadline: Instant) -> Result<()> {
+        if !definitions::asks_tests(self.question) {
+            return Ok(());
+        }
+        let lead = self.lead(hits);
+        self.fixed.extend(lead.iter().cloned());
+        let subjects: Vec<_> = hits.iter().filter(|h| lead.contains(&h.id) && followed(&h.relative_path) && self.asked(h))
+            .filter_map(|h| Some((h.source_id.clone(), h.relative_path.clone(), h.heading.clone()?))).collect();
+        for (source, path, routine) in subjects {
+            let mut added = 0;
+            for row in definitions::tests_of(&self.connection, &source, &path, &routine)? {
+                if added >= MAX_TESTS || Instant::now() >= deadline {
+                    break;
+                }
+                // Search may have found a piece of this test already.
+                if let Some(id) = hits.iter().find(|h| covers(h, &row.hit)).map(|h| h.id.clone()) {
+                    self.fixed.push(id.clone());
+                    self.grow(hits, &id)?;
+                    added += 1;
+                    continue;
+                }
+                let fixed = self.fixed.clone();
+                if self.add(hits, row, &[], &fixed, true)? {
+                    self.fixed.extend(hits.last().map(|hit| hit.id.clone()));
+                    added += 1;
+                }
+            }
+        }
+        self.added = 0;
+        Ok(())
+    }
+
     /// Append a declaration. A full shortlist gives up a passage that would not
-    /// be sent, or the last match that is not among the `kept` files.
-    fn add(&mut self, hits: &mut Vec<ContextHit>, mut candidate: Candidate, kept: Option<&[File]>) -> Result<bool> {
+    /// be sent. To `replace` one that would, the last match outside the `kept`
+    /// files goes first. The `fixed` passages always stay.
+    fn add(&mut self, hits: &mut Vec<ContextHit>, mut candidate: Candidate, kept: &[File], fixed: &[String], replace: bool) -> Result<bool> {
         if hits.iter().any(|h| covers(h, &candidate.hit)) {
             return Ok(false);
         }
@@ -499,9 +705,11 @@ impl Completion<'_> {
         if hits.len() >= MAX_HITS {
             let mut sent: Vec<_> = hits.iter().cloned().map(Into::into).collect();
             providers::select_technical_sources(self.question, &mut sent);
-            let unrelated = |h: &ContextHit| h.kind == Kind::Git && kept.is_some_and(|kept| !kept.contains(&file_of(h)));
-            let Some(i) = hits.iter().rposition(|h| !sent.iter().any(|s| s.id == h.id))
-                .or_else(|| hits.iter().rposition(unrelated)) else {
+            let free = |h: &ContextHit| !fixed.contains(&h.id);
+            let replaced = |h: &ContextHit| replace && h.kind == Kind::Git && free(h);
+            let Some(i) = hits.iter().rposition(|h| free(h) && !sent.iter().any(|s| s.id == h.id))
+                .or_else(|| hits.iter().rposition(|h| replaced(h) && !kept.contains(&file_of(h))))
+                .or_else(|| hits.iter().rposition(replaced)) else {
                 return Ok(false);
             };
             hits.remove(i);
@@ -515,7 +723,7 @@ impl Completion<'_> {
     /// state, what they import, and then what those helpers import. What the
     /// leading passages use matters more than the last matches of the search.
     fn dependencies(&mut self, hits: &mut Vec<ContextHit>, deadline: Instant) -> Result<()> {
-        let mut code: Vec<_> = hits.iter().filter(|h| h.kind == Kind::Git && script(&h.relative_path)).collect();
+        let mut code: Vec<_> = hits.iter().filter(|h| h.kind == Kind::Git && followed(&h.relative_path)).collect();
         let lead = self.lead(hits);
         code.sort_by_key(|h| !lead.contains(&h.id));
         let mut queue: VecDeque<File> = VecDeque::new();
@@ -525,6 +733,8 @@ impl Completion<'_> {
             }
         }
         let mut kept = Vec::from(queue.clone());
+        let mut fixed = std::mem::take(&mut self.fixed);
+        fixed.extend(lead.iter().cloned());
         while let Some((source, path)) = queue.pop_front() {
             let own = passages(&self.connection, &source, &path)?;
             let Some(first) = own.first() else { continue };
@@ -535,14 +745,15 @@ impl Completion<'_> {
                 .map(|h| lead.contains(&h.id)).max();
             // Read the file, not the passage: a stored passage loses the indentation
             // of its first line, and a variable of a routine would pass for a constant.
+            let linked = script(&path);
             let mut own_uses = Vec::new();
-            for (line, name) in top_level(&file.text) {
+            for (line, name) in top_level(&file.text).filter(|_| linked) {
                 let Some(leads) = used(hits, name) else { continue };
                 if let Some(passage) = own.iter().find(|p| (p.hit.start_line..=p.hit.end_line).contains(&line)) {
                     own_uses.push((leads, passage));
                 }
             }
-            let imported: Vec<_> = imports(&path, &file.text).into_iter()
+            let imported: Vec<_> = imports(&path, &file.text).into_iter().filter(|_| linked)
                 .filter_map(|import| Some((used(hits, &import.local)?, import))).collect();
             for (leading, limit) in [true, false].into_iter().zip(MAX_ADDED) {
                 let mut needed: Vec<_> = own_uses.iter().filter(|(leads, _)| *leads == leading)
@@ -555,6 +766,12 @@ impl Completion<'_> {
                         needed.push((candidate, true));
                     }
                 }
+                if !linked {
+                    let users: Vec<_> = hits.iter()
+                        .filter(|h| h.source_id == source && h.relative_path == path && lead.contains(&h.id) == leading)
+                        .cloned().collect();
+                    needed = self.defined(&source, &path, &file.text, &own, &users, deadline)?;
+                }
                 // A value or a routine changes the answer more often than a type.
                 needed.sort_by_key(|(candidate, _)| declares_type(&candidate.hit));
                 for (candidate, is_import) in needed {
@@ -562,9 +779,12 @@ impl Completion<'_> {
                         break;
                     }
                     let helper = file_of(&candidate.hit);
-                    if self.add(hits, candidate, leading.then_some(&kept))? && is_import {
-                        kept.push(helper.clone());
-                        queue.push_back(helper);
+                    if self.add(hits, candidate, &kept, &fixed, leading)? {
+                        fixed.extend(hits.last().map(|hit| hit.id.clone()));
+                        if is_import {
+                            kept.push(helper.clone());
+                            queue.push_back(helper);
+                        }
                     }
                 }
             }
@@ -593,14 +813,83 @@ impl Index {
             connection
                 .progress_handler(500, Some(move || Instant::now() >= deadline))
                 .map_err(index_error)?;
-            let mut step = Completion { connection, scope, question, cloud, checks: HashMap::new(), aliases: HashMap::new(), added: 0 };
+            let mut step = Completion::new(connection, scope, question, cloud);
+            step.named(&mut hits)?;
             step.whole_files(&mut hits)?;
             step.whole_routines(&mut hits)?;
             step.whole_notes(&mut hits)?;
+            step.tests(&mut hits, deadline)?;
             step.dependencies(&mut hits, deadline)
         });
         if let Err(error) = completed {
             log::debug!("The selected passages were not completed: {error}");
+        }
+        hits
+    }
+}
+
+/// Leading passages of a search by terms, before what the question found.
+const MAX_DESCRIBED: usize = 6;
+
+impl Index {
+    /// A question that describes code of a large repository without naming it.
+    /// Its words seldom match the code, above all in another language.
+    pub(in crate::whisperbuddy) fn describes_code(
+        &self, scope: SearchScope<'_>, question: &str, cloud: bool, found: &[ContextHit],
+    ) -> bool {
+        let named = |h: &ContextHit| h.kind == Kind::Git && h.heading.as_deref()
+            .is_some_and(|name| compound(name) && words(question).any(|w| w.eq_ignore_ascii_case(name)));
+        found.first().is_some_and(|h| h.kind == Kind::Git) && !found.iter().any(named)
+            && files::SearchTerms::new(question).is_some_and(|terms| terms.descriptive)
+            && self.open().and_then(|connection| super::large_repository(&connection, scope, cloud)).unwrap_or(false)
+    }
+
+    /// Search again with the words that the code is likely to use.
+    pub(in crate::whisperbuddy) fn described(
+        &self,
+        scope: SearchScope<'_>,
+        question: &str,
+        terms: &[String],
+        cloud: bool,
+        found: Vec<ContextHit>,
+        deadline: Instant,
+    ) -> Vec<ContextHit> {
+        let mut hits = Vec::new();
+        let searched = self.open().and_then(|mut connection| {
+            connection
+                .progress_handler(500, Some(move || Instant::now() >= deadline))
+                .map_err(index_error)?;
+            let rows = definitions::described(&connection, scope, terms, cloud)?;
+            let mut step = Completion::new(connection, scope, question, cloud);
+            for mut row in rows {
+                if hits.len() == MAX_DESCRIBED || Instant::now() >= deadline {
+                    break;
+                }
+                if hits.iter().any(|hit| covers(hit, &row.hit)) {
+                    continue;
+                }
+                let Some(file) = step.verified(&row)? else { continue };
+                let _ = row.align_declaration(&file.text);
+                row.hit.commit = file.commit;
+                row.hit.dirty = row.hit.commit.is_none();
+                hits.retain(|hit| !covers(&row.hit, hit));
+                hits.push(row.hit);
+            }
+            Ok(step)
+        });
+        let Ok(mut step) = searched else { return found };
+        if hits.is_empty() {
+            return found;
+        }
+        // The notes were found by the subject, which the question does say.
+        let (notes, code): (Vec<_>, Vec<_>) = found.into_iter().partition(|h| h.kind == Kind::Obsidian);
+        for hit in notes.into_iter().chain(code) {
+            if hits.len() < MAX_HITS && !hits.iter().any(|h| covers(h, &hit)) {
+                hits.push(hit);
+            }
+        }
+        if let Err(error) = step.whole_files(&mut hits).and_then(|()| step.whole_notes(&mut hits)) {
+            log::debug!("The described passages were not completed: {error}");
         }
         hits
     }

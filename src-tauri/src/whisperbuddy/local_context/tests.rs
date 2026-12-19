@@ -3083,6 +3083,149 @@ async fn a_full_shortlist_makes_room_for_what_the_routine_uses() {
     }
 }
 
+// What a routine uses is in other files and other languages, and an import of
+// another package names no path.
+#[tokio::test]
+async fn follows_definitions_in_other_languages_and_packages() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let padding = |mark: &str| format!("{mark} Kept for the yearly inventory of the building.\n").repeat(40);
+    let (slashes, hashes) = (padding("//"), padding("#"));
+    fixture.write("shop/kotlin/Desk.kt", &format!(
+        "package shop\n\nclass Desk(private val log: Log) {{\n    private val spare = 2\n{slashes}\n\
+         \x20   fun backoff(tries: Int): Long {{\n        val wait = baseWait(tries) + spare\n        return minOf(wait, MAX_WAIT_MS)\n    }}\n}}"));
+    fixture.write("shop/kotlin/Waits.kt", &format!(
+        "package shop\n{slashes}\nconst val MAX_WAIT_MS = 30_000L\n{slashes}\nfun baseWait(tries: Int): Long = 500L * tries\n"));
+    fixture.write("shop/lib/quota.dart", &format!(
+        "import 'limits.dart';\n{slashes}\nint placesLeft(int used) {{\n  return kMaxPlaces - used;\n}}\n"));
+    fixture.write("shop/lib/limits.dart", &format!("{slashes}\nconst kMaxPlaces = 12;\n{slashes}"));
+    fixture.write("shop/py/tax.py", &format!(
+        "from .rates import NIGHT_RATE\n{hashes}\ndef night_total(hours):\n    return hours * NIGHT_RATE\n"));
+    fixture.write("shop/py/rates.py", &format!("{hashes}\nNIGHT_RATE = 1.35\n{hashes}"));
+    fixture.write("shop/old/rates.py", "NIGHT_RATE = 9.99\n");
+    fixture.write("shop/packages/core/package.json", "{\n  \"name\": \"@shop/core\",\n  \"main\": \"dist/index.js\"\n}");
+    fixture.write("shop/packages/core/src/index.ts", "export * from './round';\n");
+    fixture.write("shop/packages/core/src/round.ts", &format!("{slashes}export const ROUND_STEP = 5;\n{slashes}"));
+    fixture.write("shop/packages/web/price.ts", &format!(
+        "import {{ ROUND_STEP }} from '@shop/core';\n{slashes}\nexport function shownPrice(n: number) {{\n  return Math.ceil(n / ROUND_STEP) * ROUND_STEP;\n}}\n"));
+    for i in 0..60 {
+        fixture.write(&format!("shop/filler/part{i}.ts"),
+            &format!("{slashes}export function table{i}(seats: number) {{ return seats + {i}; }}\n{slashes}"));
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("desk".into()), true);
+    for (question, texts) in [
+        ("What does backoff return and what does it depend on?",
+            &["return minOf(wait, MAX_WAIT_MS)", "private val spare = 2", "const val MAX_WAIT_MS = 30_000L", "= 500L * tries"][..]),
+        ("¿Qué hace placesLeft y con qué límite?", &["return kMaxPlaces - used;", "const kMaxPlaces = 12;"]),
+        ("How does night_total work?", &["return hours * NIGHT_RATE", "NIGHT_RATE = 1.35"]),
+        ("How does shownPrice round?", &["Math.ceil(n / ROUND_STEP)", "ROUND_STEP = 5;"]),
+    ] {
+        let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, 8).await;
+        for text in texts {
+            assert!(hits.iter().any(|h| h.text.contains(text)), "{question} lacks {text}");
+        }
+        assert!(!hits.iter().any(|h| h.text.contains("9.99")), "{question} took a rate that nothing imports");
+        for hit in &hits {
+            let resolved = index.resolve(meeting("desk"), &hit.id).unwrap();
+            assert_eq!((resolved.changed, &resolved.hit.text), (false, &hit.text));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_question_about_tests_gets_the_tests_that_call_the_routine() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let padding = "// Kept for the yearly inventory of the building.\n".repeat(40);
+    fixture.write("shop/src/seats.ts", &format!("{padding}export function freeSeats(total: number, taken: number) {{\n  return total - taken;\n}}\n"));
+    fixture.write("shop/src/seats.test.ts", &format!(
+        "import {{ freeSeats }} from './seats';\n{padding}describe('seats', () => {{\n  it('subtracts the guests', () => {{\n\
+         \x20   const taken = 3;\n    expect(freeSeats(10, taken)).toBe(7);\n  }});\n}});\n"));
+    for i in 0..60 {
+        fixture.write(&format!("shop/filler/part{i}.ts"),
+            &format!("{padding}export function table{i}(seats: number) {{ return seats + {i}; }}\n{padding}"));
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("desk".into()), true);
+    let hits = memory::pilot_meeting_hits(&index, meeting("desk"), "¿Qué casos cubren las pruebas de freeSeats?", true, 8).await;
+    let block = "it('subtracts the guests', () => {\n    const taken = 3;\n    expect(freeSeats(10, taken)).toBe(7);\n  });";
+    assert!(hits.iter().any(|h| h.text.contains(block)), "{hits:#?}");
+    assert!(hits.iter().any(|h| h.text.contains("return total - taken;")));
+}
+
+#[tokio::test]
+async fn a_plain_word_finds_the_routines_called_like_that() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let padding = "// Kept for the yearly inventory of the building.\n".repeat(40);
+    for (path, name, value) in [("src/a.ts", "streams", 1), ("src/b.ts", "test", 2), ("src/c.ts", "decide", 5), ("lib/c.ts", "decide", 6), ("build/pack.ts", "focusable", 3), ("src/d.ts", "focusable", 4)] {
+        fixture.write(&format!("shop/{path}"), &format!("{padding}export function {name}(n: number) {{\n  return n + {value};\n}}\n{padding}"));
+    }
+    for i in 0..60 {
+        fixture.write(&format!("shop/filler/part{i}.ts"),
+            &format!("{padding}export function table{i}(seats: number) {{ return seats + {i}; }}\n{padding}"));
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("desk".into()), true);
+    for (question, texts) in [
+        ("How would you test streams?", &["return n + 1;"][..]),
+        ("How does streams decide its result?", &["return n + 1;"]),
+        // Both namesakes, one of them in a tracked folder of build scripts.
+        ("Why was focusable written this way?", &["return n + 3;", "return n + 4;"]),
+    ] {
+        let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, 8).await;
+        for text in texts {
+            assert!(hits.iter().any(|h| h.text.contains(text)), "{question} lacks {text}");
+        }
+    }
+}
+
+// The words for the second search come from a model. Nothing it proposes can
+// reach a source that the meeting may not read.
+#[tokio::test]
+async fn a_description_is_searched_again_with_the_words_of_the_code() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let padding = "// Kept for the yearly inventory of the building.\n".repeat(40);
+    for (repo, extra) in [("shop", ""), ("hidden", "Secretly")] {
+        fixture.write(&format!("{repo}/src/mail.ts"), &format!(
+            "{padding}export function dedupeNotices{extra}(sent: Set<string>, id: string) {{\n  if (sent.has(id)) return false;\n  sent.add(id);\n  return true;\n}}\n"));
+    }
+    for i in 0..90 {
+        fixture.write(&format!("shop/filler/part{i}.ts"),
+            &format!("{padding}export function table{i}(seats: number) {{ return seats + {i}; }}\n{padding}"));
+    }
+    for repo in ["shop", "hidden"] {
+        let root = fixture.0.join(repo);
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "."]);
+        add(&index, Kind::Git, root, Scope::Meeting(repo.into()), true);
+    }
+    let question = "¿Cómo evitamos que a un cliente le llegue dos veces la misma cosa del inventory?";
+    let found = memory::pilot_meeting_hits(&index, meeting("shop"), question, true, 8).await;
+    assert!(index.describes_code(meeting("shop"), question, true, &found));
+    assert!(!index.describes_code(meeting("shop"), "How does dedupeNotices work with seats?", true,
+        &memory::pilot_meeting_hits(&index, meeting("shop"), "How does dedupeNotices work with seats?", true, 8).await));
+    let small = memory::pilot_meeting_hits(&index, meeting("hidden"), question, true, 8).await;
+    assert!(!index.describes_code(meeting("hidden"), question, true, &small));
+    let terms = ["dedupeNotices", "sent", "notifying"].map(str::to_owned);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let hits = index.described(meeting("shop"), question, &terms, true, found.clone(), deadline);
+    assert_eq!(hits[0].heading.as_deref(), Some("dedupeNotices"));
+    assert!(hits[0].text.contains("return true;") && hits.len() <= 8);
+    assert!(!hits.iter().any(|h| h.text.contains("Secretly")));
+    let ids = |hits: &[ContextHit]| hits.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
+    let nothing = index.described(meeting("shop"), question, &["zzzz".to_owned()], true, found.clone(), deadline);
+    assert_eq!(ids(&nothing), ids(&found));
+}
+
 #[test]
 fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     let (fixture, root, _) = graph_repo();

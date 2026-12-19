@@ -4,7 +4,7 @@ use super::{files::{self, MAX_FRAGMENT_CHARS}, graphify, graphify_evidence, Cont
 use std::path::Component;
 
 const MAX_LINES: usize = 42;
-const MAX_DECLARATION_CHARS: usize = 4_000;
+pub(in crate::whisperbuddy) const MAX_DECLARATION_CHARS: usize = 4_000;
 const MAX_DECLARATION_LINES: usize = 160;
 
 pub(super) fn align(hit: &mut ContextHit, source: &str, include_docs: bool) -> bool {
@@ -38,9 +38,10 @@ pub(super) fn complete_body(hit: &mut ContextHit, source: &str, declaration: usi
 /// closes a declaration at its own indentation, whatever the language and however
 /// many lines its signature takes.
 pub(super) fn whole(hit: &mut ContextHit, source: &str) -> bool {
-    if hit.kind != Kind::Git || graphify::is_test_path(&hit.relative_path) {
+    if hit.kind != Kind::Git {
         return false;
     }
+    let tests = graphify::is_test_path(&hit.relative_path);
     let extension = hit.relative_path.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
     let lines: Vec<_> = source.lines().collect();
     let range = hit.start_line.saturating_sub(1)..hit.end_line;
@@ -51,11 +52,17 @@ pub(super) fn whole(hit: &mut ContextHit, source: &str) -> bool {
     let last = range.start + piece.iter().rposition(|line| !prose(line)).unwrap_or(first);
     let first = range.start + first;
     for start in (first.saturating_sub(MAX_DECLARATION_LINES)..=first).rev() {
-        if files::symbol(lines[start], &extension).is_none() {
+        if !(tests && opens_test(lines[start])) && (files::symbol(lines[start], &extension).is_none()
+            // A value inside a test is only its setup.
+            || tests && lines[start].starts_with(char::is_whitespace) && lines[start].trim_start().starts_with("const ")) {
             continue;
         }
         let end = declaration_end(&hit.relative_path, &lines[start..(start + MAX_DECLARATION_LINES).min(lines.len())]);
-        let Some(end) = end.map(|len| start + len).filter(|end| *end > last) else { continue };
+        // The close of the type can end the piece of its last routine.
+        let closes = |line: &&str| prose(line) || line.trim().chars().all(|c| matches!(c, '}' | ')' | ']' | ';' | ','));
+        let Some(end) = end.map(|len| start + len)
+            .filter(|end| *end > last || (*end > first && lines[*end..=last].iter().all(closes))) else { continue };
+        let end = end.max(last + 1);
         let docs = lines[..start].iter().rev().take_while(|line| !line.trim().is_empty() && prose(line)).count();
         let start = (start - docs).min(range.start);
         let text = lines[start..end].join("\n");
@@ -68,6 +75,12 @@ pub(super) fn whole(hit: &mut ContextHit, source: &str) -> bool {
         return true;
     }
     false
+}
+
+/// `it('rounds up', () => {` and `test.each(cases)(…`.
+fn opens_test(line: &str) -> bool {
+    let line = line.trim_start();
+    ["it", "test"].iter().any(|word| line.strip_prefix(word).is_some_and(|rest| rest.starts_with(['(', '.'])))
 }
 
 /// Lines of the declaration that opens a passage. None if it does not end there.
@@ -787,12 +800,14 @@ mod tests {
             \x20 return rows.length;\n}\n\nexport const LIMIT = 4;\nexport const RATES = {\n  low: 1,\n};";
         let python = "def total(\n    rows,\n):\n    subtotal = sum(rows)\n\n    return subtotal\n\n\ndef other():\n    pass";
         let kotlin = "class Desk {\n    fun open(id: Int): Boolean {\n        val row = find(id)\n        return row != null\n    }\n\n    fun close() {}\n}";
+        let cases = "it('counts', () => {\n  const table = open();\n  expect(seats(table)).toBe(4);\n});\n\nit('closes', () => {});";
         for (path, source, piece, whole) in [
             ("a.ts", typescript, (4, 7), Some((3, 11))),
             ("a.ts", typescript, (8, 10), Some((3, 11))),
             ("a.ts", typescript, (14, 15), Some((14, 16))),
             ("a.ts", typescript, (13, 13), None),
-            ("a.test.ts", typescript, (4, 7), None),
+            ("a.test.ts", typescript, (4, 7), Some((3, 11))),
+            ("a.test.ts", cases, (2, 3), Some((1, 4))),
             ("a.py", python, (1, 3), Some((1, 6))),
             ("a.kt", kotlin, (3, 4), Some((2, 5))),
         ] {

@@ -174,7 +174,7 @@ impl Dialect {
             Some("js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs") => Self::JavaScript,
             Some("rs") => Self::Rust,
             Some("go") => Self::Go,
-            Some("java" | "kt" | "kts" | "swift") => Self::Triple,
+            Some("java" | "kt" | "kts" | "swift" | "scala" | "dart") => Self::Triple,
             Some("c" | "cpp" | "cc" | "h" | "hpp" | "m" | "mm" | "cs") => Self::CLike,
             _ => Self::Other,
         }

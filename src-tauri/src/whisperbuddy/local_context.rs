@@ -7,11 +7,14 @@ mod files;
 mod graphify;
 mod graphify_evidence;
 mod completion;
+mod definitions;
 pub(super) use completion::declarations;
+pub(super) use definitions::cases_of;
 mod implementation;
 mod manual;
 pub(super) use manual::{manual_enabled, manual_hits, operations as technical_operations};
 mod routine_passage;
+pub(super) use routine_passage::MAX_DECLARATION_CHARS;
 mod semantic;
 mod supplement;
 mod bilingual;
@@ -352,6 +355,17 @@ fn linked_note_queries(candidates: &[Candidate]) -> Vec<String> {
         .take(5)
         .filter_map(|note| files::SearchTerms::title_expression(&note))
         .collect()
+}
+
+/// More code than the search can read in full for each question.
+fn large_repository(connection: &Connection, scope: SearchScope<'_>, cloud: bool) -> Result<bool> {
+    connection.query_row(&format!(
+        "SELECT EXISTS(SELECT 1 FROM
+            (SELECT DISTINCT root_id FROM local_sources s WHERE {SCOPE_FILTER} AND (?4=0 OR allow_cloud=1) AND kind='git') AS roots
+         CROSS JOIN local_files f ON f.source_id=roots.root_id
+         CROSS JOIN local_fragments g ON g.file_id=f.id LIMIT 1 OFFSET ?5)"
+    ), params![scope.meeting_id, scope.profile, scope.project, cloud, MAX_SCOPED_SEARCH_FRAGMENTS as i64],
+        |row| row.get(0)).map_err(index_error)
 }
 
 #[derive(Default)]

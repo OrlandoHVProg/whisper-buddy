@@ -183,6 +183,16 @@ async fn pause_cancels_audio_waiting_for_live_setup_but_preserves_text_only_ques
         vec![true, true, false, false]);
 }
 
+#[test]
+fn a_long_routine_reaches_the_model_with_its_last_line() {
+    let body = format!("{}return total;", "total += 1; ".repeat(300));
+    let mut routine = transcript("routine", &body, 0);
+    routine.kind = SourceKind::Git;
+    let sent = numbered_references(&[routine, transcript("talk", &body, 0)]);
+    assert!(sent[0]["text"].as_str().unwrap().ends_with("return total;"));
+    assert_eq!(sent[1]["text"].as_str().unwrap().len(), 1600);
+}
+
 fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
     Source {
         id: id.into(),

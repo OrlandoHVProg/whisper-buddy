@@ -16,6 +16,8 @@ const MAX_SOURCE_BYTES: usize = 96 * 1024 * 1024;
 pub(super) const MAX_FRAGMENT_CHARS: usize = 1_450;
 const WRAPPED_LINES: &str = "lines2:";
 const SPLIT_IDENTIFIERS: &str = "words3:";
+/// Languages whose methods open a passage of their own since this version.
+const METHODS: &str = "methods1:";
 
 pub(super) fn is_code(path: &Path) -> bool {
     !matches!(
@@ -24,11 +26,21 @@ pub(super) fn is_code(path: &Path) -> bool {
     )
 }
 
+fn code_version(path: &Path) -> &'static str {
+    let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if typed_signature(&extension) || matches!(extension.as_str(), "kt" | "kts" | "go") { METHODS } else { SPLIT_IDENTIFIERS }
+}
+
+/// A routine is declared by its return type, without a word such as `fun`.
+fn typed_signature(extension: &str) -> bool {
+    matches!(extension, "java" | "dart" | "scala" | "cs" | "c" | "cc" | "cpp" | "h" | "hpp" | "m" | "mm")
+}
+
 /// Revisit old code missing split identifiers or declaration docs, and long lines
 /// missing their tails, even when the file's content hash still matches.
 pub(super) fn needs_reindex(path: &Path, stamp: Option<&str>, text: &str) -> bool {
     if is_code(path) {
-        return !stamp.is_some_and(|stamp| stamp.starts_with(SPLIT_IDENTIFIERS));
+        return !stamp.is_some_and(|stamp| stamp.starts_with(code_version(path)));
     }
     text.len() > MAX_FRAGMENT_CHARS
         && !stamp.is_some_and(|stamp| stamp.starts_with(WRAPPED_LINES))
@@ -109,7 +121,7 @@ impl FileStamp {
 
     /// Text that changes whenever the file is rewritten, replaced or touched.
     pub fn token(&self, path: &Path) -> String {
-        let version = if is_code(path) { SPLIT_IDENTIFIERS }
+        let version = if is_code(path) { code_version(path) }
             else if self.len() > MAX_FRAGMENT_CHARS { WRAPPED_LINES } else { "" };
         let modified = self
             .modified
@@ -178,7 +190,10 @@ fn protected_path(path: &Path) -> bool {
 }
 
 pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {
-    if path.is_absolute() || protected_path(path) {
+    // Only tracked files are read. Generated output is not tracked, so a tracked
+    // `build` folder holds the scripts that a team writes.
+    let written = |part: &Component| kind == Kind::Git && part.as_os_str() == "build";
+    if path.is_absolute() || protected_path(&path.components().filter(|part| !written(part)).collect::<PathBuf>()) {
         return false;
     }
     let extension = path
@@ -204,12 +219,16 @@ pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {
                     | "go"
                     | "java"
                     | "kt"
+                    | "kts"
+                    | "scala"
+                    | "dart"
                     | "swift"
                     | "m"
                     | "mm"
                     | "h"
                     | "c"
                     | "cpp"
+                    | "cc"
                     | "hpp"
                     | "cs"
                     | "rb"
@@ -884,12 +903,22 @@ pub(super) fn symbol(line: &str, extension: &str) -> Option<String> {
         }
         "py" | "rb" => &["def", "class"][..],
         "go" | "swift" => &["func", "type", "struct", "protocol", "class", "enum"][..],
-        "kt" => &["fun", "class", "interface", "object"][..],
+        "kt" | "kts" => &["fun", "class", "interface", "object"][..],
+        "dart" => &["class", "enum", "mixin", "extension", "typedef"][..],
         _ => &["class", "struct", "enum", "interface", "function"][..],
     };
-    let (_, name) = words
-        .windows(2)
-        .find_map(|pair| declaration.contains(&pair[0]).then_some((pair[0], pair[1])))?;
+    // `func (r *Repo) Save(` and `fun <T> List<T>.second(` name the routine last.
+    let routine = match extension {
+        "go" => line.trim_start().strip_prefix("func (").and_then(|rest| rest.split_once(')')).map(|(_, rest)| rest),
+        "kt" | "kts" => line.split_once("fun ").map(|(_, rest)| rest)
+            .filter(|rest| rest.split('(').next().is_some_and(|name| name.contains(['<', '.']))),
+        _ => None,
+    };
+    let name = match routine.and_then(|rest| last_word(rest.split('(').next()?)) {
+        Some(name) => name,
+        None => words.windows(2).find_map(|pair| declaration.contains(&pair[0]).then_some(pair[1]))
+            .or_else(|| typed_signature(extension).then(|| method(line)).flatten())?,
+    };
     if name
         .chars()
         .next()
@@ -898,6 +927,31 @@ pub(super) fn symbol(line: &str, extension: &str) -> Option<String> {
         return None;
     }
     Some(name.to_owned())
+}
+
+fn last_word(text: &str) -> Option<&str> {
+    let text = text.trim_end();
+    let start = text.rfind(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '$'))).map_or(0, |i| i + 1);
+    Some(&text[start..]).filter(|word| !word.is_empty())
+}
+
+/// Name of a routine declared as `Duration timeout(int tries) {`. A call has no
+/// type before its name, and an expression has something else before it.
+fn method(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let (before, after) = line.split_once('(')?;
+    let name = last_word(before)?;
+    let before = before[..before.len() - name.len()].trim_end_matches("::");
+    let kind = before.trim_end();
+    let kind_word = last_word(kind.trim_end_matches(['>', '?', '*', '&', ']', '[']))?;
+    let plain = before.ends_with([' ', '*', '&', ':']) && !before.replace("::", "").contains([':', '=', '"', '\'', '+', '-', '!', '{', '}', ')'])
+        && !kind.ends_with([',', '.', '<'])
+        && !before.split(|c: char| !c.is_alphanumeric()).any(|word| matches!(word, "return" | "throw" | "new" | "else"
+            | "await" | "yield" | "case" | "if" | "for" | "while" | "switch" | "catch" | "assert" | "delete" | "using" | "in" | "import"))
+        && !matches!(kind_word, "const" | "final" | "static" | "late" | "var" | "required" | "public" | "private"
+            | "protected" | "async" | "extends" | "implements" | "with" | "super" | "this" | "default" | "operator");
+    // A prototype ends here. Its body is somewhere else.
+    (plain && !after.ends_with(';') || plain && after.contains("=>")).then_some(name)
 }
 
 /// Split oversized paragraphs without changing physical line numbers. Prefer
@@ -1028,7 +1082,7 @@ pub(super) fn fragments(source: &LocalSource, path: &Path, text: &str) -> Vec<Fr
             if let Some(name) = label {
                 let routine = line.split_whitespace().take(6).any(|word| {
                     matches!(word, "fn" | "function" | "func" | "fun" | "def" | "class")
-                }) || line.contains("=> {");
+                }) || line.contains("=> {") || typed_signature(&extension);
                 if routine { docs = declaration_docs(&lines[..*start]); }
                 if routine && !line.trim_end().ends_with('}') {
                     enclosing.push((indent, lexical_words(name).join(" ")));

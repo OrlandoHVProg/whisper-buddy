@@ -568,15 +568,40 @@ async fn offline_repository() {
     let start = std::time::Instant::now();
     add(&index, Kind::Git, repo, Scope::Meeting("fixture".into()), true);
     eprintln!("repository_indexed ms={}", start.elapsed().as_millis());
+    // Words that a model proposed for each question, to measure the second search.
+    let terms: Option<std::collections::HashMap<String, Vec<String>>> = std::env::var_os("WB_TERMS")
+        .map(|path| serde_json::from_slice(&fs::read(path).unwrap()).unwrap());
     for case in cases {
         let start = std::time::Instant::now();
-        let sources = retrieve(&index, &case).await;
+        let sources = match &terms {
+            None => retrieve(&index, &case).await,
+            Some(terms) => {
+                let scope = SearchScope { meeting_id: "fixture", profile: "interview", project: None };
+                let found = memory::pilot_meeting_hits(&index, scope, &case.question, true, 8).await;
+                let asks = index.describes_code(scope, &case.question, true, &found);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+                let words = terms.get(&case.id).map_or(&[][..], Vec::as_slice);
+                let hits = if asks { index.described(scope, &case.question, words, true, found, deadline) } else { found };
+                eprintln!("described {} {asks}", case.id);
+                let mut sources: Vec<Source> = hits.into_iter().map(Source::from).collect();
+                crate::whisperbuddy::providers::select_technical_sources(&case.question, &mut sources);
+                sources
+            }
+        };
         let ms = start.elapsed().as_millis();
         let sent = question_request(&case.question, &sources)["body"].to_string();
         let sent = strip(&sent);
         let hits: String = case.sources.iter()
             .map(|anchor| if sent.contains(&strip(&anchor.contains)) { '1' } else { '-' }).collect();
         eprintln!("repository_case {} {} {hits} {ms} {}", case.id, case.kind, sources.len());
+        if std::env::var("WB_SHOW").is_ok_and(|id| id.split(',').any(|i| i == case.id)) {
+            let mut kept = sources.clone();
+            crate::whisperbuddy::providers::select_technical_sources(&case.question, &mut kept);
+            for h in &sources {
+                let first = h.text.lines().next().unwrap_or_default();
+                eprintln!("SHOW {} {} chars sent={} {first}", case.id, h.text.len(), kept.iter().any(|k| k.id == h.id));
+            }
+        }
     }
 }
 

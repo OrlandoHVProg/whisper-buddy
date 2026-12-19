@@ -2439,6 +2439,9 @@ enum LocalSearchIssue {
 #[derive(Default)]
 pub(super) struct LocalSearch {
     pub sources: Vec<Source>,
+    /// The passages behind `sources`, if the question describes code of a large
+    /// repository without naming it and a second search is worth trying.
+    pub described: Vec<ContextHit>,
     pub timed_out: bool,
     pub failed: bool,
 }
@@ -2467,12 +2470,38 @@ pub(super) async fn local_search(
         return LocalSearch { failed: true, ..Default::default() };
     };
     let index = index.inner().clone();
-    let (hits, issues) = local_hits(&index, local_scope(meeting), query, cloud, limit).await;
+    let scope = local_scope(meeting);
+    let (hits, issues) = local_hits(&index, scope, query, cloud, limit).await;
+    let described = if (5..=8).contains(&limit) && issues.iter().all(Option::is_none) && index.describes_code(scope, query, cloud, &hits) {
+        hits.clone()
+    } else {
+        Vec::new()
+    };
     LocalSearch {
+        described,
         sources: hits.into_iter().map(Source::from).collect(),
         timed_out: issues.contains(&Some(LocalSearchIssue::PartialTimeout)),
         failed: issues.contains(&Some(LocalSearchIssue::IndexUnavailable)),
     }
+}
+
+/// Search again with the words proposed for the question. None if they add nothing.
+pub(super) async fn search_described(
+    app: &AppHandle, meeting: &Meeting, question: &str, terms: &[String], found: Vec<ContextHit>,
+) -> Option<Vec<Source>> {
+    if terms.is_empty() {
+        return None;
+    }
+    let index = app.try_state::<local_context::Index>()?.inner().clone();
+    let (meeting_id, profile) = (meeting.id.clone(), meeting.profile.as_str());
+    let (question, terms) = (question.to_owned(), terms.to_vec());
+    let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
+    let search = tokio::task::spawn_blocking(move || {
+        let scope = SearchScope { meeting_id: &meeting_id, profile, project: None };
+        index.described(scope, &question, &terms, true, found, deadline)
+    });
+    let hits = tokio::time::timeout_at(deadline.into(), search).await.ok()?.ok()?;
+    Some(hits.into_iter().map(Source::from).collect())
 }
 
 // One path for live searches and replay. Each worker verifies its own grants

@@ -116,7 +116,7 @@ fn excerpts(sources: &[Source]) -> Vec<Excerpt<'_>> {
             // Never derive hints from content beyond the provider's excerpt.
             if source.meeting_id.is_some()
                 || source.text.is_empty()
-                || source.text.chars().nth(1600).is_some()
+                || source.text.chars().nth(crate::whisperbuddy::providers::sent_chars(source)).is_some()
             {
                 return None;
             }

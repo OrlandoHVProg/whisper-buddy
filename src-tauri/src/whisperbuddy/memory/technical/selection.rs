@@ -356,7 +356,7 @@ impl Subject {
         let symbol = lead.item.2.heading.as_deref().unwrap_or_default();
         // Two files called index.ts share a role, not a subject.
         let variant = !stem(file).eq_ignore_ascii_case(stem(lead.item.2)) && extends(stem(file), stem(lead.item.2));
-        if variant || extends(stem(file), symbol)
+        if variant || extends(stem(file), symbol) || local_context::cases_of(&file.path, &lead.item.2.path, symbol)
             || ranked.iter().any(|r| same_file(file, r.item.2)
                 && extends(r.item.2.heading.as_deref().unwrap_or_default(), symbol))
         {
