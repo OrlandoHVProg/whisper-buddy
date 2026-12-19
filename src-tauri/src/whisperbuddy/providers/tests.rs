@@ -3326,7 +3326,7 @@ fn a_change_and_a_measurement_share_one_complete_answer() {
 }
 
 #[test]
-fn long_excerpts_use_the_same_schema_in_both_lengths() {
+fn long_excerpts_keep_the_cited_format_and_its_reasoning() {
     use code_answer::Contract;
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     let model = DEFAULT_GEMINI_FLASH_MODEL;
@@ -3336,20 +3336,17 @@ fn long_excerpts_use_the_same_schema_in_both_lengths() {
     source.local.as_mut().unwrap().end_line = 15;
     let refs = [source];
     ask.question = q.into();
-    let mut schema = None;
-    for length in [ResponseLength::Brief, ResponseLength::Standard] {
+    for (length, level) in [(ResponseLength::Brief, "LOW"), (ResponseLength::Standard, "MEDIUM")] {
         ask.response_length = length;
         let mode = flash_code::mode(&ask, q, &refs).unwrap();
         let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
         let contract = Contract::select(model, &p, &ask);
-        assert_eq!(contract, Contract::Schema);
+        assert_eq!(contract, Contract::Compact);
         contract.prepare(&mut p);
         assert_eq!(contract, Contract::select(model, &p, &ask));
         let cfg = flash_answer_config(model, &p, &ask, false);
-        assert_eq!(cfg["responseMimeType"], "application/json");
-        let body = &cfg["responseJsonSchema"];
-        assert!(body.is_object());
-        assert_eq!(schema.get_or_insert_with(|| body.clone()), body);
+        assert!(cfg.get("responseJsonSchema").is_none());
+        assert_eq!(cfg["thinkingConfig"]["thinkingLevel"], level);
     }
 }
 
@@ -3446,7 +3443,8 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "MEDIUM");
     assert_eq!(compact["maxOutputTokens"], 4096);
     assert_eq!(flash_answer_config(model,&p,&ask,false),compact);
-    // Both models still use passages for a long excerpt.
+    // Both models use passages when an excerpt has nothing readable to cite.
+    p.evidence["sources"].as_array_mut().unwrap().push(json!({"kind":"git","cite":3,"text":"});","file":{"path":"end.js","lines":[1,1]}}));
     p.evidence["sources"][0]["text"]=json!(format!("function fee(n) {{{}return n > 10 ? 2 : 1; }}","\n".repeat(12)));
     assert!(!code_answer::compact::eligible(model,&p));
     assert!(!code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL,&p));

@@ -88,7 +88,7 @@ If the question also asks which inputs are needed or missing, selection retains 
 
 0.1.71 lets the description of current behavior cite the note if it only states which part of the rule the code lacks. `restates_rule` in `fields.rs` requires an omission cue, and every amount and term must appear in the note.
 
-From 0.1.77 (revision 80), manual technical answers in Standard use MEDIUM thinking and a limit of 4,096 tokens shared by reasoning and answer. Brief, Auto-Answer, the structured reply and a short read of a single implementation keep LOW.
+From 0.1.77 (revision 80), manual technical answers in Standard use MEDIUM thinking and a limit of 4,096 tokens shared by reasoning and answer. Brief, Auto-Answer, the structured reply and a short read of a single implementation keep LOW. From revision 81 the length of an excerpt does not change the format. The structured reply remains for excerpts without readable text to cite.
 
 `fields.rs` accepts repeated example headings for distinct inputs. A final comparison in the current behavior section can cite the sole requested rule when the code already has its own citation.
 

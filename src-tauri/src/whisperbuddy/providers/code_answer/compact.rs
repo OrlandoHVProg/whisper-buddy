@@ -5,14 +5,14 @@ use super::super::{
 };
 use super::{clean, imports_only, substantive, Mode, ProviderPrompt, Rejection};
 
+/// The length of a passage does not decide the format. A whole file is as
+/// easy to cite as a function, and both deserve the same reasoning.
 pub(in crate::whisperbuddy::providers) fn eligible(model: &str, p: &ProviderPrompt) -> bool {
     flash_lite(model)
         && p.evidence["sources"].as_array().is_some_and(|sources| {
             !sources.is_empty()
                 && sources.iter().enumerate().all(|(i, s)| {
-                    s["cite"] == i + 1
-                        && substantive(s)
-                        && s["text"].as_str().is_some_and(|t| t.lines().count() <= 12)
+                    s["cite"] == i + 1 && substantive(s)
                 })
         })
 }
@@ -338,6 +338,8 @@ mod tests {
         }
         assert!(render(&p, "Result [cite 1]", Some("MAX_TOKENS")).is_err());
         p.evidence["sources"][0]["text"] = json!("line\n".repeat(13));
+        assert!(eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
+        p.evidence["sources"][0]["text"] = json!("});\n");
         assert!(!eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
     }
 
