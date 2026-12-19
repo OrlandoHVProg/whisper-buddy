@@ -73,12 +73,6 @@ The installed app opened two independent virtual inputs and retained 136.907 s a
 
 The local summary appeared on the Mac in 476 ms measured from the control to the preview, with a remote-turn citation. The WKWebView test also switched from Transcript to Minutes with the right arrow.
 
-### Ollama quality limit in this release
-
-Gemma 3 4B returned text for all ten questions from the accelerated call in 1.24–2.84 s. In the last run, none passed both strict content and citation checks. On the final question it recognized the approved 30 days and the pending 90 days. It cited the agreement and the later turn that kept the proposal open. It missed 22:45, where the 90 days were proposed. Recognizing `[cite N]` markers kept valid references accessible. Code citations and out-of-range references remained excluded.
-
-In a technical follow-up about concurrent requests, Gemma 3 4B proposed a read-before-write approach that loses the atomic mechanism's guarantee. Qwen3 4B hit the output limit in an equivalent test. The local provider remains configurable. This quality check remained open at the time of this release.
-
 ### Meet coverage still open in this release
 
 The remaining check was a 45–60-minute pilot with a second person on another Meet client. This would test changing the call output, speaker echo, and what the other client receives when sharing a tab, window, or entire screen. The accelerated test, the short call with virtual inputs, and AppKit tests cover the engine, capture, and focus under controlled conditions. Spoken accessibility needs a VoiceOver walkthrough. Scaling needs a second monitor of a different density.

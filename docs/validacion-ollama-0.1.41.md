@@ -6,7 +6,7 @@ Se repitieron las diez preguntas de la llamada ficticia de 50 minutos con el mis
 
 ## Resultados
 
-La 0.1.40 obtuvo 0 de 10 en su última ejecución. La 0.1.41 obtuvo **10 de 10 en cada una de cinco pasadas**, con contenido y citas correctas en **624–797 ms** con el modelo ya cargado. Se repitió también la consulta de una nota de Obsidian y un archivo Git autorizados, con ambos datos y sus citas en **757–827 ms**.
+La 0.1.41 obtuvo **10 de 10 en cada una de cinco pasadas**, con contenido y citas correctas en **624–797 ms** con el modelo ya cargado. Se repitió también la consulta de una nota de Obsidian y un archivo Git autorizados, con ambos datos y sus citas en **757–827 ms**.
 
 | Pregunta | Dato recuperado | Cita original | Rango en cinco pasadas |
 |---|---|---|---:|

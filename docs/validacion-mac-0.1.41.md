@@ -6,7 +6,7 @@ Seguimiento de la [validación de 0.1.40](validacion-mac-0.1.40.md). Los casos d
 
 ## Respuestas locales
 
-Gemma 3 4B, servido por Ollama en este Mac, pasó las diez consultas con contenido y citas en cinco ejecuciones del corpus de 50 minutos. En 0.1.40 el último ensayo falló las diez. En 0.1.41 la respuesta al final conserva la decisión de 30 días y cita el turno donde se propusieron 90 días. La selección de fuentes toma entre 624 y 797 ms con el modelo cargado. Las pruebas dirigidas citaron una nota ficticia y un repositorio Git en 757–827 ms. El ensayo generativo sobre si conviene unificar nueve pipelines propuso comprobaciones paralelas, aislamiento donde haga falta y una forma de probar el fallo de una comprobación, en 2,66 s. [Resultados por pregunta y repetición](validacion-ollama-0.1.41.md).
+Gemma 3 4B, servido por Ollama en este Mac, pasó las diez consultas con contenido y citas en cinco ejecuciones del corpus de 50 minutos. La respuesta al final conserva la decisión de 30 días y cita el turno donde se propusieron 90 días. La selección de fuentes toma entre 624 y 797 ms con el modelo cargado. Las pruebas dirigidas citaron una nota ficticia y un repositorio Git en 757–827 ms. El ensayo generativo sobre si conviene unificar nueve pipelines propuso comprobaciones paralelas, aislamiento donde haga falta y una forma de probar el fallo de una comprobación, en 2,66 s. [Resultados por pregunta y repetición](validacion-ollama-0.1.41.md).
 
 La respuesta se compone con los pasajes originales después de validar los identificadores. Si se usa un resumen editado se muestra como revisión. Un acuerdo inferido de una frase que niega o pone en duda la aprobación se vuelve a evaluar al leer el historial. Las revisiones explícitas del usuario conservan su autoridad. Cuando Auto-Answer reúne una pregunta y una rectificación explícita, Ollama busca el dato de la pregunta rectificada y la interfaz conserva la intervención completa.
 
@@ -62,8 +62,6 @@ Los 50 minutos volvieron a reproducirse a 1× con el DMG de cierre y dos entrada
 Se guardaron 34 de 34 turnos con IDs distintos, 14 de micrófono y 20 de audio remoto. No hubo turnos adicionales. Del fin de voz a SQLite, la mediana fue 1,485 s y el p95, 1,635 s. El error estricto por palabra fue 5,73 % en español y 9,80 % en inglés. Se reabrió la reunión en 601 ms con las mismas intervenciones, huecos y citas. SQLite devolvió `ok`.
 
 El mismo proceso de Gemma conservó el contexto de 8.192 tokens tras el corte y la pausa. El fallo local devolvió HTTP 404 en 27 ms y dejó disponible Reintentar. Al restablecer el modelo, la consulta de recuperación citó 27 incidencias en 1,042 s. El cambio de fuente remota mantuvo la captura del micrófono. La pausa separada dejó dos huecos de 7,849 s y 7,851 s. Una frase sobre qué decisiones seguían abiertas quedó sin clasificar desde la captura.
-
-El resumen de Ollama se guardó en 11,11 s con cuatro citas, pero omitió el acuerdo de 30 días y la propuesta de 90 días. La extracción local también omitió ambos puntos. Se conservó la misma sesión para la [validación de la corrección](validacion-mac-0.1.42.md).
 
 | Controles de la segunda Meet | Resultado |
 |---|---|

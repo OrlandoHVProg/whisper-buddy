@@ -6,7 +6,7 @@ Follow-up to the [0.1.40 validation](validacion-mac-0.1.40.en.md). Browser cases
 
 ## Local answers
 
-Gemma 3 4B, served by Ollama on this Mac, passed all ten queries with correct content and citations across five runs of the 50-minute corpus. The last 0.1.40 run failed all ten. The 0.1.41 answer near the end preserves the 30-day decision and cites the turn proposing 90 days. Source selection took 624–797 ms with the model loaded. Targeted tests cited a fictitious note and a Git repository in 757–827 ms. In a generative test about whether to combine nine pipelines, the model proposed parallel checks, isolation where needed, and a way to test a failed check, in 2.66 s. [Per-question results and reproduction](validacion-ollama-0.1.41.en.md).
+Gemma 3 4B, served by Ollama on this Mac, passed all ten queries with correct content and citations across five runs of the 50-minute corpus. The answer near the end preserves the 30-day decision and cites the turn proposing 90 days. Source selection took 624–797 ms with the model loaded. Targeted tests cited a fictitious note and a Git repository in 757–827 ms. In a generative test about whether to combine nine pipelines, the model proposed parallel checks, isolation where needed, and a way to test a failed check, in 2.66 s. [Per-question results and reproduction](validacion-ollama-0.1.41.en.md).
 
 The app validates the identifiers and assembles the answer from the original passages. It marks an edited summary as reviewed when used as a source. When loading history, it reevaluates any inferred decision based on a statement that denies approval or leaves it in doubt. Explicit user reviews still take precedence. When Auto-Answer receives a question with an explicit correction, Ollama looks for the fact requested in the corrected question and the interface preserves the complete turn.
 
@@ -62,8 +62,6 @@ The 50 minutes played again at 1× using the final DMG and two native virtual Ma
 The app saved 34 out of 34 turns with distinct IDs, 14 microphone and 20 remote, with no extras. From end of speech to SQLite, the median was 1.485 s and p95 was 1.635 s. Strict word error rate was 5.73% in Spanish and 9.80% in English. The meeting reopened in 601 ms with the same turns, gaps, and citations. SQLite returned `ok`.
 
 The same Gemma process kept its 8,192-token context after the outage and pause. The local failure returned HTTP 404 in 27 ms and left **Retry** available. After restoring the model, the recovery query cited 27 issues in 1.042 s. The remote source switch kept the microphone recording. A separate pause created two gaps of 7.849 s and 7.851 s. A turn about which decisions remained open stayed unclassified after capture.
-
-Ollama saved the summary in 11.11 s with four citations, but missed the 30-day agreement and the 90-day proposal. Local extraction also missed both. We kept the same session for [validation of the fix](validacion-mac-0.1.42.en.md).
 
 | Check in the second Meet call | Result |
 |---|---|

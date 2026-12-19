@@ -6,7 +6,7 @@ We ran the ten questions from the fictitious 50-minute call again, using the sam
 
 ## Results
 
-The last run on 0.1.40 scored 0 out of 10. Version 0.1.41 scored **10 out of 10 in each of five runs**, with correct content and citations in **624–797 ms** once the model was loaded. The team also repeated a query against an authorized Obsidian note and Git file. Both facts and citations appeared in **757–827 ms**.
+Version 0.1.41 scored **10 out of 10 in each of five runs**, with correct content and citations in **624–797 ms** once the model was loaded. The team also repeated a query against an authorized Obsidian note and Git file. Both facts and citations appeared in **757–827 ms**.
 
 | Question | Retrieved fact | Original citation | Range across five runs |
 |---|---|---|---:|

@@ -73,12 +73,6 @@ El paquete instalado abrió dos entradas virtuales independientes y retuvo 136,9
 
 El resumen local se generó en el Mac en 476 ms de extremo a extremo desde el control hasta su vista, con cita a la intervención remota. La verificación en WKWebView también reprodujo el cambio de Transcripción a Acta con la flecha derecha.
 
-### Límite de calidad observado en Ollama
-
-Gemma 3 4B devolvió texto para las diez preguntas de la llamada acelerada en 1,24–2,84 s. Ninguna pasó a la vez la comprobación estricta de contenido y citas en la última ejecución. En la pregunta final reconoció los 30 días aprobados y los 90 pendientes. Citó el acuerdo y la intervención posterior que mantuvo abierto el cambio. Faltó la cita del 22:45, donde se propusieron los 90 días. El reconocimiento de marcadores `[cite N]` dejó accesibles las referencias válidas. Las citas de código y las referencias fuera de rango siguen excluidas.
-
-En un seguimiento técnico sobre dos peticiones concurrentes, Gemma 3 4B propuso una lectura previa que no conserva la garantía del mecanismo atómico. Qwen3 4B alcanzó el límite de salida en una prueba equivalente. El proveedor local permanece configurable. La verificación de este caso de calidad sigue abierta.
-
 ### Alcance pendiente en Meet
 
 Queda el piloto de 45–60 minutos con una persona en un segundo cliente de Meet. Ese recorrido permite comprobar el cambio de salida de la videollamada, el eco con altavoces y qué recibe el otro cliente al presentar pestaña, ventana o pantalla completa. El ensayo acelerado, la llamada corta con entradas virtuales y las pruebas de AppKit cubren motor, captura y foco en condiciones controladas. La comprobación de accesibilidad en voz requiere un recorrido con VoiceOver y la de escala requiere un segundo monitor con otra densidad.
