@@ -8,7 +8,7 @@ mod graphify;
 mod graphify_evidence;
 mod completion;
 mod definitions;
-pub(super) use completion::declarations;
+pub(super) use completion::{declarations, names_routine};
 pub(super) use definitions::cases_of;
 mod implementation;
 mod manual;
@@ -284,13 +284,15 @@ impl Candidate {
     }
 
     /// A small file is shorter than the pieces, gaps and labels that replace it.
-    fn align_file(&mut self, text: &str) -> bool {
-        if self.hit.kind != Kind::Git || text.len() > 4 * files::MAX_FRAGMENT_CHARS {
+    /// If `several` of its pieces were found, it can be as long as a declaration.
+    fn align_file(&mut self, text: &str, several: bool) -> bool {
+        let (max_lines, max_chars) = if several { (160, MAX_DECLARATION_CHARS) } else { (60, files::MAX_FRAGMENT_CHARS) };
+        if self.hit.kind != Kind::Git || text.len() > 4 * max_chars {
             return false;
         }
         let body = text.trim_end();
         let (lines, chars) = (body.lines().count(), body.chars().count());
-        if body.trim().is_empty() || lines > 60 || chars > files::MAX_FRAGMENT_CHARS {
+        if body.trim().is_empty() || lines > max_lines || chars > max_chars {
             return false;
         }
         self.hit.id = citation(&self.fragment_id, &self.hit.revision);
@@ -1706,7 +1708,7 @@ impl Index {
                 return Err(tr("La función ya no está disponible", "The function is no longer available").into());
             }
         }
-        if citation_id.ends_with(FILE_CITATION) && !candidate.align_file(&file.text) && !changed {
+        if citation_id.ends_with(FILE_CITATION) && !candidate.align_file(&file.text, true) && !changed {
             return Err(tr("El archivo ya no está disponible", "The file is no longer available").into());
         }
         if citation_id.ends_with(DECLARATION_CITATION) && !candidate.align_declaration(&file.text) && !changed {

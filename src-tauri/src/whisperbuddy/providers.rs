@@ -3024,7 +3024,13 @@ pub async fn wb_ask(
                 authorized(std::slice::from_ref(&citation.source_id))
             })
         });
-        if let Some(topic) = focus_topic.filter(|_| focused && !described) {
+        // A turn that asks about code gets the sources of a written question. The
+        // three passages of any other turn would leave out what the routine uses.
+        let about_code = described || ask.provider == Provider::GeminiFlash && local_sources.iter().any(|s|
+            s.kind == SourceKind::Git && local_context::names_routine(precise_text, s.local.as_ref().and_then(|l| l.heading.as_deref())));
+        if focused && about_code {
+            select_technical_sources(precise_text, &mut local_sources);
+        } else if let Some(topic) = focus_topic.filter(|_| focused) {
             topic.retain_related(&mut local_sources);
         }
         let current_previous = memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())?;
@@ -3036,7 +3042,7 @@ pub async fn wb_ask(
         let previous_sources = memory::previous_context_for(&app, &ask.meeting_id, local_query, ask.provider.cloud())?;
         let capture = memory::capture_context(&app, &ask.meeting_id, precise_text, ask.provider.cloud())?;
         let page_query = precise_text.to_owned();
-        let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused);
+        let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused && !about_code);
         // Only whoever reads the documents can tell whether they answer a spoken question.
         if ask.provider.cloud() && record.profile == memory::Profile::Interview && ask.turn_action.is_none()
             && flash_code::mode(&ask, question, &sources)

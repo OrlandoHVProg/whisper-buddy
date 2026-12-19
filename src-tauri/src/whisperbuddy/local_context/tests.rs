@@ -3226,6 +3226,30 @@ async fn a_description_is_searched_again_with_the_words_of_the_code() {
     assert_eq!(ids(&nothing), ids(&found));
 }
 
+#[tokio::test]
+async fn several_pieces_of_a_described_file_bring_all_of_it() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let padding = "// Kept for the yearly inventory of the building.\n".repeat(40);
+    let source = format!("const SMALLEST_LOAD = 3;\n{}\nexport function planTrip(bikes: number) {{\n  return worthMoving(bikes) ? bikes : 0;\n}}\n\n\
+        export function worthMoving(bikes: number) {{\n  return bikes >= SMALLEST_LOAD;\n}}", "// One van for the whole network.\n".repeat(50));
+    fixture.write("shop/src/van.ts", &source);
+    for i in 0..90 {
+        fixture.write(&format!("shop/filler/part{i}.ts"),
+            &format!("{padding}export function table{i}(seats: number) {{ return seats + {i}; }}\n{padding}"));
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("shop".into()), true);
+    let terms = ["trip", "worth", "moving"].map(str::to_owned);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let hits = index.described(meeting("shop"), "¿A partir de cuántas compensa salir?", &terms, true, Vec::new(), deadline);
+    assert_eq!(hits[0].text, source);
+    let resolved = index.resolve(meeting("shop"), &hits[0].id).unwrap();
+    assert_eq!((resolved.changed, &resolved.hit.text), (false, &source));
+}
+
 #[test]
 fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     let (fixture, root, _) = graph_repo();

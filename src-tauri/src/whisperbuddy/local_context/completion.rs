@@ -159,6 +159,11 @@ fn compound(name: &str) -> bool {
     name.contains('_') || name.chars().skip(1).any(char::is_uppercase)
 }
 
+/// The question says the name of this routine, and it cannot mean anything else.
+pub(in crate::whisperbuddy) fn names_routine(question: &str, heading: Option<&str>) -> bool {
+    heading.is_some_and(|name| compound(name) && words(question).any(|w| w.eq_ignore_ascii_case(name)))
+}
+
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$')).filter(|w| !w.is_empty())
 }
@@ -530,7 +535,8 @@ impl<'a> Completion<'a> {
     }
 
     /// Join the pieces of a small code file, including any that search left out.
-    fn whole_files(&mut self, hits: &mut Vec<ContextHit>) -> Result<()> {
+    /// `several` also joins a larger one if more than one of its pieces was found.
+    fn whole_files(&mut self, hits: &mut Vec<ContextHit>, several: bool) -> Result<()> {
         let mut i = 0;
         while i < hits.len() {
             let (source, path) = (hits[i].source_id.clone(), hits[i].relative_path.clone());
@@ -544,12 +550,13 @@ impl<'a> Completion<'a> {
             let lead = pieces.iter().find(|h| self.asked(h))
                 .or_else(|| pieces.iter().find(|h| h.text.contains("return ") || h.text.contains("=>")))
                 .unwrap_or(&pieces[0]);
+            let several = several && pieces.len() > 1;
             let (heading, allow) = (lead.heading.clone(), lead.allow_cloud);
             let rows = passages(&self.connection, &source, &path)?;
             let Some(mut candidate) = rows.iter().find(|p| p.hit.heading == heading).or(rows.first()).cloned()
             else { continue };
             let Some(file) = self.verified(&candidate)? else { continue };
-            if !candidate.align_file(&file.text) {
+            if !candidate.align_file(&file.text, several) {
                 continue;
             }
             candidate.hit.allow_cloud = allow;
@@ -695,7 +702,7 @@ impl<'a> Completion<'a> {
         candidate.hit.dirty = candidate.hit.commit.is_none();
         let start = candidate.hit.start_line;
         let mut whole = candidate.clone();
-        if !candidate.align_file(&file.text) && !candidate.align_api(&file.text)
+        if !candidate.align_file(&file.text, false) && !candidate.align_api(&file.text)
             && !candidate.align_routine(&file.text, true) {
             candidate.complete_body(&file.text, start);
         }
@@ -815,7 +822,7 @@ impl Index {
                 .map_err(index_error)?;
             let mut step = Completion::new(connection, scope, question, cloud);
             step.named(&mut hits)?;
-            step.whole_files(&mut hits)?;
+            step.whole_files(&mut hits, false)?;
             step.whole_routines(&mut hits)?;
             step.whole_notes(&mut hits)?;
             step.tests(&mut hits, deadline)?;
@@ -837,8 +844,7 @@ impl Index {
     pub(in crate::whisperbuddy) fn describes_code(
         &self, scope: SearchScope<'_>, question: &str, cloud: bool, found: &[ContextHit],
     ) -> bool {
-        let named = |h: &ContextHit| h.kind == Kind::Git && h.heading.as_deref()
-            .is_some_and(|name| compound(name) && words(question).any(|w| w.eq_ignore_ascii_case(name)));
+        let named = |h: &ContextHit| h.kind == Kind::Git && names_routine(question, h.heading.as_deref());
         found.first().is_some_and(|h| h.kind == Kind::Git) && !found.iter().any(named)
             && files::SearchTerms::new(question).is_some_and(|terms| terms.descriptive)
             && self.open().and_then(|connection| super::large_repository(&connection, scope, cloud)).unwrap_or(false)
@@ -881,6 +887,14 @@ impl Index {
         if hits.is_empty() {
             return found;
         }
+        // Any of them can be the one described, so what they use only fills the gaps.
+        let completed = step.whole_files(&mut hits, true).and_then(|()| {
+            step.fixed = hits.iter().map(|hit| hit.id.clone()).collect();
+            step.dependencies(&mut hits, deadline)
+        });
+        if let Err(error) = completed {
+            log::debug!("The described passages were not completed: {error}");
+        }
         // The notes were found by the subject, which the question does say.
         let (notes, code): (Vec<_>, Vec<_>) = found.into_iter().partition(|h| h.kind == Kind::Obsidian);
         for hit in notes.into_iter().chain(code) {
@@ -888,7 +902,7 @@ impl Index {
                 hits.push(hit);
             }
         }
-        if let Err(error) = step.whole_files(&mut hits).and_then(|()| step.whole_notes(&mut hits)) {
+        if let Err(error) = step.whole_files(&mut hits, true).and_then(|()| step.whole_notes(&mut hits)) {
             log::debug!("The described passages were not completed: {error}");
         }
         hits
@@ -898,6 +912,14 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_compound_name_points_to_a_routine() {
+        assert!(names_routine("En settleLoan, ¿qué pasa al final?", Some("settleLoan")));
+        assert!(names_routine("what does night_total return?", Some("night_total")));
+        assert!(!names_routine("¿Qué límites hay en los settings?", Some("settings")));
+        assert!(!names_routine("¿Y settleLoans?", Some("settleLoan")) && !names_routine("settleLoan", None));
+    }
 
     #[test]
     fn reads_value_imports_and_the_names_that_code_uses() {
