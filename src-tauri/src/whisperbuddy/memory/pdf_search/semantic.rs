@@ -149,23 +149,6 @@ fn sample<'a>(pages: &[&'a str]) -> Vec<Span<'a>> {
     batch
 }
 
-/// The closest span of each page and its similarity, closest page first.
-pub(super) fn nearest(query: &str, pages: &[&str]) -> Option<Vec<(usize, usize, f32)>> {
-    let batch = sample(pages);
-    let snippets: Vec<_> = batch.iter().map(|span| span.text).collect();
-    let scores = encoder::scores(&[query], &snippets)?;
-    let mut best: Vec<(usize, usize, f32)> = Vec::new();
-    for (span, row) in batch.iter().zip(scores) {
-        match best.iter_mut().find(|(page, ..)| *page == span.page) {
-            Some(hit) if hit.2 >= row[0] => {}
-            Some(hit) => *hit = (span.page, span.center, row[0]),
-            None => best.push((span.page, span.center, row[0])),
-        }
-    }
-    best.sort_by(|a, b| b.2.total_cmp(&a.2));
-    Some(best)
-}
-
 pub(super) fn rank(
     cache: &mut encoder::QueryVectors,
     query: &str,

@@ -6,10 +6,10 @@ use std::path::Path;
 pub(super) fn code_lines<'a>(path: &Path, passage: &'a str) -> impl Iterator<Item = (&'a str, String)> {
     let dialect = Dialect::for_path(path);
     let mut scanner = Scanner { dialect, block_depth: 0, quote: None };
-    passage.lines().filter_map(move |line| {
+    passage.lines().map(move |line| {
         let mut visible = vec![b' '; line.len()];
         scanner.scan(line.as_bytes(), Some(&mut visible));
-        String::from_utf8(visible).ok().map(|code| (line, code))
+        (line, String::from_utf8(visible).unwrap_or_default())
     })
 }
 

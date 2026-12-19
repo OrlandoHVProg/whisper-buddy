@@ -24,12 +24,17 @@ fn benchmark_dataset(dir: PathBuf) {
         assert_eq!(std::path::Path::new(name).file_name().unwrap(), name);
         let path = dir.join(name);
         let start = Instant::now();
-        let pages = tauri::async_runtime::block_on(
-            crate::whisperbuddy::integrations::wb_pdf_pages(path.to_str().unwrap().into()),
-        )
-        .unwrap();
-        let pages: Vec<Page> =
-            serde_json::from_value(serde_json::to_value(pages).unwrap()).unwrap();
+        // Long documents can be given as text only.
+        let pages = if path.exists() {
+            let pages = tauri::async_runtime::block_on(
+                crate::whisperbuddy::integrations::wb_pdf_pages(path.to_str().unwrap().into()),
+            );
+            serde_json::to_value(pages.unwrap()).unwrap()
+        } else {
+            entry["pages"].as_array().unwrap().iter().enumerate()
+                .map(|(i, text)| json!({"page":i + 1,"text":text,"ocr":false})).collect()
+        };
+        let pages: Vec<Page> = serde_json::from_value(pages).unwrap();
         println!(
             "WB_PAGES {}",
             json!({"file":name,"pages":pages,"us":start.elapsed().as_micros()})

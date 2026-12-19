@@ -548,6 +548,38 @@ async fn offline_question_bank() {
     assert!(lost.is_empty(), "questions without a necessary source: {lost:?}");
 }
 
+/// Compare code with a request that carries it inside one or two levels of JSON.
+fn strip(text: &str) -> String {
+    let mut text = text.to_owned();
+    for _ in 0..3 {
+        text = text.replace("\\\\", "\\").replace("\\\"", "\"").replace("\\n", " ").replace("\\t", " ");
+    }
+    text.chars().filter(|c| !c.is_whitespace() && *c != '\\').collect()
+}
+
+// Questions about a real checkout. Prints identifiers and counts, never its text.
+#[tokio::test]
+#[ignore = "offline retrieval over a local repository, with WB_REPO and WB_REPO_CASES"]
+async fn offline_repository() {
+    let repo = PathBuf::from(std::env::var_os("WB_REPO").unwrap());
+    let cases: Vec<Case> = serde_json::from_slice(&fs::read(std::env::var_os("WB_REPO_CASES").unwrap()).unwrap()).unwrap();
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let start = std::time::Instant::now();
+    add(&index, Kind::Git, repo, Scope::Meeting("fixture".into()), true);
+    eprintln!("repository_indexed ms={}", start.elapsed().as_millis());
+    for case in cases {
+        let start = std::time::Instant::now();
+        let sources = retrieve(&index, &case).await;
+        let ms = start.elapsed().as_millis();
+        let sent = question_request(&case.question, &sources)["body"].to_string();
+        let sent = strip(&sent);
+        let hits: String = case.sources.iter()
+            .map(|anchor| if sent.contains(&strip(&anchor.contains)) { '1' } else { '-' }).collect();
+        eprintln!("repository_case {} {} {hits} {ms} {}", case.id, case.kind, sources.len());
+    }
+}
+
 #[tokio::test]
 #[ignore = "offline regression check of 210 frozen requests with Git and Python 3"]
 async fn offline_technical_regressions() {

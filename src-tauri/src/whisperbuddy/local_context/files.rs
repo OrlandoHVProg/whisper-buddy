@@ -866,7 +866,7 @@ fn block_id(line: &str) -> Option<&str> {
     .then_some(token)
 }
 
-fn symbol(line: &str, extension: &str) -> Option<String> {
+pub(super) fn symbol(line: &str, extension: &str) -> Option<String> {
     if line.trim_start().starts_with(['/', '#', '*']) {
         return None;
     }

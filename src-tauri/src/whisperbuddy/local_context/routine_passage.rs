@@ -1,9 +1,11 @@
 //! Extend a cited fragment inside the same verified file. Only accept small,
 //! routines with a complete body and an unambiguous end.
-use super::{files::MAX_FRAGMENT_CHARS, graphify, ContextHit, Kind};
+use super::{files::{self, MAX_FRAGMENT_CHARS}, graphify, graphify_evidence, ContextHit, Kind};
 use std::path::Component;
 
 const MAX_LINES: usize = 42;
+const MAX_DECLARATION_CHARS: usize = 4_000;
+const MAX_DECLARATION_LINES: usize = 160;
 
 pub(super) fn align(hit: &mut ContextHit, source: &str, include_docs: bool) -> bool {
     let Some((start, end, text, name)) = passage(hit, source, include_docs) else {
@@ -30,6 +32,68 @@ pub(super) fn complete_body(hit: &mut ContextHit, source: &str, declaration: usi
     hit.end_line = end;
     hit.text = text;
     true
+}
+
+/// Replace a piece with the smallest declaration that holds it. Formatted code
+/// closes a declaration at its own indentation, whatever the language and however
+/// many lines its signature takes.
+pub(super) fn whole(hit: &mut ContextHit, source: &str) -> bool {
+    if hit.kind != Kind::Git || graphify::is_test_path(&hit.relative_path) {
+        return false;
+    }
+    let extension = hit.relative_path.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let lines: Vec<_> = source.lines().collect();
+    let range = hit.start_line.saturating_sub(1)..hit.end_line;
+    let Some(piece) = lines.get(range.clone()) else { return false };
+    // Comments can open the piece, and those of the next declaration can end it.
+    let prose = |line: &&str| line.trim().is_empty() || line.trim_start().starts_with(['/', '*', '#', '@']);
+    let Some(first) = piece.iter().position(|line| !prose(line)) else { return false };
+    let last = range.start + piece.iter().rposition(|line| !prose(line)).unwrap_or(first);
+    let first = range.start + first;
+    for start in (first.saturating_sub(MAX_DECLARATION_LINES)..=first).rev() {
+        if files::symbol(lines[start], &extension).is_none() {
+            continue;
+        }
+        let end = declaration_end(&hit.relative_path, &lines[start..(start + MAX_DECLARATION_LINES).min(lines.len())]);
+        let Some(end) = end.map(|len| start + len).filter(|end| *end > last) else { continue };
+        let docs = lines[..start].iter().rev().take_while(|line| !line.trim().is_empty() && prose(line)).count();
+        let start = (start - docs).min(range.start);
+        let text = lines[start..end].join("\n");
+        if text.chars().count() > MAX_DECLARATION_CHARS || (start == range.start && end <= range.end) {
+            return false;
+        }
+        hit.start_line = start + 1;
+        hit.end_line = end;
+        hit.text = text;
+        return true;
+    }
+    false
+}
+
+/// Lines of the declaration that opens a passage. None if it does not end there.
+fn declaration_end(path: &std::path::Path, lines: &[&str]) -> Option<usize> {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let own = indent(lines.first()?);
+    let text = lines.join("\n");
+    let mut last = 0;
+    for (i, (_, code)) in graphify_evidence::code_lines(path, &text).enumerate().skip(1) {
+        let text = code.trim();
+        if text.is_empty() {
+            continue;
+        }
+        if indent(lines[i]) <= own {
+            // `): Promise<Rate> {` ends a signature, not the declaration.
+            let opens = text.ends_with(['{', '(', '[', ',', ':', '=']) || text.ends_with("=>");
+            if text.starts_with([')', ']', '}', '>']) && !opens {
+                return Some(i + 1);
+            }
+            if !opens || !text.starts_with([')', ']', '}', '>', '{']) {
+                return Some(last + 1);
+            }
+        }
+        last = i;
+    }
+    (lines.len() < MAX_DECLARATION_LINES).then_some(last + 1)
 }
 
 fn continued(hit: &ContextHit, source: &str, declaration: usize) -> Option<(usize, String)> {
@@ -714,5 +778,32 @@ mod tests {
             let mut hit = fragment("app.js", &source, 2, 2);
             assert_eq!(align(&mut hit, &source), ok);
         }
+    }
+
+    #[test]
+    fn a_piece_grows_to_the_declaration_that_holds_it() {
+        let typescript = "const tag = `${on ? `<b>` : ''}`;\n\n// Seats of one table.\nexport async function seats(\n  table: string,\n\
+            \x20 options: { late?: boolean } = {},\n): Promise<number> {\n  const rows = await load(table);\n\n\
+            \x20 return rows.length;\n}\n\nexport const LIMIT = 4;\nexport const RATES = {\n  low: 1,\n};";
+        let python = "def total(\n    rows,\n):\n    subtotal = sum(rows)\n\n    return subtotal\n\n\ndef other():\n    pass";
+        let kotlin = "class Desk {\n    fun open(id: Int): Boolean {\n        val row = find(id)\n        return row != null\n    }\n\n    fun close() {}\n}";
+        for (path, source, piece, whole) in [
+            ("a.ts", typescript, (4, 7), Some((3, 11))),
+            ("a.ts", typescript, (8, 10), Some((3, 11))),
+            ("a.ts", typescript, (14, 15), Some((14, 16))),
+            ("a.ts", typescript, (13, 13), None),
+            ("a.test.ts", typescript, (4, 7), None),
+            ("a.py", python, (1, 3), Some((1, 6))),
+            ("a.kt", kotlin, (3, 4), Some((2, 5))),
+        ] {
+            let mut hit = fragment(path, source, piece.0, piece.1);
+            assert_eq!(super::whole(&mut hit, source), whole.is_some(), "{path} {piece:?}");
+            let (start, end) = whole.unwrap_or(piece);
+            assert_eq!((hit.start_line, hit.end_line), (start, end), "{path} {piece:?}");
+            let lines: Vec<_> = source.lines().skip(start - 1).take(end - start + 1).collect();
+            assert_eq!(hit.text.trim(), lines.join("\n").trim());
+        }
+        let long = format!("function f(\n) {{\n{}}}", "  // Counts the seats of every table again.\n".repeat(120));
+        assert!(!super::whole(&mut fragment("a.ts", &long, 1, 2), &long));
     }
 }

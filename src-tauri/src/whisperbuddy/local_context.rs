@@ -256,6 +256,7 @@ const ROUTINE_CITATION: &str = ":routine1";
 const DOCUMENTED_ROUTINE_CITATION: &str = ":routine2";
 const COMPLETE_BODY_CITATION: &str = ":body1";
 const FILE_CITATION: &str = ":file1";
+const DECLARATION_CITATION: &str = ":whole1";
 
 impl Candidate {
     fn complete_body(&mut self, text: &str, declaration: usize) -> bool {
@@ -294,6 +295,15 @@ impl Candidate {
         self.hit.start_line = 1;
         self.hit.end_line = lines;
         self.hit.text = body.into();
+        true
+    }
+
+    fn align_declaration(&mut self, text: &str) -> bool {
+        if !routine_passage::whole(&mut self.hit, text) {
+            return false;
+        }
+        self.hit.id = citation(&self.fragment_id, &self.hit.revision);
+        self.hit.id.push_str(DECLARATION_CITATION);
         true
     }
 
@@ -1685,6 +1695,9 @@ impl Index {
         if citation_id.ends_with(FILE_CITATION) && !candidate.align_file(&file.text) && !changed {
             return Err(tr("El archivo ya no está disponible", "The file is no longer available").into());
         }
+        if citation_id.ends_with(DECLARATION_CITATION) && !candidate.align_declaration(&file.text) && !changed {
+            return Err(tr("La función ya no está disponible", "The function is no longer available").into());
+        }
         if citation_id.ends_with(API_CITATION) && !candidate.align_api(&file.text) && !changed {
             return Err(tr("El pasaje de la API ya no está disponible", "The API passage is no longer available").into());
         }
@@ -2131,6 +2144,7 @@ fn parse_citation(id: &str) -> Result<(&str, &str)> {
         .or_else(|| id.strip_suffix(DOCUMENTED_ROUTINE_CITATION))
         .or_else(|| id.strip_suffix(COMPLETE_BODY_CITATION))
         .or_else(|| id.strip_suffix(FILE_CITATION))
+        .or_else(|| id.strip_suffix(DECLARATION_CITATION))
         .unwrap_or(id);
     let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]

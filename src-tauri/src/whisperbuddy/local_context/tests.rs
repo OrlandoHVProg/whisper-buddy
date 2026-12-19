@@ -3044,6 +3044,45 @@ async fn selected_code_arrives_whole_with_what_it_uses() {
     assert!(hits.iter().all(|h| h.kind == Kind::Obsidian));
 }
 
+// A real repository fills every place with matches, names its folders with
+// aliases and passes names on through index files.
+#[tokio::test]
+async fn a_full_shortlist_makes_room_for_what_the_routine_uses() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let routine = "// Seats left at a table.\nexport async function freeSeats(\n  table: string,\n  guests: number,\n): Promise<number> {\n\
+        \x20 const taken = await countGuests(table);\n  const label = `${taken ? `<b>${taken}</b>` : ''}`;\n  report(label);\n\
+        \x20 return Math.max(0, TABLE_SIZE - taken - guests);\n}";
+    let padding = "// Kept for the yearly inventory of the building.\n".repeat(40);
+    fixture.write("shop/tsconfig.json", "{\n  /* Folders */\n  \"compilerOptions\": { \"paths\": { \"@/*\": [\"./src/*\"], } }\n}");
+    fixture.write("shop/src/desk/seats.ts", &format!(
+        "import {{ TABLE_SIZE, type Table }} from '@/store';\nimport {{ countGuests }} from '@/store/guests';\n\n{padding}\n{routine}\n\n{padding}"));
+    fixture.write("shop/src/store/index.ts", "export * from './guests';\nexport { SIZE as TABLE_SIZE } from './sizes';\n");
+    fixture.write("shop/src/store/sizes.ts", &format!("{padding}export const SIZE = 12;\n{padding}"));
+    fixture.write("shop/src/store/guests.ts", &format!(
+        "{padding}\nexport async function countGuests(\n  table: string,\n) {{\n  return read(table).length;\n}}\n{padding}"));
+    for i in 0..90 {
+        fixture.write(&format!("shop/src/filler/part{i}.ts"),
+            &format!("{padding}export function table{i}(seats: number) {{ return seats + {i}; }}\n{padding}"));
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("desk".into()), true);
+    let question = "What does freeSeats return for a table, and what does it depend on?";
+    let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, 8).await;
+    assert!(hits.len() <= 8 && hits.iter().any(|h| h.relative_path.starts_with("src/filler")));
+    let whole = hits.iter().find(|h| h.heading.as_deref() == Some("freeSeats")).unwrap();
+    assert!(whole.text.ends_with(routine), "{}", whole.text);
+    for text in ["const SIZE = 12;", "return read(table).length;"] {
+        assert!(hits.iter().any(|h| h.text.contains(text)), "{text}");
+    }
+    for hit in &hits {
+        let resolved = index.resolve(meeting("desk"), &hit.id).unwrap();
+        assert_eq!((resolved.changed, &resolved.hit.text, resolved.hit.start_line), (false, &hit.text, hit.start_line));
+    }
+}
+
 #[test]
 fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     let (fixture, root, _) = graph_repo();

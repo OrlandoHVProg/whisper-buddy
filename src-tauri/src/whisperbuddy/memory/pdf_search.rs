@@ -481,90 +481,91 @@ fn introduction(tx: &Transaction<'_>, meeting: &Meeting, cloud: bool) -> Result<
     Ok(pages)
 }
 
-const WHOLE_PAGES: usize = 24;
-const WHOLE_CHARS: usize = 24_000;
-const CLOSEST_PAGES: usize = 3;
+const REQUEST_PAGES: usize = 60;
+const REQUEST_CHARS: usize = 60_000;
 
 /// Pages for an interview answer. A CV, a job posting and some notes usually fit in one
 /// request, and then no search can leave out the page that has the answer. With more
-/// material, add the closest pages by meaning to what the search found.
+/// material, the short documents still go whole and the long ones give the pages that
+/// search ranks first, up to the same size.
 pub(super) fn complete(
     tx: &Transaction<'_>,
     meeting: &Meeting,
     query: &str,
     cloud: bool,
-    mut found: Vec<Source>,
+    found: Vec<Source>,
 ) -> Result<Vec<Source>> {
     let pages = tx
         .prepare_cached(
             "SELECT d.id,d.name,p.page,substr(p.text,1,?3)
          FROM accessible_documents d JOIN pages p ON p.document_id=d.id
          WHERE d.target_id=?1 AND (NOT ?2 OR d.allow_gemini=1) AND length(trim(p.text))>0
-         ORDER BY d.name,d.id,p.page LIMIT ?4",
+         ORDER BY d.name,d.id,p.page",
         )
         .map_err(db_error)?
-        .query_map(params![meeting.id, cloud, WHOLE_CHARS as i64 + 1, WHOLE_PAGES as i64 + 1], |r| {
+        .query_map(params![meeting.id, cloud, REQUEST_CHARS as i64], |r| {
             Ok(source(r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })
         .map_err(db_error)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(db_error)?;
-    if pages.len() <= WHOLE_PAGES
-        && pages.iter().map(|page| page.text.chars().count()).sum::<usize>() <= WHOLE_CHARS
-    {
+    let sizes: Vec<_> = pages.iter().map(|page| page.text.chars().count()).collect();
+    if pages.len() <= REQUEST_PAGES && sizes.iter().sum::<usize>() <= REQUEST_CHARS {
         return Ok(pages);
     }
-    for page in nearest(tx, meeting, query, cloud, CLOSEST_PAGES)? {
-        if !found.iter().any(|s| s.id == page.id && (s.text.contains(&page.text) || page.text.contains(&s.text))) {
-            found.push(page);
+    let position = |id: &str| pages.iter().position(|page| page.id == id);
+    let mut kept = std::collections::BTreeSet::new();
+    let mut chars = 0;
+    let mut keep = |group: &[usize], share: usize| {
+        let added: Vec<_> = group.iter().copied().filter(|i| !kept.contains(i)).collect();
+        let size: usize = added.iter().map(|&i| sizes[i]).sum();
+        if kept.len() + added.len() <= REQUEST_PAGES / share && chars + size <= REQUEST_CHARS / share {
+            chars += size;
+            kept.extend(added);
+        }
+    };
+    for source in &found {
+        if let Some(i) = position(&source.id) {
+            keep(&[i], 1);
         }
     }
-    Ok(found)
+    let mut documents: Vec<Vec<usize>> = Vec::new();
+    for (i, page) in pages.iter().enumerate() {
+        match documents.last_mut() {
+            Some(group) if pages[group[0]].document_id == page.document_id => group.push(i),
+            _ => documents.push(vec![i]),
+        }
+    }
+    // Leave half of the request for the long documents.
+    documents.sort_by_key(|group| group.iter().map(|&i| sizes[i]).sum::<usize>());
+    for group in &documents {
+        keep(group, 2);
+    }
+    for id in ranked(tx, meeting, query, cloud)? {
+        if let Some(i) = position(&id) {
+            keep(&[i], 1);
+        }
+    }
+    Ok(pages.into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, page)| page).collect())
 }
 
-/// The closest pages by meaning. Only whoever reads a passage can tell whether it states
-/// the requested detail.
-fn nearest(
-    tx: &Transaction<'_>,
-    meeting: &Meeting,
-    query: &str,
-    cloud: bool,
-    limit: usize,
-) -> Result<Vec<Source>> {
+/// Pages that share words with the question, best first.
+fn ranked(tx: &Transaction<'_>, meeting: &Meeting, query: &str, cloud: bool) -> Result<Vec<String>> {
     let q = Question::new(query);
     if q.terms.terms.is_empty() {
         return Ok(Vec::new());
     }
-    let pages = tx
-        .prepare_cached(
-            "SELECT d.id,d.name,p.page,substr(p.text,1,16000)
-         FROM accessible_documents d JOIN pages p ON p.document_id=d.id
-         WHERE d.target_id=?1 AND (NOT ?2 OR d.allow_gemini=1) AND length(trim(p.text))>0
-         ORDER BY p.rowid IN (SELECT rowid FROM page_fts WHERE page_fts MATCH ?3) DESC,
-             p.page,d.name,d.id LIMIT 48",
-        )
-        .map_err(db_error)?
-        .query_map(params![meeting.id, cloud, q.terms.expression()], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))
-        })
-        .map_err(db_error)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(db_error)?;
-    if pages.is_empty() {
-        return Ok(Vec::new());
-    }
-    let texts = pages.iter().map(|(.., text)| text.as_str()).collect::<Vec<_>>();
-    let related = semantic::nearest(query, &texts).unwrap_or_default();
-    Ok(related
-        .into_iter()
-        .take(limit)
-        .filter_map(|(index, center, _)| {
-            let (id, name, page, text) = &pages[index];
-            let meaning = semantic::Match { center, ..Default::default() };
-            let (_, excerpt) = passage(text, &q, &[], &[0; 32], meaning, true)?;
-            Some(source(id.clone(), name.clone(), *page, excerpt))
-        })
-        .collect())
+    tx.prepare_cached(
+        "SELECT 'pdf-'||d.id||'-'||p.page FROM page_fts JOIN pages p ON p.rowid=page_fts.rowid
+         JOIN accessible_documents d ON d.id=p.document_id
+         WHERE page_fts MATCH ?1 AND d.target_id=?2 AND (NOT ?3 OR d.allow_gemini=1)
+         ORDER BY bm25(page_fts),d.name,p.page LIMIT 200",
+    )
+    .map_err(db_error)?
+    .query_map(params![q.terms.expression(), meeting.id, cloud], |r| r.get(0))
+    .map_err(db_error)?
+    .collect::<rusqlite::Result<_>>()
+    .map_err(db_error)
 }
 
 pub(super) fn interview(

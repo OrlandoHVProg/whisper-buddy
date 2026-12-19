@@ -842,20 +842,30 @@ fn a_small_set_of_documents_arrives_whole_and_only_with_consent() {
 }
 
 #[test]
-#[ignore = "requires staged E5 assets and ONNX Runtime"]
-fn a_large_set_keeps_the_search_results_and_adds_the_closest_pages() {
+fn a_large_set_keeps_short_documents_whole_and_the_best_pages_of_the_long_one() {
     let mut db = database();
     let m = session(&db, Profile::Interview);
-    let filler: Vec<_> = (0..30).map(|i| format!("Greenhouse rota {i}. Seedlings are watered before nine.")).collect();
-    let mut pages: Vec<_> = filler.iter().map(String::as_str).collect();
-    pages.push("Volunteers hand in their keys at the porter's desk.");
+    let rota = "Seedlings are watered before nine. ".repeat(60);
+    let mut pages: Vec<String> = (0..80).map(|i| format!("Greenhouse rota {i}. {rota}")).collect();
+    pages[70].push_str("Volunteers hand in their keys at the porter's desk.");
+    let pages: Vec<_> = pages.iter().map(String::as_str).collect();
     attach(&mut db, &m, "handbook.pdf", &pages, true);
+    attach(&mut db, &m, "notes.pdf", &["Ask about the pension.", "Arrive by tram."], true);
+    attach(&mut db, &m, "private.pdf", &["The porter keeps the spare keys."], false);
     let tx = db.transaction().unwrap();
     let complete = |found| {
-        memory::pdf_search::complete(&tx, &m, "¿Dónde se devuelven las llaves al terminar el turno?", true, found).unwrap()
+        memory::pdf_search::complete(&tx, &m, "Where do volunteers leave the porter keys?", true, found).unwrap()
     };
-    let first = complete(Vec::new());
-    assert_eq!(first.len(), 3);
-    assert!(first.iter().any(|s| s.text.contains("porter's desk")));
-    assert_eq!(complete(first[..1].to_vec()).len(), 3);
+    let sent = complete(Vec::new());
+    let has = |sent: &[memory::Source], name: &str, page| sent.iter()
+        .any(|s| s.document_name.as_deref() == Some(name) && s.page == Some(page));
+    assert!(has(&sent, "handbook.pdf", 71) && has(&sent, "notes.pdf", 1) && has(&sent, "notes.pdf", 2));
+    assert!(!sent.iter().any(|s| s.document_name.as_deref() == Some("private.pdf")));
+    assert!(sent.iter().map(|s| s.text.chars().count()).sum::<usize>() <= 60_000);
+    // What the search already chose stays, as a whole page.
+    let mut chosen = sent[0].clone();
+    chosen.id = chosen.id.rsplit_once('-').unwrap().0.to_owned() + "-40";
+    chosen.text = "Greenhouse rota 39.".into();
+    let again = complete(vec![chosen]);
+    assert!(again.iter().any(|s| s.page == Some(40) && s.text.len() > 2_000));
 }
