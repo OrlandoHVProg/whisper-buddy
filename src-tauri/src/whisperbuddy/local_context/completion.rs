@@ -11,13 +11,13 @@ use std::{
     collections::{HashMap, VecDeque},
     path::{Component, Path, PathBuf},
     sync::Arc,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 const MAX_IMPORTERS: usize = 2;
 /// What the leading passages use, and what anything else uses.
 const MAX_ADDED: [usize; 2] = [6, 4];
-const MAX_HITS: usize = 8;
+pub(in crate::whisperbuddy) const MAX_HITS: usize = 8;
 const MAX_TESTS: usize = 3;
 /// Two routines can share the name that a question gives. More say too little.
 const MAX_NAMED: usize = 2;
@@ -837,6 +837,27 @@ impl Index {
 
 /// Leading passages of a search by terms, before what the question found.
 const MAX_DESCRIBED: usize = 6;
+/// Proposed words find the right file more often than the right routine. The
+/// model gets the next candidates too, as it does with the pages of large PDFs.
+const MAX_DESCRIBED_CHARS: usize = 45_000;
+/// Time kept for handing over what was found.
+const DESCRIBED_MARGIN: Duration = Duration::from_millis(80);
+
+impl Completion<'_> {
+    /// Add a candidate with its whole routine, unless it is already there.
+    fn describe(&mut self, hits: &mut Vec<ContextHit>, mut row: Candidate) -> Result<()> {
+        if hits.iter().any(|hit| covers(hit, &row.hit)) {
+            return Ok(());
+        }
+        let Some(file) = self.verified(&row)? else { return Ok(()) };
+        let _ = row.align_declaration(&file.text);
+        row.hit.commit = file.commit;
+        row.hit.dirty = row.hit.commit.is_none();
+        hits.retain(|hit| !covers(&row.hit, hit));
+        hits.push(row.hit);
+        Ok(())
+    }
+}
 
 impl Index {
     /// A question that describes code of a large repository without naming it.
@@ -850,7 +871,8 @@ impl Index {
             && self.open().and_then(|connection| super::large_repository(&connection, scope, cloud)).unwrap_or(false)
     }
 
-    /// Search again with the words that the code is likely to use.
+    /// Search again with the words that the code is likely to use. After the
+    /// first `MAX_HITS` come other candidates, which the question may not need.
     pub(in crate::whisperbuddy) fn described(
         &self,
         scope: SearchScope<'_>,
@@ -867,23 +889,14 @@ impl Index {
                 .map_err(index_error)?;
             let rows = definitions::described(&connection, scope, terms, cloud)?;
             let mut step = Completion::new(connection, scope, question, cloud);
-            for mut row in rows {
-                if hits.len() == MAX_DESCRIBED || Instant::now() >= deadline {
-                    break;
-                }
-                if hits.iter().any(|hit| covers(hit, &row.hit)) {
-                    continue;
-                }
-                let Some(file) = step.verified(&row)? else { continue };
-                let _ = row.align_declaration(&file.text);
-                row.hit.commit = file.commit;
-                row.hit.dirty = row.hit.commit.is_none();
-                hits.retain(|hit| !covers(&row.hit, hit));
-                hits.push(row.hit);
+            let mut rows = rows.into_iter();
+            while hits.len() < MAX_DESCRIBED && Instant::now() < deadline {
+                let Some(row) = rows.next() else { break };
+                step.describe(&mut hits, row)?;
             }
-            Ok(step)
+            Ok((step, rows))
         });
-        let Ok(mut step) = searched else { return found };
+        let Ok((mut step, rows)) = searched else { return found };
         if hits.is_empty() {
             return found;
         }
@@ -904,6 +917,21 @@ impl Index {
         }
         if let Err(error) = step.whole_files(&mut hits, true).and_then(|()| step.whole_notes(&mut hits)) {
             log::debug!("The described passages were not completed: {error}");
+        }
+        let mut more = hits.clone();
+        for row in rows {
+            let used: usize = more.iter().map(|hit| hit.text.chars().count()).sum();
+            if used >= MAX_DESCRIBED_CHARS || Instant::now() + DESCRIBED_MARGIN >= deadline
+                || step.describe(&mut more, row).is_err()
+            {
+                break;
+            }
+        }
+        // A candidate never replaces what was already chosen.
+        for hit in more {
+            if !hits.iter().any(|h| covers(h, &hit)) {
+                hits.push(hit);
+            }
         }
         hits
     }

@@ -277,7 +277,7 @@ pub(super) fn described(connection: &Connection, scope: SearchScope<'_>, terms: 
         "SELECT {CANDIDATE_COLUMNS} FROM local_fts JOIN local_fragments g ON local_fts.rowid=g.rowid
          JOIN local_files f ON f.id=g.file_id JOIN local_sources s ON s.root_id=f.source_id AND s.id={GRANT}
          WHERE local_fts MATCH ?5 AND s.kind='git'
-         ORDER BY bm25(local_fts,4.0,4.0,2.0,1.0),g.rowid LIMIT 80"
+         ORDER BY bm25(local_fts,4.0,4.0,2.0,1.0),g.rowid LIMIT 400"
     )).map_err(index_error)?
         .query_map(params![scope.meeting_id, scope.profile, scope.project, cloud, seen.join(" OR ")], read_candidate)
         .map_err(index_error)?

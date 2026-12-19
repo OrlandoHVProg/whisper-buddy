@@ -3024,6 +3024,12 @@ pub async fn wb_ask(
                 authorized(std::slice::from_ref(&citation.source_id))
             })
         });
+        // The rest of the candidates follow the chosen sources, whatever the limit of those is.
+        let candidates = if described {
+            local_sources.split_off(local_sources.len().min(local_context::MAX_HITS))
+        } else {
+            Vec::new()
+        };
         // A turn that asks about code gets the sources of a written question. The
         // three passages of any other turn would leave out what the routine uses.
         let about_code = described || ask.provider == Provider::GeminiFlash && local_sources.iter().any(|s|
@@ -3054,6 +3060,7 @@ pub async fn wb_ask(
             let pages = memory::interview_pages(&app, &record, &page_query, true, found)?;
             sources.splice(usize::from(focused)..usize::from(focused), pages);
         }
+        sources.extend(candidates);
         sources.extend(capture);
         if ask.provider == Provider::GeminiFlash && flash_lite(&model)
             && !ask.automatic && !focused && previous.is_none() && record.brief.is_none()
@@ -3197,7 +3204,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":83,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":84,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

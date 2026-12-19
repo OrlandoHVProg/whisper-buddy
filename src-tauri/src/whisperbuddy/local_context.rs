@@ -8,7 +8,7 @@ mod graphify;
 mod graphify_evidence;
 mod completion;
 mod definitions;
-pub(super) use completion::{declarations, names_routine};
+pub(super) use completion::{declarations, names_routine, MAX_HITS};
 pub(super) use definitions::cases_of;
 mod implementation;
 mod manual;

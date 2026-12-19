@@ -3250,6 +3250,35 @@ async fn several_pieces_of_a_described_file_bring_all_of_it() {
     assert_eq!((resolved.changed, &resolved.hit.text), (false, &source));
 }
 
+#[tokio::test]
+async fn a_description_also_brings_the_next_candidates_up_to_a_size() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let body = "  // Weigh the parcel once more before the van leaves the yard.\n".repeat(50);
+    for i in 0..90 {
+        fixture.write(&format!("shop/src/part{i}.ts"),
+            &format!("export function weighParcel{i}(grams: number) {{\n{body}  return grams + {i};\n}}\n{}", "// Yard.\n".repeat(200)));
+    }
+    fixture.write("shop/src/part1.test.ts", &format!("export function weighParcelTwice() {{\n{body}}}\n"));
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("shop".into()), true);
+    let terms = ["weigh", "parcel"].map(str::to_owned);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let hits = index.described(meeting("shop"), "¿Qué se suma al peso?", &terms, true, Vec::new(), deadline);
+    let chars: usize = hits.iter().map(|h| h.text.chars().count()).sum();
+    assert!(hits.len() > MAX_HITS && (45_000..50_000).contains(&chars), "{} {chars}", hits.len());
+    assert!(hits.iter().all(|h| h.text.contains("return grams + ") && !h.text.contains("Twice")));
+    for hit in &hits {
+        assert!(!index.resolve(meeting("shop"), &hit.id).unwrap().changed);
+    }
+    // Without time for more, the first ones still arrive.
+    let short = index.described(meeting("shop"), "¿Qué se suma al peso?", &terms, true, Vec::new(),
+        std::time::Instant::now() + Duration::from_millis(70));
+    assert!(short.len() <= MAX_HITS);
+}
+
 #[test]
 fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     let (fixture, root, _) = graph_repo();

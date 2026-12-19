@@ -584,7 +584,10 @@ async fn offline_repository() {
                 let hits = if asks { index.described(scope, &case.question, words, true, found, deadline) } else { found };
                 eprintln!("described {} {asks}", case.id);
                 let mut sources: Vec<Source> = hits.into_iter().map(Source::from).collect();
+                // As `wb_ask` does: the other candidates are added after the selection.
+                let candidates = sources.split_off(sources.len().min(super::MAX_HITS));
                 crate::whisperbuddy::providers::select_technical_sources(&case.question, &mut sources);
+                sources.extend(candidates);
                 sources
             }
         };
