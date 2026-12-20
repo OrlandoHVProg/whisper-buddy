@@ -1,5 +1,14 @@
 # Cambios de WhisperBuddy
 
+## [0.1.78](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.78) · 2026-12-20
+
+[Informe técnico](docs/validacion-mac-0.1.78.md) · [Technical report](docs/validacion-mac-0.1.78.en.md) · [Comparar con la 0.1.77](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.77...v0.1.78)
+
+- **Entrevistas.** Las respuestas aprovechan mejor tus documentos y las preguntas generales se contestan con una explicación completa. En Estándar, Gemini razona más antes de responder y tarda unos segundos más. Breve mantiene el ritmo anterior.
+- **Código.** El asistente consulta funciones completas, lo que importan y sus pruebas, en más lenguajes. También puedes describir una función sin saber su nombre.
+- **Idioma.** La respuesta sigue el idioma de la pregunta, aunque los documentos estén en otro.
+- **Auto-Answer.** Las preguntas habladas sobre código usan las mismas fuentes que las escritas, y se muestran más respuestas a preguntas generales.
+
 ## [0.1.77](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.77) · 2026-12-19
 
 [Informe técnico](docs/validacion-mac-0.1.77.md) · [Technical report](docs/validacion-mac-0.1.77.en.md) · [Comparar con la 0.1.76](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.76...v0.1.77)

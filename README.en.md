@@ -4,7 +4,7 @@
 
 **[WhisperDev](https://whisperdev.es/#whisperbuddy)** builds this open-source meeting and interview assistant for Apple Silicon Macs. Transcribe the microphone and system audio separately in English and Spanish. Ask a question during a call and open the citation to check what was agreed, review a PDF page or read the original line of code.
 
-[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.77](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.77) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
+[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.78](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.78) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
 
 ![A sample meeting with the live transcript alongside an answer citing the agreed 30 days and a pending proposal for 90](docs/media/whisperbuddy-live.webp)
 
@@ -18,13 +18,13 @@
 
 Transcription runs on your Mac. For AI answers, choose a local model through Ollama or configure Gemini with your own key. You control which sources may send excerpts to Gemini. Gemini Live requires separate permission for audio. [Data and permissions](docs/whisperbuddy.en.md#answer-providers-and-permissions) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
 
-## What's new in 0.1.77
+## What's new in 0.1.78
 
-The assistant searches the meeting by words and by meaning, so you can ask in English about something said in Spanish. Auto-Answer is better at recognizing spoken questions.
+In an interview, answers make better use of your CV, the job posting and your notes, and follow the language of the question even when the documents are in another one. General questions get a full explanation.
 
-Standard technical answers spend more time reasoning before replying.
+When you ask about code, the assistant reads whole functions, what they import and their tests. You can also describe a function without knowing its name.
 
-[Technical report](docs/validacion-mac-0.1.77.en.md) · [PDF search](docs/validacion-mac-0.1.52.en.md) · [Changelog](CHANGELOG.md)
+[Technical report](docs/validacion-mac-0.1.78.en.md) · [PDF search](docs/validacion-mac-0.1.52.en.md) · [Changelog](CHANGELOG.md)
 
 ## Updating WhisperBuddy
 

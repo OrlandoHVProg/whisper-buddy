@@ -6,7 +6,7 @@
 
 **WhisperBuddy es el asistente de reuniones y entrevistas de código abierto de [WhisperDev](https://whisperdev.es/#whisperbuddy).** Transcribe en tu Mac el micrófono y el audio de la llamada por separado, en español e inglés. Durante la conversación puedes preguntar qué se acordó y abrir la cita para comprobar el minuto, la página de un PDF o la línea de código.
 
-[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.77](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.77) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
+[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.78](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.78) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
 
 ![Reunión ficticia con la transcripción bilingüe y una respuesta que cita el acuerdo de 30 días y la propuesta pendiente de 90 días](docs/media/whisperbuddy-live.webp)
 
@@ -20,13 +20,13 @@
 
 La transcripción se ejecuta en el Mac. Para las respuestas de IA puedes usar un modelo local con Ollama o configurar Gemini con tu propia clave. Tú eliges qué fuentes pueden enviar fragmentos a Gemini. Gemini Live requiere un permiso adicional para el audio. [Datos y permisos](docs/whisperbuddy.md#proveedores) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
 
-## Qué cambia en la 0.1.77
+## Qué cambia en la 0.1.78
 
-El asistente busca en la reunión por palabras y por significado, así que puedes preguntar en español sobre algo que se dijo en inglés. Auto-Answer reconoce mejor las preguntas habladas.
+En una entrevista, las respuestas aprovechan mejor tu CV, la oferta y tus notas, y siguen el idioma de la pregunta aunque los documentos estén en otro. Las preguntas generales se contestan con una explicación completa.
 
-Las respuestas técnicas en Estándar dedican más razonamiento antes de contestar.
+Al preguntar por código, el asistente consulta funciones completas, lo que importan y sus pruebas. También puedes describir una función sin saber su nombre.
 
-[Informe técnico](docs/validacion-mac-0.1.77.md) · [Búsqueda en PDF](docs/validacion-mac-0.1.52.md) · [Historial de cambios](CHANGELOG.md)
+[Informe técnico](docs/validacion-mac-0.1.78.md) · [Búsqueda en PDF](docs/validacion-mac-0.1.52.md) · [Historial de cambios](CHANGELOG.md)
 
 ## Instalar
 
