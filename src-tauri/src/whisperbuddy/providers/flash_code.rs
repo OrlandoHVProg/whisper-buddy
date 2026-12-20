@@ -551,8 +551,29 @@ pub(super) fn follow_up(question: &str, prior: &str, solution: &str) -> bool {
 
 // Only the utterance decides the response language. Most project notes,
 // code comments and even the meeting title may use a different language.
+/// The language to answer in, from the grammatical words of the question. Those
+/// appear even in the shortest ones, where a statistical guess is unreliable.
+/// Words that exist in both languages, such as "me" or "has", are left out.
 pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
     use whatlang::Lang::{Eng, Spa};
+    const ENGLISH: &[&str] = &[
+        "the", "an", "of", "to", "in", "at", "for", "with", "from", "by", "about", "and", "or", "but", "if",
+        "not", "is", "are", "was", "were", "be", "been", "am", "do", "does", "did", "have", "had", "can",
+        "could", "will", "would", "should", "must", "shall", "i", "you", "we", "they", "she", "it", "my",
+        "your", "our", "their", "his", "her", "its", "us", "them", "this", "that", "these", "those", "there",
+        "here", "what", "who", "whom", "whose", "which", "when", "where", "why", "how", "any", "some", "than",
+        "then", "into", "over", "more", "most", "just", "also", "tell", "show", "explain", "give", "let",
+    ];
+    const SPANISH: &[&str] = &[
+        "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "al", "en", "con", "por", "para",
+        "sobre", "y", "o", "pero", "si", "es", "era", "eran", "fue", "fueron", "ser", "estar", "esta",
+        "estan", "estaba", "hay", "ha", "han", "haber", "hemos", "puede", "puedes", "podria", "podrias",
+        "debe", "deberia", "seria", "tu", "tus", "su", "sus", "mi", "mis", "nuestro", "nuestra", "nos", "se",
+        "te", "le", "les", "lo", "yo", "usted", "ustedes", "ellos", "ella", "este", "estos", "esa", "ese",
+        "eso", "esto", "aqui", "ahi", "que", "cual", "cuales", "quien", "quienes", "cuando", "donde", "como",
+        "cuanto", "cuanta", "cuantos", "cuantas", "porque", "mas", "muy", "tambien", "ya", "algun", "alguna",
+        "algo", "dime", "explica", "muestra",
+    ];
     let text = words(question);
     if text.contains("answer in english") || text.contains("responde en ingles") {
         return Some(Eng);
@@ -563,22 +584,11 @@ pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
     {
         return Some(Spa);
     }
-    let mut score = 0i32;
-    for word in text.split_whitespace() {
-        score += match word {
-            "how" | "what" | "why" | "which" | "does" | "should" | "would" | "could" | "the"
-            | "can" | "when" | "where" | "is" | "are" | "will" | "our" | "and" => 1,
-            "como" | "que" | "cual" | "cuando" | "donde" | "deberia" | "los" | "las" | "del"
-            | "el" | "la" | "para" | "hay" | "una" | "es" | "nuestro" | "si" => -1,
-            _ => 0,
-        };
-    }
-    match score {
-        2.. => Some(Eng),
-        ..=-2 => Some(Spa),
-        _ => whatlang::detect(question)
-            .map(|language| language.lang())
-            .filter(|lang| matches!(lang, Eng | Spa)),
+    let count = |list: &[&str]| text.split_whitespace().filter(|word| list.contains(word)).count();
+    match count(ENGLISH).cmp(&count(SPANISH)) {
+        std::cmp::Ordering::Greater => Some(Eng),
+        std::cmp::Ordering::Less => Some(Spa),
+        std::cmp::Ordering::Equal => whatlang::Detector::with_allowlist(vec![Eng, Spa]).detect_lang(question),
     }
 }
 

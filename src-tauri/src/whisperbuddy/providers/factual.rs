@@ -369,23 +369,7 @@ pub(super) fn has_permission_evidence(question: &str, sources: &[Source]) -> boo
 }
 
 pub(super) fn question_is_english(question: &str) -> bool {
-    let lower = question.to_ascii_lowercase();
-    whatlang::detect(question)
-        .filter(|result| result.is_reliable())
-        .is_some_and(|result| result.lang() == whatlang::Lang::Eng)
-        || [
-            "what ",
-            "what'",
-            "who ",
-            "how ",
-            "when ",
-            "which ",
-            "can ",
-            "actually ",
-            "did ",
-        ]
-        .iter()
-        .any(|opening| lower.starts_with(opening))
+    super::flash_code::answer_language(question) == Some(whatlang::Lang::Eng)
 }
 
 fn requested_proposal(question: &str, sources: &[Source]) -> Option<usize> {

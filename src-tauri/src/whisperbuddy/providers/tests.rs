@@ -276,7 +276,7 @@ fn interview_documents_use_synthesis_for_manual_auto_and_selected_turns() {
 }
 
 #[test]
-fn flash_interview_pdf_request_uses_low_reasoning_and_keeps_numbered_pages() {
+fn interview_pages_follow_the_reasoning_scale_and_keep_their_numbers() {
     let mut record = prompt_test_meeting();
     record.profile = memory::Profile::Interview;
     let question = "Compare my CV with the job posting.";
@@ -289,24 +289,24 @@ fn flash_interview_pdf_request_uses_low_reasoning_and_keeps_numbered_pages() {
         code,
     ];
     let client = http().unwrap();
-    for (automatic, length, count, budget) in [
-        (false, ResponseLength::Standard, 3, 2048),
-        (false, ResponseLength::Standard, 4, 2048),
-        (true, ResponseLength::Standard, 3, 1024),
-        (true, ResponseLength::Brief, 3, 512),
-        (false, ResponseLength::Detailed, 3, 2560),
+    for (automatic, length, count, level, budget, larger) in [
+        (false, ResponseLength::Standard, 3, "MEDIUM", 4096, 2048),
+        (false, ResponseLength::Standard, 4, "MEDIUM", 4096, 2048),
+        (true, ResponseLength::Standard, 3, "LOW", 1024, 1024),
+        (true, ResponseLength::Brief, 3, "LOW", 512, 512),
+        (false, ResponseLength::Detailed, 3, "HIGH", 4608, 2560),
     ] {
         let mut ask = policy_test_ask(Provider::GeminiFlash, automatic);
         ask.focus_segment_id = automatic.then(|| "turn".into());
         ask.response_length = length;
         let prompt = interview_pdf_prompt(&ask, question, &record, &sources[..count]).unwrap();
-        for model in ["gemini-3.5-flash-lite", "gemini-3.8-flash"] {
+        for (model, level, budget) in [("gemini-3.5-flash-lite", level, budget), ("gemini-3.8-flash", "LOW", larger)] {
             let config = flash_answer_config(model, &prompt, &ask, true);
             let request = gemini_text_request(&client, model, "test-key", &prompt, config)
                 .unwrap().build().unwrap();
             let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
             assert_eq!(body["generationConfig"], json!({
-                "thinkingConfig": {"thinkingLevel": "LOW"}, "maxOutputTokens": budget
+                "thinkingConfig": {"thinkingLevel": level}, "maxOutputTokens": budget
             }));
             let data: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
             for (index, page) in [(1usize, 8), (2, 6)] {
@@ -1190,16 +1190,17 @@ fn automatic_focus_preserves_the_detected_question_instead_of_the_entire_turn() 
 #[test]
 fn automatic_missing_context_is_distinct_from_filtered_speech() {
     let references = [transcript("selected", "Prefiero seguir después.", 1_000)];
-    for (text, sources, proposal, expected) in [
+    for (text, sources, needs_evidence, expected) in [
         ("No context.", &references[..], false, Some(AutomaticOutcome::Unanswered)),
         ("NO_CONTEXT", &[][..], false, Some(AutomaticOutcome::Unanswered)),
         ("", &[][..], false, Some(AutomaticOutcome::Unanswered)),
-        ("Una fecha no respaldada.", &[][..], false, Some(AutomaticOutcome::Unanswered)),
+        ("Una fecha no respaldada.", &[][..], true, Some(AutomaticOutcome::Unanswered)),
+        ("Una explicación general.", &[][..], false, None),
         ("skip.", &[][..], false, Some(AutomaticOutcome::Ignored)),
-        ("PROPUESTA: Revisemos el estado primero.", &[][..], true, None),
-        ("El lunes [1].", &references[..], false, None),
+        ("PROPUESTA: Revisemos el estado primero.", &[][..], false, None),
+        ("El lunes [1].", &references[..], true, None),
     ] {
-        assert_eq!(automatic_outcome(text, sources, proposal, None), expected, "{text}");
+        assert_eq!(automatic_outcome(text, sources, needs_evidence, None), expected, "{text}");
     }
 
     let mut answer = Answer {
@@ -1235,15 +1236,15 @@ fn automatic_factual_response_requires_a_source_beyond_the_question() {
     let question = transcript("selected", "¿Ya habilitaste el guardado?", 2_000);
     let later_answer = transcript("confirmation", "Se habilitó el guardado.", 3_000);
     assert_eq!(
-        automatic_outcome("Ya lo habilité [1].", std::slice::from_ref(&question), false, Some("selected")),
+        automatic_outcome("Ya lo habilité [1].", std::slice::from_ref(&question), true, Some("selected")),
         Some(AutomaticOutcome::Unanswered)
     );
     assert_eq!(
-        automatic_outcome("El guardado se habilitó [2].", &[question, later_answer], false, Some("selected")),
+        automatic_outcome("El guardado se habilitó [2].", &[question, later_answer], true, Some("selected")),
         None
     );
     assert_eq!(
-        automatic_outcome("PROPUESTA: Guarda el cambio en una transacción.", &[], true, Some("selected")),
+        automatic_outcome("PROPUESTA: Guarda el cambio en una transacción.", &[], false, Some("selected")),
         None
     );
 }
@@ -2911,7 +2912,7 @@ fn flash_selects_depth_using_task_and_evidence_within_user_limits() {
     };
     ask.response_length = ResponseLength::Standard;
     let level = |v: Value| v["thinkingConfig"]["thinkingLevel"].clone();
-    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources[..1])), "LOW");
+    assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources[..1])), "MEDIUM");
     assert_eq!(level(config(&ask, flash_code::Mode::Trace, &sources)), "MEDIUM");
     assert_eq!(level(config(&ask, flash_code::Mode::Design, &sources[..1])), "MEDIUM");
     ask.response_length = ResponseLength::Detailed;
@@ -2981,6 +2982,33 @@ fn interview_answers_name_the_language_of_the_question_across_mixed_documents() 
         let sources = [interview_page("page", "page.pdf", 1, page)];
         let p = interview_pdf_prompt(&ask, q, &record, &sources).unwrap();
         assert!(p.instructions.ends_with(rule), "{q}");
+    }
+}
+
+#[test]
+fn short_questions_name_one_of_the_two_supported_languages() {
+    for (q, english) in [
+        ("Who signs off?", true), ("Any travel involved?", true), ("Do you drive?", true),
+        ("Viajas mucho?", false), ("Alguna duda más?", false), ("Tienes carné?", false),
+        ("Has trabajado en remoto?", false), ("Does it include travel?", true),
+    ] {
+        assert_eq!(factual::question_is_english(q), english, "{q}");
+        assert_eq!(flash_code::language_rule(q), if english { "Answer in English." } else { "Responde en español." }, "{q}");
+        assert!(response_prompt(q, &prompt_test_meeting(), &[], false).instructions.contains(flash_code::language_rule(q)));
+    }
+}
+
+#[test]
+fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    let sources = [interview_page("page", "notes.pdf", 1, "Notes for the interview.")];
+    for automatic in [false, true] {
+        let ask = policy_test_ask(Provider::GeminiFlash, automatic);
+        let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources).unwrap().instructions;
+        assert!(p.contains("The interviewer listens to the answer"));
+        assert!(p.contains("only when the candidate is the one asking about their own notes"));
+        assert!(p.contains("with the condition it depends on"));
     }
 }
 

@@ -1315,8 +1315,7 @@ export function Workspace() {
       if (request.current?.id === id) {
         if (providerUnavailable) setProviderCheckAttempt((value) => value + 1);
         const unanswered = answer.automaticOutcome === "unanswered";
-        const hasAnswer = answer.text.trim() && (answer.proposal || answer.sources.length);
-        if (automatic && (answer.automaticOutcome === "ignored" || (!unanswered && !hasAnswer))) {
+        if (automatic && (answer.automaticOutcome === "ignored" || (!unanswered && !answer.text.trim()))) {
           setDrafts((previous) => previous.filter((draft) => draft.id !== id));
           return;
         }
