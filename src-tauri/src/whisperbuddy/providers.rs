@@ -1466,7 +1466,7 @@ fn interview_pdf_prompt(
     ));
     if kept_back.is_some() {
         instructions.push_str(concat!(
-            "The passages to keep back are apart in kept_back, each with the source it comes from. An answer for the interviewer never repeats them, ",
+            "The passages to keep back are apart in kept_back, each with the cite of its source. An answer for the interviewer never repeats them, ",
             "hints at them or says that something is kept back, and it does not claim or promise the opposite either. ",
         ));
     }

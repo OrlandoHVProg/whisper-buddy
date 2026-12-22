@@ -103,15 +103,19 @@ impl PrivateNotes {
     /// Take the private passages out of the numbered pages and the brief.
     pub(super) fn keep_back(&self, sources: &[Source], references: &mut [Value], brief: &mut Option<String>) -> Vec<Value> {
         let mut kept_back = Vec::new();
-        let mut keep = |text: &str, from: Value| {
+        // A passage keeps the number of its page, so it is cited like the rest. The brief has none.
+        let mut keep = |text: &str, cite: Option<Value>| {
             let (open, private) = self.split(text);
-            kept_back.extend(private.into_iter().map(|text| json!({"from": from, "text": text})));
+            kept_back.extend(private.into_iter().map(|text| match &cite {
+                Some(cite) => json!({"cite": cite, "text": text}),
+                None => json!({"text": text}),
+            }));
             open
         };
         for (source, reference) in sources.iter().zip(references).filter(|(source, _)| source.kind == SourceKind::Pdf) {
-            reference["text"] = json!(keep(&source.text, reference["cite"].clone()));
+            reference["text"] = json!(keep(&source.text, Some(reference["cite"].clone())));
         }
-        *brief = brief.take().map(|text| keep(&text, json!("brief")));
+        *brief = brief.take().map(|text| keep(&text, None));
         kept_back
     }
 

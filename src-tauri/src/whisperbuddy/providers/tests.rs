@@ -3033,7 +3033,7 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     assert_eq!(p.evidence["sources"][1]["text"], "Ask for a March start.  Bring the licence.");
     assert_eq!(p.evidence["brief"], "Sound calm. ");
     assert_eq!(p.evidence["kept_back"], json!([
-        {"from": 2, "text": "I am free now."}, {"from": "brief", "text": "I would accept a shorter contract."},
+        {"cite": 2, "text": "I am free now."}, {"text": "I would accept a shorter contract."},
     ]));
     assert!(p.instructions.contains("apart in kept_back"));
     let unread = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, None).unwrap();
