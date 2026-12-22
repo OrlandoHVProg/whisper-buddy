@@ -2,8 +2,8 @@
 //! documents of an interview once, before a question waits for them, and remember which
 //! passages stay private. Only hashes and positions are kept, in memory.
 use super::{
-    audit_result, flash_lite, gemini_request, json, memory, read_text_response, response_model, watch,
-    ActiveRequest, GeminiCredential, Provider, Requests, Source, SourceKind, TextFailure, Value,
+    audit_result, flash_lite, gemini_request, json, memory, read_text_response, response_model, retry_after, watch,
+    ActiveRequest, GeminiCredential, Generation, Provider, Requests, Source, SourceKind, TextFailure, Value,
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 const WAIT: Duration = Duration::from_secs(60);
-const RETRY_AFTER: Duration = Duration::from_secs(300);
+/// Nobody waits for this reading, so a busy provider gets more time than with a question.
+const RETRY_DELAYS: [Duration; 4] = [Duration::from_secs(2), Duration::from_secs(6), Duration::from_secs(15), Duration::from_secs(30)];
+const RETRY_AFTER: Duration = Duration::from_secs(120);
 /// The part of the brief that an answer receives.
 pub(super) const BRIEF_CHARS: usize = 3000;
 const INSTRUCTIONS: &str = include_str!("private_notes.txt");
@@ -285,33 +287,28 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
     };
     let start = Instant::now();
     let (request, index) = numbered(&documents);
-    let exchange = async {
-        let Ok(_gate) = state.flash_availability.begin(&model, start) else {
-            return Err(TextFailure::new("", "paused", 0));
-        };
-        let unprepared = |message: String| TextFailure::new(message, "configuration", 0);
-        let key = app.state::<GeminiCredential>().authorized_key().await.map_err(unprepared)?;
-        let mut attachments = memory::attachments::Attachments::default();
-        attachments.include(&notes.pages);
-        if !attachments.authorized(app, meeting_id, true) {
-            return Err(TextFailure::new("", "source_changed", 0));
+    let mut attempts: Vec<u64> = Vec::new();
+    let reading = async {
+        loop {
+            attempts.push(start.elapsed().as_millis() as u64);
+            let result = tokio::time::timeout(WAIT, exchange(app, meeting_id, &model, &notes, &request)).await
+                .unwrap_or_else(|_| Err(TextFailure::new("", "timed_out", 0)));
+            let Some(delay) = result.as_ref().err().and_then(|failure| retry_delay(failure, attempts.len())) else {
+                return result;
+            };
+            tokio::time::sleep(delay).await;
         }
-        let client = state.flash_http().map_err(unprepared)?;
-        let response = gemini_request(&client, &model, &key, body(&model, &request)).map_err(unprepared)?
-            .send().await.map_err(|_| TextFailure::new("", "connection", 0))?;
-        read_text_response(response, Provider::GeminiFlash, |_| {}, start).await
     };
     let result = tokio::select! {
         biased;
         _ = cancelled.changed() => None,
-        result = tokio::time::timeout(WAIT, exchange) => Some(result),
+        result = reading => Some(result),
     };
     state.active.lock().await.remove(&request_id);
     let Some(result) = result else { return Ok(()) };
     let (outcome, status, usage, private) = match result {
-        Err(_) => ("timed_out", None, None, None),
-        Ok(Err(failure)) => (failure.kind, failure.http_status, None, None),
-        Ok(Ok(generated)) => match private_ranges(&generated.text, &index) {
+        Err(failure) => (failure.kind, failure.provider_status.or(failure.http_status), None, None),
+        Ok(generated) => match private_ranges(&generated.text, &index) {
             Some(private) => ("read", None, generated.usage, Some(private)),
             None => ("invalid", None, generated.usage, None),
         },
@@ -324,9 +321,41 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
     }
     audit_result(app, meeting_id, json!({
         "provider": Provider::GeminiFlash, "model": model, "purpose": "private_notes", "outcome": outcome,
-        "httpStatus": status, "elapsedMs": start.elapsed().as_millis() as u64, "documents": documents.len(),
+        "httpStatus": status, "elapsedMs": start.elapsed().as_millis() as u64, "attemptStartedMs": attempts, "documents": documents.len(),
         "sentences": index.len(), "privatePassages": passages, "usage": usage,
     }))
+}
+
+/// One request, with the permissions checked again.
+async fn exchange(app: &AppHandle, meeting_id: &str, model: &str, notes: &Notes, request: &Value) -> Result<Generation, TextFailure> {
+    let state = app.state::<Requests>();
+    let start = Instant::now();
+    let _gate = state.flash_availability.begin(model, start)?;
+    let unprepared = |message: String| TextFailure::new(message, "configuration", 0);
+    let key = app.state::<GeminiCredential>().authorized_key().await.map_err(unprepared)?;
+    let mut attachments = memory::attachments::Attachments::default();
+    attachments.include(&notes.pages);
+    if !attachments.authorized(app, meeting_id, true) {
+        return Err(TextFailure::new("", "source_changed", 0));
+    }
+    let client = state.flash_http().map_err(unprepared)?;
+    let response = gemini_request(&client, model, &key, body(model, request)).map_err(unprepared)?
+        .send().await.map_err(|_| TextFailure::new("", "connection", 0))?;
+    let hint = retry_after(response.headers());
+    read_text_response(response, Provider::GeminiFlash, |_| {}, start).await.map_err(|mut failure| {
+        failure.retry_after = hint;
+        failure
+    })
+}
+
+/// How long to wait before asking again. `None` if another request would fail the same way.
+fn retry_delay(failure: &TextFailure, attempts: usize) -> Option<Duration> {
+    let busy = matches!(failure.provider_status.or(failure.http_status), Some(500 | 502 | 503 | 504));
+    if !busy && !matches!(failure.kind, "connection" | "model_cooldown") {
+        return None;
+    }
+    let delay = *RETRY_DELAYS.get(attempts.checked_sub(1)?)?;
+    Some(delay.max(failure.retry_after.unwrap_or_default())).filter(|delay| *delay <= WAIT)
 }
 
 /// Notes from other places are not read beforehand.
@@ -382,6 +411,31 @@ mod tests {
         for output in ["[{\"sentence\": 3, \"part\": \"\"}]", "[{\"sentence\": 0, \"part\": \"\"}]", "None.", ""] {
             assert!(private_ranges(output, &index).is_none(), "{output}");
         }
+    }
+
+    #[test]
+    fn asks_again_only_while_the_provider_is_busy() {
+        let failed = |kind, status: Option<u16>, wait: Option<u64>| {
+            let mut failure = TextFailure::new("", kind, 0);
+            failure.http_status = status;
+            failure.retry_after = wait.map(Duration::from_secs);
+            failure
+        };
+        let busy = failed("http", Some(503), None);
+        let waits: Vec<_> = (1..=RETRY_DELAYS.len() + 1).map(|attempts| retry_delay(&busy, attempts)).collect();
+        assert_eq!(waits[..RETRY_DELAYS.len()], RETRY_DELAYS.map(Some));
+        assert_eq!(waits.last(), Some(&None));
+        assert_eq!(retry_delay(&failed("http", Some(503), Some(20)), 1), Some(Duration::from_secs(20)));
+        assert_eq!(retry_delay(&failed("http", Some(503), Some(600)), 1), None);
+        assert!(retry_delay(&failed("connection", None, None), 1).is_some());
+        for failure in [failed("http", Some(429), Some(5)), failed("http", Some(400), None), failed("http", Some(403), None),
+            failed("source_changed", None, None), failed("configuration", None, None), failed("timed_out", None, None)] {
+            assert_eq!(retry_delay(&failure, 1), None, "{}", failure.kind);
+        }
+        // An error inside an accepted stream carries the status of the provider.
+        let mut inside = failed("provider_event", Some(200), None);
+        inside.provider_status = Some(503);
+        assert!(retry_delay(&inside, 2).is_some());
     }
 
     #[test]
