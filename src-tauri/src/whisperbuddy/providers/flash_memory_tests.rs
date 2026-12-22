@@ -287,6 +287,65 @@ async fn quick_code_retries_a_late_503_once_but_never_other_late_errors_or_a_rat
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
+    // Seconds that each request takes and its status, then who answers and how many are sent.
+    // The paused clock only counts the waits.
+    for (requests, status_of, text, sent) in [
+        (vec![(4, 200)], vec![Some(200)], Some("0"), 1),
+        (vec![(9, 200)], vec![Some(200)], Some("0"), 1),
+        (vec![(600, 200), (2, 200)], vec![None, Some(200)], Some("1"), 2),
+        (vec![(11, 200), (9, 200)], vec![Some(200), None], Some("0"), 2),
+        // An error in one of the two waits for the other.
+        (vec![(600, 200), (2, 503)], vec![None, Some(503)], None, 2),
+        (vec![(14, 200), (2, 503)], vec![Some(200), Some(503)], Some("0"), 2),
+        (vec![(11, 503), (5, 200)], vec![Some(503), Some(200)], Some("1"), 2),
+        // Both fail, and the last retry is still there.
+        (vec![(11, 503), (5, 503), (1, 200)], vec![Some(503), Some(503), Some(200)], Some("2"), 3),
+        // There are never more than three requests.
+        (vec![(1, 503), (600, 200), (600, 200)], vec![Some(503), None, None], None, 3),
+    ] {
+        let mut timing = TextTiming::default();
+        let count = Cell::new(0);
+        let begin = tokio::time::Instant::now();
+        let result = tokio::time::timeout(ASK_TIMEOUT, send_text_with_transport(
+            request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true,
+            |_| {
+                let n = count.replace(count.get() + 1);
+                let (seconds, code) = requests[n];
+                async move {
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    Ok(if code == 200 { stream(vec![Ok(flash_completed(&n.to_string(), None).into_bytes())]) } else { status(code) })
+                }
+            },
+        )).await;
+        let answer = result.ok().and_then(Result::ok);
+        assert_eq!(answer.as_ref().map(|answer| answer.text.as_str()), text, "{requests:?}");
+        assert_eq!(timing.attempts.iter().map(|a| a.http_status).collect::<Vec<_>>(), status_of, "{requests:?}");
+        assert_eq!(count.get(), sent, "{requests:?}");
+        if let Some(answer) = answer {
+            assert_eq!(answer.retries, sent - 1);
+            assert!(begin.elapsed() < Duration::from_secs(20), "{requests:?}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_second_request_needs_the_same_permission_as_a_retry() {
+    let count = Cell::new(0);
+    let result = send_text_with_transport(
+        request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut TextTiming::default(), || false,
+        |_| {
+            count.set(count.get() + 1);
+            async {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                Ok(stream(vec![Ok(flash_completed("late", None).into_bytes())]))
+            }
+        },
+    ).await.unwrap();
+    assert_eq!((result.text.as_str(), count.get()), ("late", 1));
+}
+
 #[tokio::test]
 async fn expired_http_503_backoff_is_not_applied_again_when_retry_budget_runs_out() {
     let mut timing = TextTiming { quick_code: true, ..Default::default() };

@@ -71,6 +71,7 @@ security-framework = "3"
 whisper-rs = { version = "0.16", features = ["metal"] }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 pdf-extract = "0.12"

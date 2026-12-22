@@ -617,6 +617,11 @@ impl TextAttempt {
             incomplete_reason: None,
         }
     }
+
+    fn headers(&mut self, response: &reqwest::Response, start: Instant) {
+        self.headers_received_ms = Some(start.elapsed().as_millis() as u64);
+        self.http_status = Some(response.status().as_u16());
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -2272,6 +2277,9 @@ async fn stream_text(
 }
 
 const ASK_TIMEOUT: Duration = Duration::from_secs(45);
+/// Most answers start within 5 s. One that has not started after this long usually takes longer
+/// than a new request, and some never start.
+const SECOND_REQUEST_AFTER: Duration = Duration::from_secs(10);
 const FLASH_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(1)];
 const FLASH_MAX_BACKOFF: Duration = Duration::from_secs(2);
 
@@ -2443,18 +2451,46 @@ where
             .then(|| request.try_clone()).flatten();
         let request_started_ms = start.elapsed().as_millis() as u64;
         timing.preparation_ms.get_or_insert(request_started_ms);
+        let mut index = timing.attempts.len();
         timing.attempts.push(TextAttempt::started(start));
-        let attempt = timing.attempts.last_mut().expect("just added text attempt");
         let sizes = &mut timing.sizes;
         if let Some(stats) = sizes.as_mut() {
             stats.model_output_bytes = None;
         }
-        let response = send(request).await.map_err(|_| TextFailure::new(
+        let second = replay.as_ref().and_then(reqwest::RequestBuilder::try_clone);
+        let first = send(request);
+        tokio::pin!(first);
+        let response = match (tokio::time::timeout(SECOND_REQUEST_AFTER, &mut first).await, second) {
+            (Ok(response), _) => response,
+            (Err(_), Some(second)) if may_retry() => {
+                retries += 1;
+                timing.attempts.push(TextAttempt::started(start));
+                let second = send(second);
+                tokio::pin!(second);
+                let (response, answered, other) = tokio::select! {
+                    response = &mut first => (response, index, &mut second),
+                    response = &mut second => (response, index + 1, &mut first),
+                };
+                if response.as_ref().is_ok_and(|response| response.status().is_success()) {
+                    index = answered;
+                    response
+                } else {
+                    // An error leaves the answer to the request that is still open.
+                    if let Ok(response) = &response {
+                        timing.attempts[answered].headers(response, start);
+                    }
+                    index = 2 * index + 1 - answered;
+                    other.await
+                }
+            }
+            (Err(_), _) => first.await,
+        };
+        let attempt = &mut timing.attempts[index];
+        let response = response.map_err(|_| TextFailure::new(
             tr("El proveedor no respondió. Revisa la conexión o el modelo.", "The provider did not respond. Check the connection or the model."), "connection", retries,
         ))?;
-        attempt.headers_received_ms = Some(start.elapsed().as_millis() as u64);
+        attempt.headers(&response, start);
         let status = response.status();
-        attempt.http_status = Some(status.as_u16());
         let wait_hint = retry_after(response.headers());
         let hint_received = wait_hint.map(|delay| (Instant::now(), delay));
         let mut failure = if status.is_success() {
@@ -2502,7 +2538,7 @@ where
         if provider == Provider::GeminiFlash && attempt.first_text_ms.is_some() {
             notify("");
         }
-        let Some((next, delay)) = replay.and_then(|next| {
+        let Some((next, delay)) = replay.filter(|_| retries < limit).and_then(|next| {
             let status = failure.provider_status.or(failure.http_status)?;
             if quick && status == 429 { return None; }
             let wait = if status == 503 { remaining_503() } else { wait_hint };
@@ -3221,7 +3257,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":86,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":87,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
