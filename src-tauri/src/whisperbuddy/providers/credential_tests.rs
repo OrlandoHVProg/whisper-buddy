@@ -279,6 +279,31 @@ fn saving_replaces_and_deleting_clears_a_cached_key() {
 }
 
 #[test]
+fn a_key_that_was_replaced_deleted_or_locked_is_not_sent_again() {
+    let credential = GeminiCredential::default();
+    assert!(!credential.holds("valid test key"));
+    credential.read(false, || Ok(test_key("valid test key"))).unwrap();
+    assert!(credential.holds("valid test key"));
+    {
+        // Settings is changing it at this moment.
+        let _interaction = credential.0.interaction.write().unwrap();
+        assert!(!credential.holds("valid test key"));
+    }
+    credential.write(Some(Zeroizing::new("another test key".into())), |_| Ok(())).unwrap();
+    assert!(!credential.holds("valid test key") && credential.holds("another test key"));
+    credential.write(None, |_| Ok(())).unwrap();
+    assert!(!credential.holds("another test key"));
+
+    let path = std::env::temp_dir().join(format!("wb-gemini-holds-{}", uuid::Uuid::new_v4()));
+    let credential = GeminiCredential::with_local_store(path.join("credentials/gemini-v1.json"));
+    credential.configure_local("correct new test passphrase", Some("fictional key"), || panic!("no Keychain")).unwrap();
+    assert!(credential.holds("fictional key"));
+    credential.0.local.as_ref().unwrap().lock().unwrap().lock();
+    assert!(!credential.holds("fictional key"));
+    let _ = std::fs::remove_dir_all(path);
+}
+
+#[test]
 fn unsuccessful_changes_keep_the_last_authorized_key() {
     let credential = GeminiCredential::default();
     credential

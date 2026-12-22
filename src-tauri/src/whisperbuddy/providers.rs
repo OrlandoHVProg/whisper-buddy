@@ -320,6 +320,12 @@ impl GeminiCredential {
         .map_err(|_| tr("No se pudo consultar la clave de Gemini", "Could not check the Gemini key"))?
     }
 
+    /// Whether this is still the key to use. It never waits for the Keychain.
+    fn holds(&self, key: &str) -> bool {
+        self.read(false, || Ok(CredentialRead::Missing))
+            .is_ok_and(|current| matches!(current, GeminiKey::Ready(current) if current.as_str() == key))
+    }
+
     pub(super) async fn authorized_key(&self) -> Result<Arc<Zeroizing<String>>, String> {
         match self.lookup(false).await? {
             GeminiKey::Locked if self.local_status()?.enabled => {
@@ -619,7 +625,7 @@ impl TextAttempt {
     }
 
     fn headers(&mut self, response: &reqwest::Response, start: Instant) {
-        self.headers_received_ms = Some(start.elapsed().as_millis() as u64);
+        self.headers_received_ms.get_or_insert_with(|| start.elapsed().as_millis() as u64);
         self.http_status = Some(response.status().as_u16());
     }
 }
@@ -2479,8 +2485,23 @@ where
                     if let Ok(response) = &response {
                         timing.attempts[answered].headers(response, start);
                     }
-                    index = 2 * index + 1 - answered;
-                    other.await
+                    let last = 2 * index + 1 - answered;
+                    let later = other.await;
+                    if let Ok(later) = &later {
+                        timing.attempts[last].headers(later, start);
+                    }
+                    // If both fail, the one that asks for the longest pause counts.
+                    let pause = |response: &Result<reqwest::Response, _>| response.as_ref().ok()
+                        .filter(|response| response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE)
+                        .map(|response| retry_after(response.headers()).unwrap_or_default());
+                    let failed = !later.as_ref().is_ok_and(|later| later.status().is_success());
+                    if failed && pause(&response) > pause(&later) {
+                        index = answered;
+                        response
+                    } else {
+                        index = last;
+                        later
+                    }
                 }
             }
             (Err(_), _) => first.await,
@@ -3324,7 +3345,8 @@ pub async fn wb_ask(
             (None, Provider::GeminiFlash | Provider::Ollama) => match stream_text(
                 &app, &state, &ask, &model, &prompt, start, key.as_ref().map(|key| key.as_str()),
                 interview_mode, &mut text_timing,
-                || !*delivery_cancelled.borrow() && check_response_policy(&app, &ask, &model).is_ok() && sources_authorized(),
+                || !*delivery_cancelled.borrow() && check_response_policy(&app, &ask, &model).is_ok() && sources_authorized()
+                    && key.as_ref().is_none_or(|key| gemini.holds(key)),
             ).await {
                 Ok(generated) => Ok(generated),
                 Err(failure) => {

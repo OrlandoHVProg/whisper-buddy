@@ -307,11 +307,13 @@ async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
     ] {
         let mut timing = TextTiming::default();
         let count = Cell::new(0);
+        let started = RefCell::new(Vec::new());
         let begin = tokio::time::Instant::now();
         let result = tokio::time::timeout(ASK_TIMEOUT, send_text_with_transport(
             request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true,
             |_| {
                 let n = count.replace(count.get() + 1);
+                started.borrow_mut().push(begin.elapsed().as_secs());
                 let (seconds, code) = requests[n];
                 async move {
                     tokio::time::sleep(Duration::from_secs(seconds)).await;
@@ -319,6 +321,11 @@ async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
                 }
             },
         )).await;
+        // Without an answer, the wait lasts until the deadline of the question.
+        assert_eq!(result.is_err(), text.is_none(), "{requests:?}");
+        // The second one goes out after 10 s of silence, or at once after an error.
+        let second = if requests[0].0 > 10 { 10 } else { 1 };
+        assert!(started.borrow().get(1).is_none_or(|&at| at == second), "{requests:?} {started:?}");
         let answer = result.ok().and_then(Result::ok);
         assert_eq!(answer.as_ref().map(|answer| answer.text.as_str()), text, "{requests:?}");
         assert_eq!(timing.attempts.iter().map(|a| a.http_status).collect::<Vec<_>>(), status_of, "{requests:?}");
@@ -327,6 +334,32 @@ async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
             assert_eq!(answer.retries, sent - 1);
             assert!(begin.elapsed() < Duration::from_secs(20), "{requests:?}");
         }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn when_both_requests_fail_the_longest_pause_is_respected() {
+    // Seconds, status and Retry-After of each request, whichever answers first.
+    for requests in [[(11, 503, Some(120)), (5, 500, None)], [(16, 500, None), (3, 503, Some(120))], [(11, 503, Some(120)), (5, 503, Some(1))]] {
+        let mut timing = TextTiming::default();
+        let count = Cell::new(0);
+        let failure = send_text_with_transport(
+            request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true,
+            |_| {
+                let (seconds, code, pause) = requests[count.replace(count.get() + 1)];
+                async move {
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    let mut response = status(code);
+                    if let Some(pause) = pause {
+                        response.headers_mut().insert(reqwest::header::RETRY_AFTER, u64::to_string(&pause).parse().unwrap());
+                    }
+                    Ok(response)
+                }
+            },
+        ).await.err().unwrap();
+        assert_eq!((failure.http_status, count.get()), (Some(503), 2), "{requests:?}");
+        assert!(failure.retry_after.is_some_and(|pause| pause > Duration::from_secs(110)), "{requests:?}");
+        assert_eq!(timing.attempts.iter().map(|a| a.http_status).collect::<Vec<_>>(), requests.map(|(_, code, _)| Some(code)));
     }
 }
 
