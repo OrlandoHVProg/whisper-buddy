@@ -237,7 +237,8 @@ pub(super) fn previous_sources(
             std::cmp::Reverse((topics, priority, cues))
         });
         if !expanded.terms.is_empty() {
-            let turns = previous_turns(connection, current, cloud)?;
+            let mut turns = previous_turns(connection, current, cloud)?;
+            turns.retain(|turn| turn.status != Some(super::Status::Question));
             if let Some(order) = super::turn_order(query, turns, &mut sources) {
                 sources.sort_by_key(|source| order.get(&source.id).copied().unwrap_or(usize::MAX));
             }
@@ -270,7 +271,7 @@ pub(super) fn previous_sources(
     Ok(sources)
 }
 
-/// Every turn of the previous session that an answer can use, in order.
+/// Every turn of the previous session, in order.
 pub(super) fn previous_turns(connection: &Connection, current: &Meeting, cloud: bool) -> Result<Vec<Source>> {
     let Some(id) = previous_meeting_id(current, cloud) else {
         return Ok(Vec::new());
@@ -279,7 +280,7 @@ pub(super) fn previous_turns(connection: &Connection, current: &Meeting, cloud: 
     connection
         .prepare(&format!(
             "SELECT {SEGMENT_COLUMNS} FROM segments s
-             WHERE s.meeting_id=?1 AND s.status<>'question' ORDER BY s.start_ms,s.rowid"
+             WHERE s.meeting_id=?1 ORDER BY s.start_ms,s.rowid"
         ))
         .map_err(db_error)?
         .query_map([&origin.id], Segment::from_row)

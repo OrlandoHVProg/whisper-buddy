@@ -1639,7 +1639,7 @@ fn factual_local_lookup_does_not_prompt_for_a_technical_proposal() {
         meeting_title: None,
         citation_number: None,
         local: Some(memory::LocalCitation {
-            source_id: "repo".into(),
+            file: Default::default(), source_id: "repo".into(),
             label: "invoice-service".into(),
             title: "invoice".into(),
             path: "src/invoice.ts".into(),
@@ -3112,6 +3112,12 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     notes.mark(&record.id, &private_notes::document_id(&rest).unwrap(), None, &rest.text, &[]);
     let p = interview_pdf_prompt(&ask, "Which door is it?", &record, &[sources[0].clone(), rest], Some(&notes)).unwrap();
     assert!(p.evidence.to_string().contains("on the left") && !p.evidence.to_string().contains("parking"));
+    assert!(!p.evidence["sources"].to_string().contains("null"));
+    // The end of a long turn does not go out and nobody read it, so neither does its summary.
+    before.text = format!("Tell them Mondays. {} Between us, any day works.", "It is a long story. ".repeat(100));
+    notes.mark(&record.id, "rehearsal", None, sent_text(&before), &[]);
+    let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &[sources[0].clone(), before], Some(&notes)).unwrap();
+    assert!(p.notes_sorted() && !p.evidence.to_string().contains("any day works"));
     // The current conversation was already heard.
     assert!(interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources[..1], Some(&notes)).is_none());
 }
@@ -3120,7 +3126,7 @@ fn obsidian_note(path: &str, text: &str) -> Source {
     let mut note = transcript(path, text, 0);
     note.kind = SourceKind::Obsidian;
     note.local = Some(memory::LocalCitation {
-        source_id: "folder".into(), label: "Notes".into(), title: "Plan".into(), path: path.into(),
+        file: std::path::Path::new("/notes").join(path), source_id: "folder".into(), label: "Notes".into(), title: "Plan".into(), path: path.into(),
         heading: Some("Ask about the parking.".into()), block: None, start_line: 1, end_line: 1,
         revision: "1".into(), commit: None, dirty: false,
     });
@@ -3186,7 +3192,7 @@ fn file_passage(kind: SourceKind, path: &str, text: &str) -> Source {
     let mut s = transcript(path, text, 0);
     s.kind = kind;
     s.local = Some(memory::LocalCitation {
-        source_id: path.into(), label: path.into(), title: path.into(),
+        file: Default::default(), source_id: path.into(), label: path.into(), title: path.into(),
         path: path.into(), heading: None, block: None, start_line: 1, end_line: 1,
         revision: "example".into(), commit: None, dirty: false,
     });
@@ -3390,7 +3396,7 @@ fn execution_checks_stay_with_their_numbered_excerpt() {
     let mut repo = transcript("r", "return xs.slice().sort(cmp);", 0);
     repo.kind = SourceKind::Git;
     repo.local = Some(memory::LocalCitation {
-        source_id: "r".into(), label: "r".into(), title: "order".into(),
+        file: Default::default(), source_id: "r".into(), label: "r".into(), title: "order".into(),
         path: "src/order.ts".into(), heading: None, block: None, start_line: 1, end_line: 1,
         revision: "example".into(), commit: None, dirty: false,
     });

@@ -14,7 +14,7 @@ fn offline_technical_intent() {
         s.speaker = None;
         s.status = None;
         s.local = Some(memory::LocalCitation {
-            source_id: if id == "note" { "notes" } else { "repo" }.into(),
+            file: Default::default(), source_id: if id == "note" { "notes" } else { "repo" }.into(),
             label: id.into(),
             title: id.into(),
             path: if id == "note" {
@@ -167,7 +167,7 @@ fn offline_answer_replay() {
             let line = |n: usize| s["file"]["lines"][n].as_u64().unwrap_or(1) as usize;
             let file = s["file"]["path"].as_str().unwrap();
             source.local = Some(memory::LocalCitation {
-                source_id: if s["kind"] == "git" { "repo" } else { "notes" }.into(),
+                file: Default::default(), source_id: if s["kind"] == "git" { "repo" } else { "notes" }.into(),
                 label: file.into(),
                 title: file.into(),
                 path: file.into(),

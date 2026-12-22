@@ -493,8 +493,8 @@ export function SessionSetup({
           {draft.provider === "gemini_live" && <SwitchSetting id="session-audio-consent" label={t("Autorizar audio para Gemini Live", "Allow audio for Gemini Live")}
             detail={t("Hasta 12 segundos por consulta durante la captura.", "Up to 12 seconds per request while capturing.")} checked={draft.audioConsent} onChange={(audioConsent) => update({ audioConsent })} />}
           {canReadAhead(draft.profile, draft.provider) && <SwitchSetting id="session-read-ahead" label={t("Leer las notas antes de empezar", "Read notes before starting")}
-            detail={t("Gemini lee enteras la sesión anterior y las notas autorizadas (carpetas de hasta 40) para apartar lo privado. Si no, solo recibe extractos.",
-              "Gemini reads the previous session and the authorized notes (folders of up to 40) in full to set aside what is private. Otherwise it only gets excerpts.")}
+            detail={t("Gemini recibe enteras la sesión anterior y las notas autorizadas (carpetas de hasta 40), aparta lo privado y responde con todo. Si no, solo recibe extractos.",
+              "Gemini gets the previous session and the authorized notes (folders of up to 40) in full, sets aside what is private and answers with all of it. Otherwise it only gets excerpts.")}
             checked={Boolean(draft.readAhead)} onChange={(readAhead) => update({ readAhead })} />}
           <SwitchSetting id="session-auto-answer" label="Auto-Answer"
             detail={draft.auto && autoPause ? autoPause : t("Responde automáticamente a preguntas de la llamada.", "Automatically answer questions from the call.")}

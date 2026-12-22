@@ -285,6 +285,10 @@ fn lifecycle_reuses_pdf_pages_and_limits_transcript_to_authorized_direct_parent(
     assert!(lifecycle::previous_sources(&connection, &local, "recibos", true, true).unwrap().is_empty());
     let turns = |meeting, cloud| lifecycle::previous_turns(&connection, meeting, cloud).unwrap().len();
     assert_eq!((turns(&preparation_only, false), turns(&local, true), turns(&local, false), turns(&both, true)), (0, 0, 1, 1));
+    // In full, the questions are there to follow the conversation. A search leaves them out.
+    save_segments(&mut connection, &prior.id, vec![turn("asked", 190_000, Channel::System, "es", "¿Y los recibos en papel?")]).unwrap();
+    let turns = lifecycle::previous_turns(&connection, &both, true).unwrap();
+    assert_eq!(turns.iter().map(|turn| turn.id.as_str()).collect::<Vec<_>>(), ["retention", "asked"]);
     for (meeting, cloud) in [(&local, false), (&both, false), (&both, true)] {
         let citations = lifecycle::previous_sources(&connection, meeting, "¿Qué acordamos sobre los recibos?", true, cloud).unwrap();
         assert_eq!(citations.len(), 1);

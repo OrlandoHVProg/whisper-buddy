@@ -94,8 +94,7 @@ pub(super) struct KeptBack {
 pub(super) fn document_id(source: &Source) -> Option<String> {
     match source.kind {
         SourceKind::Pdf => source.document_id.clone(),
-        // The same folder can be shared twice, with the session and with the profile.
-        SourceKind::Obsidian => source.local.as_ref().map(|local| format!("{}/{}", local.label, local.path.display())),
+        SourceKind::Obsidian => source.local.as_ref().map(|local| local.file.display().to_string()),
         SourceKind::Transcript => source.meeting_id.clone(),
         _ => None,
     }
@@ -152,6 +151,10 @@ fn key(document: &str, text: &str) -> Key {
     (document.to_owned(), Sha256::digest(text).into())
 }
 
+fn was_read(pages: Option<&Pages>, source: &Source) -> bool {
+    pages.zip(document_id(source)).is_some_and(|(pages, id)| pages.contains_key(&key(&id, sent_text(source))))
+}
+
 /// Passages in order, without repeating what two of them share.
 fn joined(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
     ranges.sort_by_key(|range| (range.start, range.end));
@@ -198,11 +201,16 @@ impl PrivateNotes {
     fn use_now(&self, interview: &str, sources: &[Source]) {
         let mut state = self.state();
         let State { read, used, .. } = &mut *state;
-        let known = |source: &Source, id: &str| read.get(interview).is_some_and(|read| read.contains_key(&key(id, sent_text(source))));
         let used = used.entry(interview.to_owned()).or_default();
-        used.extend(sources.iter().filter(|source| source.kind != SourceKind::Pdf).cloned());
+        used.extend(sources.iter().filter(|source| source.kind != SourceKind::Pdf && document_id(source).is_some()).cloned());
         let mut seen = HashSet::new();
-        used.retain(|source| document_id(source).is_some_and(|id| !known(source, &id)) && seen.insert(source.id.clone()));
+        used.retain(|source| !was_read(read.get(interview), source) && seen.insert(source.id.clone()));
+    }
+
+    /// Leave only the sources that were read.
+    pub(super) fn retain_read(&self, interview: &str, sources: &mut Vec<Source>) {
+        let state = self.state();
+        sources.retain(|source| was_read(state.read.get(interview), source));
     }
 
     pub(super) fn forget(&self, meeting_id: &str) {
@@ -268,7 +276,7 @@ impl PrivateNotes {
     /// source with something private stays out whole.
     pub(super) fn leave_out(&self, interview: &str, sources: &mut Vec<Source>, brief: &mut Option<String>) {
         sources.retain_mut(|source| {
-            if document_id(source).is_some_and(|id| self.mixed(interview, &id)) {
+            if document_id(source).is_some_and(|id| self.mixed(interview, &id) || sent_text(source).len() < source.text.len()) {
                 source.summary = None;
                 if let Some(local) = &mut source.local {
                     local.heading = None;
@@ -289,7 +297,8 @@ impl PrivateNotes {
         for (source, reference) in sources.iter().zip(references) {
             let Some(id) = document_id(source) else { continue };
             let cite = reference["cite"].clone();
-            if self.mixed(interview, &id) {
+            // Nobody read the end of a long turn, and its summary can tell it.
+            if self.mixed(interview, &id) || sent_text(source).len() < source.text.len() {
                 reference["summary"] = Value::Null;
                 if let Some(heading) = reference.pointer_mut("/file/heading") {
                     *heading = Value::Null;
@@ -875,6 +884,12 @@ mod tests {
         reader.mark("now", "before", None, "Any day.", &["Any day."]);
         reader.use_now("now", &[turn("2", Some("before"), "Any day.")]);
         assert_eq!(used(), ["3"]);
+        // Only what was read can go in full.
+        let mut sources = vec![turn("2", Some("before"), "Any day."), turn("3", Some("before"), "Not Mondays."), turn("1", None, "Hello.")];
+        reader.retain_read("now", &mut sources);
+        assert_eq!(sources.iter().map(|source| source.id.as_str()).collect::<Vec<_>>(), ["2"]);
+        reader.retain_read("next", &mut sources);
+        assert!(sources.is_empty());
         reader.forget("before");
         assert!(used().is_empty());
     }
