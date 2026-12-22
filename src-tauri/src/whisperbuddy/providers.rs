@@ -33,6 +33,7 @@ mod request_stats;
 mod availability;
 mod search_terms;
 mod private_notes;
+mod minute;
 
 #[derive(Default)]
 pub struct Requests {
@@ -41,6 +42,7 @@ pub struct Requests {
     flash_http: BlockingMutex<Option<reqwest::Client>>,
     flash_availability: availability::Availability,
     private_notes: private_notes::PrivateNotes,
+    minute: minute::Minute,
 }
 
 struct ActiveRequest {
@@ -588,6 +590,9 @@ struct LiveTiming {
 struct TextTiming {
     #[serde(skip)]
     quick_code: bool,
+    /// When to send the same request again if the first has no answer. `None` for never.
+    #[serde(skip)]
+    second_after: Option<Duration>,
     #[serde(skip)]
     sizes: Option<request_stats::Sizes>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1459,14 +1464,11 @@ fn interview_pdf_prompt(
         question
     };
     let mut brief = record.brief.as_deref().map(private_notes::brief_sent);
-    // Without pages, a brief that keeps something back still needs these instructions.
-    let private_brief = brief.as_deref().is_some_and(|brief| private_notes.is_some_and(|notes| notes.holds_private("", brief)));
-    if !sources.iter().any(|s| s.kind == SourceKind::Pdf) && !interview_document_request(task) && !private_brief {
-        return None;
-    }
-    if flash_code::mode(ask, question, sources)
-        .is_some_and(|mode| !prefer_interview_pages(task, mode, sources))
-    {
+    let mode = flash_code::mode(ask, question, sources);
+    // Notes and an earlier session can hold something private like a document, read or not.
+    let personal = sources.iter().any(|s| s.kind == SourceKind::Pdf || mode.is_none() && private_notes::document_id(s).is_some())
+        || private_notes.is_some_and(|notes| notes.found_in(sources, brief.as_deref()));
+    if !personal && !interview_document_request(task) || mode.is_some_and(|mode| !prefer_interview_pages(task, mode, sources)) {
         return None;
     }
     let mut references = numbered_references(sources);
@@ -2047,7 +2049,7 @@ pub async fn wb_prepare_provider(
         Provider::Demo => Ok(()),
         Provider::GeminiFlash | Provider::GeminiLive => {
             gemini.authorized_key().await?;
-            private_notes::read_in_background(&app, &choice.meeting_id);
+            private_notes::read_in_background(&app, &choice.meeting_id, Vec::new());
             memory::prepare_interview_pages(&app, &choice.meeting_id);
             Ok(())
         }
@@ -2134,8 +2136,8 @@ fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
 fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, interview_mode: bool) -> Value {
     let tokens = ask.response_length.output_tokens(ask.automatic);
     let mut config = gemini_generation_config(prompt, tokens);
-    let interview_pages = interview_mode && prompt.evidence["sources"].as_array()
-        .is_some_and(|sources| sources.iter().any(|s| s["kind"] == "pdf"));
+    let interview_pages = interview_mode && (prompt.evidence.get("kept_back").is_some()
+        || prompt.evidence["sources"].as_array().is_some_and(|sources| sources.iter().any(|s| s["kind"] == "pdf")));
     // The larger model needs less reasoning for the same pages.
     if interview_pages && model == "gemini-3.8-flash" {
         let extra = match (ask.response_length, ask.automatic) {
@@ -2249,9 +2251,13 @@ async fn stream_text(
     let client = if ask.provider == Provider::GeminiFlash { state.flash_http() } else { http() }
         .map_err(|message| TextFailure::new(message, "configuration", 0))?;
     let output_tokens = ask.response_length.output_tokens(ask.automatic);
+    let size = prompt.bytes();
     let request = if let Some(key) = gemini_key {
-        gemini_text_request(&client, model, key, prompt,
-            flash_answer_config(model, prompt, ask, interview_mode))
+        let config = flash_answer_config(model, prompt, ask, interview_mode);
+        state.minute.spend(size, Instant::now());
+        // A second request must not leave the next question without its place.
+        timing.second_after = Some(second_request_after(&config)).filter(|_| state.minute.left(Instant::now()) >= 2 * size);
+        gemini_text_request(&client, model, key, prompt, config)
             .map_err(|message| TextFailure::new(message, "configuration", 0))?
     } else {
         client
@@ -2289,6 +2295,9 @@ async fn stream_text(
     )
     .await;
     timing.cited_preview_ms = cited_preview_ms;
+    if gemini_key.is_some() {
+        state.minute.spend(size * timing.attempts.len().saturating_sub(1), Instant::now());
+    }
     if let Some(gate) = gate {
         gate.finish(result.as_mut().err(), timing.repeated_unavailable(), Instant::now());
     }
@@ -2296,9 +2305,15 @@ async fn stream_text(
 }
 
 const ASK_TIMEOUT: Duration = Duration::from_secs(45);
-/// Most answers start within 5 s. One that has not started after this long usually takes longer
-/// than a new request, and some never start.
-const SECOND_REQUEST_AFTER: Duration = Duration::from_secs(10);
+/// An answer that has not started after this long usually takes longer than a new request, and
+/// some never start. With little reasoning, three in four start within 4 s. With more, nine
+/// in ten start within 9 s.
+fn second_request_after(config: &Value) -> Duration {
+    match config["thinkingConfig"]["thinkingLevel"].as_str() {
+        Some("MEDIUM" | "HIGH") => Duration::from_secs(10),
+        _ => Duration::from_secs(5),
+    }
+}
 const FLASH_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(1)];
 const FLASH_MAX_BACKOFF: Duration = Duration::from_secs(2);
 
@@ -2479,7 +2494,7 @@ where
         let second = replay.as_ref().and_then(reqwest::RequestBuilder::try_clone);
         let first = send(request);
         tokio::pin!(first);
-        let response = match (tokio::time::timeout(SECOND_REQUEST_AFTER, &mut first).await, second) {
+        let response = match (tokio::time::timeout(timing.second_after.unwrap_or(ASK_TIMEOUT), &mut first).await, second) {
             (Ok(response), _) => response,
             (Err(_), Some(second)) if may_retry() => {
                 retries += 1;
@@ -3135,7 +3150,7 @@ pub async fn wb_ask(
             let (found, others): (Vec<_>, Vec<_>) = sources.into_iter()
                 .partition(|s| s.kind == SourceKind::Pdf && s.meeting_id.is_none());
             sources = others;
-            let pages = memory::interview_pages(&app, &record, &page_query, true, found)?;
+            let pages = memory::interview_pages(&app, &record, &page_query, true, found, state.minute.for_documents(Instant::now()))?;
             sources.splice(usize::from(focused)..usize::from(focused), pages);
         }
         sources.extend(candidates);
@@ -3216,13 +3231,14 @@ pub async fn wb_ask(
         let private_notes = (ask.provider == Provider::GeminiFlash && record.profile == memory::Profile::Interview)
             .then_some(&state.private_notes);
         if private_notes.is_some() {
-            private_notes::read_in_background(&app, &record.id);
+            let used = sources.iter().filter(|source| source.kind == SourceKind::Obsidian).cloned().collect();
+            private_notes::read_in_background(&app, &record.id, used);
         }
         let interview = interview_pdf_prompt(&ask, question, &record, &sources, private_notes);
         text_timing.notes_read = private_notes.map(|_| interview.as_ref().is_some_and(ProviderPrompt::notes_sorted));
         let mut answered = record.clone();
         if let Some(notes) = private_notes.filter(|_| interview.is_none()) {
-            notes.leave_out(&private_notes::Notes::load(&app, &record)?, &mut sources, &mut answered.brief);
+            notes.leave_out(&private_notes::Notes::load(&app, &record, &[])?, &mut sources, &mut answered.brief);
         }
         let record = answered;
         let flash_mode = if interview.is_some() { None } else { flash_code::mode_for_context(&ask, question, &sources, previous.is_some()) };

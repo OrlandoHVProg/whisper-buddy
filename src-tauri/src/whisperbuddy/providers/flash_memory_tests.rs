@@ -305,7 +305,7 @@ async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
         // There are never more than three requests.
         (vec![(1, 503), (600, 200), (600, 200)], vec![Some(503), None, None], None, 3),
     ] {
-        let mut timing = TextTiming::default();
+        let mut timing = TextTiming { second_after: Some(Duration::from_secs(10)), ..Default::default() };
         let count = Cell::new(0);
         let started = RefCell::new(Vec::new());
         let begin = tokio::time::Instant::now();
@@ -341,7 +341,7 @@ async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
 async fn when_both_requests_fail_the_longest_pause_is_respected() {
     // Seconds, status and Retry-After of each request, whichever answers first.
     for requests in [[(11, 503, Some(120)), (5, 500, None)], [(16, 500, None), (3, 503, Some(120))], [(11, 503, Some(120)), (5, 503, Some(1))]] {
-        let mut timing = TextTiming::default();
+        let mut timing = TextTiming { second_after: Some(Duration::from_secs(10)), ..Default::default() };
         let count = Cell::new(0);
         let failure = send_text_with_transport(
             request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true,
@@ -364,19 +364,29 @@ async fn when_both_requests_fail_the_longest_pause_is_respected() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_second_request_needs_the_same_permission_as_a_retry() {
-    let count = Cell::new(0);
-    let result = send_text_with_transport(
-        request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut TextTiming::default(), || false,
-        |_| {
-            count.set(count.get() + 1);
-            async {
-                tokio::time::sleep(Duration::from_secs(30)).await;
-                Ok(stream(vec![Ok(flash_completed("late", None).into_bytes())]))
-            }
-        },
-    ).await.unwrap();
-    assert_eq!((result.text.as_str(), count.get()), ("late", 1));
+async fn the_second_request_needs_the_same_permission_as_a_retry_and_room_in_the_minute() {
+    for (second_after, allowed) in [(Some(Duration::from_secs(5)), false), (None, true)] {
+        let count = Cell::new(0);
+        let mut timing = TextTiming { second_after, ..Default::default() };
+        let result = send_text_with_transport(
+            request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || allowed,
+            |_| {
+                count.set(count.get() + 1);
+                async {
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                    Ok(stream(vec![Ok(flash_completed("late", None).into_bytes())]))
+                }
+            },
+        ).await.unwrap();
+        assert_eq!((result.text.as_str(), count.get()), ("late", 1));
+    }
+}
+
+#[test]
+fn an_answer_that_reasons_more_gets_more_time_before_the_second_request() {
+    let after = |level: Option<&str>| second_request_after(&json!({"thinkingConfig": {"thinkingLevel": level}})).as_secs();
+    assert_eq!([None, Some("LOW"), Some("MEDIUM"), Some("HIGH")].map(after), [5, 5, 10, 10]);
+    assert_eq!(second_request_after(&json!({})).as_secs(), 5);
 }
 
 #[tokio::test]

@@ -93,7 +93,7 @@ fn benchmark_dataset(dir: PathBuf) {
             let found = sources.iter().filter(|s| s.kind == SourceKind::Pdf).cloned().collect();
             let complete = {
                 let tx = db.transaction().unwrap();
-                shown(&memory::pdf_search::complete(&tx, &interview, q, true, found).unwrap())
+                shown(&memory::pdf_search::complete(&tx, &interview, q, true, found, memory::MOST_CHARS).unwrap())
             };
             let complete_us = start.elapsed().as_micros();
             println!(

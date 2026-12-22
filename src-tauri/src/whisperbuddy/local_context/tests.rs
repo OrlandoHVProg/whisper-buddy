@@ -143,6 +143,45 @@ fn transient_writer_does_not_break_source_link_or_refresh() {
 }
 
 #[test]
+fn notes_are_read_whole_from_a_small_folder_and_only_when_used_from_a_large_one() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let long = "Pide el turno de tarde. ".repeat(100);
+    fixture.write("small/plan.md", &format!("# Plan\n{long}\n# Dudas\nNinguna."));
+    fixture.write("small/other.md", "Llevar el carné.");
+    for i in 0..=SMALL_FOLDER {
+        fixture.write(&format!("vault/{i}.md"), &format!("Nota {i}."));
+    }
+    fixture.write("closed/hidden.md", "No sale de aquí.");
+    let scope = || Scope::Meeting("cita".into());
+    let small = add(&index, Kind::Obsidian, fixture.0.join("small"), scope(), true);
+    // The same folder can also be authorized for the profile.
+    add(&index, Kind::Obsidian, fixture.0.join("small"), Scope::Profile("meeting".into()), true);
+    let vault = add(&index, Kind::Obsidian, fixture.0.join("vault"), scope(), true);
+    add(&index, Kind::Obsidian, fixture.0.join("closed"), scope(), false);
+    let read = |used: &[(String, PathBuf)]| -> Vec<(String, String)> {
+        index.notes(meeting("cita"), used).unwrap().into_iter()
+            .map(|hit| (hit.relative_path.display().to_string(), hit.text)).collect()
+    };
+    let paths = |found: &[(String, String)]| {
+        let mut paths: Vec<_> = found.iter().map(|(path, _)| path.clone()).collect();
+        paths.dedup();
+        paths
+    };
+    let found = read(&[]);
+    assert_eq!(paths(&found), ["other.md", "plan.md"]);
+    assert!(found.len() > 3 && found.iter().map(|(_, text)| text.matches("Pide").count()).sum::<usize>() == 100);
+    let used = (vault.id.clone(), PathBuf::from("7.md"));
+    let mut both = paths(&read(&[used.clone(), used, (small.id, "plan.md".into())]));
+    both.sort();
+    assert_eq!(both, ["7.md", "other.md", "plan.md"]);
+    // A note that changed waits for the index, like in a search.
+    fixture.write("small/other.md", "Llevar el carné y el casco.");
+    assert_eq!(paths(&read(&[])), ["plan.md"]);
+    assert!(index.notes(meeting("otra"), &[]).unwrap().iter().all(|hit| hit.source_id != vault.id));
+}
+
+#[test]
 fn concurrent_registration_initializes_a_fresh_index_once() {
     const WORKERS: usize = 8;
     let fixture = Fixture::new();

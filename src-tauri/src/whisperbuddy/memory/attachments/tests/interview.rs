@@ -831,7 +831,7 @@ fn a_small_set_of_documents_arrives_whole_and_only_with_consent() {
     attach(&mut db, &m, "private.pdf", &["Give the keys back at the private gate."], false);
     let complete = |db: &mut Connection, cloud| {
         let tx = db.transaction().unwrap();
-        memory::pdf_search::complete(&tx, &m, "¿Quién guarda las llaves?", cloud, Vec::new()).unwrap()
+        memory::pdf_search::complete(&tx, &m, "¿Quién guarda las llaves?", cloud, Vec::new(), memory::MOST_CHARS).unwrap()
     };
     let pages = complete(&mut db, true);
     assert_eq!(pages.iter().map(|s| s.page.unwrap()).collect::<Vec<_>>(), [1, 2]);
@@ -854,16 +854,14 @@ fn a_large_set_keeps_short_documents_whole_and_the_best_pages_of_the_long_one() 
     attach(&mut db, &m, "private.pdf", &["The porter keeps the spare keys."], false);
     let tx = db.transaction().unwrap();
     let complete = |found| {
-        memory::pdf_search::complete(&tx, &m, "Where do volunteers leave the porter keys?", true, found).unwrap()
+        memory::pdf_search::complete(&tx, &m, "Where do volunteers leave the porter keys?", true, found, memory::MOST_CHARS).unwrap()
     };
-    let whole = memory::pdf_search::complete(&tx, &m, "", true, Vec::new()).unwrap();
-    assert_eq!(whole.iter().map(|s| s.document_name.as_deref().unwrap()).collect::<Vec<_>>(), ["notes.pdf"; 2]);
     let sent = complete(Vec::new());
     let has = |sent: &[memory::Source], name: &str, page| sent.iter()
         .any(|s| s.document_name.as_deref() == Some(name) && s.page == Some(page));
     assert!(has(&sent, "handbook.pdf", 71) && has(&sent, "notes.pdf", 1) && has(&sent, "notes.pdf", 2));
     assert!(!sent.iter().any(|s| s.document_name.as_deref() == Some("private.pdf")));
-    assert!(sent.iter().map(|s| s.text.chars().count()).sum::<usize>() <= 200_000);
+    assert!(sent.iter().map(|s| s.text.chars().count()).sum::<usize>() <= memory::MOST_CHARS);
     // What the search already chose stays, as a whole page.
     let mut chosen = sent[0].clone();
     chosen.id = chosen.id.rsplit_once('-').unwrap().0.to_owned() + "-40";
@@ -873,27 +871,16 @@ fn a_large_set_keeps_short_documents_whole_and_the_best_pages_of_the_long_one() 
 }
 
 #[test]
-fn a_long_document_goes_whole_with_a_question_but_is_not_read_as_notes() {
+fn a_long_document_goes_whole_unless_other_questions_have_just_used_the_room() {
     let mut db = database();
     let m = session(&db, Profile::Interview);
     let page = "Seedlings are watered before nine. ".repeat(60);
-    attach(&mut db, &m, "handbook.pdf", &vec![page.as_str(); 90], true);
+    attach(&mut db, &m, "handbook.pdf", &vec![page.as_str(); 120], true);
     attach(&mut db, &m, "notes.pdf", &["Ask about the pension."], true);
     let tx = db.transaction().unwrap();
-    let pages = |question| memory::pdf_search::complete(&tx, &m, question, true, Vec::new()).unwrap().len();
-    assert_eq!((pages("Who prunes the orchard?"), pages("")), (91, 1));
-}
-
-#[test]
-fn notes_can_use_all_the_room_that_is_read_beforehand() {
-    let mut db = database();
-    let m = session(&db, Profile::Interview);
-    let page = "Seedlings are watered before nine. ".repeat(60);
-    attach(&mut db, &m, "handbook.pdf", &vec![page.as_str(); 90], true);
-    for name in ["cv.pdf", "answers.pdf", "questions.pdf"] {
-        attach(&mut db, &m, name, &[page.as_str(); 9], true);
-    }
-    let tx = db.transaction().unwrap();
-    let read = memory::pdf_search::complete(&tx, &m, "", true, Vec::new()).unwrap();
-    assert_eq!(read.len(), 27);
+    let pages = |room| memory::pdf_search::complete(&tx, &m, "When are seedlings watered?", true, Vec::new(), room).unwrap();
+    assert_eq!(pages(memory::MOST_CHARS).len(), 121);
+    let few = pages(memory::FEWEST_CHARS);
+    assert!((20..30).contains(&few.len()) && few.iter().any(|page| page.document_name.as_deref() == Some("notes.pdf")));
+    assert!(few.iter().map(|page| page.text.chars().count()).sum::<usize>() <= memory::FEWEST_CHARS);
 }

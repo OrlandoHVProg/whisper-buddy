@@ -1,5 +1,5 @@
-//! Preparation notes mix what a candidate plans to say with what is only for them. Read the
-//! documents of an interview once, before a question waits for them, and remember which
+//! Preparation notes mix what a candidate plans to say with what is only for them. Read what an
+//! interview can bring to an answer once, before a question waits for it, and remember which
 //! passages stay private. Only hashes and positions are kept, in memory.
 use super::{
     audit_result, flash_lite, gemini_request, json, memory, read_text_response, response_model, retry_after, watch,
@@ -13,11 +13,16 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
-const WAIT: Duration = Duration::from_secs(60);
+const WAIT: Duration = Duration::from_secs(120);
 /// Nobody waits for this reading, so a busy provider gets more time than with a question.
 const RETRY_DELAYS: [Duration; 4] = [Duration::from_secs(2), Duration::from_secs(6), Duration::from_secs(15), Duration::from_secs(30)];
 const RETRY_AFTER: Duration = Duration::from_secs(120);
 const BRIEF_CHARS: usize = 3000;
+/// What is read at most for one interview, the short documents first. As much as an answer takes.
+const MOST_READ: usize = memory::MOST_CHARS;
+/// What goes in one request: its characters, and those of the decision about each sentence.
+const REQUEST_CHARS: usize = 90_000;
+const DECISION_CHARS: usize = 50;
 const INSTRUCTIONS: &str = include_str!("private_notes.txt");
 
 #[derive(Default)]
@@ -32,23 +37,31 @@ struct State {
     failed: Option<Instant>,
 }
 
-/// The pages and the brief of one interview, grouped by document.
-pub(super) struct Notes {
-    pages: Vec<Source>,
-    documents: Vec<Document>,
-}
+/// What an interview can bring to an answer that may hold something private, by document.
+pub(super) struct Notes(Vec<Document>);
 
+/// A PDF, a note, the previous session or the brief.
 #[derive(Clone, Debug, PartialEq)]
 struct Document {
     /// The brief has none.
     id: String,
     name: String,
-    pages: Vec<String>,
+    /// Said in the previous session, not written.
+    spoken: bool,
+    pages: Vec<Page>,
+}
+
+/// A page, a fragment of a note or a turn: the text of one source.
+#[derive(Clone, Debug, PartialEq)]
+struct Page {
+    number: Option<i64>,
+    speaker: Option<String>,
+    text: String,
 }
 
 impl Document {
-    fn hashes(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
-        self.pages.iter().map(|page| hash(&self.id, page))
+    fn chars(&self) -> usize {
+        self.pages.iter().map(|page| page.text.chars().count()).sum()
     }
 }
 
@@ -59,25 +72,62 @@ pub(super) struct KeptBack {
     pub(super) not_sorted: Vec<Value>,
 }
 
+/// The document of a source that the candidate may have written or said for themselves. Code,
+/// screenshots and the current conversation have none.
+pub(super) fn document_id(source: &Source) -> Option<String> {
+    match source.kind {
+        SourceKind::Pdf => source.document_id.clone(),
+        SourceKind::Obsidian => source.local.as_ref().map(|local| format!("{}/{}", local.source_id, local.path.display())),
+        SourceKind::Transcript => source.meeting_id.clone(),
+        _ => None,
+    }
+}
+
 impl Notes {
-    /// The authorized documents that are short enough to be preparation notes.
-    pub(super) fn load(app: &AppHandle, record: &memory::Meeting) -> Result<Self, String> {
-        Ok(Self::new(memory::interview_pages(app, record, "", true, Vec::new())?, record.brief.as_deref()))
+    /// The authorized material. Of a large folder, only the notes in `used`.
+    pub(super) fn load(app: &AppHandle, record: &memory::Meeting, used: &[Source]) -> Result<Self, String> {
+        Ok(Self::new(memory::interview_material(app, record, used)?, record.brief.as_deref()))
     }
 
-    fn new(pages: Vec<Source>, brief: Option<&str>) -> Self {
+    fn new(material: Vec<Source>, brief: Option<&str>) -> Self {
         let mut documents: Vec<Document> = Vec::new();
-        for page in &pages {
-            let id = page.document_id.clone().unwrap_or_default();
-            match documents.last_mut() {
-                Some(document) if document.id == id => document.pages.push(page.text.clone()),
-                _ => documents.push(Document { id, name: page.document_name.clone().unwrap_or_default(), pages: vec![page.text.clone()] }),
+        for source in material {
+            let Some(id) = document_id(&source) else { continue };
+            if documents.last().is_none_or(|document| document.id != id) {
+                let title = source.local.map(|local| local.title);
+                documents.push(Document {
+                    id, spoken: source.kind == SourceKind::Transcript, pages: Vec::new(),
+                    name: source.document_name.or(title).or(source.meeting_title).unwrap_or_default(),
+                });
+            }
+            if let Some(document) = documents.last_mut() {
+                document.pages.push(Page { number: source.page, speaker: source.speaker, text: source.text });
             }
         }
         if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
-            documents.push(Document { id: String::new(), name: "Candidate's brief".into(), pages: vec![brief_sent(brief)] });
+            let page = Page { number: None, speaker: None, text: brief_sent(brief) };
+            documents.push(Document { id: String::new(), name: "Candidate's brief".into(), spoken: false, pages: vec![page] });
         }
-        Self { pages, documents }
+        documents.sort_by_key(Document::chars);
+        let mut chars = 0;
+        documents.retain(|document| {
+            chars += document.chars();
+            chars <= MOST_READ
+        });
+        Self(documents)
+    }
+
+    fn contain(&self, documents: &[Document]) -> bool {
+        documents.iter().all(|part| self.0.iter().any(|document| {
+            document.id == part.id && part.pages.iter().all(|page| document.pages.contains(page))
+        }))
+    }
+
+    /// The text of the page that a source comes from, which can be an excerpt.
+    fn page<'a>(&'a self, id: &str, source: &'a Source) -> &'a str {
+        self.0.iter().filter(|document| document.id == id).flat_map(|document| &document.pages)
+            .find(|page| page.number.is_some() && page.number == source.page)
+            .map_or(&source.text, |page| &page.text)
     }
 }
 
@@ -101,9 +151,12 @@ impl PrivateNotes {
         if state.failed.is_some_and(|at| at.elapsed() < RETRY_AFTER) {
             return Vec::new();
         }
-        notes.documents.iter()
-            .filter(|document| document.hashes().any(|page| !state.read.contains_key(&page)))
-            .cloned().collect()
+        let mut unread = notes.0.clone();
+        for document in &mut unread {
+            document.pages.retain(|page| !state.read.contains_key(&hash(&document.id, &page.text)));
+        }
+        unread.retain(|document| !document.pages.is_empty());
+        unread
     }
 
     /// The text without its private passages, and those passages. `None` if it was not read.
@@ -124,37 +177,43 @@ impl PrivateNotes {
         self.split(document, text).is_some_and(|(_, private)| !private.is_empty())
     }
 
-    /// For the answers without a place for what is kept back, such as the ones about code.
-    /// An excerpt goes out with its page, because nothing says where it was cut.
+    /// Whether an answer would carry something that is known to be private.
+    pub(super) fn found_in(&self, sources: &[Source], brief: Option<&str>) -> bool {
+        brief.is_some_and(|brief| self.holds_private("", brief))
+            || sources.iter().any(|source| document_id(source).is_some_and(|id| self.holds_private(&id, &source.text)))
+    }
+
+    /// For the answers without a place for what is kept back, such as the ones about code. A
+    /// source with something private stays out whole, and an excerpt with its page.
     pub(super) fn leave_out(&self, notes: &Notes, sources: &mut Vec<Source>, brief: &mut Option<String>) {
-        sources.retain(|source| source.kind != SourceKind::Pdf || !notes.pages.iter().any(|page| {
-            page.document_id == source.document_id && page.page == source.page
-                && self.holds_private(page.document_id.as_deref().unwrap_or_default(), &page.text)
-        }));
+        sources.retain(|source| document_id(source).is_none_or(|id| !self.holds_private(&id, notes.page(&id, source))));
         if let Some((open, _)) = brief.as_deref().and_then(|text| self.split("", &brief_sent(text))) {
             *brief = Some(open).filter(|text| !text.trim().is_empty());
         }
     }
 
-    /// Take the private passages out of the numbered pages and the brief. `None` if none was read.
+    /// Take the private passages out of the numbered sources and the brief. `None` if none was read.
     pub(super) fn keep_back(&self, sources: &[Source], references: &mut [Value], brief: &mut Option<String>) -> Option<KeptBack> {
         let mut kept_back = KeptBack { passages: Vec::new(), not_sorted: Vec::new() };
         let mut read = false;
-        // A passage keeps the number of its page, so it is cited like the rest. The brief has none.
+        // A passage keeps the number of its source, so it is cited like the rest. The brief has none.
         for (source, reference) in sources.iter().zip(references) {
-            let sorted = match source.kind {
-                SourceKind::Pdf => self.split(source.document_id.as_deref().unwrap_or_default(), &source.text),
-                // Notes from other places are not read beforehand.
-                SourceKind::Obsidian => None,
-                _ => continue,
-            };
+            let Some(id) = document_id(source) else { continue };
             let cite = reference["cite"].clone();
-            let Some((open, private)) = sorted else {
+            let Some((open, private)) = self.split(&id, &source.text) else {
                 kept_back.not_sorted.push(cite);
                 continue;
             };
             read = true;
+            if private.is_empty() {
+                continue;
+            }
             reference["text"] = json!(open);
+            // These repeat words of the text.
+            reference["summary"] = Value::Null;
+            if let Some(heading) = reference.pointer_mut("/file/heading") {
+                *heading = Value::Null;
+            }
             kept_back.passages.extend(private.into_iter().map(|text| json!({"cite": cite, "text": text})));
         }
         if let Some(text) = brief.as_mut().filter(|text| !text.trim().is_empty()) {
@@ -285,19 +344,55 @@ struct Sentence<'a> {
     range: Range<usize>,
 }
 
+/// The requests of a reading. Only a document that does not fit in one is cut.
+fn requests(documents: &[Document]) -> Vec<Vec<Document>> {
+    let mut requests: Vec<Vec<Document>> = Vec::new();
+    let mut left = 0;
+    for document in documents {
+        let sizes: Vec<_> = document.pages.iter()
+            .map(|page| page.text.chars().count() + DECISION_CHARS * sentences(&page.text).len()).collect();
+        let mut needed = Some(sizes.iter().sum()).filter(|size| *size <= REQUEST_CHARS).unwrap_or(0);
+        let mut started = false;
+        for (page, size) in document.pages.iter().zip(sizes) {
+            if requests.is_empty() || size.max(needed) > left {
+                requests.push(Vec::new());
+                left = REQUEST_CHARS;
+                started = false;
+            }
+            needed = 0;
+            left = left.saturating_sub(size);
+            let Some(request) = requests.last_mut() else { continue };
+            if !started {
+                request.push(Document { id: document.id.clone(), name: document.name.clone(), spoken: document.spoken, pages: Vec::new() });
+                started = true;
+            }
+            if let Some(part) = request.last_mut() {
+                part.pages.push(page.clone());
+            }
+        }
+    }
+    requests
+}
+
 /// The request text, and each numbered sentence.
 fn numbered(documents: &[Document]) -> (Value, Vec<Sentence<'_>>) {
     let mut index = Vec::new();
     let documents: Vec<_> = documents.iter().enumerate().map(|(i, document)| {
         let mut listed = Vec::new();
-        for (text, page) in document.pages.iter().zip(document.hashes()) {
+        for Page { speaker, text, .. } in &document.pages {
+            let page = hash(&document.id, text);
+            let speaker = speaker.as_ref().map(|name| format!("[{name}] ")).unwrap_or_default();
             for range in sentences(text) {
                 let words = text[range.clone()].split_whitespace().collect::<Vec<_>>().join(" ");
                 index.push(Sentence { document: i + 1, page, text, range });
-                listed.push(format!("{}. {words}", index.len()));
+                listed.push(format!("{}. {speaker}{words}", index.len()));
             }
         }
-        json!({"document": i + 1, "name": document.name.rsplit(['/', '\\']).next(), "sentences": listed})
+        let mut entry = json!({"document": i + 1, "name": document.name.rsplit(['/', '\\']).next(), "sentences": listed});
+        if document.spoken {
+            entry["kind"] = json!("transcript of an earlier conversation");
+        }
+        entry
     }).collect();
     (json!({"documents": documents}), index)
 }
@@ -385,66 +480,76 @@ fn body(model: &str, documents: &Value) -> Value {
     })
 }
 
-/// Read what is left to read, without delaying the caller.
-pub(super) fn read_in_background(app: &AppHandle, meeting_id: &str) {
+/// Read what is left to read, without delaying the caller. `used` is what an answer needed now.
+pub(super) fn read_in_background(app: &AppHandle, meeting_id: &str, used: Vec<Source>) {
     let (app, id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {
-        if let Err(error) = read(&app, &id).await {
+        if let Err(error) = read(&app, &id, &used).await {
             log::warn!("Could not read the interview documents: {error}");
         }
     });
 }
 
-async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
+async fn read(app: &AppHandle, meeting_id: &str, used: &[Source]) -> Result<(), String> {
     let state = app.state::<Requests>();
+    let load = |record: &memory::Meeting| Notes::load(app, record, used);
     // Most questions find everything read. They do not hold the other requests to check it.
-    if state.private_notes.unread(&Notes::load(app, &memory::meeting_for(app, meeting_id)?)?).is_empty() {
+    if state.private_notes.unread(&load(&memory::meeting_for(app, meeting_id)?)?).is_empty() {
         return Ok(());
     }
     // Registered like a question, so a change of provider or a deletion also cancels it.
     let request_id = format!("private-notes-{meeting_id}");
-    let (model, notes, documents, mut cancelled) = {
-        let mut requests = state.active.lock().await;
+    let (model, unread, mut cancelled) = {
+        let mut active = state.active.lock().await;
         let record = memory::meeting_for(app, meeting_id)?;
-        if requests.contains_key(&request_id) || record.profile != memory::Profile::Interview
+        if active.contains_key(&request_id) || record.profile != memory::Profile::Interview
             || record.options.provider != Some(Provider::GeminiFlash)
         {
             return Ok(());
         }
         let model = response_model(Provider::GeminiFlash, record.options.response_model.as_deref())?;
-        let notes = Notes::load(app, &record)?;
-        let documents = state.private_notes.unread(&notes);
-        if documents.is_empty() {
+        let unread = state.private_notes.unread(&load(&record)?);
+        if unread.is_empty() {
             return Ok(());
         }
         let (cancel, cancelled) = watch::channel(false);
-        requests.insert(request_id.clone(), ActiveRequest {
-            meeting_id: meeting_id.to_owned(), previous_meeting_id: None, automatic: false, has_audio: false, cancel,
+        active.insert(request_id.clone(), ActiveRequest {
+            meeting_id: meeting_id.to_owned(), previous_meeting_id: memory::authorized_previous_meeting(app, meeting_id, true)?,
+            automatic: false, has_audio: false, cancel,
         });
-        (model, notes, documents, cancelled)
+        (model, unread, cancelled)
     };
-    let start = Instant::now();
-    let (request, index) = numbered(&documents);
-    let mut attempts: Vec<u64> = Vec::new();
     let reading = async {
-        loop {
-            attempts.push(start.elapsed().as_millis() as u64);
-            let result = tokio::time::timeout(WAIT, exchange(app, meeting_id, &model, &notes, &request)).await
-                .unwrap_or_else(|_| Err(TextFailure::new("", "timed_out", 0)));
-            let Some(delay) = result.as_ref().err().and_then(|failure| retry_delay(failure, attempts.len())) else {
-                return result;
-            };
-            tokio::time::sleep(delay).await;
+        for documents in requests(&unread) {
+            if !read_together(app, meeting_id, &model, &documents, used).await? {
+                break;
+            }
         }
+        Ok(())
     };
     let result = tokio::select! {
         biased;
-        _ = cancelled.changed() => None,
-        result = reading => Some(result),
+        _ = cancelled.changed() => Ok(()),
+        result = reading => result,
     };
-    let Some(result) = result else {
-        state.active.lock().await.remove(&request_id);
-        return Ok(());
+    // Only now, so that a question in between does not read the same again.
+    state.active.lock().await.remove(&request_id);
+    result
+}
+
+/// Read some documents with one request, repeated while the provider is busy. False if it failed.
+async fn read_together(app: &AppHandle, meeting_id: &str, model: &str, documents: &[Document], used: &[Source]) -> Result<bool, String> {
+    let start = Instant::now();
+    let (request, index) = numbered(documents);
+    let mut attempts: Vec<u64> = Vec::new();
+    let result = loop {
+        attempts.push(start.elapsed().as_millis() as u64);
+        let result = tokio::time::timeout(WAIT, exchange(app, meeting_id, model, documents, used, &request)).await
+            .unwrap_or_else(|_| Err(TextFailure::new("", "timed_out", 0)));
+        let Some(delay) = result.as_ref().err().and_then(|failure| retry_delay(failure, attempts.len())) else {
+            break result;
+        };
+        tokio::time::sleep(delay).await;
     };
     let (outcome, status, usage, private, undecided) = match result {
         Err(failure) => (failure.kind, failure.provider_status.or(failure.http_status), None, None, None),
@@ -453,34 +558,37 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
             None => ("invalid", None, generated.usage, None, None),
         },
     };
+    let read = private.is_some();
     let passages = private.as_ref().map(|private| private.values().map(Vec::len).sum::<usize>());
     {
-        let mut state = state.private_notes.state();
+        let requests = app.state::<Requests>();
+        let mut state = requests.private_notes.state();
         state.failed = private.is_none().then(Instant::now);
         state.read.extend(private.into_iter().flatten());
     }
-    // Only now, so that a question in between does not read the same again.
-    state.active.lock().await.remove(&request_id);
     audit_result(app, meeting_id, json!({
         "provider": Provider::GeminiFlash, "model": model, "purpose": "private_notes", "outcome": outcome,
         "httpStatus": status, "elapsedMs": start.elapsed().as_millis() as u64, "attemptStartedMs": attempts, "documents": documents.len(),
         "sentences": index.len(), "privatePassages": passages, "undecided": undecided, "usage": usage,
-    }))
+    }))?;
+    Ok(read)
 }
 
 /// One request, with the permissions checked again.
-async fn exchange(app: &AppHandle, meeting_id: &str, model: &str, notes: &Notes, request: &Value) -> Result<Generation, TextFailure> {
+async fn exchange(
+    app: &AppHandle, meeting_id: &str, model: &str, documents: &[Document], used: &[Source], request: &Value,
+) -> Result<Generation, TextFailure> {
     let state = app.state::<Requests>();
     let start = Instant::now();
     let _gate = state.flash_availability.begin(model, start)?;
     let unprepared = |message: String| TextFailure::new(message, "configuration", 0);
     let key = app.state::<GeminiCredential>().authorized_key().await.map_err(unprepared)?;
-    let mut attachments = memory::attachments::Attachments::default();
-    attachments.include(&notes.pages);
-    if !attachments.authorized(app, meeting_id, true) {
+    let current = memory::meeting_for(app, meeting_id).and_then(|record| Notes::load(app, &record, used)).map_err(unprepared)?;
+    if !current.contain(documents) {
         return Err(TextFailure::new("", "source_changed", 0));
     }
     let client = state.flash_http().map_err(unprepared)?;
+    state.minute.spend(request.to_string().len(), start);
     let response = gemini_request(&client, model, &key, body(model, request)).map_err(unprepared)?
         .send().await.map_err(|_| TextFailure::new("", "connection", 0))?;
     let hint = retry_after(response.headers());
@@ -506,7 +614,8 @@ mod tests {
     use crate::whisperbuddy::providers::tests::interview_page;
 
     fn document(id: &str, name: &str, pages: &[&str]) -> Document {
-        Document { id: id.into(), name: name.into(), pages: pages.iter().map(|&page| page.to_owned()).collect() }
+        let pages = pages.iter().zip(1..).map(|(&text, number)| Page { number: Some(number), speaker: None, text: text.into() }).collect();
+        Document { id: id.into(), name: name.into(), spoken: false, pages }
     }
 
     fn pieces(text: &str) -> Vec<&str> {
@@ -621,6 +730,9 @@ mod tests {
         ], Some("Sound calm."));
         let reader = PrivateNotes::default();
         assert_eq!(reader.unread(&notes).len(), 3);
+        // Of a document that was read in part, only the rest.
+        reader.mark("internal-cv", "Porter.", &[]);
+        assert_eq!(reader.unread(&notes).iter().map(|document| document.pages.len()).collect::<Vec<_>>(), [1, 1, 1]);
         for (id, text) in [("internal-cv", "Porter."), ("internal-cv", "Gardener."), ("", "Sound calm."), ("internal-cv", "Smile.")] {
             reader.mark(id, text, &[]);
         }
@@ -630,8 +742,47 @@ mod tests {
         reader.state().failed = None;
         reader.mark("internal-notes", "Smile.", &["Smile."]);
         assert!(reader.unread(&notes).is_empty());
-        assert_eq!(Notes::new(Vec::new(), Some("Sound calm.")).documents.len(), 1);
-        assert!(Notes::new(Vec::new(), Some(" ")).documents.is_empty());
+        assert_eq!(Notes::new(Vec::new(), Some("Sound calm.")).0.len(), 1);
+        assert!(Notes::new(Vec::new(), Some(" ")).0.is_empty());
+    }
+
+    #[test]
+    fn a_long_document_is_read_by_parts_and_the_short_ones_first() {
+        let line = "Water the seedlings before nine. ";
+        let long: Vec<_> = (1..=60).map(|n| interview_page("book", "book.pdf", n, &format!("{n}. {}", line.repeat(60)))).collect();
+        let size = |pages: &[Source]| pages.iter().map(|page| page.text.chars().count()).sum::<usize>();
+        let mut material = long.clone();
+        material.push(interview_page("notes", "notes.pdf", 1, "Smile."));
+        let mut turn = interview_page("", "", 0, "Yes.");
+        turn = Source { kind: SourceKind::Transcript, document_id: None, document_name: None, page: None,
+            meeting_id: Some("rehearsal".into()), meeting_title: Some("Rehearsal".into()), speaker: Some("Ana".into()), ..turn };
+        material.push(turn);
+        let notes = Notes::new(material.clone(), None);
+        assert_eq!(notes.0.iter().map(|document| document.name.as_str()).collect::<Vec<_>>(), ["Rehearsal", "notes.pdf", "book.pdf"]);
+        let requests = requests(&notes.0);
+        assert!(requests.len() > 2 && size(&long) < MOST_READ, "{}", requests.len());
+        assert_eq!(requests[0].len(), 3);
+        // Nothing is lost or repeated.
+        for (i, document) in notes.0.iter().enumerate() {
+            let read: Vec<_> = requests.iter().flatten().filter(|part| part.id == document.id).flat_map(|part| part.pages.clone()).collect();
+            assert_eq!(read, document.pages, "{i}");
+        }
+        for request in &requests {
+            let (body, index) = numbered(request);
+            assert!(body.to_string().len() + DECISION_CHARS * index.len() < REQUEST_CHARS * 11 / 10);
+        }
+        assert_eq!(numbered(&requests[0]).0["documents"][0], json!({
+            "document": 1, "name": "Rehearsal", "kind": "transcript of an earlier conversation", "sentences": ["1. [Ana] Yes."]}));
+        // A document that fits in one request is not cut to fill the previous one.
+        let half = |id| document(id, id, &vec![line.repeat(60).as_str(); 18]);
+        let parts = super::requests(&[half("a"), half("b")]);
+        assert_eq!(parts.iter().map(|request| request.len()).collect::<Vec<_>>(), [1, 1]);
+        // With too much material, what stays out is the longest document.
+        let more: Vec<_> = (1..=120).map(|n| interview_page("manual", "manual.pdf", n, &line.repeat(60))).collect();
+        material.extend(more);
+        assert_eq!(Notes::new(material, None).0.iter().map(|document| document.name.as_str()).collect::<Vec<_>>(), ["Rehearsal", "notes.pdf", "book.pdf"]);
+        // The permission can change before the request.
+        assert!(notes.contain(&requests[1]) && !Notes::new(long[1..].to_vec(), None).contain(&requests[0]));
     }
 
     #[test]

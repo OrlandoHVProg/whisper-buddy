@@ -22,6 +22,7 @@ pub(crate) mod attachments;
 mod exports;
 mod lifecycle;
 mod pdf_search;
+pub(super) use pdf_search::{FEWEST_CHARS, MOST_CHARS};
 pub(super) use pdf_search::interview_fact_request;
 mod review_state;
 pub(crate) mod screenshots;
@@ -2371,11 +2372,26 @@ pub(super) fn context_for_turn(app: &AppHandle, meeting_id: &str, segment_id: &s
 }
 
 pub(super) fn interview_pages(
-    app: &AppHandle, record: &Meeting, query: &str, cloud: bool, found: Vec<Source>,
+    app: &AppHandle, record: &Meeting, query: &str, cloud: bool, found: Vec<Source>, room: usize,
 ) -> Result<Vec<Source>> {
     let mut connection = connect(app)?;
     let tx = connection.transaction().map_err(db_error)?;
-    pdf_search::complete(&tx, record, query, cloud, found)
+    pdf_search::complete(&tx, record, query, cloud, found, room)
+}
+
+/// Whatever an answer for this interview can bring that the candidate wrote or said before it:
+/// the documents, the previous session and the notes. Of a large folder, only the notes in `used`.
+pub(super) fn interview_material(app: &AppHandle, record: &Meeting, used: &[Source]) -> Result<Vec<Source>> {
+    let connection = connect(app)?;
+    let mut material = pdf_search::authorized_pages(&connection, record, true)?;
+    material.extend(lifecycle::previous_turns(&connection, record, true)?);
+    if let Some(index) = app.try_state::<local_context::Index>() {
+        let used: Vec<_> = used.iter().filter_map(|source| source.local.as_ref())
+            .map(|local| (local.source_id.clone(), local.path.clone())).collect();
+        // Without the index, the notes go out as not read.
+        material.extend(index.notes(local_scope(record), &used).unwrap_or_default().into_iter().map(Source::from));
+    }
+    Ok(material)
 }
 
 /// Load the vectors of the long documents, so that the first question does not wait for them.

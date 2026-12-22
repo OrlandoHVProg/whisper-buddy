@@ -300,7 +300,7 @@ fn declares(code: &str, name: Option<&str>) -> bool {
     name.map_or_else(|| code.starts_with("export default "), |name| declaration(code) == Some(name))
 }
 
-fn passages(connection: &Connection, source: &str, path: &Path) -> Result<Vec<Candidate>> {
+pub(super) fn passages(connection: &Connection, source: &str, path: &Path) -> Result<Vec<Candidate>> {
     connection
         .prepare_cached(&format!(
             "SELECT {CANDIDATE_COLUMNS} FROM local_sources s

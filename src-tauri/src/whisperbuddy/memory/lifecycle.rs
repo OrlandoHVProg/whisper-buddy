@@ -237,17 +237,7 @@ pub(super) fn previous_sources(
             std::cmp::Reverse((topics, priority, cues))
         });
         if !expanded.terms.is_empty() {
-            let turns = connection
-                .prepare(&format!(
-                    "SELECT {SEGMENT_COLUMNS} FROM segments s
-                     WHERE s.meeting_id=?1 AND s.status<>'question' ORDER BY s.start_ms,s.rowid"
-                ))
-                .map_err(db_error)?
-                .query_map([&origin.id], Segment::from_row)
-                .map_err(db_error)?
-                .map(|row| row.map(|segment| prior_source(segment, &origin)))
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(db_error)?;
+            let turns = previous_turns(connection, current, cloud)?;
             if let Some(order) = super::turn_order(query, turns, &mut sources) {
                 sources.sort_by_key(|source| order.get(&source.id).copied().unwrap_or(usize::MAX));
             }
@@ -278,6 +268,25 @@ pub(super) fn previous_sources(
     }
     sources.truncate(limit);
     Ok(sources)
+}
+
+/// Every turn of the previous session that an answer can use, in order.
+pub(super) fn previous_turns(connection: &Connection, current: &Meeting, cloud: bool) -> Result<Vec<Source>> {
+    let Some(id) = previous_meeting_id(current, cloud) else {
+        return Ok(Vec::new());
+    };
+    let origin = meeting_by_id(connection, id)?;
+    connection
+        .prepare(&format!(
+            "SELECT {SEGMENT_COLUMNS} FROM segments s
+             WHERE s.meeting_id=?1 AND s.status<>'question' ORDER BY s.start_ms,s.rowid"
+        ))
+        .map_err(db_error)?
+        .query_map([&origin.id], Segment::from_row)
+        .map_err(db_error)?
+        .map(|row| row.map(|segment| prior_source(segment, &origin)))
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db_error)
 }
 
 pub(super) fn prior_source(segment: Segment, origin: &Meeting) -> Source {

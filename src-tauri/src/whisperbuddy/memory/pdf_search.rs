@@ -481,24 +481,19 @@ fn introduction(tx: &Transaction<'_>, meeting: &Meeting, cloud: bool) -> Result<
     Ok(pages)
 }
 
-/// How much text of the documents goes together.
-struct Room {
-    pages: usize,
-    chars: usize,
-}
-/// An answer. With 60,000 characters, one in five of the pages that long documents need stay
-/// out, whatever the order. The model reads far more than this, but a free key has 250,000
-/// tokens a minute: this leaves room for four questions.
-const REQUEST: Room = Room { pages: 150, chars: 200_000 };
-/// What is read before a question to find what is only for the candidate. The answers know
-/// which documents did not fit.
-const NOTES: Room = Room { pages: 60, chars: 60_000 };
+/// The most characters of documents in one answer. With 200,000, a few of the pages that long
+/// documents need stay out, whatever the order.
+pub(in crate::whisperbuddy) const MOST_CHARS: usize = 300_000;
+/// What an answer always has, however many questions came before it.
+pub(in crate::whisperbuddy) const FEWEST_CHARS: usize = 60_000;
+/// The name and the numbers that go with each page.
+const PAGE_CHARS: usize = 200;
 /// About as many words as the local model reads at once.
 const PIECE_BYTES: usize = 500;
 /// Leaves room in the vector cache for the meeting itself.
 const MAX_PIECES: usize = 3000;
 
-fn authorized_pages(connection: &Connection, meeting: &Meeting, cloud: bool) -> Result<Vec<Source>> {
+pub(super) fn authorized_pages(connection: &Connection, meeting: &Meeting, cloud: bool) -> Result<Vec<Source>> {
     connection
         .prepare_cached(
             "SELECT d.id,d.name,p.page,substr(p.text,1,?3)
@@ -507,7 +502,7 @@ fn authorized_pages(connection: &Connection, meeting: &Meeting, cloud: bool) -> 
          ORDER BY d.name,d.id,p.page",
         )
         .map_err(db_error)?
-        .query_map(params![meeting.id, cloud, REQUEST.chars as i64], |r| {
+        .query_map(params![meeting.id, cloud, MOST_CHARS as i64], |r| {
             Ok(source(r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })
         .map_err(db_error)?
@@ -515,43 +510,41 @@ fn authorized_pages(connection: &Connection, meeting: &Meeting, cloud: bool) -> 
         .map_err(db_error)
 }
 
-fn fits(pages: &[Source], room: &Room) -> bool {
-    pages.len() <= room.pages && pages.iter().map(|page| page.text.chars().count()).sum::<usize>() <= room.chars
+fn size(page: &Source) -> usize {
+    page.text.chars().count() + PAGE_CHARS
 }
 
 /// Pages for an interview answer. A CV, a job posting and some notes usually fit in one
 /// request, and then no search can leave out the page that has the answer. With more
 /// material, the short documents still go whole and the long ones give the pages that
-/// search ranks first, up to the same size. Without a question, only the documents short
-/// enough to be notes.
+/// search ranks first, up to the same `room`.
 pub(super) fn complete(
     tx: &Transaction<'_>,
     meeting: &Meeting,
     query: &str,
     cloud: bool,
     found: Vec<Source>,
+    room: usize,
 ) -> Result<Vec<Source>> {
     let pages = authorized_pages(tx, meeting, cloud)?;
-    let sizes: Vec<_> = pages.iter().map(|page| page.text.chars().count()).collect();
-    // With a question, half of the request is for the long documents.
-    let (room, share) = if query.is_empty() { (NOTES, 1) } else { (REQUEST, 2) };
-    if fits(&pages, &room) {
+    let sizes: Vec<_> = pages.iter().map(size).collect();
+    if sizes.iter().sum::<usize>() <= room {
         return Ok(pages);
     }
     let position = |id: &str| pages.iter().position(|page| page.id == id);
     let mut kept = std::collections::BTreeSet::new();
     let mut chars = 0;
-    let mut keep = |group: &[usize], share: usize| {
+    let mut keep = |group: &[usize], room: usize| {
         let added: Vec<_> = group.iter().copied().filter(|i| !kept.contains(i)).collect();
         let size: usize = added.iter().map(|&i| sizes[i]).sum();
-        if kept.len() + added.len() <= room.pages / share && chars + size <= room.chars / share {
+        if chars + size <= room {
             chars += size;
             kept.extend(added);
         }
     };
     for source in &found {
         if let Some(i) = position(&source.id) {
-            keep(&[i], 1);
+            keep(&[i], room);
         }
     }
     let mut documents: Vec<Vec<usize>> = Vec::new();
@@ -562,14 +555,13 @@ pub(super) fn complete(
         }
     }
     documents.sort_by_key(|group| group.iter().map(|&i| sizes[i]).sum::<usize>());
+    // The other half is for the long ones.
     for group in &documents {
-        keep(group, share);
+        keep(group, room / 2);
     }
-    if !query.is_empty() {
-        let words = ranked(tx, meeting, query, cloud)?.iter().filter_map(|id| position(id)).collect();
-        for i in combined(words, by_meaning(query, &pages)) {
-            keep(&[i], 1);
-        }
+    let words = ranked(tx, meeting, query, cloud)?.iter().filter_map(|id| position(id)).collect();
+    for i in combined(words, by_meaning(query, &pages)) {
+        keep(&[i], room);
     }
     Ok(pages.into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, page)| page).collect())
 }
@@ -608,10 +600,10 @@ fn pieces(text: &str) -> Vec<String> {
     pieces
 }
 
-/// The pages that do not go whole take seconds to compare by meaning. Do it before a question.
+/// Comparing many pages by meaning takes seconds. Do it before a question that may not carry them all.
 pub(super) fn meanings_to_prepare(connection: &Connection, meeting: &Meeting) -> Result<Vec<String>> {
     let pages = authorized_pages(connection, meeting, true)?;
-    if fits(&pages, &REQUEST) {
+    if pages.iter().map(size).sum::<usize>() <= FEWEST_CHARS {
         return Ok(Vec::new());
     }
     let pieces: Vec<_> = pages.iter().flat_map(|page| pieces(&page.text)).collect();

@@ -281,6 +281,8 @@ fn lifecycle_reuses_pdf_pages_and_limits_transcript_to_authorized_direct_parent(
     assert_eq!(copy_result[0].page, Some(3));
     assert!(lifecycle::previous_sources(&connection, &preparation_only, "recibos", true, false).unwrap().is_empty());
     assert!(lifecycle::previous_sources(&connection, &local, "recibos", true, true).unwrap().is_empty());
+    let turns = |meeting, cloud| lifecycle::previous_turns(&connection, meeting, cloud).unwrap().len();
+    assert_eq!((turns(&preparation_only, false), turns(&local, true), turns(&local, false), turns(&both, true)), (0, 0, 1, 1));
     for (meeting, cloud) in [(&local, false), (&both, false), (&both, true)] {
         let citations = lifecycle::previous_sources(&connection, meeting, "¿Qué acordamos sobre los recibos?", true, cloud).unwrap();
         assert_eq!(citations.len(), 1);

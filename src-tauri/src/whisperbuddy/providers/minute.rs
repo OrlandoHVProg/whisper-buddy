@@ -1,0 +1,54 @@
+//! A free Gemini key accepts a number of tokens a minute, and a question with long documents can
+//! take a third of them. Share the minute, so that the next questions also fit.
+use super::memory::{FEWEST_CHARS, MOST_CHARS};
+use std::collections::VecDeque;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+const MINUTE: Duration = Duration::from_secs(60);
+/// 250,000 tokens. The requests of an interview have between 3.7 and 4.2 characters in each.
+const CHARS: usize = 850_000;
+
+#[derive(Default)]
+pub(super) struct Minute(Mutex<VecDeque<(Instant, usize)>>);
+
+impl Minute {
+    fn sent(&self, now: Instant) -> MutexGuard<'_, VecDeque<(Instant, usize)>> {
+        let mut sent = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        sent.retain(|(at, _)| now.saturating_duration_since(*at) < MINUTE);
+        sent
+    }
+
+    pub(super) fn spend(&self, chars: usize, now: Instant) {
+        self.sent(now).push_back((now, chars));
+    }
+
+    pub(super) fn left(&self, now: Instant) -> usize {
+        CHARS.saturating_sub(self.sent(now).iter().map(|(_, chars)| chars).sum())
+    }
+
+    /// Characters of documents for one question: at most half of what is left.
+    pub(super) fn for_documents(&self, now: Instant) -> usize {
+        (self.left(now) / 2).clamp(FEWEST_CHARS, MOST_CHARS)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_leaves_room_for_the_next_ones() {
+        let (minute, start) = (Minute::default(), Instant::now());
+        let mut sent = Vec::new();
+        for _ in 0..5 {
+            let room = minute.for_documents(start);
+            minute.spend(room, start);
+            sent.push(room);
+        }
+        assert_eq!(sent, [300_000, 275_000, 137_500, 68_750, FEWEST_CHARS]);
+        assert!(sent.iter().sum::<usize>() <= CHARS);
+        assert_eq!(minute.for_documents(start + Duration::from_secs(59)), FEWEST_CHARS);
+        assert_eq!((minute.for_documents(start + MINUTE), minute.left(start + MINUTE)), (MOST_CHARS, CHARS));
+    }
+}

@@ -3046,9 +3046,8 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     assert!(p.instructions.contains("apart in kept_back"));
     assert!(p.notes_sorted() && !p.instructions.contains("not_sorted"));
     // A page that was not read beforehand does not undo the rest, even if another document has the same text.
-    let mut note = transcript("note", "Ask about the parking.", 0);
-    note.kind = SourceKind::Obsidian;
-    let mixed = [sources[0].clone(), sources[1].clone(), interview_page("copy", "copy.pdf", 1, text), note];
+    let note = obsidian_note("plan.md", "Ask about the parking.");
+    let mixed = [sources[0].clone(), sources[1].clone(), interview_page("copy", "copy.pdf", 1, text), note.clone()];
     let p = interview_pdf_prompt(&ask, "When could you start?", &record, &mixed, Some(&notes)).unwrap();
     assert_eq!(p.evidence["sources"][1]["text"], "Ask for a March start.  Bring the licence.");
     assert_eq!(p.evidence["sources"][2]["text"], text);
@@ -3065,6 +3064,38 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
         assert!(unread.evidence.get("not_sorted").is_none() && !unread.notes_sorted());
         assert_eq!(unread.evidence["sources"][1]["text"], text);
     }
+
+    // Notes and an earlier session follow the same rules, with or without documents.
+    record.brief = None;
+    let mut before = transcript("before", "Tell them Mondays. Between us, any day works.", 0);
+    before.meeting_id = Some("rehearsal".into());
+    before.summary = Some("In fact any day works.".into());
+    let sources = [transcript("turn", "Which days suit you?", 0), note.clone(), before.clone()];
+    let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources, Some(&notes)).unwrap();
+    assert!(p.evidence.get("kept_back").is_none() && !p.notes_sorted());
+    notes.mark(&private_notes::document_id(&note).unwrap(), &note.text, &[]);
+    let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources, Some(&notes)).unwrap();
+    assert_eq!((&p.evidence["kept_back"], &p.evidence["not_sorted"]), (&json!([]), &json!([3])));
+    notes.mark("rehearsal", &before.text, &["Between us, any day works."]);
+    notes.mark(&private_notes::document_id(&note).unwrap(), &note.text, &["the parking."]);
+    let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources, Some(&notes)).unwrap();
+    assert!(p.notes_sorted());
+    assert_eq!(p.evidence["kept_back"], json!([{"cite": 2, "text": "the parking."}, {"cite": 3, "text": "Between us, any day works."}]));
+    assert!(!p.evidence["sources"].to_string().contains("any day") && !p.evidence["sources"].to_string().contains("parking"));
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, true)["thinkingConfig"]["thinkingLevel"], "LOW");
+    // The current conversation was already heard.
+    assert!(interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources[..1], Some(&notes)).is_none());
+}
+
+fn obsidian_note(path: &str, text: &str) -> Source {
+    let mut note = transcript(path, text, 0);
+    note.kind = SourceKind::Obsidian;
+    note.local = Some(memory::LocalCitation {
+        source_id: "folder".into(), label: "Notes".into(), title: "Plan".into(), path: path.into(),
+        heading: Some("Ask about the parking.".into()), block: None, start_line: 1, end_line: 1,
+        revision: "1".into(), commit: None, dirty: false,
+    });
+    note
 }
 
 #[test]

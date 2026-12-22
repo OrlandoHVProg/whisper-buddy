@@ -90,6 +90,8 @@ const EXCLUSIONS: &str = "
 const MAX_SOURCES: i64 = 24;
 /// Meetings and profiles that can be authorised to read them.
 const MAX_GRANTS: i64 = 400;
+/// Notes prepared for one meeting, not a whole vault.
+const SMALL_FOLDER: i64 = 40;
 const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const INDEX_READ_TIMEOUT: Duration = Duration::from_millis(70);
 const INDEX_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -1658,6 +1660,45 @@ impl Index {
             }
         }
         Ok(true)
+    }
+
+    /// The notes that can go to the cloud, in full: all of them in a small folder and only the
+    /// `used` ones in a large one. As in a search, none that changed after it was indexed.
+    pub(super) fn notes(&self, scope: SearchScope<'_>, used: &[(String, PathBuf)]) -> Result<Vec<ContextHit>> {
+        if !self.path.exists() {
+            return Ok(Vec::new());
+        }
+        let mut sources = self.sources(scope)?;
+        sources.retain(|source| source.kind == Kind::Obsidian && source.allow_gemini);
+        // Two authorizations of one folder count once, with the one that a search uses.
+        sources.sort_by(|a, b| (&a.root_id, &a.id).cmp(&(&b.root_id, &b.id)));
+        sources.dedup_by(|next, first| next.root_id == first.root_id);
+        let connection = self.open()?;
+        let mut notes = Vec::new();
+        for source in sources {
+            let paths: Vec<PathBuf> = if source.files <= SMALL_FOLDER {
+                connection.prepare_cached("SELECT path FROM local_files WHERE source_id=?1 ORDER BY path")
+                    .map_err(index_error)?
+                    .query_map([&source.root_id], |row| row.get::<_, String>(0).map(PathBuf::from))
+                    .map_err(index_error)?
+                    .collect::<rusqlite::Result<_>>()
+                    .map_err(index_error)?
+            } else {
+                let mut used: Vec<_> = used.iter().filter(|(id, _)| *id == source.id).map(|(_, path)| path.clone()).collect();
+                used.sort();
+                used.dedup();
+                used
+            };
+            for path in paths {
+                let passages = completion::passages(&connection, &source.id, &path)?;
+                if files::verify(&source, &path, &mut HashMap::new())
+                    .is_some_and(|file| passages.iter().all(|passage| passage.hit.revision == file.revision))
+                {
+                    notes.extend(passages.into_iter().map(|passage| passage.hit));
+                }
+            }
+        }
+        Ok(notes)
     }
 
     pub fn resolve(&self, scope: SearchScope<'_>, citation_id: &str) -> Result<ResolvedCitation> {

@@ -1,6 +1,6 @@
 Documents of a candidate for a job interview, split into numbered sentences. Some may be the candidate's own preparation notes, where people mix what they plan to say with what is only for themselves. An assistant will answer the interviewer from these documents and must know what to keep from them.
 
-For every document, say in "shared" if the interviewer could read all of it, such as a CV, the job posting or a report of the candidate's work. Leave the "sentences" of a shared document empty.
+For every document, say in "shared" if the interviewer could read all of it, such as a CV, the job posting or a report of the candidate's work. Leave the "sentences" of a shared document empty. A transcript of an earlier conversation has the speaker of each sentence in brackets. It is shared if it was with this interviewer or their company, who heard it. One with anybody else, such as a rehearsal, a friend or another employer, is judged sentence by sentence.
 
 For every sentence of any other document, in order and without skipping any, decide in "hear" what the interviewer may hear:
 - "all": what the candidate plans to say or would honestly tell when asked, such as notice periods or experience they lack, facts of their work, faults and conditions that they prepared to tell, headings, and reminders that reveal nothing. A sentence written as an answer for the interviewer can be heard, whatever its topic.
