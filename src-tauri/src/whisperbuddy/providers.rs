@@ -1971,7 +1971,8 @@ fn emit_progress(app: &AppHandle, id: &str, text: &str) {
     );
 }
 
-const MAX_REPLY_BYTES: usize = 64_000;
+/// A stop for a provider that never ends. The longest reading of notes can copy 90,000 characters.
+const MAX_REPLY_BYTES: usize = 128_000;
 
 fn push(generated: &mut Generation, value: &str, notify: impl FnOnce(&str), start: Instant) {
     if value.is_empty() || generated.text.len() + value.len() > MAX_REPLY_BYTES {

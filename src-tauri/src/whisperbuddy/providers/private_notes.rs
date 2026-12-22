@@ -27,8 +27,6 @@ const REQUEST_CHARS: usize = 90_000;
 const DECISION_CHARS: usize = 50;
 /// The speaker goes with each sentence.
 const SPEAKER_CHARS: usize = 40;
-/// A longer page would not fit in one request with its decisions, and it stays unread.
-const PAGE_CHARS: usize = REQUEST_CHARS / 2;
 const INSTRUCTIONS: &str = include_str!("private_notes.txt");
 
 #[derive(Default)]
@@ -77,6 +75,14 @@ struct Page {
     text: String,
 }
 
+impl Page {
+    /// What it takes of a request.
+    fn size(&self) -> usize {
+        let speaker = self.speaker.as_ref().map_or(0, |name| name.chars().count());
+        self.text.chars().count() + (DECISION_CHARS + speaker) * sentences(&self.text).len()
+    }
+}
+
 impl Document {
     fn chars(&self) -> usize {
         self.pages.iter().map(|page| page.text.chars().count()).sum()
@@ -108,9 +114,11 @@ impl Notes {
         let mut seen = HashSet::new();
         for source in material {
             let Some(id) = document_id(&source) else { continue };
-            let text = sent_text(&source).to_owned();
-            // What an answer used can also come with its whole document.
-            if text.trim().is_empty() || text.chars().count() > PAGE_CHARS || !seen.insert(source.id) {
+            let speaker = source.speaker.as_ref().map(|name| name.chars().take(SPEAKER_CHARS).collect());
+            let page = Page { number: source.page, speaker, text: sent_text(&source).to_owned() };
+            // What an answer used can also come with its whole document. A page that does not fit in
+            // one request stays unread.
+            if page.text.trim().is_empty() || page.size() > REQUEST_CHARS || !seen.insert(source.id) {
                 continue;
             }
             let at = documents.iter().position(|document| document.id == id).unwrap_or_else(|| {
@@ -121,8 +129,7 @@ impl Notes {
                 });
                 documents.len() - 1
             });
-            let speaker = source.speaker.map(|name| name.chars().take(SPEAKER_CHARS).collect());
-            documents[at].pages.push(Page { number: source.page, speaker, text });
+            documents[at].pages.push(page);
         }
         if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
             let page = Page { number: None, speaker: None, text: brief_sent(brief) };
@@ -398,16 +405,17 @@ fn starts_item(line: &str) -> bool {
     line.split_whitespace().next().is_some_and(|word| matches!(word, "-" | "–" | "•" | "*") || list_number(word))
 }
 
-/// Where the words of `part` are in `text`, whatever the line breaks.
+/// Where the words of `part` are in `text`, whatever the line breaks. `None` if they are not there
+/// or if they are in more than one place.
 fn locate(text: &str, part: &str) -> Option<Range<usize>> {
     let part: Vec<char> = part.chars().filter(|c| !c.is_whitespace()).collect();
-    if part.is_empty() {
-        return None;
-    }
+    let (first, last) = (*part.first()?, *part.last()?);
     let letters: Vec<_> = text.char_indices().filter(|(_, c)| !c.is_whitespace()).collect();
-    let found = letters.windows(part.len()).find(|window| window.iter().zip(&part).all(|((_, a), b)| a == b))?;
-    let (last, c) = found[found.len() - 1];
-    Some(found[0].0..last + c.len_utf8())
+    let cuts_word = |outside: Option<char>, inside: char| inside.is_alphanumeric() && outside.is_some_and(char::is_alphanumeric);
+    let mut found = letters.windows(part.len()).filter(|window| window.iter().zip(&part).all(|((_, a), b)| a == b))
+        .map(|window| window[0].0..window[window.len() - 1].0 + last.len_utf8())
+        .filter(|range| !cuts_word(text[..range.start].chars().next_back(), first) && !cuts_word(text[range.end..].chars().next(), last));
+    found.next().filter(|_| found.next().is_none())
 }
 
 /// What the interviewer must not learn from a sentence, in its own words. Empty if it is nothing.
@@ -437,10 +445,7 @@ fn requests(documents: &[Document]) -> Vec<Vec<Document>> {
     let mut requests: Vec<Vec<Document>> = Vec::new();
     let mut left = 0;
     for document in documents {
-        let sizes: Vec<_> = document.pages.iter().map(|page| {
-            let speaker = page.speaker.as_ref().map_or(0, |name| name.chars().count());
-            page.text.chars().count() + (DECISION_CHARS + speaker) * sentences(&page.text).len()
-        }).collect();
+        let sizes: Vec<_> = document.pages.iter().map(Page::size).collect();
         let mut needed = Some(sizes.iter().sum()).filter(|size| *size <= REQUEST_CHARS).unwrap_or(0);
         let mut started = false;
         for (page, size) in document.pages.iter().zip(sizes) {
@@ -501,7 +506,9 @@ fn private_ranges(output: &str, documents: &[Document], index: &[Sentence]) -> O
     for document in decided {
         let known = shared.get_mut(document.document.checked_sub(1)?)?;
         let own = index.iter().any(|sentence| sentence.document == document.document);
-        if known.replace(document.shared).is_some() || (!document.shared && own && document.sentences.is_empty()) {
+        // One with something private is not shared, whatever it says.
+        let open = document.shared && document.sentences.iter().all(|sentence| sentence.private.is_empty());
+        if known.replace(open).is_some() || (!document.shared && own && document.sentences.is_empty()) {
             return None;
         }
         for Decision { id, private } in document.sentences {
@@ -509,7 +516,7 @@ fn private_ranges(output: &str, documents: &[Document], index: &[Sentence]) -> O
             let sentence = index.get(at).filter(|sentence| sentence.document == document.document)?;
             missing[at] = false;
             if private.contains(char::is_alphanumeric) {
-                // Words that are not in the sentence keep all of it back.
+                // Words that are not in one place of the sentence keep all of it back.
                 let Range { start, end } = sentence.range;
                 let words = locate(&sentence.text[start..end], &private).unwrap_or(0..end - start);
                 read.entry(sentence.page.clone()).or_default().private.push(start + words.start..start + words.end);
@@ -762,6 +769,9 @@ mod tests {
             // Words that the sentence does not have keep all of it back.
             (json!([open(2), private(3, "the plane licence"), open(4)]),
                 "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
+            // Neither do words that are there twice, or inside another one.
+            (json!([private(2, "the"), private(3, "boa"), open(4)]), " Smile!",
+                vec!["Ask for the late shift, but the early\none would do. Mention the boat licence."], 0),
             // Two decisions about one sentence add up.
             (json!([open(2), private(3, "boat"), private(3, "licence"), open(3), open(4)]),
                 "Ask for the late shift, but the early\none would do. Mention the  . Smile!", vec!["boat", "licence"], 0),
@@ -776,6 +786,10 @@ mod tests {
         }
         notes.state().read = HashMap::from([("now".into(), read(true, json!([])).unwrap().0)]);
         assert_eq!(split("notes", page).unwrap(), (page.to_owned(), vec![]));
+        // A shared document with something private is not shared.
+        let (private, undecided) = read(true, json!([private(3, "boat")])).unwrap();
+        notes.state().read = HashMap::from([("now".into(), private)]);
+        assert_eq!((split("notes", page).unwrap().0.as_str(), undecided), (" Mention the  licence.", 2));
         assert!(split("notes", "Another page").is_none() && split("cv", page).is_none());
         // Own notes without decisions, a sentence of another document or one that does not exist.
         for sentences in [json!([]), json!([open(1)]), json!([open(5)]), json!([open(0)]), json!([{"id": 2}])] {
