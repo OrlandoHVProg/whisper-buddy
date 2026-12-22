@@ -490,8 +490,8 @@ struct Room {
 /// out, whatever the order. The model reads far more than this, but a free key has 250,000
 /// tokens a minute: this leaves room for four questions.
 const REQUEST: Room = Room { pages: 150, chars: 200_000 };
-/// What is read before a question to find what is only for the candidate. A document that
-/// does not fit here is not preparation notes.
+/// What is read before a question to find what is only for the candidate. The answers know
+/// which documents did not fit.
 const NOTES: Room = Room { pages: 60, chars: 60_000 };
 /// About as many words as the local model reads at once.
 const PIECE_BYTES: usize = 500;
@@ -533,7 +533,8 @@ pub(super) fn complete(
 ) -> Result<Vec<Source>> {
     let pages = authorized_pages(tx, meeting, cloud)?;
     let sizes: Vec<_> = pages.iter().map(|page| page.text.chars().count()).collect();
-    let room = if query.is_empty() { NOTES } else { REQUEST };
+    // With a question, half of the request is for the long documents.
+    let (room, share) = if query.is_empty() { (NOTES, 1) } else { (REQUEST, 2) };
     if fits(&pages, &room) {
         return Ok(pages);
     }
@@ -560,10 +561,9 @@ pub(super) fn complete(
             _ => documents.push(vec![i]),
         }
     }
-    // Leave half of the request for the long documents.
     documents.sort_by_key(|group| group.iter().map(|&i| sizes[i]).sum::<usize>());
     for group in &documents {
-        keep(group, 2);
+        keep(group, share);
     }
     if !query.is_empty() {
         let words = ranked(tx, meeting, query, cloud)?.iter().filter_map(|id| position(id)).collect();

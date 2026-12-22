@@ -883,3 +883,17 @@ fn a_long_document_goes_whole_with_a_question_but_is_not_read_as_notes() {
     let pages = |question| memory::pdf_search::complete(&tx, &m, question, true, Vec::new()).unwrap().len();
     assert_eq!((pages("Who prunes the orchard?"), pages("")), (91, 1));
 }
+
+#[test]
+fn notes_can_use_all_the_room_that_is_read_beforehand() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let page = "Seedlings are watered before nine. ".repeat(60);
+    attach(&mut db, &m, "handbook.pdf", &vec![page.as_str(); 90], true);
+    for name in ["cv.pdf", "answers.pdf", "questions.pdf"] {
+        attach(&mut db, &m, name, &[page.as_str(); 9], true);
+    }
+    let tx = db.transaction().unwrap();
+    let read = memory::pdf_search::complete(&tx, &m, "", true, Vec::new()).unwrap();
+    assert_eq!(read.len(), 27);
+}

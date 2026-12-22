@@ -318,7 +318,15 @@ fn interview_pages_follow_the_reasoning_scale_and_keep_their_numbers() {
 
     // Without private passages to tell apart, a standard answer needs less reasoning.
     let notes = private_notes::PrivateNotes::default();
-    for (length, level, budget) in [(ResponseLength::Standard, "LOW", 2048), (ResponseLength::Detailed, "HIGH", 4608)] {
+    for (document, length, level, budget) in [
+        ("none", ResponseLength::Standard, "MEDIUM", 4096),
+        // One of the two documents that are sent was not read beforehand.
+        ("cv", ResponseLength::Standard, "MEDIUM", 4096),
+        ("job", ResponseLength::Standard, "LOW", 2048), ("job", ResponseLength::Detailed, "HIGH", 4608),
+    ] {
+        if let Some(page) = sources.iter().find(|source| source.id == document) {
+            notes.mark(page.document_id.as_deref().unwrap(), &page.text, &[]);
+        }
         let mut ask = policy_test_ask(Provider::GeminiFlash, false);
         ask.response_length = length;
         let prompt = interview_pdf_prompt(&ask, question, &record, &sources[..3], Some(&notes)).unwrap();
@@ -3026,8 +3034,8 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     let text = "Ask for a March start. I am free now. Bring the licence.";
     let sources = [transcript("turn", "When could you start?", 0), interview_page("page", "notes.pdf", 1, text)];
     let notes = private_notes::PrivateNotes::default();
-    notes.mark(text, &["I am free now."]);
-    notes.mark("Sound calm. I would accept a shorter contract.", &["I would accept a shorter contract."]);
+    notes.mark("internal-page", text, &["I am free now."]);
+    notes.mark("", "Sound calm. I would accept a shorter contract.", &["I would accept a shorter contract."]);
     let ask = policy_test_ask(Provider::GeminiFlash, false);
     let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, Some(&notes)).unwrap();
     assert_eq!(p.evidence["sources"][1]["text"], "Ask for a March start.  Bring the licence.");
@@ -3036,9 +3044,22 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
         {"cite": 2, "text": "I am free now."}, {"text": "I would accept a shorter contract."},
     ]));
     assert!(p.instructions.contains("apart in kept_back"));
-    let unread = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, None).unwrap();
-    assert!(unread.evidence.get("kept_back").is_none() && !unread.instructions.contains("kept_back"));
-    assert_eq!(unread.evidence["sources"][1]["text"], text);
+    assert!(p.notes_sorted() && !p.instructions.contains("not_sorted"));
+    // A page that was not read beforehand does not undo the rest, even if another document has the same text.
+    let mut note = transcript("note", "Ask about the parking.", 0);
+    note.kind = SourceKind::Obsidian;
+    let mixed = [sources[0].clone(), sources[1].clone(), interview_page("copy", "copy.pdf", 1, text), note];
+    let p = interview_pdf_prompt(&ask, "When could you start?", &record, &mixed, Some(&notes)).unwrap();
+    assert_eq!(p.evidence["sources"][1]["text"], "Ask for a March start.  Bring the licence.");
+    assert_eq!(p.evidence["sources"][2]["text"], text);
+    assert_eq!(p.evidence["not_sorted"], json!([3, 4]));
+    assert!(!p.notes_sorted() && p.instructions.contains("listed in not_sorted"));
+    for unread in [None, Some(&private_notes::PrivateNotes::default())] {
+        let unread = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, unread).unwrap();
+        assert!(unread.evidence.get("kept_back").is_none() && !unread.instructions.contains("kept_back"));
+        assert!(unread.evidence.get("not_sorted").is_none() && !unread.notes_sorted());
+        assert_eq!(unread.evidence["sources"][1]["text"], text);
+    }
 }
 
 #[test]

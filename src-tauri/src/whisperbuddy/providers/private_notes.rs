@@ -24,7 +24,7 @@ const INSTRUCTIONS: &str = include_str!("private_notes.txt");
 #[derive(Default)]
 pub(super) struct PrivateNotes(Mutex<State>);
 
-/// The private passages of each page that was read, by the hash of its text.
+/// The private passages of each page that was read, by the hash of its document and its text.
 type Passages = HashMap<[u8; 32], Vec<Range<usize>>>;
 
 #[derive(Default)]
@@ -36,7 +36,28 @@ struct State {
 /// The pages and the brief of one interview, grouped by document.
 pub(super) struct Notes {
     pages: Vec<Source>,
-    documents: Vec<(String, Vec<String>)>,
+    documents: Vec<Document>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Document {
+    /// The brief has none.
+    id: String,
+    name: String,
+    pages: Vec<String>,
+}
+
+impl Document {
+    fn hashes(&self) -> impl Iterator<Item = [u8; 32]> + '_ {
+        self.pages.iter().map(|page| hash(&self.id, page))
+    }
+}
+
+/// What was taken out of the evidence of an answer.
+pub(super) struct KeptBack {
+    pub(super) passages: Vec<Value>,
+    /// The sources that were not read beforehand, by their cite.
+    pub(super) not_sorted: Vec<Value>,
 }
 
 impl Notes {
@@ -46,26 +67,26 @@ impl Notes {
     }
 
     fn new(pages: Vec<Source>, brief: Option<&str>) -> Self {
-        let mut documents: Vec<(String, Vec<String>)> = Vec::new();
-        let mut last = None;
+        let mut documents: Vec<Document> = Vec::new();
         for page in &pages {
-            if last != Some(&page.document_id) {
-                documents.push((page.document_name.clone().unwrap_or_default(), Vec::new()));
-                last = Some(&page.document_id);
-            }
-            if let Some((_, texts)) = documents.last_mut() {
-                texts.push(page.text.clone());
+            let id = page.document_id.clone().unwrap_or_default();
+            match documents.last_mut() {
+                Some(document) if document.id == id => document.pages.push(page.text.clone()),
+                _ => documents.push(Document { id, name: page.document_name.clone().unwrap_or_default(), pages: vec![page.text.clone()] }),
             }
         }
         if let Some(brief) = brief.filter(|text| !pages.is_empty() && !text.trim().is_empty()) {
-            documents.push(("Candidate's brief".into(), vec![brief.chars().take(BRIEF_CHARS).collect()]));
+            documents.push(Document {
+                id: String::new(), name: "Candidate's brief".into(), pages: vec![brief.chars().take(BRIEF_CHARS).collect()],
+            });
         }
         Self { pages, documents }
     }
 }
 
-fn hash(text: &str) -> [u8; 32] {
-    Sha256::digest(text.as_bytes()).into()
+/// The same page can mean something else in another document.
+fn hash(document: &str, text: &str) -> [u8; 32] {
+    Sha256::new().chain_update(document).chain_update([0]).chain_update(text).finalize().into()
 }
 
 impl PrivateNotes {
@@ -73,61 +94,70 @@ impl PrivateNotes {
         self.0.lock().unwrap_or_else(|error| error.into_inner())
     }
 
-    pub(super) fn covers(&self, notes: &Notes) -> bool {
-        let state = self.state();
-        notes.documents.iter().flat_map(|(_, texts)| texts).all(|text| state.read.contains_key(&hash(text)))
-    }
-
-    fn unread(&self, notes: &Notes) -> Vec<(String, Vec<String>)> {
+    fn unread(&self, notes: &Notes) -> Vec<Document> {
         let state = self.state();
         if state.failed.is_some_and(|at| at.elapsed() < RETRY_AFTER) {
             return Vec::new();
         }
         notes.documents.iter()
-            .filter(|(_, texts)| texts.iter().any(|text| !state.read.contains_key(&hash(text))))
+            .filter(|document| document.hashes().any(|page| !state.read.contains_key(&page)))
             .cloned().collect()
     }
 
-    /// The text without its private passages, and those passages.
-    fn split(&self, text: &str) -> (String, Vec<String>) {
+    /// The text without its private passages, and those passages. `None` if it was not read.
+    fn split(&self, document: &str, text: &str) -> Option<(String, Vec<String>)> {
         let mut open = String::with_capacity(text.len());
         let mut kept = Vec::new();
         let mut start = 0;
-        for range in self.state().read.get(&hash(text)).into_iter().flatten() {
+        for range in self.state().read.get(&hash(document, text))? {
             open.push_str(&text[start..range.start]);
             kept.push(text[range.clone()].trim().to_owned());
             start = range.end;
         }
         open.push_str(&text[start..]);
-        (open, kept)
+        Some((open, kept))
     }
 
-    /// Take the private passages out of the numbered pages and the brief.
-    pub(super) fn keep_back(&self, sources: &[Source], references: &mut [Value], brief: &mut Option<String>) -> Vec<Value> {
-        let mut kept_back = Vec::new();
+    /// Take the private passages out of the numbered pages and the brief. `None` if none was read.
+    pub(super) fn keep_back(&self, sources: &[Source], references: &mut [Value], brief: &mut Option<String>) -> Option<KeptBack> {
+        let mut kept_back = KeptBack { passages: Vec::new(), not_sorted: Vec::new() };
+        let mut read = false;
         // A passage keeps the number of its page, so it is cited like the rest. The brief has none.
-        let mut keep = |text: &str, cite: Option<Value>| {
-            let (open, private) = self.split(text);
-            kept_back.extend(private.into_iter().map(|text| match &cite {
-                Some(cite) => json!({"cite": cite, "text": text}),
-                None => json!({"text": text}),
-            }));
-            open
-        };
-        for (source, reference) in sources.iter().zip(references).filter(|(source, _)| source.kind == SourceKind::Pdf) {
-            reference["text"] = json!(keep(&source.text, Some(reference["cite"].clone())));
+        for (source, reference) in sources.iter().zip(references) {
+            let sorted = match source.kind {
+                SourceKind::Pdf => self.split(source.document_id.as_deref().unwrap_or_default(), &source.text),
+                // Notes from other places are not read beforehand.
+                SourceKind::Obsidian => None,
+                _ => continue,
+            };
+            let cite = reference["cite"].clone();
+            let Some((open, private)) = sorted else {
+                kept_back.not_sorted.push(cite);
+                continue;
+            };
+            read = true;
+            reference["text"] = json!(open);
+            kept_back.passages.extend(private.into_iter().map(|text| json!({"cite": cite, "text": text})));
         }
-        *brief = brief.take().map(|text| keep(&text, None));
-        kept_back
+        if let Some(text) = brief.as_mut().filter(|text| !text.trim().is_empty()) {
+            if let Some((open, private)) = self.split("", text) {
+                read = true;
+                *text = open;
+                kept_back.passages.extend(private.into_iter().map(|text| json!({"text": text})));
+            } else {
+                kept_back.not_sorted.push(json!("brief"));
+            }
+        }
+        read.then_some(kept_back)
     }
 
     #[cfg(test)]
-    pub(super) fn mark(&self, text: &str, private: &[&str]) {
+    pub(super) fn mark(&self, document: &str, text: &str, private: &[&str]) {
         let ranges = private.iter().map(|part| {
             let start = text.find(part).unwrap();
             start..start + part.len()
         }).collect();
-        self.state().read.insert(hash(text), ranges);
+        self.state().read.insert(hash(document, text), ranges);
     }
 }
 
@@ -177,6 +207,10 @@ fn passages(text: &str, by_line: bool) -> Vec<Range<usize>> {
             end(offset);
         }
     }
+    // A number at the end is not the start of an item.
+    if !text[start..].trim().is_empty() {
+        found.push(start..text.len());
+    }
     found
 }
 
@@ -210,7 +244,7 @@ enum Hear {
     None,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 struct Decision {
     id: usize,
     hear: Hear,
@@ -225,26 +259,27 @@ struct Decided {
     sentences: Vec<Decision>,
 }
 
-/// A numbered sentence: its document, the text of its page and its position there.
+/// A numbered sentence: its document, its page with the text, and its position there.
 struct Sentence<'a> {
     document: usize,
+    page: [u8; 32],
     text: &'a str,
     range: Range<usize>,
 }
 
 /// The request text, and each numbered sentence.
-fn numbered(documents: &[(String, Vec<String>)]) -> (Value, Vec<Sentence<'_>>) {
+fn numbered(documents: &[Document]) -> (Value, Vec<Sentence<'_>>) {
     let mut index = Vec::new();
-    let documents: Vec<_> = documents.iter().enumerate().map(|(i, (name, texts))| {
+    let documents: Vec<_> = documents.iter().enumerate().map(|(i, document)| {
         let mut listed = Vec::new();
-        for text in texts {
+        for (text, page) in document.pages.iter().zip(document.hashes()) {
             for range in sentences(text) {
                 let words = text[range.clone()].split_whitespace().collect::<Vec<_>>().join(" ");
-                index.push(Sentence { document: i + 1, text, range });
+                index.push(Sentence { document: i + 1, page, text, range });
                 listed.push(format!("{}. {words}", index.len()));
             }
         }
-        json!({"document": i + 1, "name": name.rsplit(['/', '\\']).next(), "sentences": listed})
+        json!({"document": i + 1, "name": document.name.rsplit(['/', '\\']).next(), "sentences": listed})
     }).collect();
     (json!({"documents": documents}), index)
 }
@@ -267,13 +302,16 @@ fn private_ranges(output: &str, documents: usize, index: &[Sentence]) -> Option<
             if index.get(at)?.document != document.document {
                 return None;
             }
-            // Two decisions about one sentence: the careful one counts.
-            let last = decisions[at].take();
-            decisions[at] = last.filter(|last| last.hear == Hear::None || decision.hear == Hear::All).or(Some(decision));
+            // Two decisions about one sentence: only what both let hear.
+            decisions[at] = Some(match decisions[at].take() {
+                Some(last) if last == decision || decision.hear == Hear::All => last,
+                Some(last) if last.hear != Hear::All => Decision { hear: Hear::None, ..decision },
+                _ => decision,
+            });
         }
     }
     let shared: Vec<bool> = shared.into_iter().collect::<Option<_>>()?;
-    let mut private: Passages = index.iter().map(|sentence| (hash(sentence.text), Vec::new())).collect();
+    let mut private: Passages = index.iter().map(|sentence| (sentence.page, Vec::new())).collect();
     let mut undecided = 0;
     for (sentence, decision) in index.iter().zip(decisions) {
         let Range { start, end } = sentence.range;
@@ -292,7 +330,7 @@ fn private_ranges(output: &str, documents: usize, index: &[Sentence]) -> Option<
                 [all, nothing]
             }
         };
-        private.entry(hash(sentence.text)).or_default()
+        private.entry(sentence.page).or_default()
             .extend(kept.into_iter().filter(|range| sentence.text[range.clone()].contains(char::is_alphanumeric)));
     }
     for ranges in private.values_mut() {
@@ -341,6 +379,10 @@ pub(super) fn read_in_background(app: &AppHandle, meeting_id: &str) {
 
 async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
     let state = app.state::<Requests>();
+    // Most questions find everything read. They do not hold the other requests to check it.
+    if state.private_notes.unread(&Notes::load(app, &memory::meeting_for(app, meeting_id)?)?).is_empty() {
+        return Ok(());
+    }
     // Registered like a question, so a change of provider or a deletion also cancels it.
     let request_id = format!("private-notes-{meeting_id}");
     let (model, notes, documents, mut cancelled) = {
@@ -436,19 +478,14 @@ fn retry_delay(failure: &TextFailure, attempts: usize) -> Option<Duration> {
     Some(delay.max(failure.retry_after.unwrap_or_default())).filter(|delay| *delay <= WAIT)
 }
 
-/// Notes from other places are not read beforehand.
-pub(super) fn only_from(sources: &[Source]) -> bool {
-    sources.iter().all(|source| match source.kind {
-        SourceKind::Obsidian => false,
-        SourceKind::Pdf => source.meeting_id.is_none(),
-        _ => true,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::whisperbuddy::providers::tests::interview_page;
+
+    fn document(id: &str, name: &str, pages: &[&str]) -> Document {
+        Document { id: id.into(), name: name.into(), pages: pages.iter().map(|&page| page.to_owned()).collect() }
+    }
 
     fn pieces(text: &str) -> Vec<&str> {
         sentences(text).into_iter().map(|range| text[range].trim()).collect()
@@ -465,6 +502,8 @@ mod tests {
         let joined: String = sentences(page).into_iter().map(|range| &page[range]).collect();
         assert_eq!(joined, page);
         assert!(sentences("").is_empty() && sentences(" \n ").is_empty());
+        // A number that ends a page is not the start of an item.
+        assert_eq!(pieces("My lowest fee\n42."), ["My lowest fee", "42."]);
     }
 
     #[test]
@@ -479,7 +518,7 @@ mod tests {
     #[test]
     fn keeps_back_what_is_not_decided_as_heard() {
         let page = "Ask for the late shift, but the early\none would do. Mention the boat licence. Smile!";
-        let documents = [("/files/cv.pdf".to_owned(), vec!["Porter.".to_owned()]), ("/private/notes.pdf".to_owned(), vec![page.to_owned()])];
+        let documents = [document("cv", "/files/cv.pdf", &["Porter."]), document("notes", "/private/notes.pdf", &[page])];
         let (request, index) = numbered(&documents);
         assert_eq!(request["documents"][1], json!({"document": 2, "name": "notes.pdf", "sentences": [
             "2. Ask for the late shift, but the early one would do.", "3. Mention the boat licence.", "4. Smile!"]}));
@@ -497,18 +536,25 @@ mod tests {
             (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift, but the early one would do"}, all(3), all(4)]), page, vec![], 0),
             (json!([all(2), {"id": 3, "hear": "none"}, all(3), all(4)]),
                 "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
+            (json!([all(2), all(3), {"id": 3, "hear": "none"}, all(4)]),
+                "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
+            // Two quotes that differ do not add up.
+            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift"}, {"id": 2, "hear": "part", "say": "the early one would do"}, all(3), all(4)]),
+                " Mention the boat licence. Smile!", vec!["Ask for the late shift, but the early\none would do."], 0),
+            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift"}, all(2), {"id": 2, "hear": "part", "say": "Ask for the late shift"}, all(3), all(4)]),
+                "Ask for the late shift Mention the boat licence. Smile!", vec![", but the early\none would do."], 0),
             // A sentence that the model skipped is not taken as one that can be heard.
             (json!([all(2), all(4)]), "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 1),
             (json!([all(2), all(3), all(4)]), page, vec![], 0),
         ] {
             let (private, undecided) = read(false, sentences).unwrap();
             notes.state().read = private;
-            assert_eq!(notes.split(page), (open.to_owned(), kept.into_iter().map(str::to_owned).collect()));
-            assert_eq!((undecided, notes.split("Porter.").1.len()), (left, 0));
+            assert_eq!(notes.split("notes", page).unwrap(), (open.to_owned(), kept.into_iter().map(str::to_owned).collect()));
+            assert_eq!((undecided, notes.split("cv", "Porter.").unwrap().1.len()), (left, 0));
         }
         notes.state().read = read(true, json!([])).unwrap().0;
-        assert_eq!(notes.split(page), (page.to_owned(), vec![]));
-        assert_eq!(notes.split("Another page").1.len(), 0);
+        assert_eq!(notes.split("notes", page).unwrap(), (page.to_owned(), vec![]));
+        assert!(notes.split("notes", "Another page").is_none() && notes.split("cv", page).is_none());
         // Own notes without decisions, a sentence of another document or one that does not exist.
         for sentences in [json!([]), json!([all(1)]), json!([all(5)]), json!([all(0)]), json!([{"id": 2, "hear": "maybe"}])] {
             assert!(read(false, sentences.clone()).is_none(), "{sentences}");
@@ -552,16 +598,16 @@ mod tests {
             interview_page("notes", "notes.pdf", 1, "Smile."),
         ], Some("Sound calm."));
         let reader = PrivateNotes::default();
-        assert!(!reader.covers(&notes));
         assert_eq!(reader.unread(&notes).len(), 3);
-        for text in ["Porter.", "Gardener.", "Sound calm."] {
-            reader.mark(text, &[]);
+        for (id, text) in [("internal-cv", "Porter."), ("internal-cv", "Gardener."), ("", "Sound calm."), ("internal-cv", "Smile.")] {
+            reader.mark(id, text, &[]);
         }
-        assert_eq!(reader.unread(&notes), [("notes.pdf".to_owned(), vec!["Smile.".to_owned()])]);
+        assert_eq!(reader.unread(&notes), [document("internal-notes", "notes.pdf", &["Smile."])]);
         reader.state().failed = Some(Instant::now());
-        assert!(reader.unread(&notes).is_empty() && !reader.covers(&notes));
-        reader.mark("Smile.", &["Smile."]);
-        assert!(reader.covers(&notes));
+        assert!(reader.unread(&notes).is_empty());
+        reader.state().failed = None;
+        reader.mark("internal-notes", "Smile.", &["Smile."]);
+        assert!(reader.unread(&notes).is_empty());
         assert!(Notes::new(Vec::new(), Some("Sound calm.")).documents.is_empty());
     }
 }
