@@ -2976,7 +2976,7 @@ fn interview_pages_do_not_limit_questions_about_the_trade() {
         let p = interview_pdf_prompt(&ask, "How would you explain a jar test?", &record, &sources, None).unwrap();
         let general = p.instructions.find("answer it fully from your own knowledge").unwrap();
         let personal = p.instructions.find("only the excerpts count").unwrap();
-        assert!(general < personal && personal < p.instructions.find("Claim personal actions").unwrap());
+        assert!(general < personal && personal < p.instructions.find("In any answer, claim").unwrap());
         assert!(p.instructions.contains("about the candidate, the job or a project"));
     }
 }
