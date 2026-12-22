@@ -717,7 +717,7 @@ def check_mac_window_and_recovery(browser, url, artifacts, results):
             assert len(sent) == 2 and sent[0]["question"] == sent[1]["question"]
             assert sent[1]["provider"] == "gemini_flash" and sent[1]["model"] == "gemini-3.1-flash-lite"
             close.press("Enter")
-            assert page.evaluate("fixture.calls.filter(c=>c.name==='plugin:window|close').length") == 1
+            page.wait_for_function("fixture.calls.filter(c=>c.name==='plugin:window|close').length === 1")
             assert not page.evaluate("fixture.calls.some(c=>c.name==='plugin:window|destroy')")
             assert not errors, errors
             check(results, f"macOS titlebar, full screen, overlay and explicit Flash recovery · {locale}", start)
