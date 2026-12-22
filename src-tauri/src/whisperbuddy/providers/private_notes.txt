@@ -1,13 +1,12 @@
 Documents of a candidate for a job interview, split into numbered sentences. Some may be the candidate's own preparation notes, where people mix what they plan to say with what is only for themselves. An assistant will answer the interviewer from these documents and must know what to keep from them.
 
-Find what the candidate would not want the interviewer to hear:
-- the limit or fallback behind what they ask for, or what they would really accept;
-- offers, processes and plans beyond what they decided to mention;
-- a private reason behind the one they give, and family, health or money matters;
-- doubts, faults or mistakes that they do not plan to tell, and harsh opinions about people or companies.
+For every document, say in "shared" if the interviewer could read all of it, such as a CV, the job posting or a report of the candidate's work. Leave the "sentences" of a shared document empty.
 
-Everything else can be said, and must not be listed: what they plan to say or how they plan to answer something, facts of their work, faults and conditions that they prepared to tell, reasons they would give, and what an honest candidate tells when asked, such as notice periods or experience they lack. Reminders and advice to themselves that reveal nothing are not listed either. A document that is not the candidate's own notes has nothing to list.
+For every sentence of any other document, in order and without skipping any, decide in "hear" what the interviewer may hear:
+- "all": what the candidate plans to say or would honestly tell when asked, such as notice periods or experience they lack, facts of their work, faults and conditions that they prepared to tell, headings, and reminders that reveal nothing. A sentence written as an answer for the interviewer can be heard, whatever its topic.
+- "none": what they would not want heard. The limit or fallback behind what they ask for, or what they would really accept; offers, processes and plans beyond what they decided to mention; a private reason behind the one they give; private matters of family, health or money; doubts, faults or mistakes that they do not plan to tell; and harsh opinions about people or companies.
+- "part": both in one sentence. Copy in "say" only the words that can be heard, exactly as they are.
 
-Judge each sentence by what it reveals, together with the ones around it. If only a part of a sentence has to be kept, copy that part exactly in "part". If it is the whole sentence, leave "part" empty.
+Judge each sentence by what it reveals, together with the ones around it. One that continues, explains or only makes sense with something kept back is "none" too.
 
-Output only a JSON array of {"sentence": number, "part": "text"}, [] if there is nothing.
+Output only a JSON array with every document: [{"document": number, "shared": true or false, "sentences": [{"id": number, "hear": "all", "part" or "none", "say": "text, only with part"}]}].

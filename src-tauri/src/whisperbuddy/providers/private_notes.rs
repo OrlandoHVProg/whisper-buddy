@@ -24,9 +24,12 @@ const INSTRUCTIONS: &str = include_str!("private_notes.txt");
 #[derive(Default)]
 pub(super) struct PrivateNotes(Mutex<State>);
 
+/// The private passages of each page that was read, by the hash of its text.
+type Passages = HashMap<[u8; 32], Vec<Range<usize>>>;
+
 #[derive(Default)]
 struct State {
-    read: HashMap<[u8; 32], Vec<Range<usize>>>,
+    read: Passages,
     failed: Option<Instant>,
 }
 
@@ -37,8 +40,7 @@ pub(super) struct Notes {
 }
 
 impl Notes {
-    /// The authorized documents that an answer receives whole. A document that is too long
-    /// for that is not preparation notes.
+    /// The authorized documents that are short enough to be preparation notes.
     pub(super) fn load(app: &AppHandle, record: &memory::Meeting) -> Result<Self, String> {
         Ok(Self::new(memory::interview_pages(app, record, "", true, Vec::new())?, record.brief.as_deref()))
     }
@@ -130,7 +132,18 @@ impl PrivateNotes {
 }
 
 /// Sentences, list items and headings of a page, in order. Each one ends where the next starts.
+/// A page with hardly any punctuation is a list of lines.
 fn sentences(text: &str) -> Vec<Range<usize>> {
+    let found = passages(text, false);
+    let marked = found.iter().filter(|range| closes(text[(*range).clone()].trim_end())).count();
+    if marked * 3 < text.lines().filter(|line| !line.trim().is_empty()).count() { passages(text, true) } else { found }
+}
+
+fn closes(text: &str) -> bool {
+    text.trim_end_matches(['"', '»', '”', ')']).ends_with(['.', '!', '?', '…', ';'])
+}
+
+fn passages(text: &str, by_line: bool) -> Vec<Range<usize>> {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let width = lines.iter().map(|line| line.trim_end().chars().count()).max().unwrap_or(0);
     let mut found: Vec<Range<usize>> = Vec::new();
@@ -160,7 +173,7 @@ fn sentences(text: &str) -> Vec<Range<usize>> {
         offset += line.len();
         // A line that stops short, or that a blank line or a new item follows, ends a passage.
         let short = line.trim_end().chars().count() * 5 < width * 3;
-        if short || lines.get(i + 1).is_none_or(|next| next.trim().is_empty() || starts_item(next)) {
+        if by_line || short || lines.get(i + 1).is_none_or(|next| next.trim().is_empty() || starts_item(next)) {
             end(offset);
         }
     }
@@ -188,41 +201,99 @@ fn locate(text: &str, part: &str) -> Option<Range<usize>> {
     Some(found[0].0..last + c.len_utf8())
 }
 
-#[derive(Deserialize)]
-struct Mark {
-    sentence: usize,
-    #[serde(default)]
-    part: String,
+/// What the interviewer may hear of a sentence.
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Hear {
+    All,
+    Part,
+    None,
 }
 
-/// The request text, and the position of each numbered sentence in its page.
-fn numbered(documents: &[(String, Vec<String>)]) -> (Value, Vec<(&str, Range<usize>)>) {
+#[derive(Deserialize)]
+struct Decision {
+    id: usize,
+    hear: Hear,
+    #[serde(default)]
+    say: String,
+}
+
+#[derive(Deserialize)]
+struct Decided {
+    document: usize,
+    shared: bool,
+    sentences: Vec<Decision>,
+}
+
+/// A numbered sentence: its document, the text of its page and its position there.
+struct Sentence<'a> {
+    document: usize,
+    text: &'a str,
+    range: Range<usize>,
+}
+
+/// The request text, and each numbered sentence.
+fn numbered(documents: &[(String, Vec<String>)]) -> (Value, Vec<Sentence<'_>>) {
     let mut index = Vec::new();
-    let documents: Vec<_> = documents.iter().map(|(name, texts)| {
+    let documents: Vec<_> = documents.iter().enumerate().map(|(i, (name, texts))| {
         let mut listed = Vec::new();
         for text in texts {
             for range in sentences(text) {
                 let words = text[range.clone()].split_whitespace().collect::<Vec<_>>().join(" ");
-                index.push((text.as_str(), range));
+                index.push(Sentence { document: i + 1, text, range });
                 listed.push(format!("{}. {words}", index.len()));
             }
         }
-        json!({"document": name.rsplit(['/', '\\']).next(), "sentences": listed})
+        json!({"document": i + 1, "name": name.rsplit(['/', '\\']).next(), "sentences": listed})
     }).collect();
     (json!({"documents": documents}), index)
 }
 
-/// `None` if the output does not refer to these sentences.
-fn private_ranges(output: &str, index: &[(&str, Range<usize>)]) -> Option<HashMap<[u8; 32], Vec<Range<usize>>>> {
-    let marks: Vec<Mark> = serde_json::from_str(output.trim()).ok()?;
-    let mut private: HashMap<[u8; 32], Vec<Range<usize>>> =
-        index.iter().map(|(text, _)| (hash(text), Vec::new())).collect();
-    for mark in marks {
-        let (text, range) = index.get(mark.sentence.checked_sub(1)?)?;
-        // A quote that is not literal keeps the whole sentence back.
-        let part = locate(&text[range.clone()], &mark.part)
-            .map_or(range.clone(), |part| range.start + part.start..range.start + part.end);
-        private.entry(hash(text)).or_default().push(part);
+/// The private passages of each page, and how many sentences were left undecided. Those stay
+/// private, because nothing says that they can be heard. `None` if the output does not decide
+/// about these documents.
+fn private_ranges(output: &str, documents: usize, index: &[Sentence]) -> Option<(Passages, usize)> {
+    let decided: Vec<Decided> = serde_json::from_str(output.trim()).ok()?;
+    let mut shared = vec![None; documents];
+    let mut decisions: Vec<Option<Decision>> = index.iter().map(|_| None).collect();
+    for document in decided {
+        let known = shared.get_mut(document.document.checked_sub(1)?)?;
+        let own = index.iter().any(|sentence| sentence.document == document.document);
+        if known.replace(document.shared).is_some() || (!document.shared && own && document.sentences.is_empty()) {
+            return None;
+        }
+        for decision in document.sentences {
+            let at = decision.id.checked_sub(1)?;
+            if index.get(at)?.document != document.document {
+                return None;
+            }
+            // Two decisions about one sentence: the careful one counts.
+            let last = decisions[at].take();
+            decisions[at] = last.filter(|last| last.hear == Hear::None || decision.hear == Hear::All).or(Some(decision));
+        }
+    }
+    let shared: Vec<bool> = shared.into_iter().collect::<Option<_>>()?;
+    let mut private: Passages = index.iter().map(|sentence| (hash(sentence.text), Vec::new())).collect();
+    let mut undecided = 0;
+    for (sentence, decision) in index.iter().zip(decisions) {
+        let Range { start, end } = sentence.range;
+        let (nothing, all) = (end..end, start..end);
+        let kept = match &decision {
+            Some(Decision { hear: Hear::All, .. }) => [nothing.clone(), nothing],
+            // A quote that is not literal keeps the whole sentence back.
+            Some(Decision { hear: Hear::Part, say, .. }) => match locate(&sentence.text[start..end], say) {
+                Some(open) => [start..start + open.start, start + open.end..end],
+                None => [all, nothing],
+            },
+            Some(_) => [all, nothing],
+            None if shared[sentence.document - 1] => [nothing.clone(), nothing],
+            None => {
+                undecided += 1;
+                [all, nothing]
+            }
+        };
+        private.entry(hash(sentence.text)).or_default()
+            .extend(kept.into_iter().filter(|range| sentence.text[range.clone()].contains(char::is_alphanumeric)));
     }
     for ranges in private.values_mut() {
         ranges.sort_by_key(|range| (range.start, range.end));
@@ -234,15 +305,18 @@ fn private_ranges(output: &str, index: &[(&str, Range<usize>)]) -> Option<HashMa
             joined
         });
     }
-    Some(private)
+    Some((private, undecided))
 }
 
 fn body(model: &str, documents: &Value) -> Value {
     let mut config = json!({
-        "maxOutputTokens": 8192, "responseMimeType": "application/json",
+        "maxOutputTokens": 32768, "responseMimeType": "application/json",
         "responseJsonSchema": {"type": "array", "items": {
-            "type": "object", "required": ["sentence", "part"],
-            "properties": {"sentence": {"type": "integer"}, "part": {"type": "string"}},
+            "type": "object", "required": ["document", "shared", "sentences"],
+            "properties": {"document": {"type": "integer"}, "shared": {"type": "boolean"}, "sentences": {"type": "array", "items": {
+                "type": "object", "required": ["id", "hear"],
+                "properties": {"id": {"type": "integer"}, "hear": {"type": "string", "enum": ["all", "part", "none"]}, "say": {"type": "string"}},
+            }}},
         }},
     });
     if flash_lite(model) || model == "gemini-3.8-flash" {
@@ -310,11 +384,11 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
     };
     state.active.lock().await.remove(&request_id);
     let Some(result) = result else { return Ok(()) };
-    let (outcome, status, usage, private) = match result {
-        Err(failure) => (failure.kind, failure.provider_status.or(failure.http_status), None, None),
-        Ok(generated) => match private_ranges(&generated.text, &index) {
-            Some(private) => ("read", None, generated.usage, Some(private)),
-            None => ("invalid", None, generated.usage, None),
+    let (outcome, status, usage, private, undecided) = match result {
+        Err(failure) => (failure.kind, failure.provider_status.or(failure.http_status), None, None, None),
+        Ok(generated) => match private_ranges(&generated.text, documents.len(), &index) {
+            Some((private, undecided)) => ("read", None, generated.usage, Some(private), Some(undecided)),
+            None => ("invalid", None, generated.usage, None, None),
         },
     };
     let passages = private.as_ref().map(|private| private.values().map(Vec::len).sum::<usize>());
@@ -326,7 +400,7 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
     audit_result(app, meeting_id, json!({
         "provider": Provider::GeminiFlash, "model": model, "purpose": "private_notes", "outcome": outcome,
         "httpStatus": status, "elapsedMs": start.elapsed().as_millis() as u64, "attemptStartedMs": attempts, "documents": documents.len(),
-        "sentences": index.len(), "privatePassages": passages, "usage": usage,
+        "sentences": index.len(), "privatePassages": passages, "undecided": undecided, "usage": usage,
     }))
 }
 
@@ -394,26 +468,55 @@ mod tests {
     }
 
     #[test]
-    fn keeps_back_the_marked_part_or_the_whole_sentence() {
-        let page = "Ask for the late shift, but the early\none would do. Mention the boat licence.";
-        let documents = [("/private/notes.pdf".to_owned(), vec![page.to_owned()])];
+    fn each_line_is_a_passage_when_notes_have_no_punctuation() {
+        let page = "ask for the late shift every week\nthe early shift would also be fine\nnever mention the broken window\nTwo days to hand over the keys";
+        assert_eq!(pieces(page), page.lines().collect::<Vec<_>>());
+        // Wrapped sentences stay whole, also when a name starts the next line.
+        let page = "I asked the manager of the shop to talk with\nMarta about the shifts, and we agreed on a new\ntable. It worked.";
+        assert_eq!(pieces(page).len(), 2);
+    }
+
+    #[test]
+    fn keeps_back_what_is_not_decided_as_heard() {
+        let page = "Ask for the late shift, but the early\none would do. Mention the boat licence. Smile!";
+        let documents = [("/files/cv.pdf".to_owned(), vec!["Porter.".to_owned()]), ("/private/notes.pdf".to_owned(), vec![page.to_owned()])];
         let (request, index) = numbered(&documents);
-        assert_eq!(request["documents"][0], json!({"document": "notes.pdf", "sentences": [
-            "1. Ask for the late shift, but the early one would do.", "2. Mention the boat licence."]}));
+        assert_eq!(request["documents"][1], json!({"document": 2, "name": "notes.pdf", "sentences": [
+            "2. Ask for the late shift, but the early one would do.", "3. Mention the boat licence.", "4. Smile!"]}));
         let notes = PrivateNotes::default();
-        for (output, open, kept) in [
-            (json!([{"sentence": 1, "part": "but the early one would do"}]),
-                "Ask for the late shift, . Mention the boat licence.", vec!["but the early\none would do"]),
-            (json!([{"sentence": 2, "part": "the plane licence"}]),
-                "Ask for the late shift, but the early\none would do.", vec!["Mention the boat licence."]),
-            (json!([]), page, vec![]),
+        let read = |shared: bool, sentences: Value| private_ranges(&json!([
+            {"document": 2, "shared": shared, "sentences": sentences}, {"document": 1, "shared": true, "sentences": []},
+        ]).to_string(), documents.len(), &index);
+        let all = |id: usize| json!({"id": id, "hear": "all"});
+        for (sentences, open, kept, left) in [
+            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift"}, all(3), all(4)]),
+                "Ask for the late shift Mention the boat licence. Smile!", vec![", but the early\none would do."], 0),
+            (json!([all(2), {"id": 3, "hear": "part", "say": "the plane licence"}, all(4)]),
+                "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
+            // The full stop that is left out of a quote is not a private passage.
+            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift, but the early one would do"}, all(3), all(4)]), page, vec![], 0),
+            (json!([all(2), {"id": 3, "hear": "none"}, all(3), all(4)]),
+                "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
+            // A sentence that the model skipped is not taken as one that can be heard.
+            (json!([all(2), all(4)]), "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 1),
+            (json!([all(2), all(3), all(4)]), page, vec![], 0),
         ] {
-            notes.state().read = private_ranges(&output.to_string(), &index).unwrap();
+            let (private, undecided) = read(false, sentences).unwrap();
+            notes.state().read = private;
             assert_eq!(notes.split(page), (open.to_owned(), kept.into_iter().map(str::to_owned).collect()));
+            assert_eq!((undecided, notes.split("Porter.").1.len()), (left, 0));
         }
+        notes.state().read = read(true, json!([])).unwrap().0;
+        assert_eq!(notes.split(page), (page.to_owned(), vec![]));
         assert_eq!(notes.split("Another page").1.len(), 0);
-        for output in ["[{\"sentence\": 3, \"part\": \"\"}]", "[{\"sentence\": 0, \"part\": \"\"}]", "None.", ""] {
-            assert!(private_ranges(output, &index).is_none(), "{output}");
+        // Own notes without decisions, a sentence of another document or one that does not exist.
+        for sentences in [json!([]), json!([all(1)]), json!([all(5)]), json!([all(0)]), json!([{"id": 2, "hear": "maybe"}])] {
+            assert!(read(false, sentences.clone()).is_none(), "{sentences}");
+        }
+        // A document that is missing, repeated or unknown.
+        let shared = |n: usize| json!({"document": n, "shared": true, "sentences": []});
+        for output in [json!([]), json!([shared(1)]), json!([shared(1), shared(2), shared(2)]), json!([shared(1), shared(3)]), json!("None.")] {
+            assert!(private_ranges(&output.to_string(), documents.len(), &index).is_none(), "{output}");
         }
     }
 
