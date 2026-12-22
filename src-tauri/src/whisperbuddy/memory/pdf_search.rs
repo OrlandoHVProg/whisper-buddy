@@ -4,7 +4,7 @@ use super::{
     context_query, db_error, fold, term_matches, ContextQuery, Meeting, Result, Source, SourceKind,
     TOPIC_WEIGHT,
 };
-use rusqlite::{params, Transaction};
+use rusqlite::{params, Connection, Transaction};
 
 const PAGE_LIMIT: usize = 3;
 const WINDOW: usize = 112;
@@ -483,19 +483,13 @@ fn introduction(tx: &Transaction<'_>, meeting: &Meeting, cloud: bool) -> Result<
 
 const REQUEST_PAGES: usize = 60;
 const REQUEST_CHARS: usize = 60_000;
+/// About as many words as the local model reads at once.
+const PIECE_BYTES: usize = 500;
+/// Leaves room in the vector cache for the meeting itself.
+const MAX_PIECES: usize = 3000;
 
-/// Pages for an interview answer. A CV, a job posting and some notes usually fit in one
-/// request, and then no search can leave out the page that has the answer. With more
-/// material, the short documents still go whole and the long ones give the pages that
-/// search ranks first, up to the same size.
-pub(super) fn complete(
-    tx: &Transaction<'_>,
-    meeting: &Meeting,
-    query: &str,
-    cloud: bool,
-    found: Vec<Source>,
-) -> Result<Vec<Source>> {
-    let pages = tx
+fn authorized_pages(connection: &Connection, meeting: &Meeting, cloud: bool) -> Result<Vec<Source>> {
+    connection
         .prepare_cached(
             "SELECT d.id,d.name,p.page,substr(p.text,1,?3)
          FROM accessible_documents d JOIN pages p ON p.document_id=d.id
@@ -508,9 +502,27 @@ pub(super) fn complete(
         })
         .map_err(db_error)?
         .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(db_error)?;
+        .map_err(db_error)
+}
+
+fn fits(pages: &[Source]) -> bool {
+    pages.len() <= REQUEST_PAGES && pages.iter().map(|page| page.text.chars().count()).sum::<usize>() <= REQUEST_CHARS
+}
+
+/// Pages for an interview answer. A CV, a job posting and some notes usually fit in one
+/// request, and then no search can leave out the page that has the answer. With more
+/// material, the short documents still go whole and the long ones give the pages that
+/// search ranks first, up to the same size. Without a question, only the documents that go whole.
+pub(super) fn complete(
+    tx: &Transaction<'_>,
+    meeting: &Meeting,
+    query: &str,
+    cloud: bool,
+    found: Vec<Source>,
+) -> Result<Vec<Source>> {
+    let pages = authorized_pages(tx, meeting, cloud)?;
     let sizes: Vec<_> = pages.iter().map(|page| page.text.chars().count()).collect();
-    if pages.len() <= REQUEST_PAGES && sizes.iter().sum::<usize>() <= REQUEST_CHARS {
+    if fits(&pages) {
         return Ok(pages);
     }
     let position = |id: &str| pages.iter().position(|page| page.id == id);
@@ -541,8 +553,9 @@ pub(super) fn complete(
     for group in &documents {
         keep(group, 2);
     }
-    for id in ranked(tx, meeting, query, cloud)? {
-        if let Some(i) = position(&id) {
+    if !query.is_empty() {
+        let words = ranked(tx, meeting, query, cloud)?.iter().filter_map(|id| position(id)).collect();
+        for i in combined(words, by_meaning(query, &pages)) {
             keep(&[i], 1);
         }
     }
@@ -566,6 +579,66 @@ fn ranked(tx: &Transaction<'_>, meeting: &Meeting, query: &str, cloud: bool) -> 
     .map_err(db_error)?
     .collect::<rusqlite::Result<_>>()
     .map_err(db_error)
+}
+
+/// Pieces that the local model can compare with a question.
+fn pieces(text: &str) -> Vec<String> {
+    let mut pieces: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match pieces.last_mut() {
+            Some(piece) if piece.len() + word.len() < PIECE_BYTES => {
+                piece.push(' ');
+                piece.push_str(word);
+            }
+            _ => pieces.push(word.to_owned()),
+        }
+    }
+    pieces
+}
+
+/// The pages that do not go whole take seconds to compare by meaning. Do it before a question.
+pub(super) fn meanings_to_prepare(connection: &Connection, meeting: &Meeting) -> Result<Vec<String>> {
+    let pages = authorized_pages(connection, meeting, true)?;
+    if fits(&pages) {
+        return Ok(Vec::new());
+    }
+    let pieces: Vec<_> = pages.iter().flat_map(|page| pieces(&page.text)).collect();
+    Ok(if pieces.len() <= MAX_PIECES { pieces } else { Vec::new() })
+}
+
+/// Pages that say something close to the question, best first. A question in one language finds
+/// a document in another. Empty if the pages were not prepared.
+fn by_meaning(query: &str, pages: &[Source]) -> Vec<usize> {
+    let pieces: Vec<_> = pages.iter().enumerate()
+        .flat_map(|(i, page)| pieces(&page.text).into_iter().map(move |piece| (i, piece)))
+        .collect();
+    let texts: Vec<_> = pieces.iter().map(|(_, piece)| piece.as_str()).collect();
+    if texts.len() > MAX_PIECES || !encoder::prepared(&texts) {
+        return Vec::new();
+    }
+    let Some(scores) = encoder::scores(&[query], &texts) else {
+        return Vec::new();
+    };
+    let mut best = vec![f32::MIN; pages.len()];
+    for ((i, _), score) in pieces.iter().zip(&scores) {
+        best[*i] = best[*i].max(score[0]);
+    }
+    let mut order: Vec<_> = (0..pages.len()).collect();
+    order.sort_by(|&a, &b| best[b].total_cmp(&best[a]));
+    order
+}
+
+/// Reciprocal rank fusion of two orders.
+fn combined(words: Vec<usize>, meaning: Vec<usize>) -> Vec<usize> {
+    let mut points = std::collections::BTreeMap::new();
+    for order in [&words, &meaning] {
+        for (rank, &i) in order.iter().enumerate() {
+            *points.entry(i).or_insert(0.0) += 1.0 / (20.0 + rank as f64);
+        }
+    }
+    let mut order: Vec<_> = points.into_iter().collect();
+    order.sort_by(|(_, a), (_, b)| b.total_cmp(a));
+    order.into_iter().map(|(i, _)| i).collect()
 }
 
 pub(super) fn interview(
@@ -1815,6 +1888,16 @@ mod context_tests {
             super::document_role("archived.pdf", "Current team"),
             Some(super::ARCHIVE)
         );
+    }
+
+    #[test]
+    fn two_orders_agree_before_either_wins_alone() {
+        assert_eq!(super::combined(vec![4, 2], vec![2, 7]), [2, 4, 7]);
+        assert_eq!(super::combined(vec![4, 2], Vec::new()), [4, 2]);
+        let text = "word ".repeat(250);
+        let pieces = super::pieces(&text);
+        assert_eq!(pieces.join(" "), text.trim_end());
+        assert!(pieces.len() == 3 && pieces.iter().all(|piece| piece.len() <= super::PIECE_BYTES));
     }
 
     #[test]

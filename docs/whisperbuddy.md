@@ -100,7 +100,7 @@ Al responder desde una intervención, el asistente prioriza ese tema y hasta cua
 | Proveedor | Configuración | Datos que recibe |
 | --- | --- | --- |
 | Ollama | Ejecuta `ollama serve` en `127.0.0.1:11434` y descarga el modelo validado con `ollama pull gemma3:4b`. Puedes editar el identificador en Ajustes. Al iniciar la captura, WhisperBuddy carga el modelo y lo mantiene cargado 30 minutos. | Pregunta y evidencia recuperada, en el Mac. |
-| Gemini Flash | Guarda la clave en **Ajustes** y selecciona **Gemini Flash · texto**. El modelo por defecto es `gemini-3.5-flash-lite`. Puedes elegir `gemini-3.8-flash` en el mismo campo. | Pregunta, brief y extractos autorizados, incluidos los que no aparezcan citados en la respuesta. |
+| Gemini Flash | Guarda la clave en **Ajustes** y selecciona **Gemini Flash · texto**. El modelo por defecto es `gemini-3.5-flash-lite`. Puedes elegir `gemini-3.8-flash` en el mismo campo. | Pregunta, brief y extractos autorizados, incluidos los que no aparezcan citados en la respuesta. En Entrevista, los PDF autorizados van enteros si no son muy largos: una vez al abrir la sesión, para separar lo que tus notas se reservan, y con cada pregunta. |
 | Gemini Live | Usa la misma clave, selecciona **Gemini Live · audio** y activa el envío explícito en la reunión. El modelo por defecto es `gemini-3.8-live`. | Contexto de texto. Durante la captura, las consultas automáticas y las preguntas libres pueden incluir hasta 12 s de audio reciente. Una nueva consulta abre una sesión nueva a partir del registro local. |
 | Simulador | Selecciónalo para comprobar el recorrido de fuentes sin credenciales. | Ningún dato sale del Mac. |
 
@@ -128,7 +128,7 @@ Al reabrir una reunión, **Asistencia** muestra sus respuestas guardadas y permi
 
 En **Fuentes y adjuntos**, **PDF para la reunión** permite consultar el documento en una sesión. **PDF para el perfil** lo añade a esta sesión y lo guarda para las nuevas del mismo perfil. Al prepararlas no se incluye solo: marca **Incluir en la sesión** si lo quieres usar. Elige por separado qué PDF pueden aportar extractos a Gemini. El permiso se guarda para esta sesión. Los PDF de versiones anteriores empiezan como locales.
 
-En Entrevista, separa CV, oferta y guía de práctica. Si un PDF antiguo perdió texto escaneado, vuelve a importar el original. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
+En Entrevista, separa CV, oferta y guía de práctica. Puedes escribir en tus notas lo que quieres decir y lo que es solo para ti, como tu mínimo o una duda: el asistente intenta no contarlo en las respuestas para quien entrevista y te lo da si preguntas tú. Es una ayuda, no una garantía. Revisa cada respuesta antes de decirla y no autorices un PDF que Gemini no deba leer. Si un PDF antiguo perdió texto escaneado, vuelve a importar el original. [Recuperación de PDF en entrevistas](pdf-retrieval.md).
 
 Durante la llamada, pulsa **Captura** o `⌘⇧↩`. Revisa la imagen y pulsa **Adjuntar a esta reunión**. Puedes mantener varias capturas o elegir cuál reemplazar. **Ver captura adjunta** muestra el minuto y el texto reconocido. Autoriza los extractos a Gemini por imagen. El PNG se queda en el Mac. Cada reemplazo necesita su propio permiso. [Detalles y pruebas](integrations.md).
 

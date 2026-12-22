@@ -466,8 +466,8 @@ export function SessionSetup({
               </button>}
           </div>}
           {cloud && <div className="setup-notice">
-            <p>{t("Gemini puede recibir la pregunta, el contexto escrito y extractos de la reunión y las fuentes autorizadas.",
-              "Gemini may receive your question, written context and excerpts from this meeting and authorized sources.")}</p>
+            <p>{t("Gemini puede recibir la pregunta, el contexto escrito, los PDF autorizados y extractos de la reunión y de las demás fuentes autorizadas.",
+              "Gemini may receive your question, written context, authorized PDFs and excerpts from this meeting and other authorized sources.")}</p>
             <p className={missingKey ? "warning" : undefined} role="status">
               {keyAccess === "ready" ? t("Clave disponible. Conexión sin probar.", "Key available. Connection not tested.")
                 : keyAccess === "missing" ? t("Añade la clave en Ajustes. Puedes transcribir mientras tanto.", "Add a key in Settings. You can still transcribe.")

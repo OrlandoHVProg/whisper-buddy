@@ -450,7 +450,7 @@ export function Workspace() {
     if (!selected || active !== selected) return;
     const revision = ++providerCheckRevision.current;
     const current = () => providerCheckRevision.current === revision && currentId.current === selected;
-    void commands.prepareProvider(provider, responseModel).then(() => {
+    void commands.prepareProvider(provider, responseModel, selected).then(() => {
       if (current() && (provider === "gemini_flash" || provider === "gemini_live")) setProviderKeyReady(true);
     }).catch((error) => {
       if (current()) {

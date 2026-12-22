@@ -125,6 +125,13 @@ pub(in crate::whisperbuddy::memory) fn prepare(text: &str) {
     }
 }
 
+/// Whether every vector is ready, so that comparing these texts takes no time.
+pub(super) fn prepared(texts: &[&str]) -> bool {
+    encoder().and_then(|encoder| encoder.lock().ok()).is_some_and(|encoder| {
+        texts.iter().all(|text| encoder.cache.contains_key(<[u8; 32]>::from(Sha256::digest(text.as_bytes())).as_slice()))
+    })
+}
+
 fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }

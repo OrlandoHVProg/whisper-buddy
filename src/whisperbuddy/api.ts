@@ -230,7 +230,7 @@ export const commands = {
     invoke<SummaryResult>("wb_generate_summary", { meetingId, provider, model, allowRemote }),
   cancelSummary: (meetingId: string) => invoke<void>("wb_cancel_summary", { meetingId }),
   setMeetingOptions: (meetingId: string, options: MeetingOptions) => invoke<MeetingOptions>("wb_set_meeting_options", { meetingId, options }),
-  prepareProvider: (provider: Provider, model?: string) => invoke<void>("wb_prepare_provider", { choice: { provider, model } }),
+  prepareProvider: (provider: Provider, model: string | undefined, meetingId: string) => invoke<void>("wb_prepare_provider", { choice: { provider, model, meetingId } }),
   exportSummary: (meetingId: string, markdown: string, format: SummaryFormat) =>
     invoke<string | null>("wb_export_summary", { meetingId, markdown, format }),
   screenshotPreview: () => invoke<string | null>("wb_screenshot_preview"),

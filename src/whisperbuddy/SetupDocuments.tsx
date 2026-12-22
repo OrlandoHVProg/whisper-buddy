@@ -90,8 +90,8 @@ export function SetupDocuments({ draft, documents, onChange, onChoosePdf, busy, 
           : t("Sin permiso para Gemini", "No Gemini access")}
       </p>
       <p id="setup-pdf-scope" className="setup-pdf-scope">
-        {t("Solo durante esta sesión, Gemini puede recibir extractos de los PDF que autorices, el nombre del archivo y el número de página.",
-          "If you allow it, Gemini can receive excerpts, the file name and the page number for this session only.")}
+        {t("Solo durante esta sesión, Gemini puede recibir el texto de los PDF que autorices, el nombre del archivo y el número de página.",
+          "If you allow it, Gemini can receive the text, the file name and the page number for this session only.")}
       </p>
     </>}
     {documents.length > 0 && <ul className="session-document-list">

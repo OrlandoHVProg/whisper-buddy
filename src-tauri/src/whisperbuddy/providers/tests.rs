@@ -213,7 +213,7 @@ fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
     }
 }
 
-fn interview_page(id: &str, name: &str, page: i64, text: &str) -> Source {
+pub(super) fn interview_page(id: &str, name: &str, page: i64, text: &str) -> Source {
     Source {
         kind: SourceKind::Pdf,
         start_ms: None,
@@ -248,7 +248,7 @@ fn interview_documents_use_synthesis_for_manual_auto_and_selected_turns() {
             let mut ask = policy_test_ask(provider, auto);
             ask.focus_segment_id = focused.then(|| "selected".into());
             ask.focused_question = explicit;
-            let prompt = interview_pdf_prompt(&ask, question, &record, &sources).unwrap();
+            let prompt = interview_pdf_prompt(&ask, question, &record, &sources, None).unwrap();
             assert!(prompt.lookup.is_none() && prompt.flash_mode.is_none());
             let expected = if focused && !auto && !explicit { sources[0].text.as_str() } else { question };
             assert_eq!(prompt.evidence["question"], expected);
@@ -299,7 +299,7 @@ fn interview_pages_follow_the_reasoning_scale_and_keep_their_numbers() {
         let mut ask = policy_test_ask(Provider::GeminiFlash, automatic);
         ask.focus_segment_id = automatic.then(|| "turn".into());
         ask.response_length = length;
-        let prompt = interview_pdf_prompt(&ask, question, &record, &sources[..count]).unwrap();
+        let prompt = interview_pdf_prompt(&ask, question, &record, &sources[..count], None).unwrap();
         for (model, level, budget) in [("gemini-3.5-flash-lite", level, budget), ("gemini-3.8-flash", "LOW", larger)] {
             let config = flash_answer_config(model, &prompt, &ask, true);
             let request = gemini_text_request(&client, model, "test-key", &prompt, config)
@@ -316,10 +316,21 @@ fn interview_pages_follow_the_reasoning_scale_and_keep_their_numbers() {
         }
     }
 
+    // Without private passages to tell apart, a standard answer needs less reasoning.
+    let notes = private_notes::PrivateNotes::default();
+    for (length, level, budget) in [(ResponseLength::Standard, "LOW", 2048), (ResponseLength::Detailed, "HIGH", 4608)] {
+        let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+        ask.response_length = length;
+        let prompt = interview_pdf_prompt(&ask, question, &record, &sources[..3], Some(&notes)).unwrap();
+        assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask, true), json!({
+            "thinkingConfig": {"thinkingLevel": level}, "maxOutputTokens": budget
+        }));
+    }
+
     let ask = policy_test_ask(Provider::GeminiFlash, false);
-    let pdf = interview_pdf_prompt(&ask, question, &record, &sources[..3]).unwrap();
+    let pdf = interview_pdf_prompt(&ask, question, &record, &sources[..3], None).unwrap();
     let ordinary = response_prompt(question, &prompt_test_meeting(), &sources[..3], false);
-    let no_pages = interview_pdf_prompt(&ask, question, &record, &sources[..1]).unwrap();
+    let no_pages = interview_pdf_prompt(&ask, question, &record, &sources[..1], None).unwrap();
     let base = json!({"maxOutputTokens": 1024});
     assert_eq!(flash_answer_config("custom-flash", &pdf, &ask, true), base);
     assert_eq!(flash_answer_config("gemini-3.8-flash", &ordinary, &ask, false), base);
@@ -332,10 +343,10 @@ fn interview_pdf_route_requires_the_interview_profile_and_an_available_page() {
     let mut record = prompt_test_meeting();
     let question = "How many years of experience do you have?";
     let sources = [transcript("turn", question, 500), interview_page("a", "resume.pdf", 8, "Two years.")];
-    assert!(interview_pdf_prompt(&ask, question, &record, &sources).is_none());
+    assert!(interview_pdf_prompt(&ask, question, &record, &sources, None).is_none());
     record.profile = memory::Profile::Interview;
-    assert!(interview_pdf_prompt(&ask, question, &record, &sources[..1]).is_none());
-    assert!(interview_pdf_prompt(&policy_test_ask(Provider::Ollama, true), question, &record, &sources).is_none());
+    assert!(interview_pdf_prompt(&ask, question, &record, &sources[..1], None).is_none());
+    assert!(interview_pdf_prompt(&policy_test_ask(Provider::Ollama, true), question, &record, &sources, None).is_none());
     assert!(factual::spoken_fact(question, &sources).is_some());
     let lookup = factual::prompt_excluding_turn(question, &sources, Some("turn"));
     let passage = &lookup.evidence["source_passages"][0];
@@ -361,10 +372,10 @@ fn interview_with_incidental_pdf_keeps_the_engineering_route() {
         "¿Qué cambio propondrías para evitar reintentos simultáneos de retryInvoice?",
     ] {
         assert!(flash_code::mode(&ask, question, &sources).is_some());
-        assert!(interview_pdf_prompt(&ask, question, &record, &sources).is_none());
+        assert!(interview_pdf_prompt(&ask, question, &record, &sources, None).is_none());
     }
     let comparison = "¿Mi CV demuestra que trabajé en retryInvoice como exige la oferta?";
-    assert!(interview_pdf_prompt(&ask, comparison, &record, &sources).is_some());
+    assert!(interview_pdf_prompt(&ask, comparison, &record, &sources, None).is_some());
 }
 
 #[test]
@@ -483,7 +494,7 @@ fn interview_missing_pdf_does_not_block_alternative_evidence_or_mixed_questions(
         source.kind = kind;
         let sources = [source];
         assert!(missing_interview_evidence(&ask, task, &record, &sources).is_none());
-        assert!(interview_pdf_prompt(&ask, task, &record, &sources).is_some());
+        assert!(interview_pdf_prompt(&ask, task, &record, &sources, None).is_some());
     }
     for task in [
         "How would you design a PDF parser?",
@@ -519,7 +530,7 @@ fn interview_distinguishes_a_documented_negative_from_unrelated_or_question_only
     for source in [page, selected] {
         let sources = [source];
         assert!(missing_interview_evidence(&ask, task, &record, &sources).is_none());
-        let prompt = interview_pdf_prompt(&ask, task, &record, &sources).unwrap();
+        let prompt = interview_pdf_prompt(&ask, task, &record, &sources, None).unwrap();
         assert!(prompt.instructions.contains("Cite explicit denials"));
         assert!(prompt.evidence["sources"][0]["text"].as_str().unwrap().contains("relocation"));
     }
@@ -2962,7 +2973,7 @@ fn interview_pages_do_not_limit_questions_about_the_trade() {
     let sources = [interview_page("page", "page.pdf", 1, "The plant serves two towns.")];
     for automatic in [false, true] {
         let ask = policy_test_ask(Provider::GeminiFlash, automatic);
-        let p = interview_pdf_prompt(&ask, "How would you explain a jar test?", &record, &sources).unwrap();
+        let p = interview_pdf_prompt(&ask, "How would you explain a jar test?", &record, &sources, None).unwrap();
         let general = p.instructions.find("answer it fully from your own knowledge").unwrap();
         let personal = p.instructions.find("only the excerpts count").unwrap();
         assert!(general < personal && personal < p.instructions.find("Claim personal actions").unwrap());
@@ -2980,7 +2991,7 @@ fn interview_answers_name_the_language_of_the_question_across_mixed_documents() 
         ("She coordinated a team of six.", "¿Qué dice mi CV sobre coordinar equipos?", "Responde en español."),
     ] {
         let sources = [interview_page("page", "page.pdf", 1, page)];
-        let p = interview_pdf_prompt(&ask, q, &record, &sources).unwrap();
+        let p = interview_pdf_prompt(&ask, q, &record, &sources, None).unwrap();
         assert!(p.instructions.ends_with(rule), "{q}");
     }
 }
@@ -3005,11 +3016,29 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     let sources = [interview_page("page", "notes.pdf", 1, "Notes for the interview.")];
     for automatic in [false, true] {
         let ask = policy_test_ask(Provider::GeminiFlash, automatic);
-        let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources).unwrap().instructions;
+        let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, None).unwrap().instructions;
         assert!(p.contains("The interviewer listens to the answer"));
         assert!(p.contains("only when the candidate is the one asking about their own notes"));
         assert!(p.contains("with the condition it depends on"));
     }
+
+    record.brief = Some("Sound calm. I would accept a shorter contract.".into());
+    let text = "Ask for a March start. I am free now. Bring the licence.";
+    let sources = [transcript("turn", "When could you start?", 0), interview_page("page", "notes.pdf", 1, text)];
+    let notes = private_notes::PrivateNotes::default();
+    notes.mark(text, &["I am free now."]);
+    notes.mark("Sound calm. I would accept a shorter contract.", &["I would accept a shorter contract."]);
+    let ask = policy_test_ask(Provider::GeminiFlash, false);
+    let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, Some(&notes)).unwrap();
+    assert_eq!(p.evidence["sources"][1]["text"], "Ask for a March start.  Bring the licence.");
+    assert_eq!(p.evidence["brief"], "Sound calm. ");
+    assert_eq!(p.evidence["kept_back"], json!([
+        {"from": 2, "text": "I am free now."}, {"from": "brief", "text": "I would accept a shorter contract."},
+    ]));
+    assert!(p.instructions.contains("apart in kept_back"));
+    let unread = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, None).unwrap();
+    assert!(unread.evidence.get("kept_back").is_none() && !unread.instructions.contains("kept_back"));
+    assert_eq!(unread.evidence["sources"][1]["text"], text);
 }
 
 #[test]

@@ -2378,6 +2378,25 @@ pub(super) fn interview_pages(
     pdf_search::complete(&tx, record, query, cloud, found)
 }
 
+/// Load the vectors of the long documents, so that the first question does not wait for them.
+pub(super) fn prepare_interview_pages(app: &AppHandle, meeting_id: &str) {
+    let (app, id) = (app.clone(), meeting_id.to_owned());
+    tauri::async_runtime::spawn_blocking(move || {
+        let pieces = connect(&app).and_then(|db| {
+            let meeting = meeting_by_id(&db, &id)?;
+            if meeting.profile != Profile::Interview {
+                return Ok(Vec::new());
+            }
+            pdf_search::meanings_to_prepare(&db, &meeting)
+        });
+        for piece in pieces.unwrap_or_default() {
+            pdf_search::encoder::prepare(&piece);
+            // Give way to the turns of the meeting, which wait for the same model.
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    });
+}
+
 pub(super) fn previous_context_for(
     app: &AppHandle,
     meeting_id: &str,

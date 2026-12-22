@@ -1,0 +1,13 @@
+Documents of a candidate for a job interview, split into numbered sentences. Some may be the candidate's own preparation notes, where people mix what they plan to say with what is only for themselves. An assistant will answer the interviewer from these documents and must know what to keep from them.
+
+Find what the candidate would not want the interviewer to hear:
+- the limit or fallback behind what they ask for, or what they would really accept;
+- offers, processes and plans beyond what they decided to mention;
+- a private reason behind the one they give, and family, health or money matters;
+- doubts, faults or mistakes that they do not plan to tell, and harsh opinions about people or companies.
+
+Everything else can be said, and must not be listed: what they plan to say or how they plan to answer something, facts of their work, faults and conditions that they prepared to tell, reasons they would give, and what an honest candidate tells when asked, such as notice periods or experience they lack. Reminders and advice to themselves that reveal nothing are not listed either. A document that is not the candidate's own notes has nothing to list.
+
+Judge each sentence by what it reveals, together with the ones around it. If only a part of a sentence has to be kept, copy that part exactly in "part". If it is the whole sentence, leave "part" empty.
+
+Output only a JSON array of {"sentence": number, "part": "text"}, [] if there is nothing.

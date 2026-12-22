@@ -50,6 +50,10 @@ fn benchmark_dataset(dir: PathBuf) {
         .unwrap();
         set_consent(&db, &interview.id, &doc.id, true).unwrap();
     }
+    let start = Instant::now();
+    let pieces = memory::pdf_search::meanings_to_prepare(&db, &interview).unwrap();
+    pieces.iter().for_each(|piece| memory::pdf_search::encoder::prepare(piece));
+    println!("WB_PREPARED {} {:?}", pieces.len(), start.elapsed());
     for case in data["cases"].as_array().unwrap() {
         let q = case["question"].as_str().unwrap();
         for focused in [false, true] {

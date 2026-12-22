@@ -856,6 +856,8 @@ fn a_large_set_keeps_short_documents_whole_and_the_best_pages_of_the_long_one() 
     let complete = |found| {
         memory::pdf_search::complete(&tx, &m, "Where do volunteers leave the porter keys?", true, found).unwrap()
     };
+    let whole = memory::pdf_search::complete(&tx, &m, "", true, Vec::new()).unwrap();
+    assert_eq!(whole.iter().map(|s| s.document_name.as_deref().unwrap()).collect::<Vec<_>>(), ["notes.pdf"; 2]);
     let sent = complete(Vec::new());
     let has = |sent: &[memory::Source], name: &str, page| sent.iter()
         .any(|s| s.document_name.as_deref() == Some(name) && s.page == Some(page));
