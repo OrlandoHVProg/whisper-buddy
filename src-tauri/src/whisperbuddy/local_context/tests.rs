@@ -143,7 +143,7 @@ fn transient_writer_does_not_break_source_link_or_refresh() {
 }
 
 #[test]
-fn notes_are_read_whole_from_a_small_folder_and_only_when_used_from_a_large_one() {
+fn the_notes_of_a_small_folder_are_read_whole() {
     let fixture = Fixture::new();
     let index = fixture.index();
     let long = "Pide el turno de tarde. ".repeat(100);
@@ -157,10 +157,10 @@ fn notes_are_read_whole_from_a_small_folder_and_only_when_used_from_a_large_one(
     let small = add(&index, Kind::Obsidian, fixture.0.join("small"), scope(), true);
     // The same folder can also be authorized for the profile.
     add(&index, Kind::Obsidian, fixture.0.join("small"), Scope::Profile("meeting".into()), true);
-    let vault = add(&index, Kind::Obsidian, fixture.0.join("vault"), scope(), true);
+    add(&index, Kind::Obsidian, fixture.0.join("vault"), scope(), true);
     add(&index, Kind::Obsidian, fixture.0.join("closed"), scope(), false);
-    let read = |used: &[(String, PathBuf)]| -> Vec<(String, String)> {
-        index.notes(meeting("cita"), used).unwrap().into_iter()
+    let read = || -> Vec<(String, String)> {
+        index.notes(meeting("cita")).unwrap().into_iter()
             .map(|hit| (hit.relative_path.display().to_string(), hit.text)).collect()
     };
     let paths = |found: &[(String, String)]| {
@@ -168,17 +168,13 @@ fn notes_are_read_whole_from_a_small_folder_and_only_when_used_from_a_large_one(
         paths.dedup();
         paths
     };
-    let found = read(&[]);
+    let found = read();
     assert_eq!(paths(&found), ["other.md", "plan.md"]);
     assert!(found.len() > 3 && found.iter().map(|(_, text)| text.matches("Pide").count()).sum::<usize>() == 100);
-    let used = (vault.id.clone(), PathBuf::from("7.md"));
-    let mut both = paths(&read(&[used.clone(), used, (small.id, "plan.md".into())]));
-    both.sort();
-    assert_eq!(both, ["7.md", "other.md", "plan.md"]);
     // A note that changed waits for the index, like in a search.
     fixture.write("small/other.md", "Llevar el carné y el casco.");
-    assert_eq!(paths(&read(&[])), ["plan.md"]);
-    assert!(index.notes(meeting("otra"), &[]).unwrap().iter().all(|hit| hit.source_id != vault.id));
+    assert_eq!(paths(&read()), ["plan.md"]);
+    assert!(index.notes(meeting("otra")).unwrap().iter().all(|hit| hit.source_id != small.id));
 }
 
 #[test]

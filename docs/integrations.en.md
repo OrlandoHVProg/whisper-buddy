@@ -6,11 +6,11 @@
 
 Open a meeting and choose **Meeting PDF** or **Profile PDF** under **Sources and attachments**. A meeting PDF is available to that session. A profile PDF can be reused in other meetings. When you set up a new one, select **Include in session** for each profile PDF you want to use. The rest stay out of its searches and requests.
 
-Choose **Allow Gemini excerpts in this session** for each PDF that Gemini can use. You can also change the **Gemini** checkbox in **Sources and attachments**. Permission is saved per PDF and session, even for profile PDFs. PDFs from before version 0.1.48 and new copies start with local access only.
+Choose **Share with Gemini** for each PDF that Gemini can use. You can also change the **Gemini** checkbox in **Sources and attachments**. Permission is saved per PDF and session, even for profile PDFs. PDFs from before version 0.1.48 and new copies start with local access only.
 
 PDFKit reads the text layer of each page. Vision runs local OCR for English and Spanish scans, including pages with a short selectable header or footer. Physical page numbers start at 1. Files must open without a password and are limited to 50 MiB and 500 pages. If an earlier import missed text, add the original PDF again. Existing citations keep their old copy.
 
-In **Interview**, add the résumé, job posting and practice notes as separate PDFs. Use descriptive filenames without personal details. Allow only the documents you want Gemini to use. Permission covers text excerpts, filename without its directory and page number. Try asking “Which requirements does my résumé support, and what remains unproven?” Check both pages before quoting a number. A practice example in the first person can sound like real experience. [Interview PDF retrieval](pdf-retrieval.en.md).
+In **Interview**, add the résumé, job posting and practice notes as separate PDFs. Use descriptive filenames without personal details. Allow only the documents you want Gemini to use. Permission covers the full text, filename without its directory and page number. Try asking “Which requirements does my résumé support, and what remains unproven?” Check both pages before quoting a number. A practice example in the first person can sound like real experience. [Interview PDF retrieval](pdf-retrieval.en.md).
 
 Search can return up to three passages. If the app cannot verify a fact locally, check the page, the session permission and the wording of the question. A missing excerpt does not prove that the document omits the fact.
 

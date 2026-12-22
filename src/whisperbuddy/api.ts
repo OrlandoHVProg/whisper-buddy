@@ -36,6 +36,8 @@ export interface MeetingOptions {
   captureModel?: string;
   provider?: Provider;
   responseModel?: string;
+  /** Gemini reads the authorized notes and the previous session in full before an interview. */
+  readAhead?: boolean;
 }
 export interface Caption { id: string; startMs: number; endMs: number; channel: Channel; speaker?: string; language?: string; text: string }
 export interface Review {

@@ -9,8 +9,12 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// 250,000 tokens. The requests of an interview have between 3.7 and 4.2 characters in each.
 const CHARS: usize = 850_000;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct Minute(Mutex<VecDeque<(Instant, usize)>>);
+
+fn left(sent: &VecDeque<(Instant, usize)>) -> usize {
+    CHARS.saturating_sub(sent.iter().map(|(_, chars)| chars).sum())
+}
 
 impl Minute {
     fn sent(&self, now: Instant) -> MutexGuard<'_, VecDeque<(Instant, usize)>> {
@@ -23,8 +27,18 @@ impl Minute {
         self.sent(now).push_back((now, chars));
     }
 
+    /// Spend them only if they fit.
+    pub(super) fn take(&self, chars: usize, now: Instant) -> bool {
+        let mut sent = self.sent(now);
+        let fits = left(&sent) >= chars;
+        if fits {
+            sent.push_back((now, chars));
+        }
+        fits
+    }
+
     pub(super) fn left(&self, now: Instant) -> usize {
-        CHARS.saturating_sub(self.sent(now).iter().map(|(_, chars)| chars).sum())
+        left(&self.sent(now))
     }
 
     /// Characters of documents for one question: at most half of what is left.
@@ -50,5 +64,6 @@ mod tests {
         assert!(sent.iter().sum::<usize>() <= CHARS);
         assert_eq!(minute.for_documents(start + Duration::from_secs(59)), FEWEST_CHARS);
         assert_eq!((minute.for_documents(start + MINUTE), minute.left(start + MINUTE)), (MOST_CHARS, CHARS));
+        assert!(minute.take(CHARS - 5, start + MINUTE) && !minute.take(6, start + MINUTE) && minute.take(5, start + MINUTE));
     }
 }

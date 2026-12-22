@@ -128,7 +128,7 @@ CREATE TRIGGER pages_delete AFTER DELETE ON pages BEGIN
 END;
 ";
 
-const SCHEMA_VERSION: i64 = 13;
+const SCHEMA_VERSION: i64 = 14;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -256,6 +256,10 @@ pub struct MeetingOptions {
     pub provider: Option<Provider>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_model: Option<String>,
+    /// Before an interview, Gemini can read the authorized notes and the previous session in
+    /// full. Without it, only the excerpts of an answer go out.
+    #[serde(default)]
+    pub read_ahead: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -311,6 +315,7 @@ impl Meeting {
                 capture_model: row.get(16)?,
                 provider: row.get::<_, Option<String>>(17)?.as_deref().and_then(Provider::from_db),
                 response_model: row.get(18)?,
+                read_ahead: row.get(22)?,
             },
             series_id: row.get(15)?,
             series_title: row.get(19)?,
@@ -597,7 +602,7 @@ const MEETING_COLUMNS: &str =
     "id, title, profile, created_at, calendar_event, brief, ended_at, capture_started_ms, language,
      previous_meeting_id, use_previous_context, allow_previous_context_in_gemini,
      auto_answer, retain_audio, audio_consent, series_id, capture_model, response_provider, response_model,
-     series_title, calendar_series, calendar_occurrence";
+     series_title, calendar_series, calendar_occurrence, read_ahead";
 const SEGMENT_COLUMNS: &str = "s.id, s.start_ms, s.end_ms, s.channel, s.speaker, s.language, s.text,
     s.original_text, s.original_speaker, s.status, s.summary, s.owner, s.due, s.supersedes_id, s.reviewed,
     s.legacy_review, s.include_in_tickets, s.review_topic, s.review_edited";
@@ -695,6 +700,10 @@ fn init(connection: &mut Connection) -> Result<()> {
         review_state::migrate(&tx)?;
         agenda::migrate(&tx)?;
         library::migrate(&tx)?;
+    }
+    if version < 14 {
+        tx.execute_batch("ALTER TABLE meetings ADD COLUMN read_ahead INTEGER NOT NULL DEFAULT 0;")
+            .map_err(db_error)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(db_error)?;
@@ -2379,18 +2388,28 @@ pub(super) fn interview_pages(
     pdf_search::complete(&tx, record, query, cloud, found, room)
 }
 
-/// Whatever an answer for this interview can bring that the candidate wrote or said before it:
-/// the documents, the previous session and the notes. Of a large folder, only the notes in `used`.
-pub(super) fn interview_material(app: &AppHandle, record: &Meeting, used: &[Source]) -> Result<Vec<Source>> {
+/// What the candidate wrote or said before this interview and Gemini can read now: the
+/// documents, what an answer already `used` and, with permission to read ahead, the previous
+/// session and the notes of the small folders.
+pub(super) fn interview_material(app: &AppHandle, record: &Meeting, used: Vec<Source>) -> Result<Vec<Source>> {
     let connection = connect(app)?;
+    let index = app.try_state::<local_context::Index>();
+    let scope = local_scope(record);
     let mut material = pdf_search::authorized_pages(&connection, record, true)?;
-    material.extend(lifecycle::previous_turns(&connection, record, true)?);
-    if let Some(index) = app.try_state::<local_context::Index>() {
-        let used: Vec<_> = used.iter().filter_map(|source| source.local.as_ref())
-            .map(|local| (local.source_id.clone(), local.path.clone())).collect();
+    if record.options.read_ahead {
+        material.extend(lifecycle::previous_turns(&connection, record, true)?);
         // Without the index, the notes go out as not read.
-        material.extend(index.notes(local_scope(record), &used).unwrap_or_default().into_iter().map(Source::from));
+        let notes = index.as_ref().map(|index| index.notes(scope).unwrap_or_default());
+        material.extend(notes.unwrap_or_default().into_iter().map(Source::from));
     }
+    let previous = lifecycle::previous_meeting_id(record, true);
+    material.extend(used.into_iter().filter(|source| match &source.local {
+        Some(local) => index.as_ref().is_some_and(|index| {
+            index.revisions_current(scope, std::slice::from_ref(&source.id)).unwrap_or(false)
+                && index.authorized(scope, std::slice::from_ref(&local.source_id), true).unwrap_or(false)
+        }),
+        None => previous.is_some() && source.meeting_id.as_deref() == previous,
+    }));
     Ok(material)
 }
 
@@ -2877,7 +2896,7 @@ fn set_meeting_options(
     let changed = connection
         .execute(
             "UPDATE meetings SET auto_answer=?2, retain_audio=?3, audio_consent=?4,
-             capture_model=?5, response_provider=?6, response_model=?7 WHERE id=?1",
+             capture_model=?5, response_provider=?6, response_model=?7, read_ahead=?8 WHERE id=?1",
             params![
                 meeting_id,
                 options.auto_answer,
@@ -2885,7 +2904,8 @@ fn set_meeting_options(
                 options.audio_consent,
                 options.capture_model,
                 options.provider.map(Provider::as_str),
-                options.response_model
+                options.response_model,
+                options.read_ahead
             ],
         )
         .map_err(db_error)?;

@@ -281,7 +281,7 @@ def run(page, url, results, check, capture):
     start = perf_counter()
     reuse = setup_from_original()
     profile_pdf = reuse.get_by_label("Incluir en la sesión · Guía del perfil.pdf", exact=True)
-    grant = reuse.get_by_label("Compartir extractos con Gemini · Guía del perfil.pdf", exact=True)
+    grant = reuse.get_by_label("Compartir con Gemini · Guía del perfil.pdf", exact=True)
     expect(profile_pdf).to_be_checked()
     expect(grant).not_to_be_checked()
     capture("new-session")
@@ -633,7 +633,7 @@ def run_preparation(page, url, results, check, capture):
     brief_field.fill("Acordar criterios y validar la implementación")
     setup.get_by_role("button", name="Añadir PDF").click()
     expect(setup.get_by_text("requirements.pdf", exact=True)).to_be_visible()
-    pdf_permission = setup.get_by_label("Compartir extractos con Gemini · requirements.pdf", exact=True)
+    pdf_permission = setup.get_by_label("Compartir con Gemini · requirements.pdf", exact=True)
     pdf_permission.check()
     setup.get_by_role("radio", name="Entrevista").check()
     expect(pdf_permission).not_to_be_checked()
@@ -790,7 +790,13 @@ def run_setup_pdf(page, url, results, check, capture):
     setup.get_by_role("radio", name="Entrevista").check()
     setup.get_by_label("Nombre", exact=True).fill("Entrevista de prueba")
     setup.get_by_role("button", name="Continuar").press("Enter")
+    ahead = setup.get_by_label("Leer las notas antes de empezar", exact=True)
+    expect(ahead).to_have_count(0)
     setup.get_by_label("Proveedor de respuestas", exact=True).select_option("gemini_flash")
+    expect(ahead).not_to_be_checked()
+    ahead.check()
+    ahead.scroll_into_view_if_needed()
+    capture("setup-read-ahead")
     setup.get_by_text("Adjuntar documentos PDF", exact=True).click()
     add = setup.get_by_role("button", name="Añadir PDF")
 
@@ -800,13 +806,13 @@ def run_setup_pdf(page, url, results, check, capture):
         expect(add).to_be_focused()
 
     attach("alpha")
-    grant = setup.get_by_label("Compartir extractos con Gemini · CV.pdf", exact=True)
+    grant = setup.get_by_label("Compartir con Gemini · CV.pdf", exact=True)
     expect(grant).to_be_in_viewport(ratio=1)
     expect(grant).not_to_be_checked()
     grant.check()
     attach("beta")
-    first = setup.get_by_label("Compartir extractos con Gemini · CV.pdf (1 de 2)", exact=True)
-    second = setup.get_by_label("Compartir extractos con Gemini · CV.pdf (2 de 2)", exact=True)
+    first = setup.get_by_label("Compartir con Gemini · CV.pdf (1 de 2)", exact=True)
+    second = setup.get_by_label("Compartir con Gemini · CV.pdf (2 de 2)", exact=True)
     expect(first).to_be_checked()
     expect(second).not_to_be_checked()
     expect(second).to_be_in_viewport(ratio=1)
@@ -820,6 +826,8 @@ def run_setup_pdf(page, url, results, check, capture):
     second.check()
     setup.get_by_role("button", name="Crear reunión", exact=True).click()
     page.wait_for_function("fixture.calls.some(c => c.name === 'wb_set_document_consent')")
+    created = page.evaluate("fixture.calls.findLast(c => c.name === 'wb_create_meeting').args.options")
+    assert created["readAhead"] is True, created
     documents, granted = page.evaluate("""() => {
       const current = fixture.state.meetings.find(m => m.title === 'Entrevista de prueba');
       return [fixture.state.documents.filter(doc => doc.meetingId === current.id).map(doc => doc.id),

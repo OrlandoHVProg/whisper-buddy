@@ -305,7 +305,7 @@ async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
         // There are never more than three requests.
         (vec![(1, 503), (600, 200), (600, 200)], vec![Some(503), None, None], None, 3),
     ] {
-        let mut timing = TextTiming { second_after: Some(Duration::from_secs(10)), ..Default::default() };
+        let mut timing = TextTiming { second: Some(second(10)), ..Default::default() };
         let count = Cell::new(0);
         let started = RefCell::new(Vec::new());
         let begin = tokio::time::Instant::now();
@@ -341,7 +341,7 @@ async fn a_request_without_answer_shares_the_wait_with_a_second_one() {
 async fn when_both_requests_fail_the_longest_pause_is_respected() {
     // Seconds, status and Retry-After of each request, whichever answers first.
     for requests in [[(11, 503, Some(120)), (5, 500, None)], [(16, 500, None), (3, 503, Some(120))], [(11, 503, Some(120)), (5, 503, Some(1))]] {
-        let mut timing = TextTiming { second_after: Some(Duration::from_secs(10)), ..Default::default() };
+        let mut timing = TextTiming { second: Some(second(10)), ..Default::default() };
         let count = Cell::new(0);
         let failure = send_text_with_transport(
             request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || true,
@@ -365,21 +365,30 @@ async fn when_both_requests_fail_the_longest_pause_is_respected() {
 
 #[tokio::test(start_paused = true)]
 async fn the_second_request_needs_the_same_permission_as_a_retry_and_room_in_the_minute() {
-    for (second_after, allowed) in [(Some(Duration::from_secs(5)), false), (None, true)] {
+    // The other questions can take the minute while the first request waits.
+    for (second, allowed, taken) in [(Some(second(5)), false, 0), (None, true, 0), (Some(second(5)), true, 840_000)] {
         let count = Cell::new(0);
-        let mut timing = TextTiming { second_after, ..Default::default() };
+        let minute = second.as_ref().map(|second| second.minute.clone());
+        let mut timing = TextTiming { second, ..Default::default() };
         let result = send_text_with_transport(
             request(), Provider::GeminiFlash, |_| {}, Instant::now(), &mut timing, || allowed,
             |_| {
                 count.set(count.get() + 1);
+                if let Some(minute) = &minute {
+                    minute.spend(taken, Instant::now());
+                }
                 async {
                     tokio::time::sleep(Duration::from_secs(30)).await;
                     Ok(stream(vec![Ok(flash_completed("late", None).into_bytes())]))
                 }
             },
         ).await.unwrap();
-        assert_eq!((result.text.as_str(), count.get()), ("late", 1));
+        assert_eq!((result.text.as_str(), count.get()), ("late", 1), "{allowed} {taken}");
     }
+}
+
+fn second(after: u64) -> SecondRequest {
+    SecondRequest { after: Duration::from_secs(after), size: 10_000, minute: Default::default() }
 }
 
 #[test]

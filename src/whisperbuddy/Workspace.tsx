@@ -23,7 +23,7 @@ import { DialogFeedback, Modal, TranscriptCitation, type Feedback } from "./Dial
 import { useI18n, type Translate } from "./i18n";
 import { ReviewForm, statusLabels, displaySpeaker } from "./ReviewForm";
 import { EvidenceSearch, FirstMeeting, SeriesAgenda, SessionDetails, useLibraryCounts } from "./Library";
-import { leftOut, validResponseModel, verifyCaptureSources } from "./setupPolicy";
+import { canReadAhead, leftOut, validResponseModel, verifyCaptureSources } from "./setupPolicy";
 import { RecordingControls } from "./RecordingControls";
 import { uncitedDurations } from "./review";
 import { AudioProbe } from "./AudioProbe";
@@ -459,7 +459,7 @@ export function Workspace() {
       }
     });
     return () => { providerCheckRevision.current++; };
-  }, [active, selected, provider, responseModel, providerCheckAttempt]);
+  }, [active, selected, provider, responseModel, meetingOptions.readAhead, providerCheckAttempt]);
 
   useEffect(() => {
     if (windowPrivacy !== undefined) return;
@@ -946,6 +946,7 @@ export function Workspace() {
           provider: draft.provider, responseModel: draft.model.trim() || undefined,
           autoAnswer: draft.auto, retainAudio: draft.retainAudio,
           audioConsent: draft.provider === "gemini_live" && draft.audioConsent,
+          readAhead: canReadAhead(draft.profile, draft.provider) && draft.readAhead,
         },
         ...(draft.reuse && {
           sourceMeetingId: draft.reuse.meetingId,
@@ -1926,6 +1927,11 @@ export function Workspace() {
                       onChange={(event) => saveOptions({ autoAnswer: event.target.checked })} /> Auto-Answer</label>
                     <label><input type="checkbox" checked={muted} onChange={(event) => setMuted(event.target.checked)} disabled={!auto} /> {t("Silenciar", "Mute")}</label>
                   </div>}
+                  {canReadAhead(record.meeting.profile, provider) && <label className="provider-note"
+                    title={t("Gemini lee enteras la sesión anterior y las notas autorizadas (carpetas de hasta 40) para apartar lo privado. Si no, solo recibe extractos.",
+                      "Gemini reads the previous session and the authorized notes (folders of up to 40) in full to set aside what is private. Otherwise it only gets excerpts.")}>
+                    <input type="checkbox" checked={Boolean(meetingOptions.readAhead)} disabled={savingOptions}
+                      onChange={(event) => saveOptions({ readAhead: event.target.checked })} /> {t("Leer las notas antes de empezar", "Read notes before starting")}</label>}
                   {provider === "gemini_live" && <>
                     <p className="provider-note">{live
                       ? t("Auto y las preguntas escritas pueden incluir audio. Las consultas sobre una intervención concreta solo usan texto.", "Auto and typed questions can include audio. Manual requests about a specific turn only use text.")
@@ -2071,10 +2077,10 @@ export function Workspace() {
                   await refreshScreenshots(selected);
                 })}><X size={14} /></button>
               </div>)}
-              {record.documents.length > 0 && <p className="document-scope">{t("Autoriza por PDF el envío de fragmentos a Gemini solo en esta sesión.", "Allow PDF excerpts to be sent to Gemini for this session only.")}</p>}
+              {record.documents.length > 0 && <p className="document-scope">{t("Autoriza el envío a Gemini de cada PDF, solo en esta sesión.", "Allow each PDF to be sent to Gemini for this session only.")}</p>}
               {record.documents.map((doc) => <div key={doc.id} className="document-entry"><span title={doc.name}>{doc.name}<small>{doc.pageCount} p. · {doc.ocrPages} OCR · {doc.meetingId ? t("Reunión", "Meeting") : t("Perfil", "Profile")}</small></span>
                 <label className="check"><input type="checkbox" checked={Boolean(doc.allowGemini)} disabled={Boolean(busy) || !selected}
-                  aria-label={t(`Permitir fragmentos de ${doc.name} en Gemini para esta sesión`, `Allow excerpts from ${doc.name} in Gemini for this session`)}
+                  aria-label={t(`Permitir ${doc.name} en Gemini para esta sesión`, `Allow ${doc.name} in Gemini for this session`)}
                   onChange={(event) => {
                     const allow = event.target.checked;
                     void run(t("Guardando permiso de PDF", "Saving PDF permission"), async () => {

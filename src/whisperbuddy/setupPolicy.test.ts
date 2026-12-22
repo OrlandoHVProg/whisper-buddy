@@ -54,8 +54,8 @@ describe("session setup", () => {
   });
 
   it("resets sharing and the files chosen from the profile on a profile change without discarding the user's files", () => {
-    const next = selectDraftProfile(draft, "interview");
-    expect(next).toMatchObject({ profile: "interview", audioConsent: false, pdfPaths: draft.pdfPaths,
+    const next = selectDraftProfile({ ...draft, readAhead: true }, "interview");
+    expect(next).toMatchObject({ profile: "interview", audioConsent: false, readAhead: false, pdfPaths: draft.pdfPaths,
       geminiPdfPaths: [], geminiDocumentIds: [], includedSourceIds: [], includedDocumentIds: [],
       reuse: { usePreviousContext: false, allowPreviousContextInGemini: false },
       localSources: [{ path: "/demo", scope: "meeting", allowGemini: false, previouslyAllowedGemini: false }],

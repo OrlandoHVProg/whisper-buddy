@@ -219,6 +219,7 @@ fn existing_profile_documents_upgrade_as_local_and_authorizations_survive_reopen
         "DROP VIEW accessible_documents;
         DROP TABLE meeting_document_permissions;
         DROP TABLE meeting_screenshots;
+        ALTER TABLE meetings DROP COLUMN read_ahead;
         PRAGMA user_version=12;",
     )
     .unwrap();

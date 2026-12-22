@@ -15,6 +15,7 @@ export interface SessionDraft {
   auto: boolean;
   retainAudio: boolean;
   audioConsent: boolean;
+  readAhead?: boolean;
   pdfPaths: string[];
   geminiPdfPaths?: string[];
   geminiDocumentIds?: string[];
@@ -43,13 +44,18 @@ export function selectDraftProfile(draft: SessionDraft, profile: Profile): Sessi
   if (profile === draft.profile) return draft;
   // A new destination must not inherit the previous profile's grants or publish a draft source to it.
   return {
-    ...draft, profile, audioConsent: false,
+    ...draft, profile, audioConsent: false, readAhead: false,
     geminiPdfPaths: [], geminiDocumentIds: [], includedDocumentIds: [], includedSourceIds: [],
     localSources: draft.localSources.map(source => ({
       ...source, scope: "meeting", allowGemini: false, previouslyAllowedGemini: false,
     })),
     reuse: draft.reuse && { ...draft.reuse, usePreviousContext: false, allowPreviousContextInGemini: false },
   };
+}
+
+/** Only an interview keeps something back from who listens, and only Gemini Flash reads ahead. */
+export function canReadAhead(profile: Profile, provider: Provider) {
+  return profile === "interview" && provider === "gemini_flash";
 }
 
 export function effectiveTranscriptionLanguage(model: string, language: TranscriptionLanguage) {

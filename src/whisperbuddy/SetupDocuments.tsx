@@ -115,9 +115,9 @@ export function SetupDocuments({ draft, documents, onChange, onChoosePdf, busy, 
           </label>}
           {doc.included && <label className="local-source-consent">
             <input type="checkbox" checked={doc.allowed} aria-describedby="setup-pdf-scope"
-              aria-label={t(`Compartir extractos con Gemini · ${labels[index]}`, `Share excerpts with Gemini · ${labels[index]}`)}
+              aria-label={t(`Compartir con Gemini · ${labels[index]}`, `Share with Gemini · ${labels[index]}`)}
               onChange={event => onChange(toggleDraftDocument(draft, doc, "allow", event.target.checked))} />
-            {t("Compartir extractos con Gemini", "Share excerpts with Gemini")}
+            {t("Compartir con Gemini", "Share with Gemini")}
           </label>}
         </div>
       </li>)}

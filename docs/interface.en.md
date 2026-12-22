@@ -12,7 +12,7 @@ Open **Updates** from Settings and the same section remains selected when you re
 
 You can add files in either setup step. In the second step, expand **Attach PDF documents** or **Review PDFs**. Adding a file brings its row into view. If two files have the same name, check their position in the list and whether each came from your profile, a previous copy or this session.
 
-Profile PDFs and sources are unselected in a new meeting. **Include in session** makes a profile PDF available to local search. **Share excerpts with Gemini** lets the app send passages from that PDF along with its file name and page number for this session. The count shows how many PDFs have permission. Removing or excluding a PDF clears the permission even if you add it back.
+Profile PDFs and sources are unselected in a new meeting. **Include in session** makes a profile PDF available to local search. **Share with Gemini** lets the app send the text of that PDF along with its file name and page number for this session. The count shows how many PDFs have permission. Removing or excluding a PDF clears the permission even if you add it back.
 
 With a session open, **This session** shows its provider, models and Gemini permissions. Counts show how many items you authorized, even before the first request. Audio devices are visible until the session ends. Settings opens **Audio** when changes are pending or a track needs reconnecting. Check **This session** for the devices still selected. **Assistant** distinguishes the session model, pending edits and the model for new meetings.
 

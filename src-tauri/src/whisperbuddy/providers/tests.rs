@@ -136,6 +136,20 @@ async fn consent_changes_cancel_manual_and_automatic_requests_for_the_affected_m
     state.update_meeting_options("meeting", &capture, || Ok((manual_only, no_audio))).await.unwrap();
     assert!(*receivers[0].borrow());
     assert!(!*receivers[2].borrow());
+
+    // Without permission to read ahead, only that reading stops.
+    let ahead = MeetingOptions { provider: Some(Provider::GeminiFlash), read_ahead: true, ..Default::default() };
+    let excerpts = MeetingOptions { read_ahead: false, ..ahead.clone() };
+    let mut receivers = Vec::new();
+    for id in [private_notes::request_id("reading"), "question".into()] {
+        let (cancel, receiver) = watch::channel(false);
+        receivers.push(receiver);
+        state.active.lock().await.insert(id, ActiveRequest {
+            meeting_id: "reading".into(), previous_meeting_id: None, automatic: false, has_audio: false, cancel,
+        });
+    }
+    state.update_meeting_options("reading", &capture, || Ok((ahead, excerpts))).await.unwrap();
+    assert!(*receivers[0].borrow() && !*receivers[1].borrow());
 }
 
 #[tokio::test]
@@ -325,7 +339,7 @@ fn interview_pages_follow_the_reasoning_scale_and_keep_their_numbers() {
         ("job", ResponseLength::Standard, "LOW", 2048), ("job", ResponseLength::Detailed, "HIGH", 4608),
     ] {
         if let Some(page) = sources.iter().find(|source| source.id == document) {
-            notes.mark(page.document_id.as_deref().unwrap(), &page.text, &[]);
+            notes.mark(&record.id, page.document_id.as_deref().unwrap(), page.page, &page.text, &[]);
         }
         let mut ask = policy_test_ask(Provider::GeminiFlash, false);
         ask.response_length = length;
@@ -1560,6 +1574,7 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
         previous_meeting_id: None,
         attachments: Default::default(),
         sql_turn_id: None,
+        private_found: 0,
     };
     assert!(!previous.can_refine(&ask));
     previous.cloud = true;
@@ -1571,6 +1586,11 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
     assert!(!previous.relevant_to_code_question("Según el código actual, ¿cómo adaptarías la interfaz a una pantalla pequeña?"));
     previous.meeting_id = "unrelated-meeting".into();
     assert!(!previous.can_refine(&ask));
+    previous.private_found = 2;
+    previous.leave_out_private(2);
+    assert!(previous.text.contains("outbox"));
+    previous.leave_out_private(3);
+    assert!(previous.text.is_empty() && previous.question.contains("duplicate"));
 }
 
 #[tokio::test]
@@ -1589,7 +1609,7 @@ async fn lifecycle_deletion_cancels_and_forgets_queries_and_replies_using_delete
         });
         state.proposals.lock().await.push_back(PreviousReply {
             id: id.into(), meeting_id: meeting.into(), cloud: false, question: "?".into(),
-            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), attachments: Default::default(), sql_turn_id: None,
+            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), attachments: Default::default(), sql_turn_id: None, private_found: 0,
         });
     }
     state.forget_meeting("origin").await;
@@ -3034,8 +3054,8 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     let text = "Ask for a March start. I am free now. Bring the licence.";
     let sources = [transcript("turn", "When could you start?", 0), interview_page("page", "notes.pdf", 1, text)];
     let notes = private_notes::PrivateNotes::default();
-    notes.mark("internal-page", text, &["I am free now."]);
-    notes.mark("", "Sound calm. I would accept a shorter contract.", &["I would accept a shorter contract."]);
+    notes.mark(&record.id, "internal-page", Some(1), text, &["I am free now."]);
+    notes.mark(&record.id, "", None, "Sound calm. I would accept a shorter contract.", &["I would accept a shorter contract."]);
     let ask = policy_test_ask(Provider::GeminiFlash, false);
     let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, Some(&notes)).unwrap();
     assert_eq!(p.evidence["sources"][1]["text"], "Ask for a March start.  Bring the licence.");
@@ -3073,16 +3093,23 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     let sources = [transcript("turn", "Which days suit you?", 0), note.clone(), before.clone()];
     let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources, Some(&notes)).unwrap();
     assert!(p.evidence.get("kept_back").is_none() && !p.notes_sorted());
-    notes.mark(&private_notes::document_id(&note).unwrap(), &note.text, &[]);
+    // Without documents too, an answer reasons more until they are read.
+    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, true)["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    notes.mark(&record.id, &private_notes::document_id(&note).unwrap(), None, &note.text, &[]);
     let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources, Some(&notes)).unwrap();
     assert_eq!((&p.evidence["kept_back"], &p.evidence["not_sorted"]), (&json!([]), &json!([3])));
-    notes.mark("rehearsal", &before.text, &["Between us, any day works."]);
-    notes.mark(&private_notes::document_id(&note).unwrap(), &note.text, &["the parking."]);
+    notes.mark(&record.id, "rehearsal", None, &before.text, &["Between us, any day works."]);
+    notes.mark(&record.id, &private_notes::document_id(&note).unwrap(), None, &note.text, &["the parking."]);
     let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources, Some(&notes)).unwrap();
     assert!(p.notes_sorted());
     assert_eq!(p.evidence["kept_back"], json!([{"cite": 2, "text": "the parking."}, {"cite": 3, "text": "Between us, any day works."}]));
     assert!(!p.evidence["sources"].to_string().contains("any day") && !p.evidence["sources"].to_string().contains("parking"));
     assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, true)["thinkingConfig"]["thinkingLevel"], "LOW");
+    // Another part of that note has the same heading, and nothing private in its text.
+    let rest = Source { text: "The door is on the left.".into(), ..note.clone() };
+    notes.mark(&record.id, &private_notes::document_id(&rest).unwrap(), None, &rest.text, &[]);
+    let p = interview_pdf_prompt(&ask, "Which door is it?", &record, &[sources[0].clone(), rest], Some(&notes)).unwrap();
+    assert!(p.evidence.to_string().contains("on the left") && !p.evidence.to_string().contains("parking"));
     // The current conversation was already heard.
     assert!(interview_pdf_prompt(&ask, "Which days suit you?", &record, &sources[..1], Some(&notes)).is_none());
 }

@@ -438,6 +438,7 @@ fn old_reviews_reopen_as_previous_work_without_automatic_authorization() {
         ALTER TABLE segments DROP COLUMN review_edited;
         ALTER TABLE segments DROP COLUMN supersession_backup;
         ALTER TABLE meetings DROP COLUMN review_revision;
+        ALTER TABLE meetings DROP COLUMN read_ahead;
         ALTER TABLE meeting_answers DROP COLUMN source_revisions;
         ALTER TABLE meeting_summary_drafts DROP COLUMN review_revision;
         PRAGMA user_version=12;",
