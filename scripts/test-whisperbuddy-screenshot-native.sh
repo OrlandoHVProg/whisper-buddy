@@ -20,7 +20,7 @@ EOF
 xcrun --sdk macosx clang -arch arm64 -fobjc-arc -fblocks -mmacosx-version-min=14.2 \
   -Wall -Wextra -Wunguarded-availability -Werror \
   src-tauri/tests/native/macos_capture_probe.m \
-  -framework AppKit -framework Foundation -framework CoreGraphics -framework EventKit \
+  -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreML -framework EventKit \
   -framework CoreMedia -framework CoreVideo \
   -framework ImageIO -framework NaturalLanguage -framework PDFKit -framework ScreenCaptureKit -framework Vision \
   -o "$wb_probe_app/Contents/MacOS/wb-screenshot-probe"

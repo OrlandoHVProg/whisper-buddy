@@ -183,6 +183,17 @@ int main(int argc, char **argv) {
         BOOL screenshotOK = [ocr[@"value"] containsString:@"Retención acordada: 30 días"];
         if (screenshotOK) print_time("Vision screenshot OCR (synthetic image)", start);
         else fprintf(stderr, "Vision screenshot OCR FAIL. The attached PNG must expose its text to local OCR.\n");
+        start = CFAbsoluteTimeGetCurrent();
+        VNRecognizeTextRequest *cpu = wb_text_request(YES);
+        require([[[VNImageRequestHandler alloc] initWithCGImage:scan options:@{}] performRequests:@[cpu] error:nil] &&
+                [[cpu.results.firstObject topCandidates:1].firstObject.string containsString:@"Retención acordada: 30 días"],
+                @"The CPU must read the text when the fast path fails.");
+        if (@available(macOS 14.0, *)) {
+            for (VNComputeStage stage in [cpu supportedComputeStageDevicesAndReturnError:nil]) {
+                require([[cpu computeDeviceForComputeStage:stage] isKindOfClass:MLCPUComputeDevice.class], @"Every stage must run on the CPU.");
+            }
+        }
+        print_time("Vision OCR on the CPU (synthetic image)", start);
         CGImageRelease(scan);
 
         start = CFAbsoluteTimeGetCurrent();

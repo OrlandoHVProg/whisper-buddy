@@ -64,6 +64,7 @@ fn build_whisperbuddy_macos_integrations() {
         "AppKit",
         "Foundation",
         "CoreGraphics",
+        "CoreML",
         "CoreMedia",
         "CoreVideo",
         "CoreText",

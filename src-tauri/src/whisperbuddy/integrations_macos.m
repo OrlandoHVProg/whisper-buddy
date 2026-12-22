@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <CoreML/CoreML.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 #import <EventKit/EventKit.h>
@@ -62,13 +63,35 @@ void wb_native_free(char *value) {
     free(value);
 }
 
-static NSString *wb_recognize_image(CGImageRef image, NSError **error) {
+static VNRecognizeTextRequest *wb_text_request(BOOL cpu) {
     VNRecognizeTextRequest *request = [VNRecognizeTextRequest new];
     request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
     request.recognitionLanguages = @[@"en-US", @"es-ES"];
     request.usesLanguageCorrection = YES;
+    if (cpu) {
+        if (@available(macOS 14.0, *)) {
+            NSDictionary *stages = [request supportedComputeStageDevicesAndReturnError:nil];
+            for (VNComputeStage stage in stages) {
+                for (id<MLComputeDeviceProtocol> device in stages[stage]) {
+                    if ([device isKindOfClass:MLCPUComputeDevice.class]) [request setComputeDevice:device forComputeStage:stage];
+                }
+            }
+        }
+    }
+    return request;
+}
+
+static NSString *wb_recognize_image(CGImageRef image, NSError **error) {
     VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image options:@{}];
-    if (![handler performRequests:@[request] error:error]) {
+    VNRecognizeTextRequest *request = wb_text_request(NO);
+    BOOL done = [handler performRequests:@[request] error:nil];
+    if (!done) {
+        // macOS prepares the text model the first time an app version uses it. If another app is doing the
+        // same, that preparation fails and so does every later request of this process. The CPU does not need it.
+        request = wb_text_request(YES);
+        done = [handler performRequests:@[request] error:error];
+    }
+    if (!done) {
         // Vision can fail without an NSError after the page was rendered successfully.
         if (error != NULL && *error == nil) {
             *error = [NSError errorWithDomain:@"WhisperBuddy.TextRecognition" code:1
