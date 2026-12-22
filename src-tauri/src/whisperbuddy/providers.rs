@@ -2120,18 +2120,18 @@ pub async fn wb_prepare_provider(
 }
 
 fn gemini_text_body(prompt: &ProviderPrompt, config: Value) -> Value {
-    let parts = if prompt.flash_mode.is_some() {
-        let mut context = prompt.evidence.clone();
-        let question = context["question"].take();
-        if let Some(fields) = context.as_object_mut() {
-            fields.remove("question");
-            // A locally inferred range is a UI aid, not source evidence.
-            fields.remove("calendar_hint");
-        }
-        json!([{"text": context.to_string()}, {"text": format!("\nQuestion:\n{}",question.as_str().unwrap_or_default())}])
-    } else {
-        json!([{"text":prompt.evidence.to_string()}])
-    };
+    let mut context = prompt.evidence.clone();
+    let question = context.as_object_mut().and_then(|fields| {
+        // A locally inferred range is a UI aid, not source evidence.
+        fields.remove("calendar_hint");
+        fields.remove("question")
+    });
+    let mut parts = vec![json!({"text": context.to_string()})];
+    // After whole documents, a question at the start is far from the answer and
+    // the reply drifts to the language of the last page.
+    if let Some(question) = question.as_ref().and_then(Value::as_str) {
+        parts.push(json!({"text": format!("\nQuestion:\n{question}")}));
+    }
     json!({"systemInstruction":{"parts":[{"text":prompt.instructions}]},
            "contents":[{"role":"user","parts":parts}], "generationConfig":config})
 }

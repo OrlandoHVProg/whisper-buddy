@@ -275,9 +275,14 @@ fn interview_documents_use_synthesis_for_manual_auto_and_selected_turns() {
             assert_eq!(prompt.instructions.contains("NO_CONTEXT"), auto);
             assert!(!prompt.instructions.contains("ten years"));
             let body = gemini_text_body(&prompt, json!({}));
-            let raw = body["contents"][0]["parts"][0]["text"].as_str().unwrap();
+            let parts = body["contents"][0]["parts"].as_array().unwrap();
+            let raw = parts[0]["text"].as_str().unwrap();
             assert!(!raw.contains("/private/") && !raw.contains("internal-"));
-            let data: Value = serde_json::from_str(raw).unwrap();
+            let mut data: Value = serde_json::from_str(raw).unwrap();
+            // The documents go first and the question last, next to the answer.
+            assert!(data.get("question").is_none());
+            assert_eq!(parts.last().unwrap()["text"], format!("\nQuestion:\n{expected}"));
+            data["question"] = json!(expected);
             assert_eq!(data, prompt.evidence);
             for (index, page) in [(1usize, 12), (2, 4), (3, 9)] {
                 assert_eq!(data["sources"][index]["cite"], index + 1);
@@ -1308,7 +1313,7 @@ fn conversation_guidance_reaches_text_providers_including_questions_for_the_team
     assert!(instructions.contains("When a detail is missing, state an assumption or give a conditional answer"));
     assert!(instructions.contains("Cite [number] only for facts supported by the current numbered sources"));
     let evidence: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(evidence["question"], question);
+    assert_eq!(body["contents"][0]["parts"][1]["text"], format!("\nQuestion:\n{question}"));
     assert_eq!(evidence["sources"][0]["text"], sources[0].text);
     let ollama = ollama_request("test-local", &prompt, 512);
     assert_eq!(ollama["messages"][0]["content"], instructions);
