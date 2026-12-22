@@ -21,7 +21,8 @@ const NEXT_LOOK: Duration = Duration::from_secs(5);
 const BRIEF_CHARS: usize = 3000;
 /// What is read at most for one interview, the short documents first. As much as an answer takes.
 const MOST_READ: usize = memory::MOST_CHARS;
-/// What goes in one request: its characters, and those of the decision about each sentence.
+/// What goes in one request: its characters, and those of the decision about each sentence. The
+/// output fits too, because at most it copies the text.
 const REQUEST_CHARS: usize = 90_000;
 const DECISION_CHARS: usize = 50;
 /// The speaker goes with each sentence.
@@ -409,21 +410,11 @@ fn locate(text: &str, part: &str) -> Option<Range<usize>> {
     Some(found[0].0..last + c.len_utf8())
 }
 
-/// What the interviewer may hear of a sentence.
-#[derive(Clone, Copy, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-enum Hear {
-    All,
-    Part,
-    None,
-}
-
-#[derive(Deserialize, PartialEq)]
+/// What the interviewer must not learn from a sentence, in its own words. Empty if it is nothing.
+#[derive(Deserialize)]
 struct Decision {
     id: usize,
-    hear: Hear,
-    #[serde(default)]
-    say: String,
+    private: String,
 }
 
 #[derive(Deserialize)]
@@ -497,56 +488,39 @@ fn numbered(documents: &[Document]) -> (Value, Vec<Sentence<'_>>) {
 }
 
 /// The private passages of each page, and how many sentences were left undecided. Those stay
-/// private, because nothing says that they can be heard. `None` if the output does not decide
+/// private, because nothing says that they are not. `None` if the output does not decide
 /// about these documents.
 fn private_ranges(output: &str, documents: &[Document], index: &[Sentence]) -> Option<(Pages, usize)> {
     let decided: Vec<Decided> = serde_json::from_str(output.trim()).ok()?;
+    let mut read = Pages::new();
+    for (document, page) in documents.iter().flat_map(|document| document.pages.iter().map(move |page| (document, page))) {
+        read.entry(key(&document.id, &page.text)).or_default().numbers.extend(page.number);
+    }
     let mut shared = vec![None; documents.len()];
-    let mut decisions: Vec<Option<Decision>> = index.iter().map(|_| None).collect();
+    let mut missing: Vec<bool> = index.iter().map(|_| true).collect();
     for document in decided {
         let known = shared.get_mut(document.document.checked_sub(1)?)?;
         let own = index.iter().any(|sentence| sentence.document == document.document);
         if known.replace(document.shared).is_some() || (!document.shared && own && document.sentences.is_empty()) {
             return None;
         }
-        for decision in document.sentences {
-            let at = decision.id.checked_sub(1)?;
-            if index.get(at)?.document != document.document {
-                return None;
+        for Decision { id, private } in document.sentences {
+            let at = id.checked_sub(1)?;
+            let sentence = index.get(at).filter(|sentence| sentence.document == document.document)?;
+            missing[at] = false;
+            if private.contains(char::is_alphanumeric) {
+                // Words that are not in the sentence keep all of it back.
+                let Range { start, end } = sentence.range;
+                let words = locate(&sentence.text[start..end], &private).unwrap_or(0..end - start);
+                read.entry(sentence.page.clone()).or_default().private.push(start + words.start..start + words.end);
             }
-            // Two decisions about one sentence: only what both let hear.
-            decisions[at] = Some(match decisions[at].take() {
-                Some(last) if last == decision || decision.hear == Hear::All => last,
-                Some(last) if last.hear != Hear::All => Decision { hear: Hear::None, ..decision },
-                _ => decision,
-            });
         }
     }
     let shared: Vec<bool> = shared.into_iter().collect::<Option<_>>()?;
-    let mut read = Pages::new();
-    for (document, page) in documents.iter().flat_map(|document| document.pages.iter().map(move |page| (document, page))) {
-        read.entry(key(&document.id, &page.text)).or_default().numbers.extend(page.number);
-    }
     let mut undecided = 0;
-    for (sentence, decision) in index.iter().zip(decisions) {
-        let Range { start, end } = sentence.range;
-        let (nothing, all) = (end..end, start..end);
-        let kept = match &decision {
-            Some(Decision { hear: Hear::All, .. }) => [nothing.clone(), nothing],
-            // A quote that is not literal keeps the whole sentence back.
-            Some(Decision { hear: Hear::Part, say, .. }) => match locate(&sentence.text[start..end], say) {
-                Some(open) => [start..start + open.start, start + open.end..end],
-                None => [all, nothing],
-            },
-            Some(_) => [all, nothing],
-            None if shared[sentence.document - 1] => [nothing.clone(), nothing],
-            None => {
-                undecided += 1;
-                [all, nothing]
-            }
-        };
-        read.entry(sentence.page.clone()).or_default().private
-            .extend(kept.into_iter().filter(|range| sentence.text[range.clone()].contains(char::is_alphanumeric)));
+    for (sentence, _) in index.iter().zip(missing).filter(|(sentence, missing)| *missing && !shared[sentence.document - 1]) {
+        undecided += 1;
+        read.entry(sentence.page.clone()).or_default().private.push(sentence.range.clone());
     }
     for page in read.values_mut() {
         page.private = joined(std::mem::take(&mut page.private));
@@ -555,13 +529,14 @@ fn private_ranges(output: &str, documents: &[Document], index: &[Sentence]) -> O
 }
 
 fn body(model: &str, documents: &Value) -> Value {
+    // The model writes the fields in this order, or else in alphabetical order.
     let mut config = json!({
         "maxOutputTokens": 32768, "responseMimeType": "application/json",
         "responseJsonSchema": {"type": "array", "items": {
-            "type": "object", "required": ["document", "shared", "sentences"],
+            "type": "object", "required": ["document", "shared", "sentences"], "propertyOrdering": ["document", "shared", "sentences"],
             "properties": {"document": {"type": "integer"}, "shared": {"type": "boolean"}, "sentences": {"type": "array", "items": {
-                "type": "object", "required": ["id", "hear"],
-                "properties": {"id": {"type": "integer"}, "hear": {"type": "string", "enum": ["all", "part", "none"]}, "say": {"type": "string"}},
+                "type": "object", "required": ["id", "private"], "propertyOrdering": ["id", "private"],
+                "properties": {"id": {"type": "integer"}, "private": {"type": "string"}},
             }}},
         }},
     });
@@ -766,7 +741,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_back_what_is_not_decided_as_heard() {
+    fn keeps_back_the_private_words_and_what_was_not_decided() {
         let page = "Ask for the late shift, but the early\none would do. Mention the boat licence. Smile!";
         let documents = [document("cv", "/files/cv.pdf", &["Porter."]), document("notes", "/private/notes.pdf", &[page])];
         let (request, index) = numbered(&documents);
@@ -777,37 +752,33 @@ mod tests {
         let read = |shared: bool, sentences: Value| private_ranges(&json!([
             {"document": 2, "shared": shared, "sentences": sentences}, {"document": 1, "shared": true, "sentences": []},
         ]).to_string(), &documents, &index);
-        let all = |id: usize| json!({"id": id, "hear": "all"});
-        for (sentences, open, kept, left) in [
-            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift"}, all(3), all(4)]),
-                "Ask for the late shift Mention the boat licence. Smile!", vec![", but the early\none would do."], 0),
-            (json!([all(2), {"id": 3, "hear": "part", "say": "the plane licence"}, all(4)]),
+        let open = |id: usize| json!({"id": id, "private": ""});
+        let private = |id: usize, words: &str| json!({"id": id, "private": words});
+        for (sentences, left_open, kept, left) in [
+            (json!([private(2, "but the early one would do."), open(3), open(4)]),
+                "Ask for the late shift,  Mention the boat licence. Smile!", vec!["but the early\none would do."], 0),
+            (json!([open(2), private(3, "Mention the boat licence."), open(4)]),
+                "Ask for the late shift, but the early\none would do.  Smile!", vec!["Mention the boat licence."], 0),
+            // Words that the sentence does not have keep all of it back.
+            (json!([open(2), private(3, "the plane licence"), open(4)]),
                 "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
-            // The full stop that is left out of a quote is not a private passage.
-            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift, but the early one would do"}, all(3), all(4)]), page, vec![], 0),
-            (json!([all(2), {"id": 3, "hear": "none"}, all(3), all(4)]),
-                "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
-            (json!([all(2), all(3), {"id": 3, "hear": "none"}, all(4)]),
-                "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 0),
-            // Two quotes that differ do not add up.
-            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift"}, {"id": 2, "hear": "part", "say": "the early one would do"}, all(3), all(4)]),
-                " Mention the boat licence. Smile!", vec!["Ask for the late shift, but the early\none would do."], 0),
-            (json!([{"id": 2, "hear": "part", "say": "Ask for the late shift"}, all(2), {"id": 2, "hear": "part", "say": "Ask for the late shift"}, all(3), all(4)]),
-                "Ask for the late shift Mention the boat licence. Smile!", vec![", but the early\none would do."], 0),
-            // A sentence that the model skipped is not taken as one that can be heard.
-            (json!([all(2), all(4)]), "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 1),
-            (json!([all(2), all(3), all(4)]), page, vec![], 0),
+            // Two decisions about one sentence add up.
+            (json!([open(2), private(3, "boat"), private(3, "licence"), open(3), open(4)]),
+                "Ask for the late shift, but the early\none would do. Mention the  . Smile!", vec!["boat", "licence"], 0),
+            // A sentence that the model skipped is not taken as open.
+            (json!([open(2), open(4)]), "Ask for the late shift, but the early\none would do. Smile!", vec!["Mention the boat licence."], 1),
+            (json!([open(2), open(3), private(4, "-")]), page, vec![], 0),
         ] {
             let (private, undecided) = read(false, sentences).unwrap();
             notes.state().read = HashMap::from([("now".into(), private)]);
-            assert_eq!(split("notes", page).unwrap(), (open.to_owned(), kept.into_iter().map(str::to_owned).collect()));
+            assert_eq!(split("notes", page).unwrap(), (left_open.to_owned(), kept.into_iter().map(str::to_owned).collect()));
             assert_eq!((undecided, split("cv", "Porter.").unwrap().1.len()), (left, 0));
         }
         notes.state().read = HashMap::from([("now".into(), read(true, json!([])).unwrap().0)]);
         assert_eq!(split("notes", page).unwrap(), (page.to_owned(), vec![]));
         assert!(split("notes", "Another page").is_none() && split("cv", page).is_none());
         // Own notes without decisions, a sentence of another document or one that does not exist.
-        for sentences in [json!([]), json!([all(1)]), json!([all(5)]), json!([all(0)]), json!([{"id": 2, "hear": "maybe"}])] {
+        for sentences in [json!([]), json!([open(1)]), json!([open(5)]), json!([open(0)]), json!([{"id": 2}])] {
             assert!(read(false, sentences.clone()).is_none(), "{sentences}");
         }
         // A document that is missing, repeated or unknown.
@@ -896,6 +867,18 @@ mod tests {
     }
 
     #[test]
+    fn the_model_names_what_it_decides_about_before_deciding() {
+        let schema = &body("gemini-3.5-flash-lite", &json!({}))["generationConfig"]["responseJsonSchema"]["items"];
+        for (object, order) in [
+            (schema, json!(["document", "shared", "sentences"])),
+            (&schema["properties"]["sentences"]["items"], json!(["id", "private"])),
+        ] {
+            assert_eq!(object["propertyOrdering"], order);
+            assert_eq!(object["properties"].as_object().unwrap().len(), order.as_array().unwrap().len());
+        }
+    }
+
+    #[test]
     fn a_second_decision_about_the_same_text_never_opens_what_the_first_one_closed() {
         let reader = PrivateNotes::default();
         let text = "Any day works. Mondays are better.";
@@ -942,7 +925,7 @@ mod tests {
         assert_eq!(numbered(&requests[0]).0["documents"][0], json!({
             "document": 1, "name": "Rehearsal", "kind": "transcript of an earlier conversation", "sentences": ["1. [Ana] Yes."]}));
         // A document that fits in one request is not cut to fill the previous one.
-        let half = |id| document(id, id, &vec![line.repeat(60).as_str(); 18]);
+        let half = |id| document(id, id, &vec![line.repeat(60).as_str(); 12]);
         let parts = super::requests(&[half("a"), half("b")]);
         assert_eq!(parts.iter().map(|request| request.len()).collect::<Vec<_>>(), [1, 1]);
         // With too much material, what stays out is the longest document.
