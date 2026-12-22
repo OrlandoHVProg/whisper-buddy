@@ -7,6 +7,6 @@ For every sentence of any other document, in order and without skipping any, dec
 - "none": what they would not want heard. The limit or fallback behind what they ask for, or what they would really accept; offers, processes and plans beyond what they decided to mention; a private reason behind the one they give; private matters of family, health or money; doubts, faults or mistakes that they do not plan to tell; and harsh opinions about people or companies.
 - "part": both in one sentence. Copy in "say" only the words that can be heard, exactly as they are.
 
-Judge each sentence by what it reveals, together with the ones around it. One that continues, explains or only makes sense with something kept back is "none" too. What the candidate will say on that same topic is still "all", and so is its heading.
+Judge each sentence by what it reveals, together with the ones around it. One that continues, explains or only makes sense with something kept back is "none" too. What the candidate will say on that same topic is still "all", and so is a heading that only names it.
 
 Output only a JSON array with every document: [{"document": number, "shared": true or false, "sentences": [{"id": number, "hear": "all", "part" or "none", "say": "text, only with part"}]}].

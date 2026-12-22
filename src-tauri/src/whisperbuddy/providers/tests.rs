@@ -137,7 +137,7 @@ async fn consent_changes_cancel_manual_and_automatic_requests_for_the_affected_m
     assert!(*receivers[0].borrow());
     assert!(!*receivers[2].borrow());
 
-    // Without permission to read ahead, only that reading stops.
+    // Without permission to read ahead, that reading stops, and so does an answer that can carry it.
     let ahead = MeetingOptions { provider: Some(Provider::GeminiFlash), read_ahead: true, ..Default::default() };
     let excerpts = MeetingOptions { read_ahead: false, ..ahead.clone() };
     let mut receivers = Vec::new();
@@ -149,7 +149,7 @@ async fn consent_changes_cancel_manual_and_automatic_requests_for_the_affected_m
         });
     }
     state.update_meeting_options("reading", &capture, || Ok((ahead, excerpts))).await.unwrap();
-    assert!(*receivers[0].borrow() && !*receivers[1].borrow());
+    assert!(receivers.iter().all(|receiver| *receiver.borrow()));
 }
 
 #[tokio::test]
@@ -856,7 +856,9 @@ fn ollama_factual_lookup_preserves_independent_original_sources_and_status() {
         [2, 3, 5]
     );
     assert_eq!(ollama_request("gemma3:4b", &prompt, 1024)["options"]["num_predict"], 64);
-    assert_eq!(prompt.lookup.as_ref().unwrap().context_by_kind(&sources).transcript, 3);
+    let lookup = prompt.lookup.as_ref().unwrap();
+    assert_eq!(lookup.context_by_kind(&sources).transcript, 3);
+    assert!(lookup.sent(&sources).map(|source| &source.id).eq([1, 2, 4].map(|at: usize| &sources[at].id)));
     let answer = render_factual_lookup(&prompt, r#"{"sources":[2,3]}"#, &sources, false);
     assert!(answer.contains("**Confirmed** · “We agreed"));
     assert!(answer.contains("**Proposal** · “Propongo"));
@@ -3113,9 +3115,15 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     let p = interview_pdf_prompt(&ask, "Which door is it?", &record, &[sources[0].clone(), rest], Some(&notes)).unwrap();
     assert!(p.evidence.to_string().contains("on the left") && !p.evidence.to_string().contains("parking"));
     assert!(!p.evidence["sources"].to_string().contains("null"));
+    // What surrounds a passage can decide whether it is private, so a changed note is read again.
+    let mut changed = note.clone();
+    changed.local.as_mut().unwrap().revision = "2".into();
+    let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &[sources[0].clone(), changed, before.clone()], Some(&notes)).unwrap();
+    assert_eq!(p.evidence["not_sorted"], json!([2]));
     // The end of a long turn does not go out and nobody read it, so neither does its summary.
+    before.meeting_id = Some("call".into());
     before.text = format!("Tell them Mondays. {} Between us, any day works.", "It is a long story. ".repeat(100));
-    notes.mark(&record.id, "rehearsal", None, sent_text(&before), &[]);
+    notes.mark(&record.id, "call", None, sent_text(&before), &[]);
     let p = interview_pdf_prompt(&ask, "Which days suit you?", &record, &[sources[0].clone(), before], Some(&notes)).unwrap();
     assert!(p.notes_sorted() && !p.evidence.to_string().contains("any day works"));
     // The current conversation was already heard.

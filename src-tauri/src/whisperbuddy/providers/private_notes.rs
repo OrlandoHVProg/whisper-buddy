@@ -90,11 +90,12 @@ pub(super) struct KeptBack {
 }
 
 /// The document of a source that the candidate may have written or said for themselves. Code,
-/// screenshots and the current conversation have none.
+/// screenshots and the current conversation have none. A note that changed is another one, because
+/// what surrounds a passage can decide whether it is private.
 pub(super) fn document_id(source: &Source) -> Option<String> {
     match source.kind {
         SourceKind::Pdf => source.document_id.clone(),
-        SourceKind::Obsidian => source.local.as_ref().map(|local| local.file.display().to_string()),
+        SourceKind::Obsidian => source.local.as_ref().map(|local| format!("{}:{}", local.revision, local.file.display())),
         SourceKind::Transcript => source.meeting_id.clone(),
         _ => None,
     }
@@ -198,11 +199,11 @@ impl PrivateNotes {
     }
 
     /// Remember what an answer uses that was not read, to read it for the next ones.
-    fn use_now(&self, interview: &str, sources: &[Source]) {
+    fn use_now<'a>(&self, interview: &str, sources: impl IntoIterator<Item = &'a Source>) {
         let mut state = self.state();
         let State { read, used, .. } = &mut *state;
         let used = used.entry(interview.to_owned()).or_default();
-        used.extend(sources.iter().filter(|source| source.kind != SourceKind::Pdf && document_id(source).is_some()).cloned());
+        used.extend(sources.into_iter().filter(|source| source.kind != SourceKind::Pdf && document_id(source).is_some()).cloned());
         let mut seen = HashSet::new();
         used.retain(|source| !was_read(read.get(interview), source) && seen.insert(source.id.clone()));
     }
@@ -575,7 +576,7 @@ fn body(model: &str, documents: &Value) -> Value {
 }
 
 /// Read what is left to read, without delaying the caller. `used` is what an answer sent.
-pub(super) fn read_in_background(app: &AppHandle, meeting_id: &str, used: &[Source]) {
+pub(super) fn read_in_background<'a>(app: &AppHandle, meeting_id: &str, used: impl IntoIterator<Item = &'a Source>) {
     app.state::<Requests>().private_notes.use_now(meeting_id, used);
     let (app, id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn(async move {

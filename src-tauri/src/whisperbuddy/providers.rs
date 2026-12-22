@@ -92,15 +92,16 @@ impl Requests {
     ) -> Result<MeetingOptions, String> {
         let requests = self.active.lock().await;
         let (previous, saved) = write()?;
+        // An answer in progress can carry what each of these allowed.
         let changed_delivery = previous.provider != saved.provider
             || previous.response_model != saved.response_model
-            || previous.audio_consent && !saved.audio_consent;
-        let reading = (previous.read_ahead && !saved.read_ahead).then(|| private_notes::request_id(meeting_id));
+            || previous.audio_consent && !saved.audio_consent
+            || previous.read_ahead && !saved.read_ahead;
         if changed_delivery || previous.audio_consent != saved.audio_consent {
             capture.reset_live_consent(meeting_id, saved.provider == Some(Provider::GeminiLive) && saved.audio_consent);
         }
-        for (id, request) in requests.iter().filter(|(_, request)| request.meeting_id == meeting_id) {
-            if changed_delivery || Some(id) == reading.as_ref() || (request.automatic && previous.auto_answer && !saved.auto_answer) {
+        for request in requests.values().filter(|request| request.meeting_id == meeting_id) {
+            if changed_delivery || (request.automatic && previous.auto_answer && !saved.auto_answer) {
                 let _ = request.cancel.send(true);
             }
         }
@@ -1339,9 +1340,11 @@ pub(super) fn sent_text(source: &Source) -> &str {
     source.text.char_indices().nth(sent_chars(source)).map_or(source.text.as_str(), |(end, _)| &source.text[..end])
 }
 
+const SUMMARY_CHARS: usize = 800;
+
 /// Characters of a source in a request, with its reference.
 fn reference_chars(source: &Source) -> usize {
-    sent_text(source).chars().count() + 200
+    sent_text(source).chars().count() + source.summary.as_ref().map_or(0, |text| text.chars().count().min(SUMMARY_CHARS)) + 200
 }
 
 fn drop_empty_fields(reference: &mut Value) {
@@ -1361,7 +1364,7 @@ fn numbered_references(sources: &[Source]) -> Vec<Value> {
             "lines": [local.start_line, local.end_line],
             "commit": local.commit, "working_tree_changed": local.dirty,
         })),
-        "summary": source.summary.as_ref().map(|text| text.chars().take(800).collect::<String>()),
+        "summary": source.summary.as_ref().map(|text| text.chars().take(SUMMARY_CHARS).collect::<String>()),
         "text": sent_text(source),
     })).collect()
 }
@@ -3116,9 +3119,11 @@ pub async fn wb_ask(
             && ask.file_focus.is_empty() && !local.described.is_empty()
         {
             let gate = state.flash_availability.begin(&model, Instant::now()).ok();
-            if let (Some(_), Ok(client), Ok(key)) = (gate, state.flash_http(), gemini.authorized_key().await) {
+            // It is optional, so it does not take what a question needs of this minute.
+            if let (Some(_), Ok(client), Ok(key), true) = (gate, state.flash_http(), gemini.authorized_key().await,
+                state.minute.take(search_text.len(), Instant::now()))
+            {
                 check_response_policy(&app, &ask, &model)?;
-                state.minute.spend(search_text.len(), Instant::now());
                 let (terms, report) = search_terms::propose(&client, &model, &key, search_text, start).await;
                 text_timing.term_search = Some(report);
                 let found = std::mem::take(&mut local.described);
@@ -3464,9 +3469,9 @@ pub async fn wb_ask(
             },
         };
         // What went out without being read is read now, for the next answers.
-        // A lookup chooses among the sources, and what it leaves out was not sent.
-        if private_notes.is_some() && prompt.lookup.is_none() && !text_timing.attempts.is_empty() {
-            private_notes::read_in_background(&app, &record.id, &sources);
+        if private_notes.is_some() && !text_timing.attempts.is_empty() {
+            let sent: Vec<_> = prompt.lookup.as_ref().map_or_else(|| sources.iter().collect(), |lookup| lookup.sent(&sources).collect());
+            private_notes::read_in_background(&app, &record.id, sent);
         }
         let mut generated = generated?;
         // A regular answer or a proposal can quote private passages just as

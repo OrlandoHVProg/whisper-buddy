@@ -504,11 +504,12 @@ pub(super) fn prompt_excluding_turn(
 
 impl Lookup {
     pub(super) fn context_by_kind(&self, sources: &[Source]) -> SourceCounts {
-        SourceCounts::from_sources(
-            self.allowed
-                .iter()
-                .filter_map(|number| sources.get(number - 1)),
-        )
+        SourceCounts::from_sources(self.sent(sources))
+    }
+
+    /// The sources that it carries. It leaves the others out.
+    pub(super) fn sent<'a>(&'a self, sources: &'a [Source]) -> impl Iterator<Item = &'a Source> {
+        self.allowed.iter().filter_map(|number| sources.get(number - 1))
     }
 
     pub(super) fn schema(&self) -> Value {
