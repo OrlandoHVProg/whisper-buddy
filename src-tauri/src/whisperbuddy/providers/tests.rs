@@ -3105,8 +3105,10 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     assert_eq!(p.evidence["kept_back"], json!([{"cite": 2, "text": "the parking."}, {"cite": 3, "text": "Between us, any day works."}]));
     assert!(!p.evidence["sources"].to_string().contains("any day") && !p.evidence["sources"].to_string().contains("parking"));
     assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, true)["thinkingConfig"]["thinkingLevel"], "LOW");
-    // Another part of that note has the same heading, and nothing private in its text.
-    let rest = Source { text: "The door is on the left.".into(), ..note.clone() };
+    // Another part of that note has the same heading, and nothing private in its text. It can
+    // come by another permission for the same folder.
+    let mut rest = Source { text: "The door is on the left.".into(), ..note.clone() };
+    rest.local.as_mut().unwrap().source_id = "profile".into();
     notes.mark(&record.id, &private_notes::document_id(&rest).unwrap(), None, &rest.text, &[]);
     let p = interview_pdf_prompt(&ask, "Which door is it?", &record, &[sources[0].clone(), rest], Some(&notes)).unwrap();
     assert!(p.evidence.to_string().contains("on the left") && !p.evidence.to_string().contains("parking"));

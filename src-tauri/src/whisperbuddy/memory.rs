@@ -704,6 +704,7 @@ fn init(connection: &mut Connection) -> Result<()> {
     if version < 14 {
         tx.execute_batch("ALTER TABLE meetings ADD COLUMN read_ahead INTEGER NOT NULL DEFAULT 0;")
             .map_err(db_error)?;
+        attachments::ask_again_about_long_documents(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(db_error)?;
@@ -2392,24 +2393,29 @@ pub(super) fn interview_pages(
 /// documents, what an answer already `used` and, with permission to read ahead, the previous
 /// session and the notes of the small folders.
 pub(super) fn interview_material(app: &AppHandle, record: &Meeting, used: Vec<Source>) -> Result<Vec<Source>> {
-    let connection = connect(app)?;
     let index = app.try_state::<local_context::Index>();
     let scope = local_scope(record);
-    let mut material = pdf_search::authorized_pages(&connection, record, true)?;
-    if record.options.read_ahead {
-        material.extend(lifecycle::previous_turns(&connection, record, true)?);
-        // Without the index, the notes go out as not read.
-        let notes = index.as_ref().map(|index| index.notes(scope).unwrap_or_default());
-        material.extend(notes.unwrap_or_default().into_iter().map(Source::from));
-    }
-    let previous = lifecycle::previous_meeting_id(record, true);
-    material.extend(used.into_iter().filter(|source| match &source.local {
-        Some(local) => index.as_ref().is_some_and(|index| {
+    let (notes, turns): (Vec<_>, Vec<_>) = used.into_iter().partition(|source| source.local.is_some());
+    let mut material = Vec::new();
+    // Without the index, the notes go out as not read.
+    if let Some(index) = index {
+        if record.options.read_ahead {
+            material.extend(index.notes(scope).unwrap_or_default().into_iter().map(Source::from));
+        }
+        material.extend(notes.into_iter().filter(|source| source.local.as_ref().is_some_and(|local| {
             index.revisions_current(scope, std::slice::from_ref(&source.id)).unwrap_or(false)
                 && index.authorized(scope, std::slice::from_ref(&local.source_id), true).unwrap_or(false)
-        }),
-        None => previous.is_some() && source.meeting_id.as_deref() == previous,
-    }));
+        })));
+    }
+    // It takes a while to check the notes. The rest goes with the permissions of this moment.
+    let connection = connect(app)?;
+    let record = meeting_by_id(&connection, &record.id)?;
+    let previous = lifecycle::previous_meeting_id(&record, true);
+    material.extend(turns.into_iter().filter(|turn| previous.is_some() && turn.meeting_id.as_deref() == previous));
+    if record.options.read_ahead {
+        material.extend(lifecycle::previous_turns(&connection, &record, true)?);
+    }
+    material.extend(pdf_search::authorized_pages(&connection, &record, true)?);
     Ok(material)
 }
 

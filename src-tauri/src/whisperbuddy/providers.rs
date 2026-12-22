@@ -1334,6 +1334,11 @@ pub(super) fn sent_chars(source: &Source) -> usize {
     }
 }
 
+/// The text of a source that reaches the model.
+pub(super) fn sent_text(source: &Source) -> &str {
+    source.text.char_indices().nth(sent_chars(source)).map_or(source.text.as_str(), |(end, _)| &source.text[..end])
+}
+
 fn numbered_references(sources: &[Source]) -> Vec<Value> {
     sources.iter().enumerate().map(|(i, source)| json!({
         "cite": i + 1, "kind":source.kind, "status": source.evidence_status(), "transcript_ms": source.start_ms,
@@ -1345,7 +1350,7 @@ fn numbered_references(sources: &[Source]) -> Vec<Value> {
             "commit": local.commit, "working_tree_changed": local.dirty,
         })),
         "summary": source.summary.as_ref().map(|text| text.chars().take(800).collect::<String>()),
-        "text": source.text.chars().take(sent_chars(source)).collect::<String>(),
+        "text": sent_text(source),
     })).collect()
 }
 
@@ -3028,7 +3033,7 @@ pub async fn wb_ask(
         (record, model, Zeroizing::new(audio), chrono::Utc::now().timestamp_millis())
     };
     let mut text_timing = TextTiming::default();
-    let private_found = state.private_notes.found(&ask.meeting_id);
+    let mut private_found = 0;
     let mut focus_query = None;
     let delivery_cancelled = cancelled.clone();
     let generate = async {
@@ -3168,9 +3173,6 @@ pub async fn wb_ask(
             authorized(&ids) && reply.previous_meeting_id.as_ref().is_none_or(|id| current_previous.as_ref() == Some(id))
                 && reply.attachments.authorized(&app, &ask.meeting_id, ask.provider.cloud())
         });
-        if let Some(reply) = &mut previous {
-            reply.leave_out_private(private_found);
-        }
         let previous_sources = memory::previous_context_for(&app, &ask.meeting_id, local_query, ask.provider.cloud())?;
         let capture = memory::capture_context(&app, &ask.meeting_id, precise_text, ask.provider.cloud())?;
         let page_query = precise_text.to_owned();
@@ -3263,8 +3265,9 @@ pub async fn wb_ask(
         // A question does not wait for the notes to be read. Until then, the answer reasons more.
         let private_notes = (ask.provider == Provider::GeminiFlash && record.profile == memory::Profile::Interview)
             .then_some(&state.private_notes);
-        if private_notes.is_some() {
-            private_notes::read_in_background(&app, &record.id, &sources);
+        private_found = state.private_notes.found(&record.id);
+        if let Some(reply) = &mut previous {
+            reply.leave_out_private(private_found);
         }
         let interview = interview_pdf_prompt(&ask, question, &record, &sources, private_notes);
         text_timing.notes_read = private_notes.map(|_| interview.as_ref().is_some_and(ProviderPrompt::notes_sorted));
@@ -3367,7 +3370,7 @@ pub async fn wb_ask(
             (Some(_), Some(turn)) => focused_audio(&audio, captured_at, record.capture_started_ms, turn),
             _ => audio.as_slice(),
         };
-        let mut generated = match (local_technical, ask.provider) {
+        let generated = match (local_technical, ask.provider) {
             (Some(text), _) => {
                 check_response_policy(&app, &ask, &model)?;
                 if !sources_authorized() {
@@ -3431,7 +3434,12 @@ pub async fn wb_ask(
                     Err(failure.message)
                 }
             },
-        }?;
+        };
+        // What went out without being read is read now, for the next answers.
+        if private_notes.is_some() && !text_timing.attempts.is_empty() {
+            private_notes::read_in_background(&app, &record.id, &sources);
+        }
+        let mut generated = generated?;
         // A regular answer or a proposal can quote private passages just as
         // a structured lookup can. A revocation while the provider was
         // answering must also keep those excerpts out of history and retries.

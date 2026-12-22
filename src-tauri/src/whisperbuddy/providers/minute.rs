@@ -1,5 +1,5 @@
-//! A free Gemini key accepts a number of tokens a minute, and a question with long documents can
-//! take a third of them. Share the minute, so that the next questions also fit.
+//! A free Gemini key accepts a number of tokens and of requests a minute, and a question with long
+//! documents can take a third of the tokens. Share the minute, so that the next questions also fit.
 use super::memory::{FEWEST_CHARS, MOST_CHARS};
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard};
@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 const MINUTE: Duration = Duration::from_secs(60);
 /// 250,000 tokens. The requests of an interview have between 3.7 and 4.2 characters in each.
 const CHARS: usize = 850_000;
+/// 15 requests. The last three are for one more question with its retries.
+const REQUESTS: usize = 12;
 
 #[derive(Debug, Default)]
 pub(super) struct Minute(Mutex<VecDeque<(Instant, usize)>>);
 
 fn left(sent: &VecDeque<(Instant, usize)>) -> usize {
-    CHARS.saturating_sub(sent.iter().map(|(_, chars)| chars).sum())
+    if sent.len() < REQUESTS { CHARS.saturating_sub(sent.iter().map(|(_, chars)| chars).sum()) } else { 0 }
 }
 
 impl Minute {
@@ -65,5 +67,9 @@ mod tests {
         assert_eq!(minute.for_documents(start + Duration::from_secs(59)), FEWEST_CHARS);
         assert_eq!((minute.for_documents(start + MINUTE), minute.left(start + MINUTE)), (MOST_CHARS, CHARS));
         assert!(minute.take(CHARS - 5, start + MINUTE) && !minute.take(6, start + MINUTE) && minute.take(5, start + MINUTE));
+        // Small requests also count.
+        let minute = Minute::default();
+        assert_eq!((0..20).filter(|_| minute.take(10, start)).count(), REQUESTS);
+        assert_eq!((minute.left(start), minute.left(start + MINUTE)), (0, CHARS));
     }
 }

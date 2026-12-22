@@ -207,6 +207,27 @@ fn filtering_precedes_page_limit_and_applies_to_anchored_questions() {
 }
 
 #[test]
+fn a_permission_for_excerpts_does_not_cover_a_long_document_in_full() {
+    let mut db = database();
+    let (interview, call) = (session(&db, Profile::Interview), session(&db, Profile::Meeting));
+    let mut add = |meeting: &Meeting, chars: usize| {
+        let pages = vec![Page { page: 1, text: "a".repeat(chars), ocr: false }, Page { page: 2, text: "b".into(), ocr: false }];
+        let id = memory::add_document(&mut db, Some(meeting.id.clone()), None, format!("{chars}.pdf"), pages, None).unwrap().id;
+        set_consent(&db, &meeting.id, &id, true).unwrap();
+        id
+    };
+    let ids = [add(&interview, 59_999), add(&interview, 60_000), add(&call, 60_000)];
+    db.execute_batch("ALTER TABLE meetings DROP COLUMN read_ahead; PRAGMA user_version=13;").unwrap();
+    memory::init(&mut db).unwrap();
+    let allowed = |id: &String| db.query_row("SELECT allow_gemini FROM accessible_documents WHERE id=?1", [id], |row| row.get::<_, bool>(0)).unwrap();
+    assert_eq!(ids.each_ref().map(allowed), [true, false, true]);
+    // The new permission stays.
+    set_consent(&db, &interview.id, &ids[1], true).unwrap();
+    memory::init(&mut db).unwrap();
+    assert!(db.query_row("SELECT allow_gemini FROM accessible_documents WHERE id=?1", [&ids[1]], |row| row.get::<_, bool>(0)).unwrap());
+}
+
+#[test]
 fn existing_profile_documents_upgrade_as_local_and_authorizations_survive_reopening() {
     let path = std::env::temp_dir().join(format!("wb-pdf-grants-{}.sqlite3", uuid::Uuid::new_v4()));
     let mut db = memory::open(&path).unwrap();

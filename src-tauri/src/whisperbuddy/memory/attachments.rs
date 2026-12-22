@@ -27,6 +27,17 @@ pub(super) fn migrate(db: &Connection) -> Result<()> {
     .map_err(db_error)
 }
 
+/// Interviews used to send excerpts of a PDF this long, and that is what its permission said.
+/// Now it goes in full, so it needs a new one.
+pub(super) fn ask_again_about_long_documents(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "UPDATE meeting_document_permissions SET allow_gemini=0
+         WHERE meeting_id IN (SELECT id FROM meetings WHERE profile='interview')
+           AND document_id IN (SELECT document_id FROM pages GROUP BY document_id HAVING sum(length(text))>60000);",
+    )
+    .map_err(db_error)
+}
+
 fn changed_source() -> String {
     tr(
         "El PDF ya no está disponible en esta sesión. Revisa las fuentes.",
