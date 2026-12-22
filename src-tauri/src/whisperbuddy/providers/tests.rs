@@ -3054,6 +3054,11 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     assert_eq!(p.evidence["sources"][2]["text"], text);
     assert_eq!(p.evidence["not_sorted"], json!([3, 4]));
     assert!(!p.notes_sorted() && p.instructions.contains("listed in not_sorted"));
+    // Without documents, the brief alone takes this route only if it keeps something back.
+    let turn = &sources[..1];
+    let p = interview_pdf_prompt(&ask, "When could you start?", &record, turn, Some(&notes)).unwrap();
+    assert_eq!((&p.evidence["brief"], &p.evidence["kept_back"]), (&json!("Sound calm. "), &json!([{"text": "I would accept a shorter contract."}])));
+    assert!(interview_pdf_prompt(&ask, "When could you start?", &record, turn, Some(&private_notes::PrivateNotes::default())).is_none());
     for unread in [None, Some(&private_notes::PrivateNotes::default())] {
         let unread = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, unread).unwrap();
         assert!(unread.evidence.get("kept_back").is_none() && !unread.instructions.contains("kept_back"));

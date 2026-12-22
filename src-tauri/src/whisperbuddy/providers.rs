@@ -1458,7 +1458,10 @@ fn interview_pdf_prompt(
     } else {
         question
     };
-    if !sources.iter().any(|s| s.kind == SourceKind::Pdf) && !interview_document_request(task) {
+    let mut brief = record.brief.as_deref().map(private_notes::brief_sent);
+    // Without pages, a brief that keeps something back still needs these instructions.
+    let private_brief = brief.as_deref().is_some_and(|brief| private_notes.is_some_and(|notes| notes.holds_private("", brief)));
+    if !sources.iter().any(|s| s.kind == SourceKind::Pdf) && !interview_document_request(task) && !private_brief {
         return None;
     }
     if flash_code::mode(ask, question, sources)
@@ -1467,7 +1470,6 @@ fn interview_pdf_prompt(
         return None;
     }
     let mut references = numbered_references(sources);
-    let mut brief = record.brief.as_deref().map(|text| text.chars().take(private_notes::BRIEF_CHARS).collect::<String>());
     let kept_back = private_notes.and_then(|notes| notes.keep_back(sources, &mut references, &mut brief));
     let mut instructions = String::from(concat!(
         "Help a candidate in a live interview. The interviewer listens to the answer, so give the words the candidate can say aloud, in first person. ",
@@ -3218,6 +3220,11 @@ pub async fn wb_ask(
         }
         let interview = interview_pdf_prompt(&ask, question, &record, &sources, private_notes);
         text_timing.notes_read = private_notes.map(|_| interview.as_ref().is_some_and(ProviderPrompt::notes_sorted));
+        let mut answered = record.clone();
+        if let Some(notes) = private_notes.filter(|_| interview.is_none()) {
+            notes.leave_out(&private_notes::Notes::load(&app, &record)?, &mut sources, &mut answered.brief);
+        }
+        let record = answered;
         let flash_mode = if interview.is_some() { None } else { flash_code::mode_for_context(&ask, question, &sources, previous.is_some()) };
         let design = flash_mode.is_some_and(flash_code::Mode::proposes);
         let spoken_fact = if !design && ask.automatic && previous.is_none()

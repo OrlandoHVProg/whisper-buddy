@@ -17,8 +17,7 @@ const WAIT: Duration = Duration::from_secs(60);
 /// Nobody waits for this reading, so a busy provider gets more time than with a question.
 const RETRY_DELAYS: [Duration; 4] = [Duration::from_secs(2), Duration::from_secs(6), Duration::from_secs(15), Duration::from_secs(30)];
 const RETRY_AFTER: Duration = Duration::from_secs(120);
-/// The part of the brief that an answer receives.
-pub(super) const BRIEF_CHARS: usize = 3000;
+const BRIEF_CHARS: usize = 3000;
 const INSTRUCTIONS: &str = include_str!("private_notes.txt");
 
 #[derive(Default)]
@@ -75,13 +74,16 @@ impl Notes {
                 _ => documents.push(Document { id, name: page.document_name.clone().unwrap_or_default(), pages: vec![page.text.clone()] }),
             }
         }
-        if let Some(brief) = brief.filter(|text| !pages.is_empty() && !text.trim().is_empty()) {
-            documents.push(Document {
-                id: String::new(), name: "Candidate's brief".into(), pages: vec![brief.chars().take(BRIEF_CHARS).collect()],
-            });
+        if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
+            documents.push(Document { id: String::new(), name: "Candidate's brief".into(), pages: vec![brief_sent(brief)] });
         }
         Self { pages, documents }
     }
+}
+
+/// The part of the brief that an answer receives.
+pub(super) fn brief_sent(text: &str) -> String {
+    text.chars().take(BRIEF_CHARS).collect()
 }
 
 /// The same page can mean something else in another document.
@@ -116,6 +118,22 @@ impl PrivateNotes {
         }
         open.push_str(&text[start..]);
         Some((open, kept))
+    }
+
+    pub(super) fn holds_private(&self, document: &str, text: &str) -> bool {
+        self.split(document, text).is_some_and(|(_, private)| !private.is_empty())
+    }
+
+    /// For the answers without a place for what is kept back, such as the ones about code.
+    /// An excerpt goes out with its page, because nothing says where it was cut.
+    pub(super) fn leave_out(&self, notes: &Notes, sources: &mut Vec<Source>, brief: &mut Option<String>) {
+        sources.retain(|source| source.kind != SourceKind::Pdf || !notes.pages.iter().any(|page| {
+            page.document_id == source.document_id && page.page == source.page
+                && self.holds_private(page.document_id.as_deref().unwrap_or_default(), &page.text)
+        }));
+        if let Some((open, _)) = brief.as_deref().and_then(|text| self.split("", &brief_sent(text))) {
+            *brief = Some(open).filter(|text| !text.trim().is_empty());
+        }
     }
 
     /// Take the private passages out of the numbered pages and the brief. `None` if none was read.
@@ -424,8 +442,10 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
         _ = cancelled.changed() => None,
         result = reading => Some(result),
     };
-    state.active.lock().await.remove(&request_id);
-    let Some(result) = result else { return Ok(()) };
+    let Some(result) = result else {
+        state.active.lock().await.remove(&request_id);
+        return Ok(());
+    };
     let (outcome, status, usage, private, undecided) = match result {
         Err(failure) => (failure.kind, failure.provider_status.or(failure.http_status), None, None, None),
         Ok(generated) => match private_ranges(&generated.text, documents.len(), &index) {
@@ -439,6 +459,8 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
         state.failed = private.is_none().then(Instant::now);
         state.read.extend(private.into_iter().flatten());
     }
+    // Only now, so that a question in between does not read the same again.
+    state.active.lock().await.remove(&request_id);
     audit_result(app, meeting_id, json!({
         "provider": Provider::GeminiFlash, "model": model, "purpose": "private_notes", "outcome": outcome,
         "httpStatus": status, "elapsedMs": start.elapsed().as_millis() as u64, "attemptStartedMs": attempts, "documents": documents.len(),
@@ -608,6 +630,31 @@ mod tests {
         reader.state().failed = None;
         reader.mark("internal-notes", "Smile.", &["Smile."]);
         assert!(reader.unread(&notes).is_empty());
-        assert!(Notes::new(Vec::new(), Some("Sound calm.")).documents.is_empty());
+        assert_eq!(Notes::new(Vec::new(), Some("Sound calm.")).documents.len(), 1);
+        assert!(Notes::new(Vec::new(), Some(" ")).documents.is_empty());
+    }
+
+    #[test]
+    fn an_answer_about_something_else_goes_without_the_private_pages() {
+        let page = |id, n, text| interview_page(id, "notes.pdf", n, text);
+        let notes = Notes::new(vec![
+            page("notes", 1, "Ask for Mondays off. Fridays would do."), page("notes", 2, "Bring the badge."), page("cv", 1, "Porter."),
+        ], None);
+        let reader = PrivateNotes::default();
+        reader.mark("internal-notes", "Ask for Mondays off. Fridays would do.", &["Fridays would do."]);
+        reader.mark("internal-notes", "Bring the badge.", &[]);
+        reader.mark("", "Sound calm. I dislike the uniform.", &["I dislike the uniform."]);
+        let mut brief = Some("Sound calm. I dislike the uniform.".to_owned());
+        let mut code = page("notes", 1, "fn main() {}");
+        code.kind = SourceKind::Git;
+        // The search brings excerpts, not whole pages.
+        let mut sources = vec![code, page("notes", 1, "Fridays"), page("notes", 2, "the badge"), page("cv", 1, "Porter.")];
+        reader.leave_out(&notes, &mut sources, &mut brief);
+        assert_eq!(sources.iter().map(|source| source.text.as_str()).collect::<Vec<_>>(), ["fn main() {}", "the badge", "Porter."]);
+        assert_eq!(brief.as_deref(), Some("Sound calm. "));
+        // A brief that was not read stays as it is.
+        let mut brief = Some("Another one.".to_owned());
+        reader.leave_out(&notes, &mut sources, &mut brief);
+        assert_eq!((sources.len(), brief.as_deref()), (3, Some("Another one.")));
     }
 }
