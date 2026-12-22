@@ -481,8 +481,18 @@ fn introduction(tx: &Transaction<'_>, meeting: &Meeting, cloud: bool) -> Result<
     Ok(pages)
 }
 
-const REQUEST_PAGES: usize = 60;
-const REQUEST_CHARS: usize = 60_000;
+/// How much text of the documents goes together.
+struct Room {
+    pages: usize,
+    chars: usize,
+}
+/// An answer. With 60,000 characters, one in five of the pages that long documents need stay
+/// out, whatever the order. The model reads far more than this, but a free key has 250,000
+/// tokens a minute: this leaves room for four questions.
+const REQUEST: Room = Room { pages: 150, chars: 200_000 };
+/// What is read before a question to find what is only for the candidate. A document that
+/// does not fit here is not preparation notes.
+const NOTES: Room = Room { pages: 60, chars: 60_000 };
 /// About as many words as the local model reads at once.
 const PIECE_BYTES: usize = 500;
 /// Leaves room in the vector cache for the meeting itself.
@@ -497,7 +507,7 @@ fn authorized_pages(connection: &Connection, meeting: &Meeting, cloud: bool) -> 
          ORDER BY d.name,d.id,p.page",
         )
         .map_err(db_error)?
-        .query_map(params![meeting.id, cloud, REQUEST_CHARS as i64], |r| {
+        .query_map(params![meeting.id, cloud, REQUEST.chars as i64], |r| {
             Ok(source(r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })
         .map_err(db_error)?
@@ -505,14 +515,15 @@ fn authorized_pages(connection: &Connection, meeting: &Meeting, cloud: bool) -> 
         .map_err(db_error)
 }
 
-fn fits(pages: &[Source]) -> bool {
-    pages.len() <= REQUEST_PAGES && pages.iter().map(|page| page.text.chars().count()).sum::<usize>() <= REQUEST_CHARS
+fn fits(pages: &[Source], room: &Room) -> bool {
+    pages.len() <= room.pages && pages.iter().map(|page| page.text.chars().count()).sum::<usize>() <= room.chars
 }
 
 /// Pages for an interview answer. A CV, a job posting and some notes usually fit in one
 /// request, and then no search can leave out the page that has the answer. With more
 /// material, the short documents still go whole and the long ones give the pages that
-/// search ranks first, up to the same size. Without a question, only the documents that go whole.
+/// search ranks first, up to the same size. Without a question, only the documents short
+/// enough to be notes.
 pub(super) fn complete(
     tx: &Transaction<'_>,
     meeting: &Meeting,
@@ -522,7 +533,8 @@ pub(super) fn complete(
 ) -> Result<Vec<Source>> {
     let pages = authorized_pages(tx, meeting, cloud)?;
     let sizes: Vec<_> = pages.iter().map(|page| page.text.chars().count()).collect();
-    if fits(&pages) {
+    let room = if query.is_empty() { NOTES } else { REQUEST };
+    if fits(&pages, &room) {
         return Ok(pages);
     }
     let position = |id: &str| pages.iter().position(|page| page.id == id);
@@ -531,7 +543,7 @@ pub(super) fn complete(
     let mut keep = |group: &[usize], share: usize| {
         let added: Vec<_> = group.iter().copied().filter(|i| !kept.contains(i)).collect();
         let size: usize = added.iter().map(|&i| sizes[i]).sum();
-        if kept.len() + added.len() <= REQUEST_PAGES / share && chars + size <= REQUEST_CHARS / share {
+        if kept.len() + added.len() <= room.pages / share && chars + size <= room.chars / share {
             chars += size;
             kept.extend(added);
         }
@@ -599,7 +611,7 @@ fn pieces(text: &str) -> Vec<String> {
 /// The pages that do not go whole take seconds to compare by meaning. Do it before a question.
 pub(super) fn meanings_to_prepare(connection: &Connection, meeting: &Meeting) -> Result<Vec<String>> {
     let pages = authorized_pages(connection, meeting, true)?;
-    if fits(&pages) {
+    if fits(&pages, &REQUEST) {
         return Ok(Vec::new());
     }
     let pieces: Vec<_> = pages.iter().flat_map(|page| pieces(&page.text)).collect();

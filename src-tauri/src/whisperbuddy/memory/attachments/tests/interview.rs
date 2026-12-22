@@ -845,7 +845,7 @@ fn a_small_set_of_documents_arrives_whole_and_only_with_consent() {
 fn a_large_set_keeps_short_documents_whole_and_the_best_pages_of_the_long_one() {
     let mut db = database();
     let m = session(&db, Profile::Interview);
-    let rota = "Seedlings are watered before nine. ".repeat(60);
+    let rota = "Seedlings are watered before nine. ".repeat(120);
     let mut pages: Vec<String> = (0..80).map(|i| format!("Greenhouse rota {i}. {rota}")).collect();
     pages[70].push_str("Volunteers hand in their keys at the porter's desk.");
     let pages: Vec<_> = pages.iter().map(String::as_str).collect();
@@ -863,11 +863,23 @@ fn a_large_set_keeps_short_documents_whole_and_the_best_pages_of_the_long_one() 
         .any(|s| s.document_name.as_deref() == Some(name) && s.page == Some(page));
     assert!(has(&sent, "handbook.pdf", 71) && has(&sent, "notes.pdf", 1) && has(&sent, "notes.pdf", 2));
     assert!(!sent.iter().any(|s| s.document_name.as_deref() == Some("private.pdf")));
-    assert!(sent.iter().map(|s| s.text.chars().count()).sum::<usize>() <= 60_000);
+    assert!(sent.iter().map(|s| s.text.chars().count()).sum::<usize>() <= 200_000);
     // What the search already chose stays, as a whole page.
     let mut chosen = sent[0].clone();
     chosen.id = chosen.id.rsplit_once('-').unwrap().0.to_owned() + "-40";
     chosen.text = "Greenhouse rota 39.".into();
     let again = complete(vec![chosen]);
-    assert!(again.iter().any(|s| s.page == Some(40) && s.text.len() > 2_000));
+    assert!(again.iter().any(|s| s.page == Some(40) && s.text.len() > 4_000));
+}
+
+#[test]
+fn a_long_document_goes_whole_with_a_question_but_is_not_read_as_notes() {
+    let mut db = database();
+    let m = session(&db, Profile::Interview);
+    let page = "Seedlings are watered before nine. ".repeat(60);
+    attach(&mut db, &m, "handbook.pdf", &vec![page.as_str(); 90], true);
+    attach(&mut db, &m, "notes.pdf", &["Ask about the pension."], true);
+    let tx = db.transaction().unwrap();
+    let pages = |question| memory::pdf_search::complete(&tx, &m, question, true, Vec::new()).unwrap().len();
+    assert_eq!((pages("Who prunes the orchard?"), pages("")), (91, 1));
 }
