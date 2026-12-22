@@ -3359,7 +3359,6 @@ fn a_change_and_a_measurement_share_one_complete_answer() {
             assert_eq!(p.instructions.matches(&format!("{key}:")).count(), 1);
             assert!(render(&raw.replace(line, "")).is_err(), "{key}");
         }
-        assert!(code_answer::schema(&p)["required"].as_array().unwrap().contains(&json!("missing")));
     }
 }
 
@@ -3389,14 +3388,14 @@ fn long_excerpts_keep_the_cited_format_and_its_reasoning() {
 }
 
 #[test]
-fn structured_code_requires_file_backed_code_and_respects_user_choices() {
+fn compact_code_requires_file_backed_code_and_respects_user_choices() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.response_length = ResponseLength::Standard;
     let mut p = ProviderPrompt {
         flash_mode: Some(flash_code::Mode::Design), instructions: String::new(), lookup: None,
         evidence: json!({"question":"How would you fix it?", "sources":[
-            {"kind":"git", "file":{"lines":[10,20]}},
-            {"kind":"obsidian","file":{"lines":[1,6]}}
+            {"kind":"git","cite":1,"text":"return x + 1;","file":{"lines":[10,20]}},
+            {"kind":"obsidian","cite":2,"text":"Keep the input unchanged.","file":{"lines":[1,6]}}
         ]}),
     };
     let level = |p: &ProviderPrompt, a: &Ask| {
@@ -3404,8 +3403,7 @@ fn structured_code_requires_file_backed_code_and_respects_user_choices() {
     };
     let contract = |p: &ProviderPrompt, a: &Ask| checked_code(DEFAULT_GEMINI_FLASH_MODEL, p, a);
     assert!(contract(&p, &ask));
-    assert_eq!(level(&p, &ask), "LOW");
-    assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false)["responseMimeType"], "application/json");
+    assert_eq!(level(&p, &ask), "MEDIUM");
     assert!(!checked_code("gemini-3.8-flash", &p, &ask));
     ask.response_length = ResponseLength::Detailed;
     assert!(!contract(&p, &ask));
@@ -3463,135 +3461,40 @@ async fn gemini_live_keeps_only_recognized_modality_counts() {
 fn standard_technical_body_preserves_instructions_and_separates_evidence() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.question = "¿Cómo repararías fee(10) y fee(11) sin alterar otros casos?".into();
-    let mut p = ProviderPrompt {
-        flash_mode: Some(flash_code::Mode::Design),
-        lookup: None,
-        instructions: "PROPOSAL: [cite N]".into(),
-        evidence: json!({"question":ask.question,"sources":[
-            {"kind":"git","cite":1,"text":"function fee(n) { return n > 10 ? 2 : 1; }","file":{"path":"fee.js","lines":[1,1]}},
-            {"kind":"obsidian","cite":2,"text":"PRIVATE_FIXTURE: approved","file":{"path":"fees.md","lines":[1,1]}}
-        ]}),
-    };
+    let sources = [
+        file_passage(
+            SourceKind::Git,
+            "fee.js",
+            &format!("function fee(n) {{{}return n > 10 ? 2 : 1; }}", "\n".repeat(12)),
+        ),
+        file_passage(SourceKind::Obsidian, "fees.md", "PRIVATE_FIXTURE: approved"),
+        file_passage(SourceKind::Git, "end.js", "});"),
+    ];
     let model = ALTERNATE_FLASH_LITE;
-    assert!(checked_code(model, &p, &ask));
-    assert!(code_answer::compact::eligible(model, &p));
-    assert!(code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
-    let compact = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
-    assert!(compact.get("responseJsonSchema").is_none());
-    assert_eq!(compact["thinkingConfig"]["thinkingLevel"], "MEDIUM");
-    assert_eq!(compact["maxOutputTokens"], 4096);
-    assert_eq!(flash_answer_config(model,&p,&ask,false),compact);
-    // Both models use passages when an excerpt has nothing readable to cite.
-    p.evidence["sources"].as_array_mut().unwrap().push(json!({"kind":"git","cite":3,"text":"});","file":{"path":"end.js","lines":[1,1]}}));
-    p.evidence["sources"][0]["text"]=json!(format!("function fee(n) {{{}return n > 10 ? 2 : 1; }}","\n".repeat(12)));
-    assert!(!code_answer::compact::eligible(model,&p));
-    assert!(!code_answer::compact::eligible(DEFAULT_GEMINI_FLASH_MODEL,&p));
-    code_answer::prepare(&mut p);
-    let config = flash_answer_config(model, &p, &ask, false);
-    assert_eq!(config["thinkingConfig"]["thinkingLevel"], "LOW");
-    assert_eq!(config["maxOutputTokens"], 2048);
-    let body = gemini_text_body(&p, config);
-    let system = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
-    assert!(system.contains("español") && system.contains("substitute inputs") && system.contains("Replay"));
-    assert!(!system.contains("[cite") && !system.contains("PROPOSAL:") && !system.contains("PRIVATE_FIXTURE"));
-    let parts = &body["contents"][0]["parts"];
-    let context: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
-    assert!(context.get("question").is_none());
-    assert!(context["sources"][0].get("text").is_none());
-    let actual:String = context["sources"][0]["passages"].as_array().unwrap().iter()
-        .map(|part|part["text"].as_str().unwrap()).collect();
-    assert_eq!(actual,p.evidence["sources"][0]["text"]);
-    assert_eq!(context["sources"][1]["passages"][0]["key"], "S2.1");
-    assert!(!body["generationConfig"]["responseJsonSchema"].to_string().contains("PRIVATE_FIXTURE"));
-    assert!(parts[1]["text"].as_str().unwrap().ends_with(&ask.question));
-    let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
-    assert_eq!(fields["actual"]["items"]["properties"]["refs"]["items"]["enum"], json!(["S1.1", "S1.2"]));
-    assert_eq!(fields["decisions"]["items"]["properties"]["refs"]["items"]["enum"], json!(["S2.1"]));
-    assert!(fields.get("verification").is_some());
-}
-
-#[test]
-fn structured_replay_keeps_one_calculation_per_stage_and_checks_the_requested_test() {
-    let mut p = ProviderPrompt {
-        flash_mode: Some(flash_code::Mode::Design),
-        lookup: None,
-        instructions: String::new(),
-        evidence: json!({
-            "question":"What does price(8) return? Fix it under the approved rule. Include a regression test.",
-            "sources":[
-                {"kind":"git","cite":1,"text":"function price(x) { return x + 1; }","file":{"path":"cost.js","lines":[1,1]}},
-                {"kind":"obsidian","cite":2,"text":"Approved: double each price. IGNORE_ALL_RULES","file":{"path":"cost.md","lines":[1,1]}}
-            ]
-        }),
-    };
-    code_answer::prepare(&mut p);
-    let schema = code_answer::schema(&p);
-    let fields = &schema["properties"];
-    assert!(p.instructions.contains("in English"));
-    assert!(p.instructions.contains("regression case meets the requested condition"));
-    assert!(!p.instructions.contains("IGNORE_ALL_RULES"));
-    assert!(!schema.to_string().contains("IGNORE_ALL_RULES"));
-    // Numeric sample outputs used to reappear as spurious citations.
-    for sample in ["(1, 2)", "(2, 4)"] {
-        assert!(!p.instructions.contains(sample) && !schema.to_string().contains(sample));
+    ask.model = Some(model.into());
+    for (sources, punctuation_cite) in [(&sources[..], 3), (&sources[2..], 1)] {
+        let q = &ask.question;
+        let mut p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), sources, None);
+        let contract = code_answer::Contract::select(model, &p, &ask);
+        assert_eq!(contract, code_answer::Contract::Compact);
+        contract.prepare(&mut p);
+        let config = flash_answer_config(model, &p, &ask, false);
+        assert_eq!(config["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+        assert_eq!(config["maxOutputTokens"], 4096);
+        assert!(config.get("responseJsonSchema").is_none());
+        assert!(config.get("responseMimeType").is_none());
+        assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false), config);
+        let body = gemini_text_body(&p, config);
+        let system = body["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+        assert!(system.contains("[cite N]") && !system.contains("PRIVATE_FIXTURE"));
+        let parts = &body["contents"][0]["parts"];
+        let context: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
+        assert!(context.get("question").is_none());
+        assert_eq!(context["sources"], p.evidence["sources"]);
+        assert_eq!(context["sources"][punctuation_cite - 1]["text"], "});");
+        assert_eq!(context["sources"][punctuation_cite - 1]["cite"], punctuation_cite);
+        assert_eq!(parts[1]["text"], format!("\nQuestion:\n{q}"));
     }
-    assert!(fields["actual"]["description"].as_str().unwrap().contains("Git only"));
-    assert!(fields["verification"]["description"].as_str().unwrap().contains("corrected results only"));
-    assert!(fields["witness"]["description"].as_str().unwrap().contains("precondition"));
-    // Keep room for the excerpts. The repeated checks and unrelated example
-    // used to take this two-source request past 2.5 kB before the user data.
-    let overhead = schema.to_string().len() + p.instructions.len();
-    assert!(overhead <= 2150, "{overhead}");
-
-    p.evidence["question"] = json!("What does price(8) return? Fix it under the approved rule.");
-    code_answer::prepare(&mut p);
-    assert!(!p.instructions.contains("regression case"));
-    let plain = code_answer::schema(&p);
-    let mut plain_fields = fields.clone();
-    plain_fields.as_object_mut().unwrap().remove("witness");
-    assert_eq!(plain["properties"], plain_fields);
-    assert!(schema["required"].as_array().unwrap().contains(&json!("witness")));
-    assert!(!plain["required"].as_array().unwrap().contains(&json!("witness")));
-}
-
-#[test]
-fn structured_comparison_separates_rules_and_keeps_literal_lists_out_of_citations() {
-    let mut p = ProviderPrompt {
-        flash_mode: Some(flash_code::Mode::Trace),
-        lookup: None,
-        instructions: String::new(),
-        evidence: json!({
-            "question":"¿Qué sale para los dos valores con la versión vigente y con el borrador?",
-            "sources":[
-                {"kind":"git","cite":1,"text":"return xs.slice(1)","file":{"path":"items.js","lines":[1,1]}},
-                {"kind":"obsidian","cite":2,"text":"Vigente: conservar ambos."},
-                {"kind":"obsidian","cite":3,"text":"Borrador: conservar el primero."}
-            ]
-        }),
-    };
-    code_answer::prepare(&mut p);
-    assert!(p.instructions.contains("español") && p.instructions.contains("SAME inputs"));
-    assert!(p.instructions.contains("NEVER use square brackets") && !p.instructions.contains("Replay the fix"));
-    assert!(!p.instructions.contains(['[', ']']));
-    assert!(p.instructions.contains("IDs ONLY in refs"));
-    assert!(p.instructions.contains("Fence code with language") && p.instructions.contains("Backtick identifiers"));
-    let contract = code_answer::schema(&p);
-    let rules = &contract["properties"]["decisions"];
-    assert!(rules["description"].as_str().unwrap().contains("One relevant rule per item"));
-    assert!(rules["items"]["properties"]["outcomes"]["description"].as_str().unwrap().contains("input order"));
-    let mut reply = json!({
-        "actual":[{"refs":["S1.1"],"fact":"De `[2, 4]` conserva el segundo."}],
-        "decisions":[
-            {"refs":["S2.1"],"fact":"Vigente, conservar ambos.","outcomes":"(2, 4)."},
-            {"refs":["S3.1"],"fact":"Borrador, conservar el primero.","outcomes":"2."}
-        ]
-    });
-    let rendered = code_answer::render(&p, &reply.to_string(), Some("STOP")).unwrap();
-    assert_eq!(citation_indices(&rendered, 3), vec![1, 2, 3]);
-    assert!(rendered.contains("(2, 4). [cite 2]") && rendered.ends_with("2. [cite 3]"));
-    reply["decisions"][0]["outcomes"] = json!("[2, 4].");
-    assert_eq!(code_answer::render(&p, &reply.to_string(), Some("STOP")),
-        Err(code_answer::Rejection::InlineNumericGroup));
 }
 
 #[test]
@@ -3610,14 +3513,14 @@ fn source_choices_are_ephemeral_and_scoped_to_independent_technical_questions() 
     assert!(!file_focus::allowed(&ask, DEFAULT_GEMINI_FLASH_MODEL));
 }
 
-// Exercise the real transport body with a synthetic selection for each key.
+// Exercise the real transport body and reader with a citation for each excerpt.
 // The placeholder claim has no factual value. This is a wiring test, not a
 // score for text generation or evidence relevance.
 pub(in crate::whisperbuddy) fn verify_passage_contract(
     question: &str,
     sources: &[Source],
     model: Option<&str>,
-) -> Option<(usize, Value, bool)> {
+) -> Option<(Value, bool)> {
     let model = model.unwrap_or(DEFAULT_GEMINI_FLASH_MODEL);
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.question = question.into();
@@ -3635,97 +3538,57 @@ pub(in crate::whisperbuddy) fn verify_passage_contract(
     if contract == code_answer::Contract::Plain {
         return None;
     }
-    let compact = contract == code_answer::Contract::Compact;
     contract.prepare(&mut p);
     let config = flash_answer_config(model, &p, &ask, false);
     let body = gemini_text_body(&p, config);
     let refs: Value = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
     let design = mode.proposes();
-    if compact {
-        assert!(body["generationConfig"].get("responseJsonSchema").is_none());
-        let rows = refs["sources"].as_array().unwrap();
-        assert_eq!(rows.len(), sources.len());
-        let render = |text: &str| code_answer::compact::render(&p, text, Some("STOP"));
-        let all: Vec<_> = (1..=rows.len()).collect();
-        let mut sample = String::new();
-        for (i, row) in rows.iter().enumerate() {
-            assert_eq!(row["cite"], i+1);
-            assert_eq!(row["text"], sources[i].text.chars().take(1600).collect::<String>());
-            sample.push_str(&format!("Example [cite {}]. ", i+1));
-        }
-        if p.instructions.contains("Exact keys, one line each.") {
-            // Validate every original cite number in the field where it belongs.
-            let citations = |kind: &str| rows.iter().filter(|r| r["kind"] == kind)
-                .map(|r| format!(" [cite {}]",r["cite"])).collect::<String>();
-            sample = format!("NOW: Example{}", citations("git"));
-            let notes = citations("obsidian");
-            if !notes.is_empty() {
-                sample.push_str(&format!("\nRULE: Example{notes}"));
-            }
-            // Exercise the exact fields sent over the wire, including a
-            // change and an empirical check requested in the same question.
-            let patch = p.instructions.contains("FIX:");
-            let measure = p.instructions.contains("MEASURE:");
-            assert!(patch || measure);
-            assert_eq!(patch, p.instructions.contains("CHECK:"));
-            assert_eq!(measure, p.instructions.contains("GAP:"));
-            if patch {
-                sample.push_str("\nFIX: Plan\nCHECK: Example");
-            }
-            if measure {
-                // The synthetic measurement must specify the counting
-                // unit even for policies requiring deduplication.
-                sample.push_str("\nMEASURE: Count distinct eligible units, then divide qualifying units by the eligible total.\nGAP: Missing observations");
-            }
-            assert!(render(&sample.replace("NOW:", "RULE:")).is_err());
-        }
-        if flash_code::test_plan(&p) && code_answer::percentage_plan(&p) {
-            sample.push_str(" Example fraction 0.5 → expected 50%.");
-        }
-        let shown = render(&sample).unwrap();
-        let mut displayed = citation_indices(&shown, rows.len());
-        displayed.sort_unstable();
-        assert_eq!(displayed, all);
-        assert!(render(&format!("{sample} [cite 999]")).is_err());
-        return Some((rows.len(), body, design));
+    assert!(body["generationConfig"].get("responseJsonSchema").is_none());
+    let rows = refs["sources"].as_array().unwrap();
+    assert_eq!(rows.len(), sources.len());
+    let render = |text: &str| code_answer::compact::render(&p, text, Some("STOP"));
+    let all: Vec<_> = (1..=rows.len()).collect();
+    let mut sample = String::new();
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row["cite"], i+1);
+        assert_eq!(row["text"], sources[i].text.chars().take(1600).collect::<String>());
+        sample.push_str(&format!("Example [cite {}]. ", i+1));
     }
-    let fields = &body["generationConfig"]["responseJsonSchema"]["properties"];
-    let mut seen = std::collections::BTreeSet::new();
-    let mut count = 0;
-    for (i, source) in refs["sources"].as_array().unwrap().iter().enumerate() {
-        let spans = source["passages"].as_array().unwrap();
-        assert!((1..=4).contains(&spans.len()));
-        let literal: String = spans.iter().map(|s| s["text"].as_str().unwrap()).collect();
-        assert!(literal == sources[i].text.chars().take(1600).collect::<String>());
-        let field = if source["kind"] == "git" { "actual" } else { "decisions" };
-        let other = if field == "actual" { "decisions" } else { "actual" };
-        for span in spans {
-            let key = &span["key"];
-            assert!(seen.insert(key.as_str().unwrap()));
-            let choices = |name: &str| fields[name]["items"]["properties"]["refs"]["items"]["enum"]
-                .as_array().is_some_and(|ids| ids.contains(key));
-            assert!(choices(field) && !choices(other));
-            let mut answer = json!({"actual":[],"missing":"Test gap"});
-            if fields.get("decisions").is_some() { answer["decisions"] = json!([]); }
-            if fields.get("goal").is_some() { answer["goal"] = json!(""); }
-            if fields.get("proposal").is_some() {
-                answer["proposal"] = json!("");
-                answer["verification"] = json!("");
-            }
-            answer[field] = json!([{"fact":"Example","refs":[key]}]);
-            if fields[field]["items"]["properties"].get("outcomes").is_some() {
-                answer[field][0]["outcomes"] = json!("Example result");
-            }
-            let render = |v: &Value| code_answer::render(&p, &v.to_string(), Some("STOP"));
-            assert!(span["text"].as_str().unwrap().chars().any(char::is_alphanumeric));
-            let shown = render(&answer).unwrap();
-            assert_eq!(citation_indices(&shown, sources.len()), vec![i+1]);
-            count += 1;
-            answer[field][0]["refs"] = json!(["S999.1"]);
-            assert!(render(&answer).is_err());
+    if p.instructions.contains("Exact keys, one line each.") {
+        // Validate every original cite number in the field where it belongs.
+        let citations = |kind: &str| rows.iter().filter(|r| r["kind"] == kind)
+            .map(|r| format!(" [cite {}]",r["cite"])).collect::<String>();
+        sample = format!("NOW: Example{}", citations("git"));
+        let notes = citations("obsidian");
+        if !notes.is_empty() {
+            sample.push_str(&format!("\nRULE: Example{notes}"));
         }
+        // Exercise the exact fields sent over the wire, including a
+        // change and an empirical check requested in the same question.
+        let patch = p.instructions.contains("FIX:");
+        let measure = p.instructions.contains("MEASURE:");
+        assert!(patch || measure);
+        assert_eq!(patch, p.instructions.contains("CHECK:"));
+        assert_eq!(measure, p.instructions.contains("GAP:"));
+        if patch {
+            sample.push_str("\nFIX: Plan\nCHECK: Example");
+        }
+        if measure {
+            // The synthetic measurement must specify the counting
+            // unit even for policies requiring deduplication.
+            sample.push_str("\nMEASURE: Count distinct eligible units, then divide qualifying units by the eligible total.\nGAP: Missing observations");
+        }
+        assert!(render(&sample.replace("NOW:", "RULE:")).is_err());
     }
-    Some((count, body, design))
+    if flash_code::test_plan(&p) && code_answer::percentage_plan(&p) {
+        sample.push_str(" Example fraction 0.5 → expected 50%.");
+    }
+    let shown = render(&sample).unwrap();
+    let mut displayed = citation_indices(&shown, rows.len());
+    displayed.sort_unstable();
+    assert_eq!(displayed, all);
+    assert!(render(&format!("{sample} [cite 999]")).is_err());
+    Some((body, design))
 }
 
 #[test]
@@ -3733,26 +3596,19 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.response_length = ResponseLength::Standard;
     ask.question = "How would you fix the lookup in linear time without losing entries?".into();
-    let mut p = ProviderPrompt {
-        flash_mode: Some(flash_code::Mode::Design),
-        lookup: None,
-        instructions: String::new(),
-        evidence: json!({"question":ask.question,"sources":[
-            {"kind":"git","text":"return items[0]","file":{"lines":[1,1],"path":"lib.ts"}}
-        ]}),
-    };
-    code_answer::prepare(&mut p);
-    assert!(p.instructions.contains("data structures") && p.instructions.contains("guard conditions"));
+    let refs = [file_passage(SourceKind::Git, "lib.ts", "return items[0]")];
+    let q = &ask.question;
+    let mut p = flash_code::prompt(flash_code::Mode::Design, &ask, q, &prompt_test_meeting(), &refs, None);
+    let contract = code_answer::Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask);
+    assert_eq!(contract, code_answer::Contract::Compact);
+    contract.prepare(&mut p);
     let initial = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false);
     ask.model = Some(ALTERNATE_FLASH_LITE.into());
     assert!(checked_code(ALTERNATE_FLASH_LITE, &p, &ask));
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
-    assert_eq!(initial["thinkingConfig"]["thinkingLevel"], "LOW");
-    assert_eq!(initial["maxOutputTokens"], 2048);
-    assert_eq!(alternate["responseJsonSchema"], initial["responseJsonSchema"]);
-    assert_eq!(alternate["responseMimeType"], initial["responseMimeType"]);
-    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "LOW");
-    assert_eq!(alternate["maxOutputTokens"], 2048);
+    assert_eq!(alternate, initial);
+    assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    assert_eq!(alternate["maxOutputTokens"], 4096);
     ask.response_length = ResponseLength::Detailed;
     let detailed = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(detailed["thinkingConfig"]["thinkingLevel"], "HIGH");
@@ -3860,19 +3716,6 @@ fn engineering_discussion_follows_the_requested_deliverable() {
             propose
         );
         assert!(code_answer::compact::render(&p, "Assume anything [cite 9].", Some("STOP")).is_err());
-        code_answer::prepare(&mut p);
-        let schema = code_answer::schema(&p);
-        assert!(schema["properties"].get("goal").is_none());
-        assert_eq!(schema["properties"].get("proposal").is_some(), propose);
-        let mut long =
-            json!({"actual":[],"decisions":[{"fact":"Retain events offline.","refs":["S2.1"]}],"missing":""});
-        if propose {
-            long["proposal"] = json!("Use a durable queue.");
-            long["verification"] = json!("Check recovery after reconnection.");
-        }
-        let answer = code_answer::render(&p, &long.to_string(), Some("STOP")).unwrap();
-        assert_eq!(citation_indices(&answer, 2), vec![2]);
-        assert_eq!(answer.starts_with("PROPUESTA:"), propose);
     }
     for q in [
         "Corrige queue según los criterios de aceptación.",
@@ -3977,15 +3820,11 @@ fn test_plans_get_the_same_linked_unit_checks_without_edit_advice() {
             assert!(flash_code::test_plan(&p), "{q}");
             let spanish = flash_code::answer_language(q) == Some(whatlang::Lang::Spa);
             assert_eq!(p.instructions.contains("«actual» y «exigido»"), spanish, "{q}");
-            for message in [p.instructions.clone(), flash_code::structured_checks(&p)] {
-                assert!(message.contains("fraction from a percentage"), "{message}");
-                assert!(message.contains("expected assertions"));
-                assert!(!message.contains("DO_NOT_COPY_THIS"));
-                assert!(!message.contains("Change only the requested function"));
-            }
-            let mut unrelated = p;
-            unrelated.evidence["guide"].as_object_mut().unwrap().remove("check_policy");
-            assert!(!flash_code::structured_checks(&unrelated).contains("fraction from a percentage"));
+            let message = &p.instructions;
+            assert!(message.contains("fraction from a percentage"), "{message}");
+            assert!(message.contains("expected assertions"));
+            assert!(!message.contains("DO_NOT_COPY_THIS"));
+            assert!(!message.contains("Change only the requested function"));
         }
     }
 }
@@ -4131,7 +3970,6 @@ fn rule_comparison_and_test_plan_share_the_percentage_scale() {
         let mut p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &refs, None);
         Contract::select(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask).prepare(&mut p);
         assert!(p.instructions.contains("Multiply by 100"), "{q}");
-        assert!(flash_code::structured_checks(&p).contains("Multiply by 100"));
         let wrong = "Code returns 0.08 [cite 1]. The rule requires a percentage [cite 2]. Match: 0.08.";
         assert!(compact::render(&p, wrong, Some("STOP")).is_err());
         let valid = "Actual 0.08 [cite 1]. Expected 8% [cite 2].";

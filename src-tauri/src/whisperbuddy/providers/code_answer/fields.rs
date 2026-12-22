@@ -91,7 +91,7 @@ enum Field {
 }
 
 impl Field {
-    // The request and the reader share one schema. A note can be unrelated,
+    // The request and the reader share the field layout. A note can be unrelated,
     // so the reader makes RULE mandatory only when its scope is established.
     fn layout(goals: &flash_code::Objectives, rule: bool) -> Vec<Self> {
         use Field::*;
@@ -664,7 +664,7 @@ pub(super) fn render(
     let order = Field::layout(goals, rule);
     // A completed keyed answer has no positional semantics. Canonicalize
     // whole fields only, never individual claims or references. The exact
-    // sequence check below still rejects duplicates and wrong schemas.
+    // sequence check below still rejects duplicates and unexpected fields.
     if complete {
         fields.sort_by_key(|(key, _)| order.iter().position(|k| k == key));
         // The layout is keyed, not positional. Stable sorting also places

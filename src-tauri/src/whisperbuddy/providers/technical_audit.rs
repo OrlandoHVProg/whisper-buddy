@@ -1,7 +1,6 @@
 //! Offline diagnostics for changes to Gemini technical answers. These are
 //! sensitivity checks, not independent samples of model performance.
 use super::*;
-use code_answer::compact::render;
 
 // Keep the evidence fixed while varying a single word, then hold the
 // question fixed and vary incidental context. Inspect the final JSON.
@@ -88,7 +87,7 @@ fn offline_technical_intent() {
             ("rule", &[code.clone(), note.clone()][..]),
             ("other", &[code.clone(), other.clone()][..]),
         ] {
-            let (_, body, design) = verify_passage_contract(question, sources, None)
+            let (body, design) = verify_passage_contract(question, sources, None)
                 .unwrap_or_else(|| panic!("{name} {context}: missing transport body"));
             let system = body["systemInstruction"]["parts"][0]["text"]
                 .as_str()
@@ -133,12 +132,12 @@ fn request(question: &str, sources: &[Source], raw: Option<&str>) -> Value {
     let contract = code_answer::Contract::select(model, &p, &ask);
     contract.prepare(&mut p);
     let body = gemini_text_body(&p, flash_answer_config(model, &p, &ask, false));
-    let shown = raw.map(|raw| {
-        let render = if contract == code_answer::Contract::Compact { render } else { code_answer::render };
-        match render(&p, raw, Some("STOP")) {
+    let shown = raw.map(|raw| match contract {
+        code_answer::Contract::Plain => json!({"text":raw}),
+        code_answer::Contract::Compact => match code_answer::compact::render(&p, raw, Some("STOP")) {
             Ok(text) => json!({"text":text}),
             Err(reason) => json!({"rejected":reason.code()}),
-        }
+        },
     });
     json!({"mode":mode.label(),"contract":format!("{contract:?}"),"body":body,"shown":shown})
 }

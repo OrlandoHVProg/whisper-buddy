@@ -3,7 +3,7 @@
 //! Inputs, expected anchors and the frozen CSV stay outside the indexed roots.
 //! If the Summit CSV is present, also report a separate replay of sent cases
 //! under the current retriever. The recorded build labels each original cohort.
-//! To inspect the final structured requests for one frozen synthetic suite:
+//! To inspect the final compact requests for one frozen synthetic suite:
 //! WB_TECHNICAL_SUITE=crosscheck cargo test --lib offline_technical_requests -- --ignored --nocapture
 //! Check the 0.1.66 evidence and route baseline without calling a provider:
 //! cargo test --lib offline_technical_regressions -- --ignored --nocapture
@@ -218,9 +218,9 @@ async fn summit_replay(root: &Path, pairs: &Path) {
                 continue;
             };
             let sources = retrieve(&index, &case).await;
-            let (keys, body, _) = verify_passage_contract(&case.question, &sources, None)
-                .expect("structured Summit request");
-            checked += keys;
+            let (body, _) = verify_passage_contract(&case.question, &sources, None)
+                .expect("compact Summit request");
+            checked += sources.len();
             if std::env::var_os("WB_AUDIT_SYNTHETIC").is_some() {
                 eprintln!("synthetic_body={body}");
             }
@@ -235,7 +235,7 @@ async fn summit_replay(root: &Path, pairs: &Path) {
         }
         assert!(ids.is_empty(), "unrecognized Summit IDs: {ids:?}");
     }
-    eprintln!("summit eligible passage keys checked={checked}");
+    eprintln!("summit compact excerpts checked={checked}");
     for (cohort, (coverage, total, missing)) in groups {
         eprintln!(
             "summit cohort={cohort} anchors={}/{total} off_reference_passages={}/{} missing={missing:?} {coverage:?}",
@@ -252,41 +252,6 @@ struct Requests {
     counts: BTreeMap<&'static str, Vec<usize>>,
     anchors: usize,
     complete: usize,
-    single_anchors: usize,
-    single_cases: usize,
-    function_keys: BTreeMap<usize, usize>,
-    anchored_function_keys: BTreeMap<usize, usize>,
-}
-
-// Count keys spanning each complete top-level TypeScript function visible
-// in the fixtures. Only count the conventional multiline form ending with
-// a left-aligned brace. A split before the declaration is not a split inside it.
-fn function_widths(passages: &[&str]) -> Vec<usize> {
-    let mut widths = Vec::new();
-    let mut start = None;
-    for (i, passage) in passages.iter().enumerate() {
-        for line in passage.lines() {
-            if line.starts_with("export function ") || line.starts_with("function ") {
-                start = Some(i);
-            } else if line == "}" {
-                if let Some(first) = start.take() {
-                    widths.push(i + 1 - first);
-                }
-            }
-        }
-    }
-    widths
-}
-
-#[test]
-fn function_key_counts_exclude_imports_and_partial_definitions() {
-    let passages = [
-        "import { x } from './x'\n",
-        "export function read() {\n  if (x) {\n    return 1\n  }\n",
-        "  return 0\n}\nfunction next() {\n  return 2\n}\n",
-        "export function cut() {\n",
-    ];
-    assert_eq!(function_widths(&passages), [2, 1]);
 }
 
 impl Requests {
@@ -297,27 +262,18 @@ impl Requests {
             model.as_str(),
             "gemini-3.1-flash-lite" | "gemini-3.5-flash-lite"
         ));
-        let Some((keys, body, design)) =
+        let Some((body, design)) =
             verify_passage_contract(&case.question, sources, Some(&model))
         else {
-            // Count a different route as a miss, never as structured evidence.
-            eprintln!("request {} outside_structured_route", case.id);
-            self.losses.push(format!("{} unstructured", case.id));
+            eprintln!("request {} outside_compact_route", case.id);
+            self.losses.push(format!("{} outside compact route", case.id));
             return;
         };
         let parts = &body["contents"][0]["parts"];
         let context = parts[0]["text"].as_str().unwrap();
         let evidence: Value = serde_json::from_str(context).unwrap();
         let rows = evidence["sources"].as_array().unwrap();
-        let schema = &body["generationConfig"]["responseJsonSchema"];
-        // Count the contract the provider actually receives, independently
-        // of retrieval success or the task label in the synthetic fixture.
-        let route =
-            if (schema.is_null() && design) || schema["properties"].get("proposal").is_some() {
-                "engineering"
-            } else {
-                "code_trace"
-            };
+        let route = if design { "engineering" } else { "code_trace" };
         let level = body["generationConfig"]["thinkingConfig"]["thinkingLevel"]
             .as_str()
             .unwrap_or("unset");
@@ -338,56 +294,21 @@ impl Requests {
         for (name, value) in [
             ("body_bytes", bytes),
             ("system_bytes", system.len()),
-            (
-                "schema_bytes",
-                if schema.is_null() {
-                    0
-                } else {
-                    schema.to_string().len()
-                },
-            ),
             ("context_bytes", context.len()),
             ("question_bytes", parts[1]["text"].as_str().unwrap().len()),
             ("sources", rows.len()),
-            ("keys", keys),
         ] {
             self.counts.entry(name).or_default().push(value);
         }
         // Never join across files or distinct source excerpts. A check hint,
         // worked example or a question that quotes the anchor cannot earn a hit.
         let mut hits = vec!['-'; case.sources.len()];
-        let mut widths = Vec::new();
         for row in rows {
             let path = Path::new(row["file"]["path"].as_str().unwrap());
-            let passages: Vec<_> = if let Some(text) = row["text"].as_str() {
-                vec![text]
-            } else {
-                row["passages"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|p| p["text"].as_str().unwrap())
-                    .collect()
-            };
-            let literal = passages.concat();
-            let mut anchored = false;
+            let text = row["text"].as_str().unwrap();
             for (hit, anchor) in hits.iter_mut().zip(&case.sources) {
-                if path == anchor.path && literal.contains(&anchor.contains) {
-                    anchored = true;
-                    if passages.iter().any(|t| t.contains(&anchor.contains)) {
-                        *hit = '1';
-                    } else if *hit == '-' {
-                        *hit = '+';
-                    }
-                }
-            }
-            if row["kind"] == "git" {
-                for width in function_widths(&passages) {
-                    *self.function_keys.entry(width).or_default() += 1;
-                    if anchored {
-                        *self.anchored_function_keys.entry(width).or_default() += 1;
-                    }
-                    widths.push(width);
+                if path == anchor.path && text.contains(&anchor.contains) {
+                    *hit = '1';
                 }
             }
         }
@@ -397,23 +318,11 @@ impl Requests {
         }
         self.anchors += hits.len() - hits.matches('-').count();
         self.complete += usize::from(!hits.contains('-'));
-        self.single_anchors += hits.matches('1').count();
-        self.single_cases += usize::from(hits.bytes().all(|c| c == b'1'));
-        eprintln!(
-            "request {} anchors={hits} body_bytes={bytes} keys={keys} function_keys={widths:?}",
-            case.id
-        );
+        eprintln!("request {} anchors={hits} body_bytes={bytes}", case.id);
     }
 
     fn report(&mut self, cases: usize, total: usize) {
-        eprintln!(
-            "structured anchors={}/{total} complete={}/{cases} single_key_anchors={}/{total} single_key_complete={}/{cases}",
-            self.anchors, self.complete, self.single_anchors, self.single_cases
-        );
-        eprintln!(
-            "function_key_histogram all={:?} in_excerpts_with_anchor={:?}",
-            self.function_keys, self.anchored_function_keys
-        );
+        eprintln!("compact anchors={}/{total} complete={}/{cases}", self.anchors, self.complete);
         for (name, values) in &mut self.counts {
             values.sort_unstable();
             let n = values.len();
@@ -614,8 +523,7 @@ async fn offline_technical_regressions() {
     let work = Fixture::new();
     let (root, pairs) = prepare(&work);
     let mut losses = Vec::new();
-    // All seven suites had the intended schema and one citable passage per
-    // anchor in 0.1.66. Never let unrelated gains conceal a lost entry.
+    // Each required anchor must remain citable within one excerpt.
     for suite in [
         "atlas", "boreal", "delta", "estela", "faro", "hiedra", "iris",
     ] {

@@ -1,21 +1,8 @@
-//! Flash 3.5 can cite an entire short excerpt directly. Longer excerpts
-//! still require an explicit choice of span in the structured response.
+//! Compact technical answers cite whole excerpts by number.
 use super::super::{
-    citation_group, citation_indices, flash_lite, strip_proposal, technical_citations,
+    citation_group, citation_indices, strip_proposal, technical_citations,
 };
-use super::{clean, imports_only, substantive, Mode, ProviderPrompt, Rejection};
-
-/// The length of a passage does not decide the format. A whole file is as
-/// easy to cite as a function, and both deserve the same reasoning.
-pub(in crate::whisperbuddy::providers) fn eligible(model: &str, p: &ProviderPrompt) -> bool {
-    flash_lite(model)
-        && p.evidence["sources"].as_array().is_some_and(|sources| {
-            !sources.is_empty()
-                && sources.iter().enumerate().all(|(i, s)| {
-                    s["cite"] == i + 1 && substantive(s)
-                })
-        })
-}
+use super::{clean, imports_only, Mode, ProviderPrompt, Rejection};
 
 // The full passages and citation numbers remain available. A similarly
 // named, unrelated function should not supply execution advice.
@@ -207,7 +194,6 @@ pub(in crate::whisperbuddy::providers) fn render(
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::DEFAULT_GEMINI_FLASH_MODEL;
     use super::*;
     use serde_json::json;
 
@@ -307,7 +293,7 @@ mod tests {
 
     #[test]
     fn short_prose_requires_an_explicit_unambiguous_code_source() {
-        let mut p = ProviderPrompt {
+        let p = ProviderPrompt {
             flash_mode: Some(Mode::Design),
             lookup: None,
             instructions: String::new(),
@@ -317,7 +303,6 @@ mod tests {
                 {"kind":"git","cite":3,"text":"import { count } from './count';"}
             ]}),
         };
-        assert!(eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
         let show = |s| render(&p, s, Some("STOP"));
         let answer = show("PROPOSAL: Returns `[1]` [cite 1]. Expected `[2]` [cite 2].").unwrap();
         assert_eq!(citation_indices(&answer, 3), vec![1, 2]);
@@ -337,10 +322,6 @@ mod tests {
             assert!(show(bad).is_err(), "{bad}");
         }
         assert!(render(&p, "Result [cite 1]", Some("MAX_TOKENS")).is_err());
-        p.evidence["sources"][0]["text"] = json!("line\n".repeat(13));
-        assert!(eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
-        p.evidence["sources"][0]["text"] = json!("});\n");
-        assert!(!eligible(DEFAULT_GEMINI_FLASH_MODEL, &p));
     }
 
     fn request(q: &str, code: &str, note: &str) -> ProviderPrompt {

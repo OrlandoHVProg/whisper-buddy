@@ -58,12 +58,7 @@ def records(lines, tag):
 
 def positions(anchors, sources):
     """Match literal text inside one source, never in the prompt or a hint."""
-    excerpts = []
-    for row in sources:
-        text = row.get("text")
-        if text is None:
-            text = "".join(p["text"] for p in row["passages"])
-        excerpts.append((row["file"]["path"], text))
+    excerpts = [(row["file"]["path"], row["text"]) for row in sources]
     return [
         next((i for i, (path, text) in enumerate(excerpts, 1)
               if path == anchor["path"] and anchor["contains"] in text), None)
@@ -86,9 +81,7 @@ def inspect(case, hits, contract, raw):
     for name in ("retrieved", "selected"):
         value = hits[name]
         require(len(value) == len(mask) and set(value) <= set("1-"), f"invalid {name} mask")
-    if "responseJsonSchema" in body["generationConfig"]:
-        task = "schema"
-    elif "Do not prescribe a patch" in system:
+    if "Do not prescribe a patch" in system:
         task = "tests"
     elif "reproducible procedure" in system:
         task = "measure"

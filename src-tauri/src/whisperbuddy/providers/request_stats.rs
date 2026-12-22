@@ -7,12 +7,10 @@ use serde_json::{json, Value};
 #[derive(Debug)]
 pub(super) struct Sizes {
     request_bytes: usize,
-    schema_bytes: usize,
     system_bytes: usize,
     context_bytes: usize,
     question_part_bytes: usize,
     source_count: usize,
-    passage_count: usize,
     // Visible UTF-8 before parsing or rendering, for the last attempt only.
     // On interrupted streams this can be partial. None means no text observed.
     pub(super) model_output_bytes: Option<usize>,
@@ -25,7 +23,6 @@ struct Context {
 
 #[derive(Deserialize)]
 struct SourceShape {
-    passages: Option<Vec<IgnoredAny>>,
     text: Option<IgnoredAny>,
 }
 
@@ -36,44 +33,27 @@ impl Sizes {
         let prepared = request.try_clone()?.build().ok()?;
         let bytes = prepared.body()?.as_bytes()?;
         let body: Value = serde_json::from_slice(bytes).ok()?;
-        let schema = body.pointer("/generationConfig/responseJsonSchema");
-        let schema_bytes = match schema {
-            Some(schema) => {
-                schema.pointer("/properties/actual")?;
-                serde_json::to_vec(schema).ok()?.len()
-            }
-            None => 0,
-        };
         let system = body.pointer("/systemInstruction/parts/0/text")?.as_str()?;
         let parts = body.pointer("/contents/0/parts")?.as_array()?;
         let context = parts.first()?.get("text")?.as_str()?;
         let question = parts.get(1)?.get("text")?.as_str()?;
         let shape: Context = serde_json::from_str(context).ok()?;
-        if shape.sources.is_empty() {
+        if shape.sources.is_empty() || shape.sources.iter().any(|source| source.text.is_none()) {
             return None;
         }
-        let passage_count = shape.sources.iter().try_fold(0usize, |total, s| {
-            match (&s.passages, &s.text, schema.is_some()) {
-                (Some(spans), _, true) => Some(total + spans.len()),
-                (None, Some(_), false) => Some(total + 1),
-                _ => None,
-            }
-        })?;
         Some(Self {
             request_bytes: bytes.len(),
-            schema_bytes,
             system_bytes: system.len(),
             context_bytes: context.len(),
             question_part_bytes: question.len(),
             source_count: shape.sources.len(),
-            passage_count,
             model_output_bytes: None,
         })
     }
 }
 
 impl TextTiming {
-    /// Component sizes are the decoded prompt parts and compact schema.
+    /// Component sizes are the decoded prompt parts.
     /// They do not sum to the escaped request body size. Legacy prompt and
     /// display counters keep their original definitions.
     pub(super) fn attach_sizes(&self, audit: &mut Value) {
@@ -82,12 +62,12 @@ impl TextTiming {
         stats["structuredCode"] = json!(true);
         stats["sizeVersion"] = json!(1);
         stats["requestBytes"] = json!(sizes.request_bytes);
-        stats["schemaBytes"] = json!(sizes.schema_bytes);
+        stats["schemaBytes"] = json!(0);
         stats["systemBytes"] = json!(sizes.system_bytes);
         stats["contextBytes"] = json!(sizes.context_bytes);
         stats["questionPartBytes"] = json!(sizes.question_part_bytes);
         stats["sourceCount"] = json!(sizes.source_count);
-        stats["passageCount"] = json!(sizes.passage_count);
+        stats["passageCount"] = json!(sizes.source_count);
         if let Some(bytes) = sizes.model_output_bytes {
             stats["modelOutputBytes"] = json!(bytes);
         }
@@ -98,12 +78,12 @@ impl TextTiming {
 mod tests {
     use super::*;
     use crate::whisperbuddy::providers::{
-        code_answer, flash_code::Mode, gemini_text_request, send_text_with_transport, Provider,
+        flash_code::Mode, gemini_text_request, send_text_with_transport, Provider,
         ProviderPrompt, DEFAULT_GEMINI_FLASH_MODEL,
     };
     use std::time::Instant;
 
-    fn structured_request() -> reqwest::RequestBuilder {
+    fn compact_request() -> reqwest::RequestBuilder {
         let prompt = ProviderPrompt {
             instructions: "Una línea\ncon acentos y \"comillas\".".into(),
             evidence: json!({"question":"¿Qué incluye?", "sources":[
@@ -113,7 +93,7 @@ mod tests {
             lookup: None,
             flash_mode: Some(Mode::Trace),
         };
-        let config = json!({"responseJsonSchema":code_answer::schema(&prompt)});
+        let config = json!({"maxOutputTokens":1024});
         gemini_text_request(
             &reqwest::Client::new(),
             DEFAULT_GEMINI_FLASH_MODEL,
@@ -126,7 +106,7 @@ mod tests {
 
     #[test]
     fn exact_request_and_passage_counts_preserve_existing_fields() {
-        let request = structured_request();
+        let request = compact_request();
         let timing = TextTiming {
             sizes: Sizes::measure(&request),
             ..Default::default()
@@ -141,11 +121,11 @@ mod tests {
             json!({
                 "verification":"accepted","revision":14,"structuredCode":true,"sizeVersion":1,
                 "requestBytes":raw.len(),
-                "schemaBytes":body["generationConfig"]["responseJsonSchema"].to_string().len(),
+                "schemaBytes":0,
                 "systemBytes":"Una línea\ncon acentos y \"comillas\".".len(),
                 "contextBytes":body["contents"][0]["parts"][0]["text"].as_str().unwrap().len(),
                 "questionPartBytes":"\nQuestion:\n¿Qué incluye?".len(),
-                "sourceCount":2,"passageCount":5
+                "sourceCount":2,"passageCount":2
             })
         );
         assert!(json!(timing).get("sizes").is_none());
@@ -171,8 +151,7 @@ mod tests {
         )
         .unwrap();
         let sizes = Sizes::measure(&request).unwrap();
-        assert_eq!(sizes.schema_bytes, 0);
-        assert_eq!((sizes.source_count, sizes.passage_count), (2, 2));
+        assert_eq!(sizes.source_count, 2);
         let timing = TextTiming {
             sizes: Some(sizes),
             ..Default::default()
@@ -184,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn non_structured_or_invalid_bodies_are_ignored() {
+    fn invalid_request_bodies_are_ignored() {
         for body in ["{}", "not JSON"] {
             let request = reqwest::Client::new().post("http://localhost/").body(body);
             assert!(Sizes::measure(&request).is_none());
@@ -210,7 +189,7 @@ mod tests {
             }
             let event = format!("data: {}\n\n", json!({"candidates":[candidate]}));
             let result = send_text_with_transport(
-                structured_request(),
+                compact_request(),
                 Provider::GeminiFlash,
                 |_| {},
                 Instant::now(),

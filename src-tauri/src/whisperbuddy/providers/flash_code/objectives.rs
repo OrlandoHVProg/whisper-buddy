@@ -8,7 +8,6 @@ pub(in crate::whisperbuddy::providers) struct Objectives {
     pub measure: bool,
     pub observations: bool,
     pub verify: bool,
-    pub compare: bool,
 }
 
 impl Objectives {
@@ -57,24 +56,6 @@ impl Objectives {
                     tokens.remove(0);
                 }
             }
-            goals.compare |= has(
-                &q,
-                &[
-                    " compar",
-                    " contrast",
-                    " contract",
-                    " agreement",
-                    " approved ",
-                    " policy ",
-                    " acuerdo",
-                    " contrat",
-                    " aprobad",
-                    " politica",
-                    " segun ",
-                    " according to ",
-                ],
-            );
-
             // A modal can ask for today's output, even in the second person.
             let predict = has(
                 &q,
@@ -1535,7 +1516,7 @@ mod tests {
         let both = Objectives::parse(
             "Corrige el contador y explica cómo calcular el porcentaje según el acuerdo.",
         );
-        assert!(both.change && both.measure && both.compare);
+        assert!(both.change && both.measure);
     }
 
     #[test]

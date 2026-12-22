@@ -2023,9 +2023,6 @@ pub async fn wb_prepare_provider(
 fn gemini_text_body(prompt: &ProviderPrompt, config: Value) -> Value {
     let parts = if prompt.flash_mode.is_some() {
         let mut context = prompt.evidence.clone();
-        if config.pointer("/responseJsonSchema/properties/actual").is_some() {
-            code_answer::bind_passages(&mut context);
-        }
         let question = context["question"].take();
         if let Some(fields) = context.as_object_mut() {
             fields.remove("question");
@@ -2104,10 +2101,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
     // Reading code and reading interview documents follow the same scale: the
     // length the user chose sets the reasoning, and a live turn keeps it low.
     if flash_lite(model) && (prompt.flash_mode.is_some() || interview_pages) {
-        let needs_schema = code_answer::Contract::select(model, prompt, ask) == code_answer::Contract::Schema;
         let (level, extra) = match (ask.response_length, ask.automatic) {
-            // JSON references and quoted spans need room even for short answers.
-            _ if needs_schema => ("LOW", 1024),
             (ResponseLength::Brief, _) => ("LOW", 256),
             (_, true) => ("LOW", 512),
             // Reasoning shares the output budget. Leave room for it and for the whole answer.
@@ -2116,10 +2110,6 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         };
         config["thinkingConfig"] = json!({"thinkingLevel": level});
         config["maxOutputTokens"] = json!(tokens + extra);
-        if needs_schema {
-            config["responseMimeType"] = json!("application/json");
-            config["responseJsonSchema"] = code_answer::schema(prompt);
-        }
         return config;
     }
     if matches!(model, DEFAULT_GEMINI_FLASH_MODEL | ALTERNATE_FLASH_LITE | "gemini-3.8-flash")
@@ -2217,10 +2207,9 @@ async fn stream_text(
             .post(OLLAMA_ENDPOINT)
             .json(&ollama_request(model, prompt, output_tokens))
     };
-    let contract = code_answer::Contract::select(model, prompt, ask);
-    timing.quick_code = contract != code_answer::Contract::Plain;
-    let compact = contract == code_answer::Contract::Compact;
-    let stream_plain = !ask.automatic && prompt.lookup.is_none() && !timing.quick_code;
+    let compact = code_answer::Contract::select(model, prompt, ask) == code_answer::Contract::Compact;
+    timing.quick_code = compact;
+    let stream_plain = !ask.automatic && prompt.lookup.is_none() && !compact;
     let mut preview = code_answer::compact::Preview::default();
     let mut cited_preview_ms = None;
     let mut result = send_text_answer(
@@ -3189,14 +3178,13 @@ pub async fn wb_ask(
             }
         }
         let contract = code_answer::Contract::select(&model, &prompt, &ask);
-        let structured_code = contract != code_answer::Contract::Plain;
         let compact = contract == code_answer::Contract::Compact;
         contract.prepare(&mut prompt);
         // Metadata only. Never audit the actual request body, names or paths.
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":85,"structuredCode":structured_code,"compactCode":compact,"hasGuide":(!structured_code || compact) && prompt.evidence.get("guide").is_some(),
+                "revision":85,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3297,9 +3285,8 @@ pub async fn wb_ask(
         let mut rejection = None;
         if factual_lookup {
             generated.text = render_factual_lookup(&prompt, &generated.text, &sources, ask.automatic);
-        } else if structured_code {
-            // Validate only after checking revisions and cloud consent. Never
-            // expose JSON chunks, malformed output, or partial source arrays.
+        } else if compact {
+            // Check revisions and cloud consent before validating the final text.
             let ids = dependencies.iter().map(|(_, id)| id.clone()).collect::<Vec<_>>();
             let current = index.as_ref().map(|v| v.inner().clone());
             let meeting_id = record.id.clone();
@@ -3317,9 +3304,8 @@ pub async fn wb_ask(
                 let _ = audit_result(&app, &ask.meeting_id, audit);
                 return Err(tr("Cambió una fuente o no se pudo comprobar. Vuelve a preguntar.", "A source changed or could not be verified. Ask again.").into());
             }
-            let render = if compact { code_answer::compact::render } else { code_answer::render };
             let verification_start = Instant::now();
-            let parsed = render(&prompt, &generated.text, generated.finish.as_deref());
+            let parsed = code_answer::compact::render(&prompt, &generated.text, generated.finish.as_deref());
             if let Some(stats) = request_stats.as_mut() {
                 stats["verificationMs"] = json!(verification_start.elapsed().as_millis() as u64);
                 stats["verification"] = json!(parsed.as_ref().err().map(|e| e.code()).unwrap_or("accepted"));
