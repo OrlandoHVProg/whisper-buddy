@@ -3092,6 +3092,25 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
         assert_eq!(unread.evidence["sources"][1]["text"], text);
     }
 
+    // What the person decided replaces the marks, also with a provider that did not read the notes.
+    let decided = |sentence: &str, hidden| memory::private_choices::Choice { document: "internal-page".into(), page: Some(1), sentence: sentence.into(), hidden };
+    let choices = vec![decided("I am free now.", vec![]), decided("Ask for a March start.", vec![6..17])];
+    for (provider, notes) in [(Provider::GeminiFlash, &notes), (Provider::GeminiLive, &private_notes::PrivateNotes::default())] {
+        assert_eq!(notes.for_answer(provider, &record, || Ok(Vec::new())).unwrap().is_some(), provider == Provider::GeminiFlash);
+        let ask = policy_test_ask(provider, false);
+        let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, notes.for_answer(provider, &record, || Ok(choices.clone())).unwrap()).unwrap();
+        assert_eq!(p.evidence["sources"][1]["text"], "Ask for . I am free now. Bring the licence.");
+        assert_eq!(p.evidence["kept_back"][0], json!({"cite": 2, "text": "a March start"}));
+        assert_eq!(p.notes_sorted(), provider == Provider::GeminiFlash);
+        notes.for_answer(provider, &record, || Ok(Vec::new())).unwrap();
+    }
+    let meeting = memory::Meeting { profile: memory::Profile::Meeting, ..record.clone() };
+    assert!(private_notes::PrivateNotes::default().for_answer(Provider::Ollama, &meeting, || Ok(choices.clone())).unwrap().is_none());
+    let local = private_notes::PrivateNotes::default();
+    let (mut left, mut brief) = (sources.to_vec(), None);
+    local.for_answer(Provider::Ollama, &record, || Ok(choices)).unwrap().unwrap().leave_out(&record.id, &mut left, &mut brief);
+    assert_eq!(left.iter().map(|source| source.id.as_str()).collect::<Vec<_>>(), ["turn"]);
+
     // Notes and an earlier session follow the same rules, with or without documents.
     record.brief = None;
     let mut before = transcript("before", "Tell them Mondays. Between us, any day works.", 0);

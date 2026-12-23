@@ -32,7 +32,7 @@ pub(super) fn select_technical_sources(question: &str, sources: &mut Vec<Source>
 mod request_stats;
 mod availability;
 mod search_terms;
-mod private_notes;
+pub(crate) mod private_notes;
 mod minute;
 
 #[derive(Default)]
@@ -3296,8 +3296,7 @@ pub async fn wb_ask(
             None
         };
         // A question does not wait for the notes to be read. Until then, the answer reasons more.
-        let private_notes = (ask.provider == Provider::GeminiFlash && record.profile == memory::Profile::Interview)
-            .then_some(&state.private_notes);
+        let private_notes = state.private_notes.for_answer(ask.provider, &record, || memory::private_choices::private_choices(&app, &record.id))?;
         private_found = state.private_notes.found(&record.id);
         let interview = interview_pdf_prompt(&ask, question, &record, &sources, private_notes);
         // The reading can end at any moment. The earlier text goes only if nothing else was found.

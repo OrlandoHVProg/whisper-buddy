@@ -1,6 +1,7 @@
 //! Preparation notes mix what a candidate plans to say with what is only for them. Read what an
 //! interview can bring to an answer once, before a question waits for it, and remember which
-//! passages stay private. Only hashes and positions are kept after that, in memory.
+//! passages stay private. Only hashes and positions are kept after that, in memory. What the
+//! person decides about a sentence is saved apart and counts more.
 use super::{
     audit_result, flash_lite, gemini_request, json, memory, read_text_response, response_model, retry_after, sent_text, watch,
     ActiveRequest, GeminiCredential, Generation, Provider, Requests, Source, SourceKind, TextFailure, Value,
@@ -11,7 +12,10 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager};
+use memory::private_choices::Choice;
+use tauri::{AppHandle, Emitter, Manager};
+
+pub(crate) mod review;
 
 const WAIT: Duration = Duration::from_secs(120);
 /// Nobody waits for this reading, so a busy provider gets more time than with a question.
@@ -35,10 +39,11 @@ pub(super) struct PrivateNotes(Mutex<State>);
 /// The document of a page and the hash of its text.
 type Key = (String, [u8; 32]);
 
-/// The private passages of a page that was read, and every page of its document with that text.
+/// The private passages of a page that was read, and every place of its document with that text.
 #[derive(Default)]
 struct Read {
-    numbers: Vec<i64>,
+    text: String,
+    places: Vec<i64>,
     private: Vec<Range<usize>>,
 }
 
@@ -50,7 +55,25 @@ struct State {
     read: HashMap<String, Pages>,
     /// What an answer used before it was read.
     used: HashMap<String, Vec<Source>>,
+    /// What the person decided.
+    choices: HashMap<String, Vec<Choice>>,
+    /// How many times something new was found private, or the person changed it.
+    found: HashMap<String, usize>,
     failed: Option<Instant>,
+}
+
+impl State {
+    fn learn(&mut self, interview: &str, read: Pages) {
+        *self.found.entry(interview.to_owned()).or_default() += read.values().map(|page| page.private.len()).sum::<usize>();
+        add(self.read.entry(interview.to_owned()).or_default(), read);
+    }
+
+    fn decide(&mut self, interview: &str, choices: Vec<Choice>) {
+        if self.choices.get(interview).map_or(&[][..], Vec::as_slice) != choices {
+            *self.found.entry(interview.to_owned()).or_default() += 1;
+            self.choices.insert(interview.to_owned(), choices);
+        }
+    }
 }
 
 /// What an interview can bring to an answer that may hold something private, by document.
@@ -61,16 +84,17 @@ pub(super) struct Notes(Vec<Document>);
 struct Document {
     /// The brief has none.
     id: String,
+    /// The same one after it changes.
+    lasting: String,
     name: String,
-    /// Said in the previous session, not written.
-    spoken: bool,
+    kind: Option<SourceKind>,
     pages: Vec<Page>,
 }
 
 /// A page, a fragment of a note or a turn: the text of one source.
 #[derive(Clone, Debug, PartialEq)]
 struct Page {
-    number: Option<i64>,
+    place: Option<i64>,
     speaker: Option<String>,
     text: String,
 }
@@ -108,32 +132,67 @@ pub(super) fn document_id(source: &Source) -> Option<String> {
     }
 }
 
+/// The document whatever its version, for what the person decides about it.
+fn lasting_id(source: &Source) -> Option<String> {
+    match &source.local {
+        Some(local) => Some(local.file.display().to_string()),
+        None => document_id(source),
+    }
+}
+
+/// Where a text is in its document: the page, or when a turn starts. A fragment of a note has none.
+fn place(source: &Source) -> Option<i64> {
+    source.page.or(source.start_ms)
+}
+
+/// A text that an answer can carry, and where it is from.
+struct Passage<'a> {
+    id: String,
+    lasting: String,
+    place: Option<i64>,
+    text: &'a str,
+}
+
+impl<'a> Passage<'a> {
+    fn of(source: &'a Source) -> Option<Self> {
+        Some(Self { id: document_id(source)?, lasting: lasting_id(source)?, place: place(source), text: sent_text(source) })
+    }
+
+    fn brief(text: &'a str) -> Self {
+        Self { id: String::new(), lasting: String::new(), place: None, text }
+    }
+}
+
+/// A passage without what stays private, and that. `sorted` if somebody looked for all of it.
+#[derive(Debug, PartialEq)]
+struct Split {
+    open: String,
+    kept: Vec<String>,
+    sorted: bool,
+}
+
 impl Notes {
     fn new(material: Vec<Source>, brief: Option<&str>) -> Self {
         let mut documents: Vec<Document> = Vec::new();
         let mut seen = HashSet::new();
         for source in material {
-            let Some(id) = document_id(&source) else { continue };
+            let Some((id, lasting)) = document_id(&source).zip(lasting_id(&source)) else { continue };
             let speaker = source.speaker.as_ref().map(|name| name.chars().take(SPEAKER_CHARS).collect());
-            let page = Page { number: source.page, speaker, text: sent_text(&source).to_owned() };
+            let page = Page { place: place(&source), speaker, text: sent_text(&source).to_owned() };
             // What an answer used can also come with its whole document. A page that does not fit in
             // one request stays unread.
-            if page.text.trim().is_empty() || page.size() > REQUEST_CHARS || !seen.insert(source.id) {
+            if page.text.trim().is_empty() || page.size() > REQUEST_CHARS || !seen.insert(source.id.clone()) {
                 continue;
             }
             let at = documents.iter().position(|document| document.id == id).unwrap_or_else(|| {
-                let title = source.local.map(|local| local.title);
-                documents.push(Document {
-                    id, spoken: source.kind == SourceKind::Transcript, pages: Vec::new(),
-                    name: source.document_name.or(title).or(source.meeting_title).unwrap_or_default(),
-                });
+                documents.push(Document { id, lasting, kind: Some(source.kind), pages: Vec::new(), name: name(&source) });
                 documents.len() - 1
             });
             documents[at].pages.push(page);
         }
         if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
-            let page = Page { number: None, speaker: None, text: brief_sent(brief) };
-            documents.push(Document { id: String::new(), name: "Candidate's brief".into(), spoken: false, pages: vec![page] });
+            let page = Page { place: None, speaker: None, text: brief_sent(brief) };
+            documents.push(Document { id: String::new(), lasting: String::new(), name: "Candidate's brief".into(), kind: None, pages: vec![page] });
         }
         documents.sort_by_key(Document::chars);
         let mut chars = 0;
@@ -149,6 +208,11 @@ impl Notes {
             document.id == part.id && part.pages.iter().all(|page| document.pages.contains(page))
         }))
     }
+}
+
+fn name(source: &Source) -> String {
+    let title = source.local.as_ref().map(|local| &local.title);
+    source.document_name.as_ref().or(title).or(source.meeting_title.as_ref()).cloned().unwrap_or_default()
 }
 
 /// The part of the brief that an answer receives.
@@ -181,7 +245,8 @@ fn joined(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
 fn add(pages: &mut Pages, read: Pages) {
     for (key, new) in read {
         let page = pages.entry(key).or_default();
-        page.numbers.extend(new.numbers);
+        page.text = new.text;
+        page.places.extend(new.places);
         page.private = joined(page.private.drain(..).chain(new.private).collect());
     }
 }
@@ -226,58 +291,89 @@ impl PrivateNotes {
         let mut state = self.state();
         state.read.remove(meeting_id);
         state.used.remove(meeting_id);
+        state.choices.remove(meeting_id);
+        state.found.remove(meeting_id);
         for used in state.used.values_mut() {
             used.retain(|source| source.meeting_id.as_deref() != Some(meeting_id));
         }
     }
 
-    /// How many private passages are known. An answer from when there were fewer can hold one.
+    /// What an answer must respect. Only Gemini Flash has notes read before, but what the person
+    /// decided counts with any provider. `saved` runs with the state held, so that an answer that
+    /// is late does not bring back what was decided before.
+    pub(super) fn for_answer(
+        &self, provider: Provider, record: &memory::Meeting, saved: impl FnOnce() -> Result<Vec<Choice>, String>,
+    ) -> Result<Option<&Self>, String> {
+        let mut state = self.state();
+        let choices = saved()?;
+        let respected = record.profile == memory::Profile::Interview && (provider == Provider::GeminiFlash || !choices.is_empty());
+        state.decide(&record.id, choices);
+        Ok(respected.then_some(self))
+    }
+
+    /// It changes with what is private. An answer from before can hold it.
     pub(super) fn found(&self, interview: &str) -> usize {
-        self.state().read.get(interview).into_iter().flat_map(HashMap::values).map(|page| page.private.len()).sum()
+        self.state().found.get(interview).copied().unwrap_or_default()
     }
 
     /// What an answer sends of a page without its private passages, and those passages. Of an
-    /// excerpt of a page with something private, nothing is left. `None` if it was not read.
-    fn split(&self, interview: &str, document: &str, number: Option<i64>, text: &str) -> Option<(String, Vec<String>)> {
+    /// excerpt of a page with something private, nothing is left. `None` if nothing is known.
+    fn split(&self, interview: &str, passage: &Passage) -> Option<Split> {
+        let Passage { id, lasting, place, text } = passage;
         if text.trim().is_empty() {
-            return Some((text.to_owned(), Vec::new()));
+            return Some(Split { open: (*text).to_owned(), kept: Vec::new(), sorted: true });
         }
         let state = self.state();
-        let read = state.read.get(interview)?;
-        let Some(page) = read.get(&key(document, text)) else {
-            let number = number?;
-            let mut same = read.iter().filter(|((id, _), page)| id == document && page.numbers.contains(&number))
-                .map(|(_, page)| !page.private.is_empty()).peekable();
-            same.peek()?;
-            let text = text.to_owned();
-            return Some(if same.any(|private| private) { (String::new(), vec![text]) } else { (text, Vec::new()) });
+        let choices = about(state.choices.get(interview).map_or(&[], Vec::as_slice), lasting, *place);
+        let pages = state.read.get(interview);
+        let around: Vec<_> = pages.into_iter().flatten()
+            .filter(|((document, _), page)| document == id && place.is_some_and(|place| page.places.contains(&place)))
+            .map(|(_, page)| page).collect();
+        // An excerpt of a page that was read can be all the text of another one.
+        let whole = pages.and_then(|pages| pages.get(&key(id, text)))
+            .filter(|page| around.is_empty() || around.iter().any(|own| own.text == page.text));
+        let (sorted, private) = if let Some(page) = whole {
+            (true, kept(text, &page.private, choices))
+        } else {
+            // Without the sentence it is an excerpt, which can have a part of it.
+            let cut = |choice: &Choice| place.is_some() && !choice.hidden.is_empty() && places(text, &choice.sentence).is_empty();
+            let sorted = !around.is_empty();
+            if around.iter().any(|page| !kept(&page.text, &page.private, choices.clone()).is_empty()) || !sorted && choices.clone().any(cut) {
+                (sorted, std::iter::once(0..text.len()).collect())
+            } else {
+                (sorted, kept(text, &[], choices))
+            }
         };
+        if !sorted && private.is_empty() {
+            return None;
+        }
         let mut open = String::with_capacity(text.len());
         let mut kept = Vec::new();
         let mut start = 0;
-        for range in &page.private {
+        for range in private {
             open.push_str(&text[start..range.start]);
             kept.push(text[range.clone()].trim().to_owned());
             start = range.end;
         }
         open.push_str(&text[start..]);
-        Some((open, kept))
+        Some(Split { open, kept, sorted })
     }
 
     fn holds_private(&self, interview: &str, source: &Source) -> bool {
-        document_id(source).and_then(|id| self.split(interview, &id, source.page, sent_text(source)))
-            .is_some_and(|(_, private)| !private.is_empty())
+        Passage::of(source).and_then(|passage| self.split(interview, &passage)).is_some_and(|split| !split.kept.is_empty())
     }
 
     /// A heading repeats in every fragment of its section, and a summary tells the rest of a turn.
-    fn mixed(&self, interview: &str, document: &str) -> bool {
-        self.state().read.get(interview)
-            .is_some_and(|read| read.iter().any(|((id, _), page)| id == document && !page.private.is_empty()))
+    fn mixed(&self, interview: &str, source: &Source) -> bool {
+        let Some((id, lasting)) = document_id(source).zip(lasting_id(source)) else { return false };
+        let state = self.state();
+        state.read.get(interview).is_some_and(|read| read.iter().any(|((document, _), page)| *document == id && !page.private.is_empty()))
+            || state.choices.get(interview).into_iter().flatten().any(|choice| choice.document == lasting && !choice.hidden.is_empty())
     }
 
     /// Whether an answer would carry something that is known to be private.
     pub(super) fn found_in(&self, interview: &str, sources: &[Source], brief: Option<&str>) -> bool {
-        brief.and_then(|brief| self.split(interview, "", None, brief)).is_some_and(|(_, private)| !private.is_empty())
+        brief.and_then(|brief| self.split(interview, &Passage::brief(brief))).is_some_and(|split| !split.kept.is_empty())
             || sources.iter().any(|source| self.holds_private(interview, source))
     }
 
@@ -285,7 +381,7 @@ impl PrivateNotes {
     /// source with something private stays out whole.
     pub(super) fn leave_out(&self, interview: &str, sources: &mut Vec<Source>, brief: &mut Option<String>) {
         sources.retain_mut(|source| {
-            if document_id(source).is_some_and(|id| self.mixed(interview, &id) || sent_text(source).len() < source.text.len()) {
+            if document_id(source).is_some() && (self.mixed(interview, source) || sent_text(source).len() < source.text.len()) {
                 source.summary = None;
                 if let Some(local) = &mut source.local {
                     local.heading = None;
@@ -293,53 +389,57 @@ impl PrivateNotes {
             }
             !self.holds_private(interview, source)
         });
-        if let Some((open, _)) = brief.as_deref().and_then(|text| self.split(interview, "", None, &brief_sent(text))) {
-            *brief = Some(open).filter(|text| !text.trim().is_empty());
+        if let Some(split) = brief.as_deref().and_then(|text| self.split(interview, &Passage::brief(&brief_sent(text)))) {
+            *brief = Some(split.open).filter(|text| !text.trim().is_empty());
         }
     }
 
-    /// Take the private passages out of the numbered sources and the brief. `None` if none was read.
+    /// Take the private passages out of the numbered sources and the brief. `None` if nothing is known.
     pub(super) fn keep_back(&self, interview: &str, sources: &[Source], references: &mut [Value], brief: &mut Option<String>) -> Option<KeptBack> {
         let mut kept_back = KeptBack { passages: Vec::new(), not_sorted: Vec::new() };
-        let mut read = false;
+        let mut known = false;
         // A passage keeps the number of its source, so it is cited like the rest. The brief has none.
         for (source, reference) in sources.iter().zip(references) {
-            let Some(id) = document_id(source) else { continue };
+            let Some(passage) = Passage::of(source) else { continue };
             let cite = reference["cite"].clone();
             // Nobody read the end of a long turn, and its summary can tell it.
-            if self.mixed(interview, &id) || sent_text(source).len() < source.text.len() {
+            if self.mixed(interview, source) || sent_text(source).len() < source.text.len() {
                 reference["summary"] = Value::Null;
                 if let Some(heading) = reference.pointer_mut("/file/heading") {
                     *heading = Value::Null;
                 }
             }
-            let Some((open, private)) = self.split(interview, &id, source.page, sent_text(source)) else {
-                kept_back.not_sorted.push(cite);
-                continue;
-            };
-            read = true;
-            reference["text"] = json!(open);
-            kept_back.passages.extend(private.into_iter().map(|text| json!({"cite": cite, "text": text})));
-        }
-        if let Some(text) = brief.as_mut().filter(|text| !text.trim().is_empty()) {
-            if let Some((open, private)) = self.split(interview, "", None, text) {
-                read = true;
-                *text = open;
-                kept_back.passages.extend(private.into_iter().map(|text| json!({"text": text})));
-            } else {
-                kept_back.not_sorted.push(json!("brief"));
+            let split = self.split(interview, &passage);
+            if !split.as_ref().is_some_and(|split| split.sorted) {
+                kept_back.not_sorted.push(cite.clone());
+            }
+            if let Some(split) = split {
+                known = true;
+                reference["text"] = json!(split.open);
+                kept_back.passages.extend(split.kept.into_iter().map(|text| json!({"cite": cite, "text": text})));
             }
         }
-        read.then_some(kept_back)
+        if let Some(text) = brief.as_mut().filter(|text| !text.trim().is_empty()) {
+            let split = self.split(interview, &Passage::brief(text));
+            if !split.as_ref().is_some_and(|split| split.sorted) {
+                kept_back.not_sorted.push(json!("brief"));
+            }
+            if let Some(split) = split {
+                known = true;
+                *text = split.open;
+                kept_back.passages.extend(split.kept.into_iter().map(|text| json!({"text": text})));
+            }
+        }
+        known.then_some(kept_back)
     }
 
     #[cfg(test)]
-    pub(super) fn mark(&self, interview: &str, document: &str, number: Option<i64>, text: &str, private: &[&str]) {
+    pub(super) fn mark(&self, interview: &str, document: &str, place: Option<i64>, text: &str, private: &[&str]) {
         let private = private.iter().map(|part| {
             let start = text.find(part).unwrap();
             start..start + part.len()
         }).collect();
-        add(self.state().read.entry(interview.into()).or_default(), HashMap::from([(key(document, text), Read { numbers: number.into_iter().collect(), private })]));
+        self.state().learn(interview, HashMap::from([(key(document, text), Read { text: text.into(), places: place.into_iter().collect(), private })]));
     }
 }
 
@@ -405,17 +505,95 @@ fn starts_item(line: &str) -> bool {
     line.split_whitespace().next().is_some_and(|word| matches!(word, "-" | "–" | "•" | "*") || list_number(word))
 }
 
-/// Where the words of `part` are in `text`, whatever the line breaks. `None` if they are not there
-/// or if they are in more than one place.
-fn locate(text: &str, part: &str) -> Option<Range<usize>> {
-    let part: Vec<char> = part.chars().filter(|c| !c.is_whitespace()).collect();
-    let (first, last) = (*part.first()?, *part.last()?);
-    let letters: Vec<_> = text.char_indices().filter(|(_, c)| !c.is_whitespace()).collect();
+/// The characters of a text that are not spaces, because line breaks change between copies.
+fn letters(text: &str) -> Vec<(usize, char)> {
+    text.char_indices().filter(|(_, c)| !c.is_whitespace()).collect()
+}
+
+/// The words of `part` wherever they are in `text`, whatever the line breaks.
+fn copies<'a>(text: &'a str, letters: &'a [(usize, char)], part: &'a [char]) -> impl Iterator<Item = &'a [(usize, char)]> {
     let cuts_word = |outside: Option<char>, inside: char| inside.is_alphanumeric() && outside.is_some_and(char::is_alphanumeric);
-    let mut found = letters.windows(part.len()).filter(|window| window.iter().zip(&part).all(|((_, a), b)| a == b))
-        .map(|window| window[0].0..window[window.len() - 1].0 + last.len_utf8())
-        .filter(|range| !cuts_word(text[..range.start].chars().next_back(), first) && !cuts_word(text[range.end..].chars().next(), last));
+    letters.windows(part.len().max(1)).filter(move |window| {
+        let range = spanned(window);
+        window.iter().map(|(_, c)| c).eq(part)
+            && !cuts_word(text[..range.start].chars().next_back(), window[0].1)
+            && !cuts_word(text[range.end..].chars().next(), window[window.len() - 1].1)
+    })
+}
+
+/// From the first of these characters to the last one.
+fn spanned(letters: &[(usize, char)]) -> Range<usize> {
+    match letters {
+        [first, .., last] => first.0..last.0 + last.1.len_utf8(),
+        [only] => only.0..only.0 + only.1.len_utf8(),
+        [] => 0..0,
+    }
+}
+
+/// Where the words of `part` are in `text`. `None` if they are not there or if they are in more
+/// than one place.
+fn locate(text: &str, part: &str) -> Option<Range<usize>> {
+    let (letters, part) = (letters(text), part.chars().filter(|c| !c.is_whitespace()).collect::<Vec<_>>());
+    let mut found = copies(text, &letters, &part).map(spanned);
     found.next().filter(|_| found.next().is_none())
+}
+
+/// Every copy of a sentence in a text. The same words inside another sentence are not one.
+fn places(text: &str, words: &str) -> Vec<Vec<(usize, char)>> {
+    let (letters, sentence) = (letters(text), words.chars().filter(|c| !c.is_whitespace()).collect::<Vec<_>>());
+    copies(text, &letters, &sentence).filter(|copy| {
+        let Range { start, end } = spanned(copy);
+        let (before, after) = (&text[..start], &text[end..]);
+        let new_line = |spaces: &str| spaces.contains('\n');
+        let starts = before.trim_end().is_empty() || closes(before.trim_end()) || new_line(&before[before.trim_end().len()..]);
+        let ends = after.trim_start().is_empty() || closes(&text[start..end]) || new_line(&after[..after.len() - after.trim_start().len()]);
+        starts && ends && text[start..end].split_whitespace().eq(words.split_whitespace())
+    }).map(<[_]>::to_vec).collect()
+}
+
+/// What the person decided about the sentences of one place.
+fn about<'a>(choices: &'a [Choice], document: &'a str, place: Option<i64>) -> impl Iterator<Item = &'a Choice> + Clone {
+    choices.iter().filter(move |choice| choice.document == document && choice.page == place)
+}
+
+/// What the person hid of a sentence that a text only starts or ends with. The fragments of a note
+/// are cut by length, so a new line above can leave a sentence between two of them.
+fn cut_off(text: &str, choice: &Choice) -> Vec<Range<usize>> {
+    if choice.page.is_some() || choice.hidden.is_empty() || !places(text, &choice.sentence).is_empty() {
+        return Vec::new();
+    }
+    let (letters, found) = (letters(text), text.split_whitespace().collect::<Vec<_>>());
+    let words: Vec<_> = choice.sentence.split_whitespace().collect();
+    let count = |words: &[&str]| words.iter().map(|word| word.chars().count()).sum::<usize>();
+    let start = (1..words.len()).find(|&at| found.starts_with(&words[at..])).map(|at| (count(&words[..at]), &letters[..count(&words[at..])]));
+    let end = (1..words.len()).rev().find(|&at| found.ends_with(&words[..at])).map(|at| (0, &letters[letters.len() - count(&words[..at])..]));
+    start.into_iter().chain(end).flat_map(|(before, part)| choice.hidden.iter().filter_map(move |hidden| {
+        part.get(hidden.start.saturating_sub(before)..hidden.end.saturating_sub(before).min(part.len()))
+    })).map(spanned).filter(|range| !range.is_empty()).collect()
+}
+
+/// What stays private of the sentences without a decision.
+fn by_default<'a>(text: &str, marked: &[Range<usize>], choices: impl Iterator<Item = &'a Choice>) -> Vec<Range<usize>> {
+    joined(marked.iter().cloned().chain(choices.flat_map(|choice| cut_off(text, choice))).collect())
+}
+
+/// What stays private of a text: what Gemini marked, except in the sentences that the person decided.
+fn kept<'a>(text: &str, marked: &[Range<usize>], choices: impl Iterator<Item = &'a Choice> + Clone) -> Vec<Range<usize>> {
+    let marked = by_default(text, marked, choices.clone());
+    let mut private = choices.fold(marked, |private, choice| decided(private, &places(text, &choice.sentence), &choice.hidden));
+    private.retain(|range| !text[range.clone()].trim().is_empty());
+    private
+}
+
+/// What stays private when the person decided about a sentence: of its copies, only what they hid.
+fn decided(mut private: Vec<Range<usize>>, places: &[Vec<(usize, char)>], hidden: &[Range<usize>]) -> Vec<Range<usize>> {
+    for place in places {
+        let Range { start, end } = spanned(place);
+        private = private.into_iter().flat_map(|range| [range.start..range.end.min(start), range.start.max(end)..range.end])
+            .filter(|range| !range.is_empty()).collect();
+        private.extend(hidden.iter().filter_map(|hidden| place.get(hidden.clone())).map(spanned).filter(|range| !range.is_empty()));
+    }
+    joined(private)
 }
 
 /// What the interviewer must not learn from a sentence, in its own words. Empty if it is nothing.
@@ -458,7 +636,8 @@ fn requests(documents: &[Document]) -> Vec<Vec<Document>> {
             left = left.saturating_sub(size);
             let Some(request) = requests.last_mut() else { continue };
             if !started {
-                request.push(Document { id: document.id.clone(), name: document.name.clone(), spoken: document.spoken, pages: Vec::new() });
+                let Document { id, lasting, name, kind, .. } = document;
+                request.push(Document { id: id.clone(), lasting: lasting.clone(), name: name.clone(), kind: *kind, pages: Vec::new() });
                 started = true;
             }
             if let Some(part) = request.last_mut() {
@@ -484,7 +663,7 @@ fn numbered(documents: &[Document]) -> (Value, Vec<Sentence<'_>>) {
             }
         }
         let mut entry = json!({"document": i + 1, "name": document.name.rsplit(['/', '\\']).next(), "sentences": listed});
-        if document.spoken {
+        if document.kind == Some(SourceKind::Transcript) {
             entry["kind"] = json!("transcript of an earlier conversation");
         }
         entry
@@ -499,7 +678,9 @@ fn private_ranges(output: &str, documents: &[Document], index: &[Sentence]) -> O
     let decided: Vec<Decided> = serde_json::from_str(output.trim()).ok()?;
     let mut read = Pages::new();
     for (document, page) in documents.iter().flat_map(|document| document.pages.iter().map(move |page| (document, page))) {
-        read.entry(key(&document.id, &page.text)).or_default().numbers.extend(page.number);
+        let read = read.entry(key(&document.id, &page.text)).or_default();
+        read.text.clone_from(&page.text);
+        read.places.extend(page.place);
     }
     let mut shared = vec![None; documents.len()];
     let mut missing: Vec<bool> = index.iter().map(|_| true).collect();
@@ -568,12 +749,17 @@ pub(super) fn read_in_background<'a>(app: &AppHandle, meeting_id: &str, used: im
     });
 }
 
+/// Whether Gemini reads the material of this meeting before it answers.
+fn reads(record: &memory::Meeting) -> bool {
+    record.profile == memory::Profile::Interview && record.options.provider == Some(Provider::GeminiFlash)
+}
+
 /// The material that Gemini can read now, away from the threads that answer.
 async fn material(app: &AppHandle, meeting_id: &str) -> Result<Notes, String> {
     let (app, id) = (app.clone(), meeting_id.to_owned());
     tauri::async_runtime::spawn_blocking(move || {
         let record = memory::meeting_for(&app, &id)?;
-        if record.profile != memory::Profile::Interview || record.options.provider != Some(Provider::GeminiFlash) {
+        if !reads(&record) {
             return Ok(Notes(Vec::new()));
         }
         let used = app.state::<Requests>().private_notes.state().used.get(&id).cloned().unwrap_or_default();
@@ -622,6 +808,7 @@ async fn read(app: &AppHandle, meeting_id: &str) -> Result<(), String> {
             result = reading => Some(result),
         };
         state.active.lock().await.remove(&request_id);
+        let _ = app.emit("wb-private-notes", json!({"meetingId": meeting_id}));
         match result {
             Some(result) => result?,
             None => break,
@@ -662,7 +849,7 @@ async fn read_together(app: &AppHandle, meeting_id: &str, model: &str, documents
         let requests = app.state::<Requests>();
         let mut state = requests.private_notes.state();
         state.failed = found.is_none().then(Instant::now);
-        add(state.read.entry(meeting_id.to_owned()).or_default(), found.unwrap_or_default());
+        state.learn(meeting_id, found.unwrap_or_default());
     }
     app.state::<Requests>().private_notes.use_now(meeting_id, &[]);
     audit_result(app, meeting_id, json!({
@@ -720,8 +907,26 @@ mod tests {
     }
 
     fn document(id: &str, name: &str, pages: &[&str]) -> Document {
-        let pages = pages.iter().zip(1..).map(|(&text, number)| Page { number: Some(number), speaker: None, text: text.into() }).collect();
-        Document { id: id.into(), name: name.into(), spoken: false, pages }
+        let pages = pages.iter().zip(1..).map(|(&text, place)| Page { place: Some(place), speaker: None, text: text.into() }).collect();
+        Document { id: id.into(), lasting: id.into(), name: name.into(), kind: Some(SourceKind::Pdf), pages }
+    }
+
+    /// What goes in the text of a passage that was read, and what is kept back.
+    fn split(notes: &PrivateNotes, document: &str, place: Option<i64>, text: &str) -> Option<(String, Vec<String>)> {
+        let passage = Passage { id: document.into(), lasting: document.into(), place, text };
+        notes.split("now", &passage).map(|split| {
+            assert!(split.sorted);
+            (split.open, split.kept)
+        })
+    }
+
+    fn choice(document: &str, page: Option<i64>, sentence: &str, hidden: &[&str]) -> Choice {
+        let letters = |text: &str| text.chars().filter(|c| !c.is_whitespace()).count();
+        let hidden = hidden.iter().map(|part| {
+            let start = letters(&sentence[..sentence.find(part).unwrap()]);
+            start..start + letters(part)
+        }).collect();
+        Choice { document: document.into(), page, sentence: sentence.into(), hidden }
     }
 
     fn pieces(text: &str) -> Vec<&str> {
@@ -760,7 +965,7 @@ mod tests {
         assert_eq!(request["documents"][1], json!({"document": 2, "name": "notes.pdf", "sentences": [
             "2. Ask for the late shift, but the early one would do.", "3. Mention the boat licence.", "4. Smile!"]}));
         let notes = PrivateNotes::default();
-        let split = |document, text: &str| notes.split("now", document, None, text);
+        let split = |document, text: &str| split(&notes, document, None, text);
         let read = |shared: bool, sentences: Value| private_ranges(&json!([
             {"document": 2, "shared": shared, "sentences": sentences}, {"document": 1, "shared": true, "sentences": []},
         ]).to_string(), &documents, &index);
@@ -911,14 +1116,18 @@ mod tests {
         reader.mark("now", "notes", Some(1), text, &["Any day works."]);
         reader.mark("now", "notes", Some(9), text, &[]);
         reader.mark("now", "notes", Some(9), text, &["works. Mondays"]);
-        assert_eq!(reader.split("now", "notes", None, text).unwrap(), (" are better.".into(), vec!["Any day works. Mondays".into()]));
+        assert_eq!(split(&reader, "notes", None, text).unwrap(), (" are better.".into(), vec!["Any day works. Mondays".into()]));
         // An excerpt of a page with something private could be that part, also if two pages say the same.
         for page in [1, 9] {
-            assert_eq!(reader.split("now", "notes", Some(page), "… Mondays …").unwrap(), (String::new(), vec!["… Mondays …".into()]));
+            assert_eq!(split(&reader, "notes", Some(page), "… Mondays …").unwrap(), (String::new(), vec!["… Mondays …".into()]));
         }
         reader.mark("now", "notes", Some(2), "Bring the badge.", &[]);
-        assert_eq!(reader.split("now", "notes", Some(2), "the badge").unwrap(), ("the badge".into(), vec![]));
-        assert!(reader.split("now", "notes", Some(3), "the badge").is_none() && reader.split("now", "cv", Some(2), "the badge").is_none());
+        assert_eq!(split(&reader, "notes", Some(2), "the badge").unwrap(), ("the badge".into(), vec![]));
+        // The same words can be all the text of a page where they are not private.
+        reader.mark("now", "notes", Some(4), "… Mondays …", &[]);
+        assert_eq!(split(&reader, "notes", Some(4), "… Mondays …").unwrap().1, [""; 0]);
+        assert_eq!(split(&reader, "notes", Some(1), "… Mondays …").unwrap().1, ["… Mondays …"]);
+        assert!(split(&reader, "notes", Some(3), "the badge").is_none() && split(&reader, "cv", Some(2), "the badge").is_none());
     }
 
     #[test]
@@ -990,5 +1199,105 @@ mod tests {
         let mut brief = Some("Another one.".to_owned());
         reader.leave_out("now", &mut sources, &mut brief);
         assert_eq!((sources.len(), brief.as_deref()), (3, Some("Another one.")));
+    }
+
+    #[test]
+    fn what_the_person_decides_counts_more_than_what_the_model_marked() {
+        let reader = PrivateNotes::default();
+        let page = "Ask for 30, never\nunder 27. I left the tap open. Smile.";
+        reader.mark("now", "notes", Some(1), page, &["never\nunder 27.", "Smile."]);
+        // Part of a sentence, one that can be told after all, and one that nobody marked.
+        reader.state().decide("now", vec![
+            choice("notes", Some(1), "Ask for 30, never under 27.", &["never", "27"]),
+            choice("notes", Some(1), "Smile.", &[]),
+            choice("notes", Some(1), "I left the tap open.", &["I left the tap open."]),
+        ]);
+        assert_eq!(split(&reader, "notes", Some(1), page).unwrap(),
+            ("Ask for 30, \nunder .  Smile.".into(), vec!["never".into(), "27".into(), "I left the tap open.".into()]));
+        // The last decision about the same words is the one that counts.
+        reader.state().decide("now", vec![
+            choice("notes", Some(1), "Ask for 30, never under 27. I left the tap open.", &["Ask for 30, never under 27. I left the tap open."]),
+            choice("notes", Some(1), "Ask for 30, never under 27.", &[]), choice("notes", Some(1), "Smile.", &[]),
+        ]);
+        assert_eq!(split(&reader, "notes", Some(1), page).unwrap(), ("Ask for 30, never\nunder 27. Smile.".into(), vec!["I left the tap open.".into()]));
+        // It is about that page of that document, in that interview.
+        assert_eq!(split(&reader, "notes", Some(2), page).unwrap().1, ["never\nunder 27.", "Smile."]);
+        assert!(split(&reader, "copy", Some(1), page).is_none());
+        reader.mark("next", "notes", Some(1), page, &[]);
+        let passage = Passage { id: "notes".into(), lasting: "notes".into(), place: Some(1), text: page };
+        assert!(reader.split("next", &passage).unwrap().kept.is_empty());
+    }
+
+    #[test]
+    fn what_the_person_hides_does_not_wait_for_the_model() {
+        let reader = PrivateNotes::default();
+        reader.state().decide("now", vec![choice("notes", Some(1), "I left the tap open.", &["tap"]), choice("notes", Some(2), "Smile.", &[])]);
+        let of = |place, text| reader.split("now", &Passage { id: "notes".into(), lasting: "notes".into(), place: Some(place), text });
+        let kept = |open: &str, kept: &str| Some(Split { open: open.into(), kept: vec![kept.into()], sorted: false });
+        assert_eq!(of(1, "Bring keys. I left the\ntap open."), kept("Bring keys. I left the\n open.", "tap"));
+        // An excerpt can have a part of the sentence.
+        assert_eq!(of(1, "… left the tap"), kept("", "… left the tap"));
+        assert!(of(2, "Smile. Bring keys.").is_none() && of(3, "I left the tap open.").is_none());
+        // A note has no pages: each fragment holds its own sentences.
+        reader.state().decide("now", vec![choice("plan", None, "Yes", &["Yes"])]);
+        let of = |text| reader.split("now", &Passage { id: "7:plan".into(), lasting: "plan".into(), place: None, text });
+        assert_eq!(of("Can you?\nYes\nWhen?"), kept("Can you?\n\nWhen?", "Yes"));
+        // Not the same words inside another sentence.
+        assert!(of("Yes and no").is_none() && of("Bring keys").is_none());
+        // With a new line above, the end of a fragment can cut a sentence that did not change.
+        let hidden = "I would take 27 but not tell them.";
+        reader.state().decide("now", vec![choice("plan", None, hidden, &["take 27", "not tell them."])]);
+        assert_eq!(of("Bring keys. I would\ntake"), kept("Bring keys. I would\n", "take"));
+        assert_eq!(of("27 but not\ntell them. Smile."), Some(Split { open: " but  Smile.".into(), kept: vec!["27".into(), "not\ntell them.".into()], sorted: false }));
+        assert!(of("I would like to know. Bring keys.").is_none());
+        // Whole, it is where it was, and what is next to it is not a part.
+        assert_eq!(of("not tell them. I would take 27 but not tell them.").unwrap().kept, ["take 27", "not tell them."]);
+        reader.state().decide("now", vec![choice("plan", None, hidden, &[])]);
+        assert!(of("27 but not\ntell them. Smile.").is_none());
+    }
+
+    #[test]
+    fn a_change_of_what_is_private_makes_an_earlier_answer_unsafe() {
+        let reader = PrivateNotes::default();
+        let hide = |part| choice("notes", Some(1), "I left the tap open.", &[part]);
+        let found = |choices| {
+            reader.state().decide("now", choices);
+            reader.found("now")
+        };
+        // Without its decision, a sentence can be private again.
+        assert_eq!([found(vec![]), found(vec![hide("tap")]), found(vec![hide("tap")]), found(vec![hide("open")]), found(vec![])], [0, 1, 1, 2, 3]);
+        assert_eq!(reader.found("next"), 0);
+    }
+
+    #[test]
+    fn a_decision_is_about_those_words_in_that_place() {
+        let reader = PrivateNotes::default();
+        let page = "Notable.\nNot able.\nBring keys.";
+        reader.mark("now", "notes", Some(1), page, &["Not able."]);
+        reader.state().decide("now", vec![choice("notes", Some(1), "Notable.", &[])]);
+        assert_eq!(split(&reader, "notes", Some(1), page).unwrap().1, ["Not able."]);
+        // An excerpt goes out again when nothing of its page is private any more.
+        assert_eq!(split(&reader, "notes", Some(1), "Bring keys.").unwrap().1, ["Bring keys."]);
+        reader.state().decide("now", vec![choice("notes", Some(1), "Not able.", &[])]);
+        assert_eq!(split(&reader, "notes", Some(1), "Bring keys.").unwrap(), ("Bring keys.".into(), vec![]));
+        // The same short answer in two turns of the earlier session.
+        let turn = |start| Source {
+            kind: SourceKind::Transcript, document_id: None, document_name: None, page: None, start_ms: Some(start),
+            meeting_id: Some("before".into()), ..interview_page("", "", 0, "Yes.")
+        };
+        reader.state().decide("now", vec![choice("before", Some(4_000), "Yes.", &["Yes."])]);
+        assert!(reader.holds_private("now", &turn(4_000)) && !reader.holds_private("now", &turn(9_000)));
+    }
+
+    #[test]
+    fn an_answer_without_a_place_for_it_leaves_out_what_the_person_hid() {
+        let reader = PrivateNotes::default();
+        reader.state().decide("now", vec![choice("internal-notes", Some(1), "Fridays would do.", &["Fridays"]), choice("", None, "I dislike the uniform.", &["I dislike the uniform."])]);
+        let mut brief = Some("Sound calm. I dislike the uniform.".to_owned());
+        let mut sources = vec![interview_page("notes", "notes.pdf", 1, "Ask for Mondays off. Fridays would do."), interview_page("notes", "notes.pdf", 2, "Bring the badge.")];
+        sources[1].summary = Some("Fridays would do.".into());
+        reader.leave_out("now", &mut sources, &mut brief);
+        assert_eq!(sources.iter().map(|source| (source.text.as_str(), source.summary.is_some())).collect::<Vec<_>>(), [("Bring the badge.", false)]);
+        assert_eq!(brief.as_deref(), Some("Sound calm. "));
     }
 }

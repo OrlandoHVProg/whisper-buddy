@@ -14,6 +14,12 @@ You can add files in either setup step. In the second step, expand **Attach PDF 
 
 Profile PDFs and sources are unselected in a new meeting. **Include in session** makes a profile PDF available to local search. **Share with Gemini** lets the app send the text of that PDF along with its file name and page number for this session. The count shows how many PDFs have permission. Removing or excluding a PDF clears the permission even if you add it back.
 
+**Choose what stays private in an interview**
+
+In an interview with Gemini Flash, open **Sources and attachments → What stays private**. Your notes appear sentence by sentence, with what Gemini marked as private. Click a sentence to hide it or tell it again. To hide only a part, select it with the mouse and click **Keep this private**. **Changed by you** undoes your change. **Only what is hidden** leaves in view what will not be told. With the keyboard, move with the arrow keys and press Enter or Space.
+
+When the screen opens, Gemini reads the authorized notes that are missing. You can mark sentences in the meantime. If it cannot read them, a notice offers **Try again now**. Your changes are saved on this Mac, for that interview only, and apply from the next answer. If you hide something while an answer is being prepared, that request is canceled and you can repeat it. If you later change in Obsidian a sentence that you hid, the screen tells you to hide it again. Gemini only gets excerpts of the previous session and the Obsidian notes unless you turn on **Read notes before starting**. Check them yourself on this screen.
+
 With a session open, **This session** shows its provider, models and Gemini permissions. Counts show how many items you authorized, even before the first request. Audio devices are visible until the session ends. Settings opens **Audio** when changes are pending or a track needs reconnecting. Check **This session** for the devices still selected. **Assistant** distinguishes the session model, pending edits and the model for new meetings.
 
 In the floating window, the transcript and reply start side by side at equal widths. Both use the same text size, weight and line spacing. The top bar keeps Reply, capture, pause and end within reach. With the assistant open, its selector shows the provider and the bar shows the channel or an outstanding permission. Closing the assistant brings the provider back to the bar.

@@ -2,7 +2,7 @@ use super::*;
 use std::fs;
 use std::time::Instant;
 
-fn database() -> Connection {
+pub(super) fn database() -> Connection {
     let mut connection = Connection::open_in_memory().unwrap();
     init(&mut connection).unwrap();
     connection
@@ -24,7 +24,7 @@ pub(super) fn remove_migrations_after_series(connection: &Connection) {
     ).unwrap();
 }
 
-fn meeting(connection: &Connection, profile: Profile) -> Meeting {
+pub(super) fn meeting(connection: &Connection, profile: Profile) -> Meeting {
     create_meeting(
         connection,
         "Reunión ficticia de producto".into(),

@@ -110,6 +110,20 @@ export interface ExportSnapshot { meetingId: string; cutoffMs: number; documents
 export type SummaryProvider = "local" | "ollama" | "gemini_flash";
 export type SummaryFormat = "pdf" | "markdown" | "obsidian";
 export interface ConsultedFile { sourceId: string; path: string; kind: LocalSourceKind; cited: boolean }
+/** Where a hidden passage starts and ends in its sentence. */
+export type PrivateMark = [start: number, end: number];
+/** What Gemini marked and, once the person decided something about the sentence, what is hidden instead. */
+export interface PrivateSentence { text: string; gemini: PrivateMark[]; yours: PrivateMark[] | null }
+/** The place is the number of a page or when a turn starts. */
+export interface PrivatePage { place: number | null; speaker: string | null; read: boolean; sentences: PrivateSentence[] }
+/** The preparation text of the interview has no kind. Without `ahead`, Gemini only gets excerpts. In `lost`, what was hidden and is not there with the same words. */
+export interface PrivateDocument {
+  id: string; name: string; kind: "pdf" | "obsidian" | "transcript" | null; ahead: boolean; pages: PrivatePage[];
+  lost: { place: number | null; sentence: string }[];
+}
+export interface PrivateReview { reading: boolean; documents: PrivateDocument[]; tooLong: string[] }
+/** Without `hidden` the sentence goes back to what Gemini marks. */
+export interface PrivateDecision { document: string; place: number | null; sentence: string; hidden: PrivateMark[] | null }
 export interface FileFocus { sourceId: string; path: string; action: "prefer" | "exclude" }
 export interface Answer {
   text: string; sources: Source[]; proposal?: boolean; provider: Provider; model: string; elapsedMs: number; firstTokenMs?: number; retrievalMs?: number;
@@ -232,6 +246,9 @@ export const commands = {
     invoke<SummaryResult>("wb_generate_summary", { meetingId, provider, model, allowRemote }),
   cancelSummary: (meetingId: string) => invoke<void>("wb_cancel_summary", { meetingId }),
   setMeetingOptions: (meetingId: string, options: MeetingOptions) => invoke<MeetingOptions>("wb_set_meeting_options", { meetingId, options }),
+  privateNotes: (meetingId: string) => invoke<PrivateReview>("wb_private_notes", { meetingId }),
+  readPrivateNotes: (meetingId: string, again: boolean) => invoke<void>("wb_read_private_notes", { meetingId, again }),
+  choosePrivate: (meetingId: string, decisions: PrivateDecision[]) => invoke<void>("wb_choose_private", { meetingId, decisions }),
   prepareProvider: (provider: Provider, model: string | undefined, meetingId: string) => invoke<void>("wb_prepare_provider", { choice: { provider, model, meetingId } }),
   exportSummary: (meetingId: string, markdown: string, format: SummaryFormat) =>
     invoke<string | null>("wb_export_summary", { meetingId, markdown, format }),

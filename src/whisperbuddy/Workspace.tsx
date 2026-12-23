@@ -29,6 +29,7 @@ import { uncitedDurations } from "./review";
 import { AudioProbe } from "./AudioProbe";
 import { TicketCopy } from "./TicketCopy";
 import { SummaryReview } from "./SummaryReview";
+import { PrivateNotesButton, PrivateNotesDialog, usePrivateNotes } from "./PrivateNotes";
 import { AudioTrack, LiveSession, toggleLivePanel, type LivePanel } from "./LiveSession";
 import { applyConfirmedTurn, createLiveTracks } from "./liveCapture";
 import { countLocalSources, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources } from "./LocalSources";
@@ -207,7 +208,8 @@ export function Workspace() {
   const [libraryState, setLibraryState] = useState<"loading" | "ready" | "error">("loading");
   const [record, setRecord] = useState<MeetingRecord>();
   const updates = useUpdates();
-  const [modal, setModal] = useState<"updates" | "new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "delete" | "summary">();
+  const [modal, setModal] = useState<"updates" | "new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "private-notes" | "delete" | "summary">();
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Meeting>();
   const [setup, setSetup] = useState<SessionDraft>();
   const [reminders, setReminders] = useState<ReminderReference[]>([]);
@@ -360,6 +362,9 @@ export function Workspace() {
   const auto = Boolean(selected && !record?.meeting.endedAt && meetingOptions.autoAnswer);
   const { sources: localSources, listError: localSourceError } = useMeetingLocalSources(selected, sourceRevision, modal === "local-sources");
   const focusSources = localSourceError ? undefined : localSources;
+  const keepsBack = Boolean(record && record.meeting.id === selected && canReadAhead(record.meeting.profile, provider));
+  const privateNotes = usePrivateNotes(keepsBack ? selected : undefined, sourcesOpen || modal === "private-notes",
+    record?.documents, localSources, meetingOptions.readAhead);
   const selectedFlash = responseModel?.trim() || modelDefaults.gemini_flash;
   const canFocusFiles = provider === "gemini_flash" && responseLength === "standard"
     && [modelDefaults.gemini_flash, alternateFlashLite].includes(selectedFlash) && record?.meeting.brief == null;
@@ -2057,7 +2062,7 @@ export function Workspace() {
               <input ref={assistantQuestion} value={question} onChange={(event) => setQuestion(event.target.value)} aria-label={t("Pregunta para el asistente", "Question for the assistant")} placeholder={t("Escribe una pregunta…", "Enter a question…")} required />
               <button type="submit" className="primary icon-button" aria-label={t("Enviar pregunta", "Send question")} disabled={!question.trim() || savingOptions || filesBlocked}><Send size={17} aria-hidden="true" /></button>
             </form>}
-            <details className="documents" name="assistant-disclosures" onKeyDown={dismissDisclosure}><summary><FileText size={15} aria-hidden="true" /> {t("Fuentes y adjuntos", "Sources and attachments")} {attachmentCount !== undefined && <span>{attachmentCount}</span>}</summary>
+            <details className="documents" name="assistant-disclosures" onKeyDown={dismissDisclosure} onToggle={(event) => setSourcesOpen(event.currentTarget.open)}><summary><FileText size={15} aria-hidden="true" /> {t("Fuentes y adjuntos", "Sources and attachments")} {attachmentCount !== undefined && <span>{attachmentCount}</span>}</summary>
               <div className="attachment-options">
               <div className="document-tools"><button onClick={() => setModal("local-sources")} disabled={Boolean(busy)}><FolderOpen size={14} aria-hidden="true" /> {t("Fuentes locales", "Local sources")}{localSourceCount !== undefined && <span>{localSourceCount}</span>}</button>{live && <button onClick={showExports}><FolderDown size={14} /> {t("Entregables", "Deliverables")}</button>}<button onClick={() => pdf("meeting")} disabled={Boolean(busy)}>{t("PDF para la reunión", "Meeting PDF")}</button><button onClick={() => pdf("profile")} disabled={Boolean(busy)}>{t("PDF para el perfil", "Profile PDF")}</button>
                 {!live && <button onClick={captureScreen} disabled={Boolean(busy)}>{t("Capturar pantalla", "Take screenshot")}</button>}
@@ -2092,6 +2097,7 @@ export function Workspace() {
                 if (!doc.meetingId) { setDeliveryFeedback(undefined); setProfilePdfRemoval(doc); return; }
                 void run(t("Retirando PDF", "Removing PDF"), async () => { await commands.removePdf(selected!, doc.id); await load(selected!); });
               }}><X size={14} aria-hidden="true" /></button></div>)}
+              {keepsBack && <PrivateNotesButton notes={privateNotes} open={() => setModal("private-notes")} />}
               </div>
             </details>
             </div>
@@ -2133,6 +2139,7 @@ export function Workspace() {
         </div>
       </div>
     </Modal>}
+    {modal === "private-notes" && keepsBack && <PrivateNotesDialog key={selected} notes={privateNotes} close={() => setModal(undefined)} />}
     {modal === "local-sources" && record && <Modal title={t("Fuentes locales", "Local sources")} close={() => setModal(undefined)}>
       <MeetingLocalSources key={record.meeting.id} meetingId={record.meeting.id} profile={record.meeting.profile} provider={provider} sources={localSources}
         listError={localSourceError} onRetry={() => setSourceRevision((value) => value + 1)} onChange={() => {

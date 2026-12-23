@@ -27,7 +27,7 @@ Inline expressions use the system monospace font. Code blocks preserve indentati
 
 ## Appearance
 
-The dark theme uses charcoal surfaces and lavender for selection, focus, and primary actions. Amber indicates issues. Coral marks recording and destructive actions. The floating window's background opacity setting ranges from 32% to 100%. The app respects the system's reduced transparency setting.
+The dark theme uses charcoal surfaces and lavender for selection, focus, and primary actions. Amber indicates issues. Coral marks recording and destructive actions. A muted violet with the crossed-out eye marks what stays private in an interview. Hiding a sentence or the end of the reading does not move the text. The floating window's background opacity setting ranges from 32% to 100%. The app respects the system's reduced transparency setting.
 
 Instrument Sans is bundled under the SIL OFL. Timestamps use a monospaced font. Keep keyboard focus, track status, and citations visible. [Styles](src/whisperbuddy/workspace.css) · [Font license](docs/licenses/instrument-sans-OFL.txt).
 

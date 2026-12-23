@@ -40,6 +40,11 @@ MOCK = r"""
   let pendingCalendar;
   let geminiAccess = "missing";
   const localGemini = {enabled:false, unlocked:false, hasKey:false, passphrase:""};
+  // One entry per meeting with what the person sees now and, in `marked`, what the reading will find.
+  const privateNotes = {};
+  let finishReading;
+  let holdPrivateNotes;
+  let failPrivateChoices = 0;
   let setupPdf = "/tmp/requirements.pdf";
   let windowSize = {width:1280,height:900};
   let windowPosition = {x:84,y:52};
@@ -233,6 +238,34 @@ MOCK = r"""
       return meeting.options;
     },
     wb_prepare_provider: () => {},
+    wb_private_notes: async ({meetingId}) => {
+      await holdPrivateNotes;
+      const notes = privateNotes[meetingId];
+      return notes ? {reading:Boolean(finishReading), documents:notes.documents, tooLong:notes.tooLong ?? []}
+        : {reading:false, documents:[], tooLong:[]};
+    },
+    wb_read_private_notes: ({meetingId}) => new Promise((resolve, reject) => {
+      finishReading = (found, error) => {
+        finishReading = undefined;
+        for (const document of found ? privateNotes[meetingId].documents : []) for (const page of document.pages) {
+          if (!document.ahead) continue;
+          page.read = true;
+          for (const sentence of page.sentences) sentence.gemini = (found[sentence.text] ?? []);
+        }
+        emit("wb-private-notes", {meetingId});
+        if (error) reject(error); else resolve();
+      };
+    }),
+    wb_choose_private: ({meetingId, decisions}) => {
+      if (failPrivateChoices > 0) { failPrivateChoices--; throw new Error("Disco lleno (simulado)"); }
+      for (const made of decisions) for (const document of privateNotes[meetingId].documents) {
+        if (document.id === made.document) document.lost = document.lost.filter((gone) => gone.sentence !== made.sentence);
+      }
+      for (const made of decisions) for (const document of privateNotes[meetingId].documents) for (const page of document.pages) {
+        if (document.id !== made.document || page.place !== made.place) continue;
+        for (const sentence of page.sentences) if (sentence.text === made.sentence) sentence.yours = made.hidden;
+      }
+    },
     wb_cancel_summary: () => {},
     wb_meeting: ({meetingId}) => ({
       meeting:state.meetings.find((meeting) => meeting.id === meetingId),
@@ -487,6 +520,10 @@ MOCK = r"""
       };
       windowPosition = position;
     },
+    setPrivateNotes: (meetingId, notes) => {privateNotes[meetingId] = notes;},
+    finishReading: (found, error) => finishReading(found, error),
+    holdPrivateNotes: () => {holdPrivateNotes = new Promise((resolve) => {fixture.releasePrivateNotes = resolve;});},
+    failPrivateChoices: (count) => {failPrivateChoices = count;},
     setCalendar: (mode) => {calendarMode = mode;},
     setGeminiAccess: (access) => {geminiAccess = access;},
     completeCalendarPermission: (mode) => {
@@ -1284,6 +1321,246 @@ def check_default_and_library(browser, url, results):
     check(results, "Offline citations, persistent Flash selection, isolated permissions and quick start", start)
 
 
+def check_private_notes(browser, url, artifacts, results):
+    """What stays private: read on opening, corrected by hand and saved for the next answers."""
+    start = perf_counter()
+    page = browser.new_page(locale="es-ES", viewport={"width": 1180, "height": 800})
+    page.set_default_timeout(5000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    sentence = lambda text, yours=None: {"text": text, "gemini": [], "yours": yours}
+    sheet = lambda number, *rows, speaker=None: {"place": number, "speaker": speaker, "read": False, "sentences": [sentence(row) for row in rows]}
+    salary = "Sueldo: pedir 30, el suelo es 27,5 y de ahí no bajo."
+    again = "Repasar tarifas"
+    notes = {"documents": [
+        {"id": "cv", "name": "CV_Nerea.pdf", "kind": "pdf", "ahead": True, "pages": [
+            sheet(1, "Segunda jefa de recepción desde 2023."), sheet(2, "Inglés C1, alemán B1.")], "lost": []},
+        {"id": "notes", "name": "notas_miralar.pdf", "kind": "pdf", "ahead": True, "pages": [sheet(1,
+            "Siete años en recepción, tres de segunda jefa.", "Si preguntan por Ramiro, cambiar de tema.", salary,
+            "Overbooking de agosto: el canal lo dejé abierto yo.", "Preaviso de 15 días.", again, again,
+            *(f"Dato {number} sobre el hotel y su equipo de recepción." for number in range(1, 31)))], "lost": []},
+        {"id": "before", "name": "Ensayo con Rubén", "kind": "transcript", "ahead": False, "pages": [
+            sheet(4000, "¿Expectativas salariales?", speaker="Rubén"), sheet(9000, "Pensaba decir treinta.", speaker="Tú")],
+         "lost": [{"place": 9000, "sentence": "Por debajo de veintisiete no me muevo."}]},
+    ], "tooLong": ["Manual del hotel.pdf"]}
+    found = {"Si preguntan por Ramiro, cambiar de tema.": [[0, 41]], salary: [[18, 52]]}
+    meeting = lambda id, title, profile, provider: {"id": id, "title": title, "profile": profile, "language": "es",
+        "createdAt": "2026-11-13T12:00:00Z", "options": {"autoAnswer": False, "retainAudio": False, "audioConsent": False, "provider": provider}}
+    meetings = [meeting("hotel", "Entrevista Miralar", "interview", "gemini_flash"), meeting("local", "Entrevista local", "interview", "ollama"),
+                meeting("team", "Reunión de equipo", "meeting", "gemini_flash"), meeting("bank", "Entrevista Banco", "interview", "gemini_flash"),
+                meeting("school", "Entrevista Escuela", "interview", "gemini_flash")]
+    button = lambda name, **options: page.get_by_role("button", name=name, **{"exact": True, **options})
+    calls = lambda name: page.evaluate("name => fixture.calls.filter(call => call.name === name).map(call => call.args)", name)
+    try:
+        page.add_init_script(f"({MOCK})({json.dumps({'turns': [], 'controls': [], 'savedMeetings': meetings}, ensure_ascii=False)})")
+        page.goto(url, wait_until="networkidle")
+        page.evaluate("notes => fixture.setPrivateNotes('hotel', notes)", notes)
+        library = page.get_by_role("navigation", name="Sesiones guardadas")
+        entry = page.get_by_role("button", name=re.compile("^Lo que no se va a contar"))
+
+        def open_sources(title):
+            library.get_by_role("button", name=re.compile(title)).click()
+            open_assistant = button("Abrir asistente")
+            if open_assistant.is_visible():
+                open_assistant.click()
+            page.locator("details.documents summary").click()
+            expect(button("PDF para la reunión")).to_be_visible()
+
+        # Only an interview with Gemini Flash keeps something back, and only when somebody looks is it loaded.
+        for title in ("Entrevista local", "Reunión de equipo"):
+            open_sources(title)
+            expect(entry).to_have_count(0)
+            button("Reuniones").click()
+        assert calls("wb_private_notes") == []
+        open_sources("Entrevista Miralar")
+        expect(entry).to_contain_text("Sin leer")
+        assert calls("wb_read_private_notes") == [], "Looking at the sources must not send the notes"
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-entry.png")
+
+        entry.click()
+        dialog = page.get_by_role("dialog", name="Lo que no se va a contar")
+        state = dialog.locator(".private-state")
+        text = dialog.locator(".private-text")
+        documents = dialog.get_by_role("navigation", name="Documentos")
+        # The accessible name of a part is its text.
+        part = lambda name: text.get_by_role("button", name=name, exact=True)
+        expect(state).to_contain_text("Gemini está leyendo las notas")
+        assert calls("wb_read_private_notes") == [{"meetingId": "hotel", "again": False}]
+        expect(documents).to_contain_text("Demasiado largo para revisarlo aquí: Manual del hotel.pdf")
+        documents.get_by_role("button", name=re.compile("notas_miralar")).click()
+        mistake = part("Overbooking de agosto: el canal lo dejé abierto yo.")
+        # It can be marked while Gemini reads, and nothing moves when the reading ends.
+        mistake.click()
+        expect(mistake).to_have_attribute("aria-pressed", "true")
+        expect(dialog.locator("footer")).to_contain_text("Esa frase ya no se cuenta.")
+        assert calls("wb_choose_private")[-1]["decisions"] == [
+            {"document": "notes", "place": 1, "sentence": "Overbooking de agosto: el canal lo dejé abierto yo.", "hidden": [[0, 51]]}]
+        top = text.bounding_box()["y"]
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-reading.png")
+        page.evaluate("fixture.finishReading()")
+        expect(state).to_contain_text("Gemini aún no ha podido leer estas notas")
+        assert text.bounding_box()["y"] == top
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-waiting.png")
+        button("Reintentar ahora").click()
+        assert calls("wb_read_private_notes")[-1] == {"meetingId": "hotel", "again": True}
+        page.evaluate("fixture.finishReading(undefined, 'Falta la clave de Gemini (simulado)')")
+        expect(state).to_contain_text("Falta la clave de Gemini (simulado)")
+        button("Reintentar ahora").click()
+        page.evaluate("found => fixture.finishReading(found)", found)
+        expect(state).to_contain_text("Gemini ha marcado lo que parece solo para ti")
+        assert text.bounding_box()["y"] == top
+        expect(mistake).to_have_attribute("aria-pressed", "true")
+        expect(part("Si preguntan por Ramiro, cambiar de tema.")).to_have_attribute("aria-pressed", "true")
+        floor = part("el suelo es 27,5 y de ahí no bajo.")
+        expect(floor).to_have_attribute("aria-pressed", "true")
+        expect(part("Sueldo: pedir 30,")).to_have_attribute("aria-pressed", "false")
+        expect(documents.get_by_role("button", name=re.compile("notas_miralar"))).to_contain_text("3 frases ocultas")
+        expect(documents.get_by_role("button", name=re.compile("CV_Nerea"))).to_contain_text("Se puede contar entero")
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes.png")
+
+        # The keyboard walks through the parts, keeps its place and can undo.
+        mistake.press("ArrowUp")
+        expect(floor).to_be_focused()
+        floor.press("Enter")
+        expect(part(salary)).to_be_focused()
+        assert calls("wb_choose_private")[-1]["decisions"][0]["hidden"] == []
+        undo = dialog.locator("[data-line]", has_text=salary).get_by_role("button", name="Cambiado por ti")
+        page.keyboard.press("Tab")
+        expect(undo).to_be_focused()
+        undo.press("Enter")
+        assert calls("wb_choose_private")[-1]["decisions"][0]["hidden"] is None
+        expect(floor).to_have_attribute("aria-pressed", "true")
+        expect(undo).to_have_count(0)
+
+        # Part of a sentence, chosen with the mouse, is hidden in whole words. Selecting does not press.
+        def select(first, start, last, end, last_copy=0):
+            box = lambda name, offset, copy=0: part(name).nth(copy).evaluate("""(element, offset) => {
+                const range = document.createRange();
+                range.setStart(element.firstChild, offset);
+                range.setEnd(element.firstChild, offset + 1);
+                const {left, top, height} = range.getBoundingClientRect();
+                return [left + 1, top + height / 2];
+            }""", offset)
+            part(first).first.evaluate("element => element.scrollIntoView({block:'center'})")
+            page.mouse.move(*box(first, start))
+            page.mouse.down()
+            page.mouse.move(*box(last, end, last_copy), steps=6)
+            page.mouse.up()
+
+        notice = "Preaviso de 15 días."
+        pick = button("No contar esto")
+        before = len(calls("wb_choose_private"))
+        select(notice, 12, notice, 13)
+        expect(pick).to_be_visible()
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-selection.png")
+        # A click elsewhere only drops the selection.
+        part("Dato 5 sobre el hotel y su equipo de recepción.").click()
+        expect(pick).to_have_count(0)
+        assert len(calls("wb_choose_private")) == before
+        select(notice, 12, notice, 13)
+        pick.click()
+        expect(part("15")).to_have_attribute("aria-pressed", "true")
+        expect(pick).to_have_count(0)
+        assert calls("wb_choose_private")[-1]["decisions"] == [{"document": "notes", "place": 1, "sentence": notice, "hidden": [[12, 14]]}]
+        select("Dato 1 sobre el hotel y su equipo de recepción.", 24, "Dato 2 sobre el hotel y su equipo de recepción.", 5)
+        pick.click()
+        assert [made["hidden"] for made in calls("wb_choose_private")[-1]["decisions"]] == [[[24, 47]], [[0, 4]]]
+
+        # Two copies of a sentence share one decision, which joins what was selected in each.
+        saved = len(calls("wb_choose_private"))
+        select(again, 9, again, 3, last_copy=1)
+        pick.click()
+        assert len(calls("wb_choose_private")) == saved + 1
+        assert calls("wb_choose_private")[-1]["decisions"] == [{"document": "notes", "place": 1, "sentence": again, "hidden": [[0, 15]]}]
+        dialog.locator("[data-line]", has_text=again).first.get_by_role("button", name="Cambiado por ti").click()
+
+        # What could not be saved goes back to how it was, and the reason stays in view.
+        page.evaluate("fixture.failPrivateChoices(1)")
+        first = part("Siete años en recepción, tres de segunda jefa.")
+        second = part("Dato 7 sobre el hotel y su equipo de recepción.")
+        said = dialog.locator("footer p")
+        # The second one is saved, and does not hide that the first one was not.
+        first.evaluate("(first, second) => { first.click(); second.click(); }", second.element_handle())
+        expect(second).to_have_attribute("aria-pressed", "true")
+        expect(first).to_have_attribute("aria-pressed", "false")
+        expect(state).to_contain_text("No se ha podido guardar lo que has marcado. Disco lleno (simulado)")
+        expect(said).to_have_text("Se guarda en este Mac y solo para esta entrevista.")
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-unsaved.png")
+        button("Reintentar ahora").click()
+        expect(first).to_have_attribute("aria-pressed", "true")
+        expect(state).to_contain_text("Gemini ha marcado lo que parece solo para ti")
+        first.click()
+        second.click()
+        expect(second).to_have_attribute("aria-pressed", "false")
+
+        button("Solo lo oculto").click()
+        expect(text.locator(".private-line")).to_have_count(6)
+        documents.get_by_role("button", name=re.compile("CV_Nerea")).click()
+        expect(text).to_contain_text("En este documento no hay nada oculto.")
+        button("Todo el texto").click()
+        expect(text.get_by_role("heading", name="Página 2")).to_be_visible()
+        documents.get_by_role("button", name=re.compile("Sesión anterior: Ensayo con Rubén")).click()
+        expect(text).to_contain_text("Gemini solo recibe extractos")
+        expect(text).to_contain_text("Rubén: ¿Expectativas salariales?")
+        # What was hidden and changed afterwards is announced until the person looks at it.
+        expect(text).to_contain_text("Ocultaste «Por debajo de veintisiete no me muevo.»")
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-changed.png")
+        button("Quitar aviso").click()
+        expect(text).not_to_contain_text("Ocultaste «")
+        assert calls("wb_choose_private")[-1]["decisions"] == [
+            {"document": "before", "place": 9000, "sentence": "Por debajo de veintisiete no me muevo.", "hidden": None}]
+        documents.get_by_role("button", name=re.compile("notas_miralar")).click()
+
+        page.set_viewport_size({"width": 430, "height": 700})
+        fits = dialog.evaluate("""dialog => dialog.scrollWidth <= dialog.clientWidth && [...dialog.querySelectorAll('.private-text, footer, header')]
+            .every(area => area.scrollWidth <= area.clientWidth)""")
+        assert fits, "The narrow layout must not scroll sideways"
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-narrow.png")
+        page.set_viewport_size({"width": 1180, "height": 800})
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(entry).to_contain_text("6 frases ocultas")
+        # Opening it again loads what was saved without reading the notes again.
+        readings = len(calls("wb_read_private_notes"))
+        entry.click()
+        expect(part("15")).to_have_attribute("aria-pressed", "true")
+        assert len(calls("wb_read_private_notes")) == readings
+        button("Listo").click()
+        expect(dialog).to_have_count(0)
+
+        # A reading that ends in one interview does not touch what another one is loading.
+        page.evaluate("""() => {
+            const notes = (read) => ({documents:[{id:"plan", name:"plan.pdf", kind:"pdf", ahead:true, lost:[], pages:[{place:1, speaker:null, read,
+              sentences:[{text:"Sonreír.", gemini:read ? [[0, 8]] : [], yours:null}]}]}]});
+            fixture.setPrivateNotes("bank", notes(false));
+            fixture.setPrivateNotes("school", notes(true));
+        }""")
+        button("Reuniones").click()
+        open_sources("Entrevista Banco")
+        entry.click()
+        expect(state).to_contain_text("Gemini está leyendo las notas")
+        page.keyboard.press("Escape")
+        button("Reuniones").click()
+        page.evaluate("fixture.holdPrivateNotes()")
+        open_sources("Entrevista Escuela")
+        page.wait_for_function("fixture.calls.at(-1).name === 'wb_private_notes' && fixture.calls.at(-1).args.meetingId === 'school'")
+        page.evaluate("fixture.finishReading()")
+        page.evaluate("fixture.releasePrivateNotes()")
+        expect(entry).to_contain_text("1 frase oculta")
+        assert not errors, errors
+    finally:
+        page.close()
+    check(results, "Private notes are read on opening, corrected by hand and saved for the interview", start)
+
+
 def check_meeting_provider_policy(browser, manifest, url, results):
     start = perf_counter()
     page = browser.new_page(locale="es-ES", viewport={"width": 1280, "height": 900})
@@ -1853,7 +2130,7 @@ def run(page, manifest, url, artifact_dir, results):
     # The preparation choices are stored with the meeting, and reopening restores them.
     assert created["options"] == {
         "autoAnswer": False, "retainAudio": False, "audioConsent": False,
-        "captureModel": "parakeet-ultra", "provider": "ollama",
+        "captureModel": "parakeet-ultra", "provider": "ollama", "readAhead": False,
     }
     check(results, "Calendar selection and meeting creation", start)
 
@@ -2892,6 +3169,7 @@ if __name__ == "__main__":
             check_response_length_preferences(browser, manifest, args.url, results)
             check_gemini_permission(browser, manifest, args.url, results)
             check_default_and_library(browser, args.url, results)
+            check_private_notes(browser, args.url, args.artifacts, results)
             check_meeting_provider_policy(browser, manifest, args.url, results)
             check_local_gemini_storage(browser, manifest, args.url, results)
             check_calendar_permissions(browser, manifest, args.url, results)

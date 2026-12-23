@@ -1,0 +1,83 @@
+.private-open { width: 100%; margin-top: 8px; justify-content: flex-start; white-space: normal; text-align: start; }
+.private-open svg { flex: none; }
+.private-open span { margin-inline-start: auto; color: var(--muted); font-weight: 400; text-align: end; }
+.private-open > svg:last-child { color: var(--muted); }
+
+.modal.private-notes-modal {
+  --private: #3d2f56;
+  --private-hover: #4a3a69;
+  --private-text: #e6dcff;
+  width: min(888px, calc(100vw - 24px));
+  height: min(660px, calc(100dvh - 28px));
+  padding: 0;
+  overflow: hidden;
+}
+.modal.private-notes-modal[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.modal.private-notes-modal > header { margin: 0; padding: 16px 20px 6px; }
+/* Its height is the same in every state, so the text below stays in place when the reading ends. */
+.private-state { display: flex; align-items: center; gap: 10px; min-height: 56px; margin: 0 20px 12px; padding: 7px 12px; border-radius: 8px; background: var(--raised); font-size: 13px; }
+.private-state p { flex: 1; max-width: 84ch; overflow-wrap: anywhere; }
+.private-state svg { flex: none; animation: private-reading 1s linear infinite; }
+.private-state button { flex: none; min-height: 30px; font-size: 12px; }
+.private-state[data-state="waiting"] { color: var(--warning); background: #35251f; }
+@keyframes private-reading { to { transform: rotate(1turn); } }
+
+.private-body { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 0; border-block: 1px solid var(--line); }
+.private-documents { display: grid; align-content: start; gap: 2px; padding: 10px; overflow: auto; background: var(--rail); border-inline-end: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: #544b66 transparent; }
+.private-documents button { justify-content: flex-start; align-items: flex-start; min-height: 48px; padding: 7px 10px; line-height: 1.3; text-align: start; white-space: normal; background: none; border-color: transparent; }
+.private-documents button:hover:not(:disabled) { background: var(--raised); border-color: transparent; }
+.private-documents button[aria-current] { background: var(--control); }
+.private-documents svg { flex: none; margin-top: 1px; color: var(--muted); }
+.private-documents button[aria-current] svg { color: var(--accent); }
+.private-documents button span { min-width: 0; overflow-wrap: anywhere; }
+.private-documents small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.private-documents > p { padding: 8px 10px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.private-empty { grid-column: 1 / -1; align-self: center; justify-self: center; max-width: 46ch; padding: 20px; color: var(--muted); font-size: 14px; text-align: center; text-wrap: balance; }
+.private-documents:empty { display: none; }
+
+.private-reader { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.private-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; color: var(--muted); font-size: 12px; }
+.private-bar > div { display: flex; padding: 2px; background: var(--rail); border: 1px solid var(--line); border-radius: 8px; }
+.private-bar button { min-height: 28px; padding: 3px 10px; color: var(--muted); background: none; border: 0; border-radius: 6px; font-size: 12px; }
+.private-bar button[aria-pressed="true"] { color: var(--accent); background: var(--control); }
+.private-bar mark { padding: 1px 6px; color: var(--private-text); background: var(--private); border-radius: 4px; }
+.private-text { padding: 4px 20px 24px; overflow: auto; font-size: 15px; line-height: 1.55; scrollbar-width: thin; scrollbar-color: #544b66 transparent; scrollbar-gutter: stable; }
+.private-text:focus { outline: none; }
+.private-text h3 { margin: 14px 0 4px 22px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.private-sentence:first-child h3 { margin-top: 2px; }
+.private-lost { display: flex; align-items: center; gap: 12px; margin: 0 0 8px 22px; padding: 8px 12px; color: var(--warning); background: #35251f; border-radius: 8px; font-size: 13px; }
+.private-lost p { flex: 1; overflow-wrap: anywhere; }
+.private-lost button { flex: none; min-height: 28px; font-size: 12px; }
+.private-note { padding: 4px 0 8px 22px; color: var(--muted); font-size: 13px; max-width: 62ch; }
+
+/* Neither the mark nor the button that undoes it takes room when it appears, so no line breaks again. */
+.private-line { display: grid; grid-template-columns: 22px minmax(0, 1fr) 128px; align-items: start; padding: 3px 0; }
+.private-line > span { display: flex; padding-top: 5px; color: var(--accent); }
+.private-line p { max-width: 75ch; overflow-wrap: anywhere; }
+.private-line b { color: var(--muted); font-weight: 600; }
+.private-line [role="button"] { margin-inline: -2px; padding: 2px; border-radius: 4px; cursor: pointer; -webkit-user-select: text; user-select: text; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 130ms var(--wb-motion-ease); }
+.private-line [role="button"]:hover { background: var(--hover); }
+.private-line [role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.private-line [aria-pressed="true"] { color: var(--private-text); background: var(--private); }
+.private-line [aria-pressed="true"]:hover { background: var(--private-hover); }
+.private-line button { justify-self: end; min-height: 24px; padding: 0 6px; gap: 4px; color: var(--accent); background: none; border: 0; font-size: 12px; }
+.private-line button:hover:not(:disabled) { background: var(--control); }
+.private-pick { position: absolute; z-index: 2; min-height: 32px; background: var(--raised); border-color: var(--line-strong); box-shadow: 0 8px 22px #0009; }
+
+.private-notes-modal > footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px 14px; }
+.private-notes-modal > footer p { color: var(--muted); font-size: 12px; }
+
+@media (max-width: 680px) {
+  .private-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .private-documents { display: flex; padding: 8px; border-inline-end: 0; border-block-end: 1px solid var(--line); }
+  .private-documents button { flex: none; max-width: 190px; }
+  .private-documents > p { flex: none; max-width: 190px; }
+  .private-bar > span { display: none; }
+  .private-line { grid-template-columns: 22px minmax(0, 1fr) 32px; }
+  .private-line button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .modal.private-notes-modal > header, .private-bar, .private-text, .private-notes-modal > footer { padding-inline: 14px; }
+  .private-state { min-height: 92px; margin-inline: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .private-state svg { animation: none; }
+}

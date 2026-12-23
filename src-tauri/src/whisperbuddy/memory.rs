@@ -22,6 +22,7 @@ pub(crate) mod attachments;
 mod exports;
 mod lifecycle;
 mod pdf_search;
+pub(super) mod private_choices;
 pub(super) use pdf_search::{FEWEST_CHARS, MOST_CHARS};
 pub(super) use pdf_search::interview_fact_request;
 mod review_state;
@@ -128,7 +129,7 @@ CREATE TRIGGER pages_delete AFTER DELETE ON pages BEGIN
 END;
 ";
 
-const SCHEMA_VERSION: i64 = 14;
+const SCHEMA_VERSION: i64 = 15;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -709,6 +710,9 @@ fn init(connection: &mut Connection) -> Result<()> {
         tx.execute_batch("ALTER TABLE meetings ADD COLUMN read_ahead INTEGER NOT NULL DEFAULT 0;")
             .map_err(db_error)?;
         attachments::ask_again_about_long_documents(&tx)?;
+    }
+    if version < 15 {
+        private_choices::migrate(&tx)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(db_error)?;
