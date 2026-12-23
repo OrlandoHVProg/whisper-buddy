@@ -673,6 +673,11 @@ async fn read_together(app: &AppHandle, meeting_id: &str, model: &str, documents
     Ok(read)
 }
 
+/// The client is the one that answers questions, with a shorter limit than a reading needs.
+fn reading_request(client: &reqwest::Client, model: &str, key: &str, request: &Value) -> Result<reqwest::RequestBuilder, String> {
+    Ok(gemini_request(client, model, key, body(model, request))?.timeout(WAIT))
+}
+
 /// One request, with the permissions checked again.
 async fn exchange(
     app: &AppHandle, meeting_id: &str, model: &str, documents: &[Document], request: &Value,
@@ -686,7 +691,7 @@ async fn exchange(
     if !material(app, meeting_id).await.map_err(unprepared)?.contain(documents) || !app.state::<GeminiCredential>().holds(&key) {
         return Err(TextFailure::new("", "source_changed", 0));
     }
-    let response = gemini_request(&client, model, &key, body(model, request)).map_err(unprepared)?
+    let response = reading_request(&client, model, &key, request).map_err(unprepared)?
         .send().await.map_err(|_| TextFailure::new("", "connection", 0))?;
     let hint = retry_after(response.headers());
     read_text_response(response, Provider::GeminiFlash, |_| {}, start).await.map_err(|mut failure| {
@@ -800,6 +805,13 @@ mod tests {
         for output in [json!([]), json!([shared(1)]), json!([shared(1), shared(2), shared(2)]), json!([shared(1), shared(3)]), json!("None.")] {
             assert!(private_ranges(&output.to_string(), &documents, &index).is_none(), "{output}");
         }
+    }
+
+    #[test]
+    fn a_long_reading_is_not_cut_by_the_limit_of_an_answer() {
+        let client = crate::whisperbuddy::providers::http().unwrap();
+        let request = reading_request(&client, "gemini-test", "key", &json!({})).unwrap().build().unwrap();
+        assert_eq!(request.timeout(), Some(&WAIT));
     }
 
     #[test]
