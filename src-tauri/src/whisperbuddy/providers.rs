@@ -32,6 +32,7 @@ mod request_stats;
 mod availability;
 mod search_terms;
 pub(crate) mod private_notes;
+pub(super) use private_notes::MODELS as NOTES_MODELS;
 mod minute;
 
 #[derive(Default)]
@@ -41,7 +42,7 @@ pub struct Requests {
     flash_http: BlockingMutex<Option<reqwest::Client>>,
     flash_availability: availability::Availability,
     private_notes: private_notes::PrivateNotes,
-    minute: Arc<minute::Minute>,
+    minutes: minute::Minutes,
 }
 
 struct ActiveRequest {
@@ -92,15 +93,22 @@ impl Requests {
         let requests = self.active.lock().await;
         let (previous, saved) = write()?;
         // An answer in progress can carry what each of these allowed.
-        let changed_delivery = previous.provider != saved.provider
+        let changed_sources = previous.provider != saved.provider || previous.read_ahead && !saved.read_ahead;
+        let changed_delivery = changed_sources
             || previous.response_model != saved.response_model
-            || previous.audio_consent && !saved.audio_consent
-            || previous.read_ahead && !saved.read_ahead;
+            || previous.audio_consent && !saved.audio_consent;
+        let changed_reading = changed_sources || previous.notes_model != saved.notes_model;
         if changed_delivery || previous.audio_consent != saved.audio_consent {
             capture.reset_live_consent(meeting_id, saved.provider == Some(Provider::GeminiLive) && saved.audio_consent);
         }
-        for request in requests.values().filter(|request| request.meeting_id == meeting_id) {
-            if changed_delivery || (request.automatic && previous.auto_answer && !saved.auto_answer) {
+        let reading = private_notes::request_id(meeting_id);
+        for (id, request) in requests.iter().filter(|(_, request)| request.meeting_id == meeting_id) {
+            if *id == reading {
+                if changed_reading {
+                    // It looks again at what is left to read.
+                    let _ = request.cancel.send(false);
+                }
+            } else if changed_delivery || request.automatic && previous.auto_answer && !saved.auto_answer {
                 let _ = request.cancel.send(true);
             }
         }
@@ -2288,7 +2296,7 @@ async fn stream_text(
     let size = prompt.bytes();
     let request = if let Some(key) = gemini_key {
         let config = flash_answer_config(model, prompt, ask, interview_mode);
-        timing.second = Some(SecondRequest { after: second_request_after(&config), size, minute: state.minute.clone() });
+        timing.second = Some(SecondRequest { after: second_request_after(&config), size, minute: state.minutes.of(model) });
         gemini_text_request(&client, model, key, prompt, config)
             .map_err(|message| TextFailure::new(message, "configuration", 0))?
     } else {
@@ -2326,7 +2334,7 @@ async fn stream_text(
         || may_retry() && gate.as_ref().is_none_or(|g| g.can_retry(Instant::now())),
         |request| {
             if gemini_key.is_some() {
-                state.minute.spend(size, Instant::now());
+                state.minutes.of(model).spend(size, Instant::now());
             }
             request.send()
         },
@@ -3104,7 +3112,7 @@ pub async fn wb_ask(
             let gate = state.flash_availability.begin(&model, Instant::now()).ok();
             // It is optional, so it does not take what a question needs of this minute.
             if let (Some(_), Ok(client), Ok(key), true) = (gate, state.flash_http(), gemini.authorized_key().await,
-                state.minute.take(search_text.len(), Instant::now()))
+                state.minutes.of(&model).take(search_text.len(), Instant::now()))
             {
                 check_response_policy(&app, &ask, &model)?;
                 let (terms, report) = search_terms::propose(&client, &model, &key, search_text, start).await;
@@ -3188,7 +3196,7 @@ pub async fn wb_ask(
             let (found, others): (Vec<_>, Vec<_>) = sources.into_iter()
                 .partition(|s| s.kind == SourceKind::Pdf && s.meeting_id.is_none());
             sources = others;
-            let mut room = state.minute.for_documents(Instant::now());
+            let mut room = state.minutes.of(&model).for_documents(Instant::now());
             // What was read in full goes in full, because a search can miss what an answer needs.
             if ask.provider == Provider::GeminiFlash {
                 let mut read = memory::read_ahead(&app, &record)?;
@@ -3269,7 +3277,7 @@ pub async fn wb_ask(
             None
         };
         // A question does not wait for the notes to be read. Until then, the answer reasons more.
-        let private_notes = state.private_notes.for_answer(ask.provider, &record, || memory::private_choices::private_choices(&app, &record.id))?;
+        let private_notes = state.private_notes.for_answer(ask.provider, &record, || private_notes::saved(&app, &record.id))?;
         private_found = state.private_notes.found(&record.id);
         let interview = interview_pdf_prompt(&ask, question, &record, &sources, private_notes);
         // The reading can end at any moment. The earlier text goes only if nothing else was found.

@@ -24,7 +24,10 @@ struct ReviewPage {
     /// The number of a page, or when a turn starts.
     place: Option<i64>,
     speaker: Option<String>,
-    read: bool,
+    /// The model whose marks it has.
+    reader: Option<&'static str>,
+    /// Whether the model that the person chose still has to read it.
+    pending: bool,
     sentences: Vec<Sentence>,
 }
 
@@ -52,6 +55,8 @@ struct Lost {
 #[serde(rename_all = "camelCase")]
 pub struct Review {
     reading: bool,
+    /// The one that the person chose to read the notes.
+    model: &'static str,
     documents: Vec<ReviewDocument>,
     /// The names of the documents that are too long to be read before.
     too_long: Vec<String>,
@@ -111,9 +116,9 @@ fn marks(text: &str, sentence: &Range<usize>, ranges: &[Range<usize>]) -> Marks 
         .map(|range| (units(range.start), units(range.end))).collect()
 }
 
-fn page(document: &Document, page: &Page, read: Option<&Read>, choices: &[Choice]) -> ReviewPage {
+fn page(document: &Document, page: &Page, read: Option<&Read>, choices: &[Choice], model: &str, needed: bool) -> ReviewPage {
     let text = page.text.as_str();
-    let marked = read.map_or(&[][..], |read| &read.private);
+    let marked = read.map_or(&[][..], |read| read.marks(model));
     let choices = about(choices, &document.lasting, page.place);
     let decided: Vec<_> = choices.clone().flat_map(|choice| places(text, &choice.sentence)).map(|place| spanned(&place)).collect();
     let kept = kept(text, marked, choices.clone());
@@ -127,7 +132,8 @@ fn page(document: &Document, page: &Page, read: Option<&Read>, choices: &[Choice
             yours: decided.iter().any(|place| place.start < range.end && range.start < place.end).then(|| marks(text, &range, &kept)),
         }
     }).collect();
-    ReviewPage { place: page.place, speaker: page.speaker.clone(), read: read.is_some(), sentences }
+    let reader = read.and_then(|read| read.reader(model));
+    ReviewPage { place: page.place, speaker: page.speaker.clone(), reader, pending: needed && reader != Some(model), sentences }
 }
 
 /// The name of a file without its folders.
@@ -136,16 +142,20 @@ fn short(name: &str) -> String {
 }
 
 impl PrivateNotes {
-    fn review(&self, interview: &str, notes: Notes, choices: &[Choice], read_ahead: bool) -> Vec<ReviewDocument> {
+    fn review(&self, interview: &str, notes: Notes, choices: &[Choice], read_ahead: bool, model: &str) -> Vec<ReviewDocument> {
         let state = self.state();
         let read = state.read.get(interview);
+        let used: HashSet<_> = state.used.get(interview).into_iter().flatten().filter_map(source_key).collect();
+        let ahead = |document: &Document| read_ahead || matches!(document.kind, None | Some(SourceKind::Pdf));
         notes.0.iter().map(|document| ReviewDocument {
             id: document.lasting.clone(),
             name: short(&document.name),
             kind: document.kind,
-            ahead: read_ahead || matches!(document.kind, None | Some(SourceKind::Pdf)),
-            pages: document.pages.iter()
-                .map(|text| page(document, text, read.and_then(|read| read.get(&key(&document.id, &text.text))), choices)).collect(),
+            ahead: ahead(document),
+            pages: document.pages.iter().map(|text| {
+                let key = key(&document.id, &text.text);
+                page(document, text, read.and_then(|read| read.get(&key)), choices, model, ahead(document) || used.contains(&key))
+            }).collect(),
             lost: choices.iter().filter(|choice| choice.document == document.lasting && !choice.hidden.is_empty())
                 .filter(|choice| document.pages.iter().filter(|page| page.place == choice.page)
                     .all(|page| places(&page.text, &choice.sentence).is_empty() && cut_off(&page.text, choice).is_empty()))
@@ -171,8 +181,8 @@ pub async fn wb_private_notes(app: AppHandle, meeting_id: String) -> Result<Revi
         }
         let read_ahead = std::mem::replace(&mut record.options.read_ahead, true);
         let private_notes = &handle.state::<Requests>().private_notes;
-        let used = private_notes.state().used.get(&id).cloned().unwrap_or_default();
-        let material = memory::interview_material(&handle, &record, used)?;
+        let (choices, model) = saved(&handle, &id)?;
+        let material = memory::interview_material(&handle, &record, private_notes.used(&id, model))?;
         let names: Vec<_> = material.iter().filter_map(|source| Some((document_id(source)?, short(&name(source))))).collect();
         let notes = Notes::new(material, record.brief.as_deref());
         let mut too_long: Vec<String> = Vec::new();
@@ -181,12 +191,11 @@ pub async fn wb_private_notes(app: AppHandle, meeting_id: String) -> Result<Revi
                 too_long.push(name);
             }
         }
-        let choices = private_choices::private_choices(&handle, &id)?;
-        Ok(Review { reading, documents: private_notes.review(&id, notes, &choices, read_ahead), too_long })
+        Ok(Review { reading, model, documents: private_notes.review(&id, notes, &choices, read_ahead, model), too_long })
     }).await.map_err(|error| error.to_string())?
 }
 
-/// Read now what Gemini has not read. `again` also right after a failure.
+/// Read now what the chosen model has not read. `again` also right after a failure.
 #[tauri::command]
 pub async fn wb_read_private_notes(
     app: AppHandle, gemini: Managed<'_, GeminiCredential>, meeting_id: String, again: bool,
@@ -196,7 +205,7 @@ pub async fn wb_read_private_notes(
     }
     gemini.authorized_key().await?;
     if again {
-        app.state::<Requests>().private_notes.state().failed = None;
+        app.state::<Requests>().private_notes.ask_again();
     }
     read(&app, &meeting_id).await
 }

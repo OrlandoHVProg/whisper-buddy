@@ -23,7 +23,7 @@ import { DialogFeedback, Modal, TranscriptCitation, type Feedback } from "./Dial
 import { useI18n, type Translate } from "./i18n";
 import { ReviewForm, statusLabels, displaySpeaker } from "./ReviewForm";
 import { EvidenceSearch, FirstMeeting, SeriesAgenda, SessionDetails, useLibraryCounts } from "./Library";
-import { canReadAhead, leftOut, validResponseModel, verifyCaptureSources } from "./setupPolicy";
+import { canReadAhead, leftOut, notesModels, validResponseModel, verifyCaptureSources } from "./setupPolicy";
 import { RecordingControls } from "./RecordingControls";
 import { uncitedDurations } from "./review";
 import { AudioProbe } from "./AudioProbe";
@@ -33,7 +33,7 @@ import { PrivateNotesButton, PrivateNotesDialog, usePrivateNotes } from "./Priva
 import { AudioTrack, LiveSession, toggleLivePanel, type LivePanel } from "./LiveSession";
 import { applyConfirmedTurn, createLiveTracks } from "./liveCapture";
 import { countLocalSources, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources } from "./LocalSources";
-import { effectiveTranscriptionLanguage, validateCaptureSource, CaptureModelDownload, CaptureModelOptions, ResponseModelSetting, SessionSetup, captureModelFor, captureModels, alternateFlashLite, modelDefaults, modelDownloadActive, providerLabel, providers, transcriptionLanguageLabel, type CaptureModel, type SessionDraft } from "./SessionSetup";
+import { effectiveTranscriptionLanguage, validateCaptureSource, CaptureModelDownload, CaptureModelOptions, NotesModelSelect, ResponseModelSetting, SessionSetup, captureModelFor, captureModels, alternateFlashLite, modelDefaults, notesModelDetail, modelDownloadActive, providerLabel, providers, transcriptionLanguageLabel, type CaptureModel, type SessionDraft } from "./SessionSetup";
 
 type ConfigurableProvider = Exclude<Provider, "demo">;
 const responseLengthLabels = (t: Translate): Record<ResponseLength, string> => ({
@@ -95,6 +95,7 @@ interface Preferences {
   provider?: Provider;
   models?: Partial<Record<Provider, string>>;
   sessionModels?: Record<string, Partial<Record<Provider, string>>>;
+  notesModel?: string;
   responseLength?: ResponseLength;
   server?: string;
   overlayOpacity?: number;
@@ -249,9 +250,13 @@ export function Workspace() {
   const [modelProvider, setModelProvider] = useState<ConfigurableProvider>("ollama");
   const [modelNames, setModelNames] = useState<Partial<Record<Provider, string>>>(preferences.models ?? {});
   const [sessionModels, setSessionModels] = useState<NonNullable<Preferences["sessionModels"]>>(preferences.sessionModels ?? {});
+  const [notesModel, setNotesModel] = useState(preferences.notesModel && preferences.notesModel in notesModels ? preferences.notesModel : undefined);
   const [meetingOptions, setMeetingOptions] = useState(defaultMeetingOptions);
-  const [savingOptions, setSavingOptions] = useState(false);
-  const optionsWrite = useRef<string>();
+  /** What a save in progress changes. No other option can change meanwhile, but only `answers` makes the questions wait. */
+  const [optionsSaving, setOptionsSaving] = useState<"answers" | "notes">();
+  const optionsWrite = useRef<typeof optionsSaving>();
+  const savingOptions = Boolean(optionsSaving);
+  const answersWait = optionsSaving === "answers";
   const [failedAudioGrant, setFailedAudioGrant] = useState<boolean>();
   const [responseModelDraft, setResponseModelDraft] = useState<string>();
   const [providerFailure, setProviderFailure] = useState("");
@@ -364,7 +369,7 @@ export function Workspace() {
   const focusSources = localSourceError ? undefined : localSources;
   const keepsBack = Boolean(record && record.meeting.id === selected && canReadAhead(record.meeting.profile, provider));
   const privateNotes = usePrivateNotes(keepsBack ? selected : undefined, sourcesOpen || modal === "private-notes",
-    record?.documents, localSources, meetingOptions.readAhead);
+    record?.documents, localSources, meetingOptions.readAhead, meetingOptions.notesModel);
   const selectedFlash = responseModel?.trim() || modelDefaults.gemini_flash;
   const canFocusFiles = provider === "gemini_flash" && responseLength === "standard"
     && [modelDefaults.gemini_flash, alternateFlashLite].includes(selectedFlash) && record?.meeting.brief == null;
@@ -392,7 +397,7 @@ export function Workspace() {
   const blockedReason = missingConsent ? t("Falta permiso de audio", "Audio permission needed")
     : providerUnavailable ? t("Proveedor no disponible", "Provider unavailable")
     : active && provider.startsWith("gemini_") && !providerKeyReady ? t("Comprobando clave", "Checking key")
-    : savingOptions ? t("Guardando ajustes", "Saving settings") : undefined;
+    : answersWait ? t("Guardando ajustes", "Saving settings") : undefined;
   currentAuto.current = auto && !muted && !blockedReason && Boolean(selected && selected === activeMeeting.current);
   autoCaptureStartedMs.current = currentAuto.current && !reconnectSource
     ? autoAnswerClock(provider, record?.meeting.captureStartedMs) : undefined;
@@ -442,11 +447,11 @@ export function Workspace() {
     try {
       // A process ID and consent to retain audio are specific to this session.
       const savedCapture = { ...capture, processId: undefined, retainAudio: false };
-      localStorage.setItem(preferencesKey, JSON.stringify({ capture: savedCapture, provider: defaultProvider, models: modelNames, sessionModels, responseLength, server, overlayOpacity, expandedLibrarySeries }));
+      localStorage.setItem(preferencesKey, JSON.stringify({ capture: savedCapture, provider: defaultProvider, models: modelNames, sessionModels, notesModel, responseLength, server, overlayOpacity, expandedLibrarySeries }));
     } catch {
       // Preferences remain available during this run if the storage is unavailable.
     }
-  }, [capture, defaultProvider, modelNames, sessionModels, responseLength, server, overlayOpacity, expandedLibrarySeries]);
+  }, [capture, defaultProvider, modelNames, sessionModels, notesModel, responseLength, server, overlayOpacity, expandedLibrarySeries]);
 
   useEffect(() => {
     setProviderFailure("");
@@ -530,7 +535,7 @@ export function Workspace() {
         } else {
           updateCaption();
         }
-        if (currentAuto.current && !optionsWrite.current && meetingId === activeMeeting.current && segment.text.trim()) {
+        if (currentAuto.current && optionsWrite.current !== "answers" && meetingId === activeMeeting.current && segment.text.trim()) {
           const recorded = confirmed?.id === segment.id && confirmed.endMs === segment.endMs;
           automaton.current?.feed(segment, isFinal, recorded ? autoCaptureStartedMs.current : undefined);
         }
@@ -796,7 +801,7 @@ export function Workspace() {
     const draft: SessionDraft = {
       title: event?.title ?? "", profile: "meeting", language: "auto", brief: "", captureModel: capture.model,
       provider: defaultProvider, model: modelNames[defaultProvider] ?? "", auto: false, retainAudio: false, models: modelNames,
-      audioConsent: false, pdfPaths: [], localSources: [], ...values,
+      audioConsent: false, notesModel, pdfPaths: [], localSources: [], ...values,
     };
     setupBaseline.current = JSON.stringify([draft, event]);
     setSetup(draft);
@@ -819,6 +824,7 @@ export function Workspace() {
         language: previous.meeting.language ?? "auto", brief: previous.meeting.brief ?? "",
         captureModelManual: true, captureModel: previous.meeting.options?.captureModel ?? captureModelFor("", previous.meeting.language ?? "auto"),
         provider: previous.meeting.options?.provider ?? "ollama", model: previous.meeting.options?.responseModel ?? "",
+        notesModel: previous.meeting.options?.notesModel ?? notesModel,
         localSources: sources.filter((source) => source.scope.kind === "meeting" && source.scope.id === meeting.id)
           .map(({ kind, path, allowGemini }) => ({ kind, path, scope: "meeting", allowGemini: false, previouslyAllowedGemini: allowGemini })),
         // Repeat the files that session used, not everything saved to the profile since.
@@ -952,6 +958,7 @@ export function Workspace() {
           autoAnswer: draft.auto, retainAudio: draft.retainAudio,
           audioConsent: draft.provider === "gemini_live" && draft.audioConsent,
           readAhead: canReadAhead(draft.profile, draft.provider) && draft.readAhead,
+          notesModel: draft.notesModel,
         },
         ...(draft.reuse && {
           sourceMeetingId: draft.reuse.meetingId,
@@ -1006,7 +1013,7 @@ export function Workspace() {
   }
 
   function startCapture() {
-    if (!selected || optionsWrite.current) return;
+    if (!selected || optionsWrite.current === "answers") return;
     void run(t("Iniciando captura", "Starting capture"), async () => {
       preflight(captureModel);
       await beginCapture(selected, captureModel, meetingOptions.retainAudio);
@@ -1034,12 +1041,16 @@ export function Workspace() {
       setDrafts((items) => items.map((item) => item.id === pending.id ? { ...item, text: "", pending: false, error: reason } : item));
       automaton.current?.settled();
     }
-    // Drop queued turns synchronously, before a saved provider can receive an older request.
-    currentAuto.current = false;
-    automaton.current?.reset();
-    waitForTurn();
-    optionsWrite.current = meetingId;
-    setSavingOptions(true);
+    // Who reads the notes changes nothing of an answer in progress or of the queued turns.
+    const changesAnswers = Object.keys(change).some((option) => option !== "notesModel");
+    if (changesAnswers) {
+      // Drop queued turns synchronously, before a saved provider can receive an older request.
+      currentAuto.current = false;
+      automaton.current?.reset();
+      waitForTurn();
+    }
+    optionsWrite.current = changesAnswers ? "answers" : "notes";
+    setOptionsSaving(optionsWrite.current);
     setFailure("");
     void commands.setMeetingOptions(meetingId, next).then((saved) => {
       setMeetings((items) => items.map((meeting) => meeting.id === meetingId ? { ...meeting, options: saved } : meeting));
@@ -1057,6 +1068,8 @@ export function Workspace() {
       setRecord((entry) => entry?.meeting.id === meetingId ? { ...entry, meeting: { ...entry.meeting, options: saved } } : entry);
       if (change.audioConsent !== undefined || changingProvider) setFailedAudioGrant(undefined);
       if (change.autoAnswer) setMuted(false);
+      // Without a capture, the notes are read when it starts.
+      if (change.notesModel && activeMeeting.current === meetingId) void commands.readPrivateNotes(meetingId, false).catch(() => {});
     }).catch((error) => {
       if (currentId.current !== meetingId) return;
       if (changingProvider || changingModel) setProviderCheckAttempt((value) => value + 1);
@@ -1066,7 +1079,7 @@ export function Workspace() {
       }
     }).finally(() => {
       optionsWrite.current = undefined;
-      setSavingOptions(false);
+      setOptionsSaving(undefined);
       if (currentId.current === meetingId && changingModel) setResponseModelDraft(undefined);
     });
   }
@@ -1259,7 +1272,7 @@ export function Workspace() {
   }
 
   function submit(text: string, automatic = false, focusSegmentId?: string, retryOf?: Suggestion, action: TurnAction = "reply") {
-    if (!text.trim() || !selected || optionsWrite.current || (automatic && (!currentAuto.current || activeMeeting.current !== selected))) {
+    if (!text.trim() || !selected || optionsWrite.current === "answers" || (automatic && (!currentAuto.current || activeMeeting.current !== selected))) {
       if (automatic) automaton.current?.settled();
       return false;
     }
@@ -1684,7 +1697,7 @@ export function Workspace() {
     if (live && screenshotShortcut && meetingId === selected && meetingId === activeMeeting.current) captureScreen();
   };
   answerLatest.current = (meetingId, action = "reply") => {
-    if (!live || meetingId !== selected || meetingId !== activeMeeting.current || busy || optionsWrite.current) return;
+    if (!live || meetingId !== selected || meetingId !== activeMeeting.current || busy || optionsWrite.current === "answers") return;
     if (missingConsent) {
       openAssistanceOptions();
       return;
@@ -1719,7 +1732,7 @@ export function Workspace() {
         opacity={overlayOpacity} onOpacity={setOverlayOpacity}
         targetTime={latestRemote ? fmt(latestRemote.startMs) : undefined}
         privacyOff={windowPrivacy === false} onToggleAutoMute={() => {
-          if (optionsWrite.current) return;
+          if (optionsWrite.current === "answers") return;
           if (blockedReason) {
             if (providerUnavailable) setProviderCheckAttempt((value) => value + 1);
             openAssistanceOptions();
@@ -1937,6 +1950,8 @@ export function Workspace() {
                       "Gemini reads the previous session and the authorized notes (folders of up to 40) in full to set aside what is private. Otherwise it only gets excerpts.")}>
                     <input type="checkbox" checked={Boolean(meetingOptions.readAhead)} disabled={savingOptions}
                       onChange={(event) => saveOptions({ readAhead: event.target.checked })} /> {t("Leer las notas antes de empezar", "Read notes before starting")}</label>}
+                  {canReadAhead(record.meeting.profile, provider) && <label className="provider-note notes-model" title={notesModelDetail(t)}>{t("Modelo que lee las notas", "Model that reads the notes")}
+                    <NotesModelSelect value={meetingOptions.notesModel} disabled={savingOptions} onChange={(notesModel) => saveOptions({ notesModel })} /></label>}
                   {provider === "gemini_live" && <>
                     <p className="provider-note">{live
                       ? t("Auto y las preguntas escritas pueden incluir audio. Las consultas sobre una intervención concreta solo usan texto.", "Auto and typed questions can include audio. Manual requests about a specific turn only use text.")
@@ -1956,9 +1971,9 @@ export function Workspace() {
             <div className="visually-hidden" role="status">{assistantAnnouncement}</div>
             {live && latestRemote && <div className="turn-assistance" role="group" aria-label={t("Asistencia para la última intervención", "Latest turn assistance")}>
               <time title={latestRemote.text}>{fmt(latestRemote.startMs)}</time>
-              <button type="button" disabled={Boolean(waiting || busy || savingOptions)} title={t("Sugerir una pregunta para el equipo", "Suggest a question to ask the team")}
+              <button type="button" disabled={Boolean(waiting || busy || answersWait)} title={t("Sugerir una pregunta para el equipo", "Suggest a question to ask the team")}
                 onClick={() => answerLatest.current?.(record.meeting.id, "clarify")}>{t("Aclarar", "Clarify")}</button>
-              {compareAvailable && <button type="button" disabled={Boolean(waiting || busy || savingOptions)}
+              {compareAvailable && <button type="button" disabled={Boolean(waiting || busy || answersWait)}
                 title={t("Contrastar con las notas y el código autorizados", "Compare against authorized notes and code")}
                 onClick={() => answerLatest.current?.(record.meeting.id, "compare")}>{t("Contrastar", "Compare")}</button>}
               {readingIndex > 0 && <button className="new-suggestions" type="button" onClick={() => {
@@ -2007,7 +2022,7 @@ export function Workspace() {
                   {draft.answer.localSearchFailed && <div className="suggestion-meta">{t("No se pudo consultar parte del índice local.", "Part of the local index was unavailable.")}</div>}
                   {draft.answer.consultedFiles?.length ? <ConsultedFiles files={draft.answer.consultedFiles}
                     sources={focusSources} choices={fileChoices} onChange={chooseFile}
-                    editable={canFocusFiles && !compact && !draft.sourceChanged && !savingOptions} /> : null}
+                    editable={canFocusFiles && !compact && !draft.sourceChanged && !answersWait} /> : null}
                 </details>}
                 {completedRetry && <button type="button" onClick={() => {
                   setReadingFrom(drafts[0]?.id);
@@ -2019,7 +2034,7 @@ export function Workspace() {
                     setQuestion(draft.question);
                     assistantQuestion.current?.focus();
                   }}>{t("Editar pregunta", "Edit question")}</button>}
-                  {canRetry && <button type="button" disabled={savingOptions} onClick={() => {
+                  {canRetry && <button type="button" disabled={answersWait} onClick={() => {
                     submit(draft.question, false, draft.retryContext?.focusSegmentId, draft);
                   }}>{t("Reintentar", "Retry")}</button>}
                   {latestError && <button type="button" disabled={savingOptions} onClick={() => responseProviderSelect.current?.focus()}>{t("Cambiar proveedor", "Switch provider")}</button>}
@@ -2039,7 +2054,7 @@ export function Workspace() {
                 {unattended.map(({ id, text }) => {
                   const turn = record.segments.find((segment) => segment.id === id && segment.channel === "system");
                   return <div key={id}>
-                    <button type="button" disabled={!turn || Boolean(busy || savingOptions)}
+                    <button type="button" disabled={!turn || Boolean(busy || answersWait)}
                       title={t("Responder a esta intervención", "Reply to this turn")}
                       onClick={() => turn && replyToTurn(turn)}>{turn && fmt(turn.startMs)} · {turn?.text ?? text}</button>
                     <button type="button" aria-label={t("Descartar pregunta", "Dismiss question")}
@@ -2060,7 +2075,7 @@ export function Workspace() {
               <button type="button" aria-label={t("Escribir en vista completa", "Type in the full window")} title={t("Escribir en vista completa", "Type in the full window")} onClick={() => expandForInput("assistant")}><Maximize2 size={14} aria-hidden="true" /> {t("Escribir", "Type")}</button>
             </div> : <form className="ask" onSubmit={(event) => { event.preventDefault(); if (submit(question)) setQuestion(""); }}>
               <input ref={assistantQuestion} value={question} onChange={(event) => setQuestion(event.target.value)} aria-label={t("Pregunta para el asistente", "Question for the assistant")} placeholder={t("Escribe una pregunta…", "Enter a question…")} required />
-              <button type="submit" className="primary icon-button" aria-label={t("Enviar pregunta", "Send question")} disabled={!question.trim() || savingOptions || filesBlocked}><Send size={17} aria-hidden="true" /></button>
+              <button type="submit" className="primary icon-button" aria-label={t("Enviar pregunta", "Send question")} disabled={!question.trim() || answersWait || filesBlocked}><Send size={17} aria-hidden="true" /></button>
             </form>}
             <details className="documents" name="assistant-disclosures" onKeyDown={dismissDisclosure} onToggle={(event) => setSourcesOpen(event.currentTarget.open)}><summary><FileText size={15} aria-hidden="true" /> {t("Fuentes y adjuntos", "Sources and attachments")} {attachmentCount !== undefined && <span>{attachmentCount}</span>}</summary>
               <div className="attachment-options">
@@ -2263,6 +2278,10 @@ export function Workspace() {
         </div>
         <p className="wide muted-text">{t("Cada sesión conserva su proveedor. Elegir Gemini no concede permisos de audio ni de archivos.", "Each session keeps its provider. Choosing Gemini does not grant audio or file access.")}</p>
         {modelProvider !== "ollama" && credentialField("gemini")}
+        <label className="wide">{t("Modelo que lee las notas en nuevas entrevistas", "Model that reads the notes in new interviews")}
+          <NotesModelSelect value={notesModel} aria-describedby="notes-model-detail" onChange={setNotesModel} /></label>
+        <p className="wide muted-text" id="notes-model-detail">{notesModelDetail(t)} {t("Se usa con Gemini Flash, y en cada entrevista se puede cambiar en sus opciones de asistencia.",
+          "It is used with Gemini Flash, and each interview can change it in its assistant options.")}</p>
       </>, window: <>
         <label htmlFor="ui-language"><span id="ui-language-label">{t("Idioma de la interfaz", "Interface language")}</span>
           <select id="ui-language" aria-labelledby="ui-language-label" value={preference} disabled={Boolean(busy)} onChange={(event) => {

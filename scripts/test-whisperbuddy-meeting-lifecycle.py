@@ -791,11 +791,15 @@ def run_setup_pdf(page, url, results, check, capture):
     setup.get_by_label("Nombre", exact=True).fill("Entrevista de prueba")
     setup.get_by_role("button", name="Continuar").press("Enter")
     ahead = setup.get_by_label("Leer las notas antes de empezar", exact=True)
+    reader = setup.get_by_label("Modelo que lee las notas", exact=True)
     expect(ahead).to_have_count(0)
+    expect(reader).to_have_count(0)
     setup.get_by_label("Proveedor de respuestas", exact=True).select_option("gemini_flash")
     expect(ahead).not_to_be_checked()
     ahead.check()
-    ahead.scroll_into_view_if_needed()
+    expect(reader).to_have_value("gemini-4-hydrogen")
+    reader.select_option("gemini-3.5-flash-lite")
+    reader.scroll_into_view_if_needed()
     capture("setup-read-ahead")
     setup.get_by_text("Adjuntar documentos PDF", exact=True).click()
     add = setup.get_by_role("button", name="Añadir PDF")
@@ -827,7 +831,7 @@ def run_setup_pdf(page, url, results, check, capture):
     setup.get_by_role("button", name="Crear reunión", exact=True).click()
     page.wait_for_function("fixture.calls.some(c => c.name === 'wb_set_document_consent')")
     created = page.evaluate("fixture.calls.findLast(c => c.name === 'wb_create_meeting').args.options")
-    assert created["readAhead"] is True, created
+    assert created["readAhead"] is True and created["notesModel"] == "gemini-3.5-flash-lite", created
     documents, granted = page.evaluate("""() => {
       const current = fixture.state.meetings.find(m => m.title === 'Entrevista de prueba');
       return [fixture.state.documents.filter(doc => doc.meetingId === current.id).map(doc => doc.id),

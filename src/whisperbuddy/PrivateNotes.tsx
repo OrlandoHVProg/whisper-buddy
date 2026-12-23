@@ -3,8 +3,9 @@ import { ChevronRight, EyeOff, FileText, LoaderCircle, MessageSquare, SquarePen,
 import { commands, on, type PrivateDecision, type PrivateDocument, type PrivateMark, type PrivatePage, type PrivateReview, type PrivateSentence } from "./api";
 import { Modal } from "./Dialog";
 import { useI18n, type Translate } from "./i18n";
-import { countHidden, decided, decision, hiddenMarks, hiddenWith, isUnread, parts, sameMarks, toggled, withCopies } from "./privateMarks";
+import { countHidden, decided, decision, hiddenMarks, hiddenWith, isUnread, otherReader, parts, sameMarks, toggled, withCopies } from "./privateMarks";
 import { displaySpeaker } from "./ReviewForm";
+import { notesModels } from "./setupPolicy";
 import "./privateNotes.css";
 
 /** What the person decided and could not be saved stays until they do something else. */
@@ -115,29 +116,34 @@ export function PrivateNotesDialog({ notes, close }: { notes: PrivateNotes; clos
   const [said, setSaid] = useState<string>();
   const asked = useRef(false);
   const unread = Boolean(review?.documents.some(isUnread));
+  const other = review && otherReader(review);
+  const pending = unread || Boolean(other);
+  const nameOf = (model: string) => notesModels[model] ?? model;
 
   useLayoutEffect(() => {
     if (!review) return;
     // The document in view and the order of the list do not change when the reading ends.
     setSelected((id) => id ?? (review.documents.find((document) => countHidden(document) > 0) ?? review.documents[0])?.id);
-    if (!asked.current && unread && !reading) void read(false);
+    if (!asked.current && pending && !reading) void read(false);
     asked.current = true;
-  }, [review, unread, reading, read]);
+  }, [review, pending, reading, read]);
 
   const document = review?.documents.find(({ id }) => id === selected);
-  const waiting = unsaved || !reading && (failure || unread);
+  const waiting = unsaved || !reading && (failure || pending);
   return <Modal title={t("Lo que no se va a contar", "What stays private")} className="private-notes-modal" close={close}>
     <div className="private-state" data-state={waiting ? "waiting" : reading ? "reading" : undefined} role="status">
       {reading && !unsaved && <LoaderCircle size={16} aria-hidden="true" />}
       <p>{unsaved ? t(`No se ha podido guardar lo que has marcado. ${unsaved.reason}`, `What you marked could not be saved. ${unsaved.reason}`)
         : reading ? t("Gemini está leyendo las notas. Ya puedes marcar lo que no quieras contar: pulsa una frase o selecciona solo una parte.",
           "Gemini is reading the notes. You can already mark what you don't want to tell: click a sentence or select part of it.")
-        : failure ?? (unread ? t("Gemini aún no ha podido leer estas notas y volverá a intentarlo con la próxima pregunta. Mientras tanto, marca tú lo que no quieras contar.",
-          "Gemini could not read these notes yet and will try again with the next question. Meanwhile, mark what you don't want to tell.")
+        : failure ?? (unread ? t("Gemini aún no ha podido leer todas las notas y volverá a intentarlo durante la entrevista. Mientras tanto, marca tú lo que no quieras contar.",
+          "Gemini could not read all the notes yet and will try again during the interview. Meanwhile, mark what you don't want to tell.")
         : !review ? t("Abriendo las notas…", "Opening the notes…")
+        : other ? t(`${nameOf(review.model)} no está disponible ahora y lo que faltaba lo ha leído ${nameOf(other)}. Repasa lo marcado o vuelve a intentarlo.`,
+          `${nameOf(review.model)} is not available now and ${nameOf(other)} read what was left. Go through the marks or try again.`)
         : t("Gemini ha marcado lo que parece solo para ti. Pulsa una frase para ocultarla o volver a contarla, o selecciona solo una parte. Lo que decidas tú manda.",
           "Gemini marked what seems to be only for you. Click a sentence to hide it or tell it again, or select part of it. What you decide comes first."))}</p>
-      {waiting && <button type="button" onClick={() => unsaved ? choose(unsaved.made) : void (unread ? read(true) : refresh())}>{t("Reintentar ahora", "Try again now")}</button>}
+      {waiting && <button type="button" onClick={() => unsaved ? choose(unsaved.made) : void (pending ? read(true) : refresh())}>{t("Reintentar ahora", "Try again now")}</button>}
     </div>
     <div className="private-body">
       {review && <nav className="private-documents" aria-label={t("Documentos", "Documents")}>

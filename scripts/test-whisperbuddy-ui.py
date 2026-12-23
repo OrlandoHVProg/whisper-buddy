@@ -43,6 +43,7 @@ MOCK = r"""
   // One entry per meeting with what the person sees now and, in `marked`, what the reading will find.
   const privateNotes = {};
   let finishReading;
+  let readPart;
   let holdPrivateNotes;
   let failPrivateChoices = 0;
   let setupPdf = "/tmp/requirements.pdf";
@@ -241,18 +242,23 @@ MOCK = r"""
     wb_private_notes: async ({meetingId}) => {
       await holdPrivateNotes;
       const notes = privateNotes[meetingId];
-      return notes ? {reading:Boolean(finishReading), documents:notes.documents, tooLong:notes.tooLong ?? []}
-        : {reading:false, documents:[], tooLong:[]};
+      const model = state.meetings.find((meeting) => meeting.id === meetingId)?.options?.notesModel ?? "gemini-4-hydrogen";
+      return notes ? {reading:Boolean(finishReading), model, documents:notes.documents, tooLong:notes.tooLong ?? []}
+        : {reading:false, model, documents:[], tooLong:[]};
     },
     wb_read_private_notes: ({meetingId}) => new Promise((resolve, reject) => {
-      finishReading = (found, error) => {
-        finishReading = undefined;
+      readPart = (found, reader = "gemini-4-hydrogen") => {
         for (const document of found ? privateNotes[meetingId].documents : []) for (const page of document.pages) {
           if (!document.ahead) continue;
-          page.read = true;
+          page.reader = reader;
+          page.pending = reader !== "gemini-4-hydrogen";
           for (const sentence of page.sentences) sentence.gemini = (found[sentence.text] ?? []);
         }
         emit("wb-private-notes", {meetingId});
+      };
+      finishReading = (found, error, reader) => {
+        finishReading = undefined;
+        readPart(found, reader);
         if (error) reject(error); else resolve();
       };
     }),
@@ -521,7 +527,8 @@ MOCK = r"""
       windowPosition = position;
     },
     setPrivateNotes: (meetingId, notes) => {privateNotes[meetingId] = notes;},
-    finishReading: (found, error) => finishReading(found, error),
+    finishReading: (...result) => finishReading(...result),
+    readPart: (...result) => readPart(...result),
     holdPrivateNotes: () => {holdPrivateNotes = new Promise((resolve) => {fixture.releasePrivateNotes = resolve;});},
     failPrivateChoices: (count) => {failPrivateChoices = count;},
     setCalendar: (mode) => {calendarMode = mode;},
@@ -1321,6 +1328,122 @@ def check_default_and_library(browser, url, results):
     check(results, "Offline citations, persistent Flash selection, isolated permissions and quick start", start)
 
 
+def check_notes_model(browser, url, artifacts, results):
+    """Who reads the notes of an interview: a preference for new ones, and a choice in each one."""
+    start = perf_counter()
+    page = browser.new_page(locale="es-ES", viewport={"width": 1180, "height": 800})
+    page.set_default_timeout(5000)
+    button = lambda name: page.get_by_role("button", name=name, exact=True)
+    options = lambda name: page.evaluate("name => fixture.calls.findLast(call => call.name === name).args.options", name)
+    prepared = lambda: page.evaluate("fixture.calls.filter(({name}) => name === 'wb_prepare_provider').length")
+    saved = lambda model: page.wait_for_function(
+        "model => JSON.parse(localStorage.getItem('whisperbuddy.preferences.v2')).notesModel === model", arg=model)
+    hydrogen, lite = "gemini-4-hydrogen", "gemini-3.5-flash-lite"
+    try:
+        page.add_init_script(f"({MOCK})({json.dumps({'turns': [], 'controls': []})})")
+        page.goto(url, wait_until="networkidle")
+        settings = page.get_by_role("dialog", name="Ajustes")
+        preference = settings.get_by_label("Modelo que lee las notas en nuevas entrevistas")
+
+        def open_settings():
+            button("Ajustes").click()
+            settings.get_by_role("tab", name="Asistencia", exact=True).click()
+
+        open_settings()
+        expect(preference.get_by_role("option")).to_have_text(["Gemini 4 Hydrogen · recomendado", "Gemini 3.5 Flash-Lite"])
+        expect(preference).to_have_value(hydrogen)
+        settings.get_by_label("Proveedor por defecto").select_option("gemini_flash")
+        preference.select_option(lite)
+        saved(lite)
+        page.reload(wait_until="networkidle")
+        open_settings()
+        expect(preference).to_have_value(lite)
+        preference.scroll_into_view_if_needed()
+        assert settings.evaluate("dialog => dialog.scrollWidth <= dialog.clientWidth + 1")
+        if artifacts:
+            page.screenshot(path=artifacts / "notes-model-settings.png")
+        settings.get_by_role("button", name="Cerrar").click()
+
+        # A new interview starts with the preference, and the model of the answers is another choice.
+        button("Nueva reunión").click()
+        setup = page.get_by_role("dialog", name="Preparar reunión")
+        setup.get_by_role("radio", name="Entrevista").check()
+        setup.get_by_label("Nombre", exact=True).fill("Entrevista Faro")
+        button("Continuar").click()
+        choice = setup.get_by_label("Modelo que lee las notas", exact=True)
+        expect(choice).to_have_value(lite)
+        choice.scroll_into_view_if_needed()
+        if artifacts:
+            page.screenshot(path=artifacts / "notes-model-setup.png")
+        button("Crear reunión").click()
+        page.wait_for_function("fixture.calls.some(({name}) => name === 'wb_create_meeting')")
+        assert options("wb_create_meeting")["notesModel"] == lite
+
+        # During the interview the change is saved and the notes are read with it.
+        button("Iniciar captura").click()
+        page.wait_for_function("fixture.calls.some(({name}) => name === 'wb_prepare_provider')")
+        page.locator(".assistant-options > summary").click()
+        page.get_by_role("checkbox", name="Auto-Answer").check()
+        reader = page.get_by_role("combobox", name="Modelo que lee las notas", exact=True)
+        expect(reader).to_have_value(lite)
+        before = prepared()
+        page.evaluate("""() => {
+            const invoke = window.__TAURI_INTERNALS__.invoke;
+            window.__TAURI_INTERNALS__.invoke = async (name, args) => {
+              if (name === 'wb_set_meeting_options' && !fixture.saveNow) await new Promise((resolve) => {fixture.saveNow = resolve;});
+              return invoke(name, args);
+            };
+        }""")
+        reader.select_option(hydrogen)
+        page.wait_for_function("Boolean(fixture.saveNow)")
+        # Another option could be lost while this one is saved.
+        ahead = page.get_by_role("checkbox", name="Leer las notas antes de empezar")
+        expect(ahead).to_be_disabled()
+        # A question that arrives while it is saved is answered.
+        question = "¿Por qué quieres cambiar de hotel?"
+        page.evaluate("text => {fixture.delay(text, true); fixture.speech({id:'auto-reader', text, isFinal:true});}", question)
+        page.wait_for_function("fixture.calls.some(({name, args}) => name === 'wb_ask' && args.ask.automatic)")
+        page.evaluate("fixture.saveNow()")
+        readings = "fixture.calls.filter(({name}) => name === 'wb_read_private_notes').map(({args}) => args.again)"
+        page.wait_for_function(f"{readings}.length === 1")
+        expect(reader).to_have_value(hydrogen)
+        expect(ahead).to_be_enabled()
+        changed = options("wb_set_meeting_options")
+        assert (changed["notesModel"], changed["responseModel"]) == (hydrogen, lite), changed
+        # Another change does not stop that answer.
+        reader.select_option(lite)
+        page.wait_for_function(f"{readings}.length === 2")
+        expect(reader).to_have_value(lite)
+        assert page.evaluate(readings) == [False, False]
+        assert prepared() == before and not page.evaluate("fixture.calls.some(({name}) => name === 'wb_cancel')")
+        answering = page.locator(".suggestion").filter(has=page.get_by_role("heading", name=question, exact=True))
+        expect(answering).to_have_count(1)
+        expect(answering.get_by_role("alert")).to_have_count(0)
+        box = page.locator(".assistant-options-body")
+        assert box.evaluate("body => body.scrollWidth <= body.clientWidth + 1")
+        if artifacts:
+            page.screenshot(path=artifacts / "notes-model-options.png")
+        page.set_viewport_size({"width": 700, "height": 560})
+        assert box.evaluate("body => body.scrollWidth <= body.clientWidth + 1")
+        expect(reader).to_be_in_viewport(ratio=1)
+        if artifacts:
+            page.screenshot(path=artifacts / "notes-model-options-narrow.png")
+        page.set_viewport_size({"width": 1180, "height": 800})
+        saved(lite)
+
+        # A preference that is not offered any more goes back to the recommended one.
+        page.evaluate("""() => {
+            const key = "whisperbuddy.preferences.v2";
+            localStorage.setItem(key, JSON.stringify({...JSON.parse(localStorage.getItem(key)), notesModel: "gemini-old"}));
+        }""")
+        page.reload(wait_until="networkidle")
+        open_settings()
+        expect(preference).to_have_value(hydrogen)
+    finally:
+        page.close()
+    check(results, "The model that reads the notes is a preference and a choice of each interview", start)
+
+
 def check_private_notes(browser, url, artifacts, results):
     """What stays private: read on opening, corrected by hand and saved for the next answers."""
     start = perf_counter()
@@ -1329,7 +1452,8 @@ def check_private_notes(browser, url, artifacts, results):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     sentence = lambda text, yours=None: {"text": text, "gemini": [], "yours": yours}
-    sheet = lambda number, *rows, speaker=None: {"place": number, "speaker": speaker, "read": False, "sentences": [sentence(row) for row in rows]}
+    sheet = lambda number, *rows, speaker=None: {
+        "place": number, "speaker": speaker, "reader": None, "pending": speaker is None, "sentences": [sentence(row) for row in rows]}
     salary = "Sueldo: pedir 30, el suelo es 27,5 y de ahí no bajo."
     again = "Repasar tarifas"
     notes = {"documents": [
@@ -1400,7 +1524,7 @@ def check_private_notes(browser, url, artifacts, results):
         if artifacts:
             page.screenshot(path=artifacts / "private-notes-reading.png")
         page.evaluate("fixture.finishReading()")
-        expect(state).to_contain_text("Gemini aún no ha podido leer estas notas")
+        expect(state).to_contain_text("Gemini aún no ha podido leer todas las notas")
         assert text.bounding_box()["y"] == top
         if artifacts:
             page.screenshot(path=artifacts / "private-notes-waiting.png")
@@ -1409,11 +1533,25 @@ def check_private_notes(browser, url, artifacts, results):
         page.evaluate("fixture.finishReading(undefined, 'Falta la clave de Gemini (simulado)')")
         expect(state).to_contain_text("Falta la clave de Gemini (simulado)")
         button("Reintentar ahora").click()
+        # When the chosen model is busy another one reads, and the person can ask for the first one again.
+        page.evaluate("found => fixture.finishReading(found, undefined, 'gemini-3.5-flash-lite')", found)
+        expect(state).to_contain_text("Gemini 4 Hydrogen no está disponible ahora y lo que faltaba lo ha leído Gemini 3.5 Flash-Lite")
+        assert text.bounding_box()["y"] == top
+        if artifacts:
+            page.screenshot(path=artifacts / "private-notes-reserve.png")
+        button("Reintentar ahora").click()
+        assert calls("wb_read_private_notes")[-1] == {"meetingId": "hotel", "again": True}
+        # A long reading has parts, and the answers use each one as soon as it ends.
+        ramiro = part("Si preguntan por Ramiro, cambiar de tema.")
+        expect(ramiro).to_have_attribute("aria-pressed", "true")
+        page.evaluate("fixture.readPart({})")
+        expect(ramiro).to_have_attribute("aria-pressed", "false")
+        expect(state).to_contain_text("Gemini está leyendo las notas")
         page.evaluate("found => fixture.finishReading(found)", found)
         expect(state).to_contain_text("Gemini ha marcado lo que parece solo para ti")
         assert text.bounding_box()["y"] == top
         expect(mistake).to_have_attribute("aria-pressed", "true")
-        expect(part("Si preguntan por Ramiro, cambiar de tema.")).to_have_attribute("aria-pressed", "true")
+        expect(ramiro).to_have_attribute("aria-pressed", "true")
         floor = part("el suelo es 27,5 y de ahí no bajo.")
         expect(floor).to_have_attribute("aria-pressed", "true")
         expect(part("Sueldo: pedir 30,")).to_have_attribute("aria-pressed", "false")
@@ -1538,7 +1676,7 @@ def check_private_notes(browser, url, artifacts, results):
 
         # A reading that ends in one interview does not touch what another one is loading.
         page.evaluate("""() => {
-            const notes = (read) => ({documents:[{id:"plan", name:"plan.pdf", kind:"pdf", ahead:true, lost:[], pages:[{place:1, speaker:null, read,
+            const notes = (read) => ({documents:[{id:"plan", name:"plan.pdf", kind:"pdf", ahead:true, lost:[], pages:[{place:1, speaker:null, reader:read ? "gemini-4-hydrogen" : null, pending:!read,
               sentences:[{text:"Sonreír.", gemini:read ? [[0, 8]] : [], yours:null}]}]}]});
             fixture.setPrivateNotes("bank", notes(false));
             fixture.setPrivateNotes("school", notes(true));
@@ -3170,6 +3308,7 @@ if __name__ == "__main__":
             check_gemini_permission(browser, manifest, args.url, results)
             check_default_and_library(browser, args.url, results)
             check_private_notes(browser, args.url, args.artifacts, results)
+            check_notes_model(browser, args.url, args.artifacts, results)
             check_meeting_provider_policy(browser, manifest, args.url, results)
             check_local_gemini_storage(browser, manifest, args.url, results)
             check_calendar_permissions(browser, manifest, args.url, results)

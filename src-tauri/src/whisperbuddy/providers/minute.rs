@@ -1,8 +1,8 @@
 //! A free Gemini key accepts a number of tokens and of requests a minute, and a question with long
 //! documents can take a third of the tokens. Share the minute, so that the next questions also fit.
 use super::memory::{FEWEST_CHARS, MOST_CHARS};
-use std::collections::VecDeque;
-use std::sync::{Mutex, MutexGuard};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -13,6 +13,17 @@ const REQUESTS: usize = 12;
 
 #[derive(Debug, Default)]
 pub(super) struct Minute(Mutex<VecDeque<(Instant, usize)>>);
+
+/// Google counts each model apart.
+#[derive(Default)]
+pub(super) struct Minutes(Mutex<HashMap<String, Arc<Minute>>>);
+
+impl Minutes {
+    pub(super) fn of(&self, model: &str) -> Arc<Minute> {
+        let mut minutes = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        minutes.entry(model.to_owned()).or_default().clone()
+    }
+}
 
 fn left(sent: &VecDeque<(Instant, usize)>) -> usize {
     if sent.len() < REQUESTS { CHARS.saturating_sub(sent.iter().map(|(_, chars)| chars).sum()) } else { 0 }
@@ -71,5 +82,12 @@ mod tests {
         let minute = Minute::default();
         assert_eq!((0..20).filter(|_| minute.take(10, start)).count(), REQUESTS);
         assert_eq!((minute.left(start), minute.left(start + MINUTE)), (0, CHARS));
+    }
+
+    #[test]
+    fn a_long_reading_with_one_model_takes_nothing_from_the_others() {
+        let (minutes, start) = (Minutes::default(), Instant::now());
+        minutes.of("reader").spend(CHARS, start);
+        assert_eq!((minutes.of("reader").left(start), minutes.of("answers").left(start)), (0, CHARS));
     }
 }

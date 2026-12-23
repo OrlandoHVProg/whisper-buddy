@@ -217,7 +217,7 @@ fn a_permission_for_excerpts_does_not_cover_a_long_document_in_full() {
         id
     };
     let ids = [add(&interview, 59_999), add(&interview, 60_000), add(&call, 60_000)];
-    db.execute_batch("ALTER TABLE meetings DROP COLUMN read_ahead; PRAGMA user_version=13;").unwrap();
+    db.execute_batch("ALTER TABLE meetings DROP COLUMN read_ahead; ALTER TABLE meetings DROP COLUMN notes_model; PRAGMA user_version=13;").unwrap();
     memory::init(&mut db).unwrap();
     let allowed = |id: &String| db.query_row("SELECT allow_gemini FROM accessible_documents WHERE id=?1", [id], |row| row.get::<_, bool>(0)).unwrap();
     assert_eq!(ids.each_ref().map(allowed), [true, false, true]);
@@ -241,6 +241,7 @@ fn existing_profile_documents_upgrade_as_local_and_authorizations_survive_reopen
         DROP TABLE meeting_document_permissions;
         DROP TABLE meeting_screenshots;
         ALTER TABLE meetings DROP COLUMN read_ahead;
+        ALTER TABLE meetings DROP COLUMN notes_model;
         PRAGMA user_version=12;",
     )
     .unwrap();

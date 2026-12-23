@@ -92,5 +92,10 @@ export function countHidden(document: PrivateDocument) {
   return document.pages.reduce((total, page) => total + page.sentences.filter((sentence) => hiddenMarks(sentence).length > 0).length, 0);
 }
 
-/** Whether Gemini still has to read something that it reads before the answers. */
-export const isUnread = ({ ahead, pages }: PrivateDocument) => ahead && pages.some((page) => !page.read);
+/** Whether something that Gemini has to read has no marks of any model. */
+export const isUnread = ({ pages }: PrivateDocument) => pages.some(({ pending, reader }) => pending && !reader);
+
+/** The model whose marks count while the chosen one cannot read. */
+export function otherReader({ documents }: PrivateReview) {
+  return documents.flatMap(({ pages }) => pages).find(({ pending, reader }) => pending && reader)?.reader ?? undefined;
+}

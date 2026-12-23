@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PrivateDocument, PrivateReview, PrivateSentence } from "./api";
-import { countHidden, decided, decision, hiddenMarks, hiddenWith, isUnread, joined, parts, toggled, withCopies } from "./privateMarks";
+import { countHidden, decided, decision, hiddenMarks, hiddenWith, isUnread, joined, otherReader, parts, toggled, withCopies } from "./privateMarks";
 
 const sentence = (text: string, gemini: PrivateSentence["gemini"] = [], yours: PrivateSentence["yours"] = null): PrivateSentence => ({ text, gemini, yours });
 const shown = (value: PrivateSentence) => parts(value).map(({ start, end, hidden }) => `${hidden ? "-" : "+"}${value.text.slice(start, end)}`);
@@ -48,9 +48,9 @@ describe("what is not told", () => {
   });
 
   it("applies a decision to the same sentence of the same page", () => {
-    const page = (place: number | null, ...sentences: PrivateSentence[]) => ({ place, speaker: null, read: true, sentences });
+    const page = (place: number | null, ...sentences: PrivateSentence[]) => ({ place, speaker: null, reader: "chosen", pending: false, sentences });
     const document = (id: string, ...pages: PrivateDocument["pages"]): PrivateDocument => ({ id, name: id, kind: "pdf", ahead: true, pages, lost: [] });
-    const review: PrivateReview = { reading: false, tooLong: [], documents: [
+    const review: PrivateReview = { reading: false, model: "chosen", tooLong: [], documents: [
       document("notes", page(1, sentence("Smile.", [[0, 6]]), sentence("Wave."), sentence("Smile.", [[0, 6]])), page(2, sentence("Smile.", [[0, 6]]))),
       document("copy", page(1, sentence("Smile.", [[0, 6]]))),
     ] };
@@ -72,10 +72,14 @@ describe("what is not told", () => {
     expect(withCopies(notes, [{ document: "plan", place: null, sentence: "Be on time.", hidden: [] }])).toHaveLength(2);
   });
 
-  it("only waits for what Gemini reads before the answers", () => {
-    const document: PrivateDocument = { id: "a", name: "a", kind: "obsidian", ahead: true, lost: [], pages: [{ place: null, speaker: null, read: false, sentences: [] }] };
-    expect(isUnread(document)).toBe(true);
-    expect(isUnread({ ...document, ahead: false })).toBe(false);
-    expect(isUnread({ ...document, pages: [{ ...document.pages[0], read: true }] })).toBe(false);
+  it("tells what nobody read from what another model read", () => {
+    const document = (reader: string | null, pending: boolean): PrivateDocument =>
+      ({ id: "a", name: "a", kind: "obsidian", ahead: true, lost: [], pages: [{ place: null, speaker: null, reader, pending, sentences: [] }] });
+    const review = (...documents: PrivateDocument[]): PrivateReview => ({ reading: false, model: "chosen", tooLong: [], documents });
+    // Of a document that is not read beforehand, nothing is pending until an answer uses it.
+    const [read, other, unread, excerpt] = [document("chosen", false), document("other", true), document(null, true), document(null, false)];
+    expect([read, other, unread, excerpt].map(isUnread)).toEqual([false, false, true, false]);
+    expect(otherReader(review(read, unread, excerpt))).toBeUndefined();
+    expect(otherReader(review(unread, read, other))).toBe("other");
   });
 });

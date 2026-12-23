@@ -38,6 +38,8 @@ export interface MeetingOptions {
   responseModel?: string;
   /** Gemini reads the authorized notes and the previous session in full before an interview. */
   readAhead?: boolean;
+  /** The model that reads the material of an interview to set aside what is private. */
+  notesModel?: string;
 }
 export interface Caption { id: string; startMs: number; endMs: number; channel: Channel; speaker?: string; language?: string; text: string }
 export interface Review {
@@ -114,14 +116,14 @@ export interface ConsultedFile { sourceId: string; path: string; kind: LocalSour
 export type PrivateMark = [start: number, end: number];
 /** What Gemini marked and, once the person decided something about the sentence, what is hidden instead. */
 export interface PrivateSentence { text: string; gemini: PrivateMark[]; yours: PrivateMark[] | null }
-/** The place is the number of a page or when a turn starts. */
-export interface PrivatePage { place: number | null; speaker: string | null; read: boolean; sentences: PrivateSentence[] }
+/** The place is the number of a page or when a turn starts. The marks are of `reader`, and `pending` is whether the chosen model still has to read it. */
+export interface PrivatePage { place: number | null; speaker: string | null; reader: string | null; pending: boolean; sentences: PrivateSentence[] }
 /** The preparation text of the interview has no kind. Without `ahead`, Gemini only gets excerpts. In `lost`, what was hidden and is not there with the same words. */
 export interface PrivateDocument {
   id: string; name: string; kind: "pdf" | "obsidian" | "transcript" | null; ahead: boolean; pages: PrivatePage[];
   lost: { place: number | null; sentence: string }[];
 }
-export interface PrivateReview { reading: boolean; documents: PrivateDocument[]; tooLong: string[] }
+export interface PrivateReview { reading: boolean; model: string; documents: PrivateDocument[]; tooLong: string[] }
 /** Without `hidden` the sentence goes back to what Gemini marks. */
 export interface PrivateDecision { document: string; place: number | null; sentence: string; hidden: PrivateMark[] | null }
 export interface FileFocus { sourceId: string; path: string; action: "prefer" | "exclude" }

@@ -20,7 +20,8 @@ pub(super) fn remove_migrations_after_series(connection: &Connection) {
          ALTER TABLE meetings DROP COLUMN capture_model;
          ALTER TABLE meetings DROP COLUMN response_provider;
          ALTER TABLE meetings DROP COLUMN response_model;
-         ALTER TABLE meetings DROP COLUMN read_ahead;",
+         ALTER TABLE meetings DROP COLUMN read_ahead;
+         ALTER TABLE meetings DROP COLUMN notes_model;",
     ).unwrap();
 }
 
@@ -169,6 +170,7 @@ fn summary_revisions_survive_migration_and_manual_edits_keep_the_previous_draft(
     connection.execute_batch(
         "ALTER TABLE meeting_summary_drafts DROP COLUMN previous_markdown;
          ALTER TABLE meetings DROP COLUMN read_ahead;
+         ALTER TABLE meetings DROP COLUMN notes_model;
          PRAGMA user_version=11;",
     ).unwrap();
     connection.execute(
@@ -998,11 +1000,16 @@ fn preparation_choices_survive_reopening_and_a_migrated_history() {
     let mut connection = database();
     let prepared = meeting(&connection, Profile::Meeting);
     assert_eq!(prepared.options, MeetingOptions::default());
-    let chosen = MeetingOptions { auto_answer: true, retain_audio: true, read_ahead: true, ..Default::default() };
+    let chosen = MeetingOptions { auto_answer: true, retain_audio: true, read_ahead: true, notes_model: Some(NOTES_MODELS[1].into()), ..Default::default() };
     set_meeting_options(&connection, &prepared.id, chosen.clone()).unwrap();
     assert_eq!(load_meeting(&mut connection, &prepared.id).unwrap().meeting.options, chosen);
     assert_eq!(options_before_upgrade(&connection)[&prepared.id], chosen);
-    assert!(set_meeting_options(&connection, "missing", chosen).is_err());
+    assert!(set_meeting_options(&connection, "missing", chosen.clone()).is_err());
+    // A history from before this choice opens without one.
+    connection.execute_batch("ALTER TABLE meetings DROP COLUMN notes_model; PRAGMA user_version=15;").unwrap();
+    init(&mut connection).unwrap();
+    assert_eq!(meeting_by_id(&connection, &prepared.id).unwrap().options, MeetingOptions { notes_model: None, ..chosen.clone() });
+    assert!(set_meeting_options(&connection, &prepared.id, MeetingOptions { notes_model: Some("gemini-other".into()), ..chosen }).is_err());
 
     remove_migrations_after_series(&connection);
     connection
@@ -1130,6 +1137,7 @@ fn options_before_upgrade(db: &Connection) -> std::collections::HashMap<String, 
             provider: provider.as_deref().map(|value| Provider::from_db(value).expect("unknown stored provider")),
             response_model: read(row, "response_model")?,
             read_ahead: read(row, "read_ahead")?,
+            notes_model: read(row, "notes_model")?,
         }))
     }).unwrap();
     rows.collect::<rusqlite::Result<_>>().unwrap()

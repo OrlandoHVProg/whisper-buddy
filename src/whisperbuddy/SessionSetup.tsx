@@ -4,7 +4,7 @@ import { commands, type CalendarEvent, type CaptureOptions, type Download, type 
 import { useI18n, type Translate } from "./i18n";
 import { countLocalSources, localSourceAvailability, SetupLocalSources, useProfileLocalSources } from "./LocalSources";
 import { SetupDocuments, useProfileDocuments } from "./SetupDocuments";
-import { canReadAhead, draftDocuments, effectiveTranscriptionLanguage, selectDraftProfile, selectDraftProvider, validResponseModel, validateCaptureSource, type SessionDraft } from "./setupPolicy";
+import { canReadAhead, draftDocuments, effectiveTranscriptionLanguage, notesModels, selectDraftProfile, selectDraftProvider, validResponseModel, validateCaptureSource, type SessionDraft } from "./setupPolicy";
 import "./sessionSetup.css";
 
 export { effectiveTranscriptionLanguage, validateCaptureSource, type SessionDraft } from "./setupPolicy";
@@ -191,6 +191,21 @@ export function ResponseModelSetting({ provider, value, label, onChange }: {
       </div>
     </details>
   </div>;
+}
+
+export function notesModelDetail(t: Translate) {
+  return t("Aparta de las respuestas lo que es solo para ti. Hydrogen deja pasar menos frases privadas, pero tarda más y tiene menos lecturas gratuitas al día. Si no está disponible, lee Flash-Lite.",
+    "Sets aside what is only for you before answering. Hydrogen misses fewer private sentences, but takes longer and has fewer free readings a day. If it is unavailable, Flash-Lite reads.");
+}
+
+export function NotesModelSelect({ value, onChange, ...select }: {
+  value?: string; onChange: (model: string) => void; id?: string; disabled?: boolean; "aria-describedby"?: string;
+}) {
+  const { t } = useI18n();
+  const [first] = Object.keys(notesModels);
+  return <select {...select} value={value ?? first} onChange={(event) => onChange(event.target.value)}>
+    {Object.entries(notesModels).map(([id, name]) => <option key={id} value={id}>{id === first ? t(`${name} · recomendado`, `${name} · recommended`) : name}</option>)}
+  </select>;
 }
 
 function SettingsRow({ id, title, detail, children }: { id: string; title: ReactNode; detail?: string; children: ReactNode }) {
@@ -496,6 +511,9 @@ export function SessionSetup({
             detail={t("Gemini recibe enteras la sesión anterior y las notas autorizadas (carpetas de hasta 40), aparta lo privado y responde con todo. Si no, solo recibe extractos.",
               "Gemini gets the previous session and the authorized notes (folders of up to 40) in full, sets aside what is private and answers with all of it. Otherwise it only gets excerpts.")}
             checked={Boolean(draft.readAhead)} onChange={(readAhead) => update({ readAhead })} />}
+          {canReadAhead(draft.profile, draft.provider) && <SettingsRow id="session-notes-model" title={t("Modelo que lee las notas", "Model that reads the notes")} detail={notesModelDetail(t)}>
+            <NotesModelSelect id="session-notes-model" aria-describedby="session-notes-model-detail" value={draft.notesModel} onChange={(notesModel) => update({ notesModel })} />
+          </SettingsRow>}
           <SwitchSetting id="session-auto-answer" label="Auto-Answer"
             detail={draft.auto && autoPause ? autoPause : t("Responde automáticamente a preguntas de la llamada.", "Automatically answer questions from the call.")}
             checked={draft.auto} onChange={(auto) => update({ auto })} />

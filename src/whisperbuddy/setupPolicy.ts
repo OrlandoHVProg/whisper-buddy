@@ -16,6 +16,7 @@ export interface SessionDraft {
   retainAudio: boolean;
   audioConsent: boolean;
   readAhead?: boolean;
+  notesModel?: string;
   pdfPaths: string[];
   geminiPdfPaths?: string[];
   geminiDocumentIds?: string[];
@@ -57,6 +58,12 @@ export function selectDraftProfile(draft: SessionDraft, profile: Profile): Sessi
 export function canReadAhead(profile: Profile, provider: Provider) {
   return profile === "interview" && provider === "gemini_flash";
 }
+
+/** Match MODELS in private_notes.rs. The first one is for who did not choose. */
+export const notesModels: Record<string, string> = {
+  "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+  "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+};
 
 export function effectiveTranscriptionLanguage(model: string, language: TranscriptionLanguage) {
   return model === "parakeet-ultra" ? "auto" : language;

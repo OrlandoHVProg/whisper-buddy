@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use super::local_context::{self, ContextHit, Kind, SearchScope};
-use super::providers::{response_model, Provider, Requests};
+use super::providers::{response_model, Provider, Requests, NOTES_MODELS};
 
 pub(crate) mod agenda;
 pub(crate) mod library;
@@ -129,7 +129,7 @@ CREATE TRIGGER pages_delete AFTER DELETE ON pages BEGIN
 END;
 ";
 
-const SCHEMA_VERSION: i64 = 15;
+const SCHEMA_VERSION: i64 = 16;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -261,6 +261,10 @@ pub struct MeetingOptions {
     /// full. Without it, only the excerpts of an answer go out.
     #[serde(default)]
     pub read_ahead: bool,
+    /// Which model reads the material of an interview to set aside what is private. Without one,
+    /// the first of `NOTES_MODELS`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes_model: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -317,6 +321,7 @@ impl Meeting {
                 provider: row.get::<_, Option<String>>(17)?.as_deref().and_then(Provider::from_db),
                 response_model: row.get(18)?,
                 read_ahead: row.get(22)?,
+                notes_model: row.get(23)?,
             },
             series_id: row.get(15)?,
             series_title: row.get(19)?,
@@ -607,7 +612,7 @@ const MEETING_COLUMNS: &str =
     "id, title, profile, created_at, calendar_event, brief, ended_at, capture_started_ms, language,
      previous_meeting_id, use_previous_context, allow_previous_context_in_gemini,
      auto_answer, retain_audio, audio_consent, series_id, capture_model, response_provider, response_model,
-     series_title, calendar_series, calendar_occurrence, read_ahead";
+     series_title, calendar_series, calendar_occurrence, read_ahead, notes_model";
 const SEGMENT_COLUMNS: &str = "s.id, s.start_ms, s.end_ms, s.channel, s.speaker, s.language, s.text,
     s.original_text, s.original_speaker, s.status, s.summary, s.owner, s.due, s.supersedes_id, s.reviewed,
     s.legacy_review, s.include_in_tickets, s.review_topic, s.review_edited";
@@ -713,6 +718,9 @@ fn init(connection: &mut Connection) -> Result<()> {
     }
     if version < 15 {
         private_choices::migrate(&tx)?;
+    }
+    if version < 16 {
+        tx.execute_batch("ALTER TABLE meetings ADD COLUMN notes_model TEXT;").map_err(db_error)?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
         .map_err(db_error)?;
@@ -2883,6 +2891,9 @@ fn set_meeting_options(
     if options.capture_model.as_deref().is_some_and(|model| !matches!(model, "parakeet-ultra" | "whisper-turbo")) {
         return Err(tr("Elige un modelo de transcripción disponible", "Choose an available transcription model").into());
     }
+    if options.notes_model.as_deref().is_some_and(|model| !NOTES_MODELS.contains(&model)) {
+        return Err(tr("Elige un modelo disponible para leer las notas", "Choose an available model to read the notes").into());
+    }
     if let Some(provider) = options.provider {
         options.response_model = Some(response_model(provider, options.response_model.as_deref())?);
     } else {
@@ -2892,7 +2903,7 @@ fn set_meeting_options(
     let changed = connection
         .execute(
             "UPDATE meetings SET auto_answer=?2, retain_audio=?3, audio_consent=?4,
-             capture_model=?5, response_provider=?6, response_model=?7, read_ahead=?8 WHERE id=?1",
+             capture_model=?5, response_provider=?6, response_model=?7, read_ahead=?8, notes_model=?9 WHERE id=?1",
             params![
                 meeting_id,
                 options.auto_answer,
@@ -2901,7 +2912,8 @@ fn set_meeting_options(
                 options.capture_model,
                 options.provider.map(Provider::as_str),
                 options.response_model,
-                options.read_ahead
+                options.read_ahead,
+                options.notes_model
             ],
         )
         .map_err(db_error)?;

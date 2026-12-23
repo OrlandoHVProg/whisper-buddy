@@ -20,7 +20,7 @@ fn checked_code(model: &str, p: &ProviderPrompt, ask: &Ask) -> bool {
     code_answer::Contract::select(model, p, ask) != code_answer::Contract::Plain
 }
 
-fn prompt_test_meeting() -> memory::Meeting {
+pub(super) fn prompt_test_meeting() -> memory::Meeting {
     memory::Meeting {
         id: "meeting".into(),
         title: "Product".into(),
@@ -137,7 +137,6 @@ async fn consent_changes_cancel_manual_and_automatic_requests_for_the_affected_m
     assert!(*receivers[0].borrow());
     assert!(!*receivers[2].borrow());
 
-    // Without permission to read ahead, that reading stops, and so does an answer that can carry it.
     let ahead = MeetingOptions { provider: Some(Provider::GeminiFlash), read_ahead: true, ..Default::default() };
     let excerpts = MeetingOptions { read_ahead: false, ..ahead.clone() };
     let mut receivers = Vec::new();
@@ -148,7 +147,18 @@ async fn consent_changes_cancel_manual_and_automatic_requests_for_the_affected_m
             meeting_id: "reading".into(), previous_meeting_id: None, automatic: false, has_audio: false, cancel,
         });
     }
-    state.update_meeting_options("reading", &capture, || Ok((ahead, excerpts))).await.unwrap();
+    // Each change is only for what it concerns. An answer stops, and a reading looks again at what is left.
+    let changes = [
+        (MeetingOptions { response_model: Some("other".into()), ..ahead.clone() }, [None, Some(true)]),
+        (MeetingOptions { notes_model: Some(NOTES_MODELS[1].into()), ..ahead.clone() }, [Some(false), None]),
+        (excerpts, [Some(false), Some(true)]),
+    ];
+    for (changed, told) in changes {
+        state.update_meeting_options("reading", &capture, || Ok((ahead.clone(), changed))).await.unwrap();
+        assert_eq!([0, 1].map(|i| receivers[i].has_changed().unwrap().then(|| *receivers[i].borrow_and_update())), told);
+    }
+    // Nothing is left to read of a deleted one.
+    state.forget_meeting("reading").await;
     assert!(receivers.iter().all(|receiver| *receiver.borrow()));
 }
 
@@ -3076,19 +3086,19 @@ fn interview_notes_guide_the_answer_without_reaching_the_interviewer() {
     let decided = |sentence: &str, hidden| memory::private_choices::Choice { document: "internal-page".into(), page: Some(1), sentence: sentence.into(), hidden };
     let choices = vec![decided("I am free now.", vec![]), decided("Ask for a March start.", vec![6..17])];
     for (provider, notes) in [(Provider::GeminiFlash, &notes), (Provider::GeminiLive, &private_notes::PrivateNotes::default())] {
-        assert_eq!(notes.for_answer(provider, &record, || Ok(Vec::new())).unwrap().is_some(), provider == Provider::GeminiFlash);
+        assert_eq!(notes.for_answer(provider, &record, || Ok((Vec::new(), NOTES_MODELS[0]))).unwrap().is_some(), provider == Provider::GeminiFlash);
         let ask = policy_test_ask(provider, false);
-        let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, notes.for_answer(provider, &record, || Ok(choices.clone())).unwrap()).unwrap();
+        let p = interview_pdf_prompt(&ask, "When could you start?", &record, &sources, notes.for_answer(provider, &record, || Ok((choices.clone(), NOTES_MODELS[0]))).unwrap()).unwrap();
         assert_eq!(p.evidence["sources"][1]["text"], "Ask for . I am free now. Bring the licence.");
         assert_eq!(p.evidence["kept_back"][0], json!({"cite": 2, "text": "a March start"}));
         assert_eq!(p.notes_sorted(), provider == Provider::GeminiFlash);
-        notes.for_answer(provider, &record, || Ok(Vec::new())).unwrap();
+        notes.for_answer(provider, &record, || Ok((Vec::new(), NOTES_MODELS[0]))).unwrap();
     }
     let meeting = memory::Meeting { profile: memory::Profile::Meeting, ..record.clone() };
-    assert!(private_notes::PrivateNotes::default().for_answer(Provider::Ollama, &meeting, || Ok(choices.clone())).unwrap().is_none());
+    assert!(private_notes::PrivateNotes::default().for_answer(Provider::Ollama, &meeting, || Ok((choices.clone(), NOTES_MODELS[0]))).unwrap().is_none());
     let local = private_notes::PrivateNotes::default();
     let (mut left, mut brief) = (sources.to_vec(), None);
-    local.for_answer(Provider::Ollama, &record, || Ok(choices)).unwrap().unwrap().leave_out(&record.id, &mut left, &mut brief);
+    local.for_answer(Provider::Ollama, &record, || Ok((choices, NOTES_MODELS[0]))).unwrap().unwrap().leave_out(&record.id, &mut left, &mut brief);
     assert_eq!(left.iter().map(|source| source.id.as_str()).collect::<Vec<_>>(), ["turn"]);
 
     // Notes and an earlier session follow the same rules, with or without documents.
