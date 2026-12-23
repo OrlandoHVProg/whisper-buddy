@@ -1730,7 +1730,7 @@ impl SearchTerms {
             ("entrevist", &["interview"]), ("conversa", &["conversation"]),
             ("técnic", &["technical"]), ("términ", &["term"]), ("format", &["format"]),
             ("interval", &["interval", "delay", "duration"]), ("reintent", &["retry", "reopen"]), ("demor", &["delay"]),
-            ("temporizador", &["timer", "timeout"]), ("almacen", &["storage", "store"]),
+            ("temporizador", &["timer", "timeout"]),
         ];
         const EQUIVALENTS: &[&[&str]] = &[
             &["atajo", "shortcut", "hotkey", "keybind"],

@@ -4,8 +4,6 @@ use std::fs;
 use std::process::Command;
 use std::time::Instant;
 
-#[path = "graphify_benchmark.rs"]
-mod graphify_benchmark;
 #[path = "technical_coverage.rs"]
 mod technical_coverage;
 
@@ -2012,13 +2010,6 @@ async fn local_context_pilot() {
         );
     }
     let index_ms = start.elapsed().as_secs_f64() * 1000.0;
-    if let Some(output) = std::env::var_os("WB_LOCAL_CONTEXT_PILOT_DB") {
-        index
-            .open()
-            .unwrap()
-            .execute("VACUUM INTO ?1", [PathBuf::from(output).to_str().unwrap()])
-            .unwrap();
-    }
     let mut rows = Vec::new();
     let mut times = Vec::new();
     let mut misses = Vec::new();
@@ -2395,27 +2386,6 @@ fn metadata_migration_timing() {
         }
         let tx = db.transaction().unwrap();
         assert!(metadata_upgrade(&tx, "root", &paths[0], &file, &chunks[..127], None).unwrap().is_none());
-    }
-}
-
-#[test]
-#[ignore = "refreshes an isolated copy of a Git and Markdown index"]
-fn refresh_metadata_on_an_index_copy() {
-    let folder = PathBuf::from(std::env::var_os("WB_LOCAL_METADATA_COPY").unwrap());
-    assert!(folder.join("isolated-test-copy").is_file());
-    let index = Index::at(&folder);
-    let db = index.open().unwrap();
-    let roots = db.prepare("SELECT DISTINCT root_id FROM local_sources WHERE kind='git'").unwrap()
-        .query_map([], |r| r.get::<_, String>(0)).unwrap()
-        .collect::<rusqlite::Result<Vec<_>>>().unwrap();
-    assert!(!roots.is_empty());
-    for _ in 0..2 {
-        let start = Instant::now();
-        for root in &roots {
-            index.refresh_root(root).unwrap();
-        }
-        println!("Refresh of {} repositories in {:?}", roots.len(), start.elapsed());
-        db.execute("INSERT INTO local_fts(local_fts,rank) VALUES('integrity-check',1)", []).unwrap();
     }
 }
 

@@ -160,7 +160,7 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .workspace { --bar-height: 68px; --bar-inline: 28px; }
 .topbar-context { display: flex; flex: none; align-items: center; gap: 8px; }
 .brand { display: flex; flex: none; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
-.brand-icon, .live-brand, .empty-glyph { display: block; flex: none; object-fit: contain; }
+.brand-icon, .live-brand { display: block; flex: none; object-fit: contain; }
 .brand-icon { width: 28px; height: 28px; }
 .brand-end { color: var(--accent); }
 .library-return { min-height: 32px; padding: 4px 8px; color: var(--muted); background: transparent; border-color: transparent; }
@@ -288,7 +288,6 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .library-delete:hover:not(:disabled) { color: var(--danger); background: var(--danger-bg); }
 .empty-home { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 320px; padding: 32px; text-align: center; }
 .empty-home h2 { font-size: 25px; font-weight: 600; }
-.empty-glyph { width: 61px; height: 61px; margin-bottom: 4px; }
 
 .capture-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 8px var(--bar-inline); background: var(--rail); border-bottom: 1px solid var(--line); font-size: 12px; }
 .live-track, .live-track-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

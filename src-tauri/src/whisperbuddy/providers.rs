@@ -19,7 +19,6 @@ use super::{
 use crate::credentials::{CredentialManager, CredentialRead};
 use crate::credentials::local_gemini::{LocalGemini, LocalGeminiStatus};
 
-mod technical;
 mod flash_code;
 mod code_answer;
 mod file_focus;
@@ -473,7 +472,6 @@ struct PreviousReply {
     dependencies: Vec<(String, String)>,
     previous_meeting_id: Option<String>,
     attachments: memory::attachments::Attachments,
-    sql_turn_id: Option<String>,
     /// The private passages that were known when it was asked.
     private_found: usize,
 }
@@ -1078,16 +1076,7 @@ fn prioritize_factual_passages(
 // already authorized pages from that question. In particular, never import
 // later transcript matches from the unanchored search into the selected turn.
 fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source], same_topic: bool) {
-    // A three-way comparison can carry two excerpts per source.
-    // Only the direct search can supply these complementary pages.
-    let mut counts = std::collections::HashMap::new();
-    let mut distinct = std::collections::HashSet::new();
-    for page in direct.iter().filter(|s| s.kind == SourceKind::Pdf) {
-        if let Some(id) = &page.document_id {
-            if distinct.insert(&page.id) { *counts.entry(id).or_insert(0) += 1; }
-        }
-    }
-    let direct_limit = if counts.len() == 3 && counts.values().all(|&n| n == 2) { 6 } else { 5 };
+    const DIRECT_LIMIT: usize = 5;
     const TOPIC_FILL_LIMIT: usize = 3;
     if !focused.first().is_some_and(|s| s.kind == SourceKind::Transcript) {
         return;
@@ -1098,7 +1087,7 @@ fn prioritize_interview_pages(focused: &mut Vec<Source>, direct: &[Source], same
             continue;
         }
         pages.push(page.clone());
-        if pages.len() == direct_limit {
+        if pages.len() == DIRECT_LIMIT {
             break;
         }
     }
@@ -1630,11 +1619,6 @@ fn response_prompt_for(
     let rationale = !factual
         && ["why ", "what is the point of ", "para qué ", "para que ", "por qué ", "por que "]
             .iter().any(|prefix| subject.starts_with(prefix));
-    let delivery_guidance = if rationale && (subject.contains("pipeline") || subject.contains("ci/cd")) {
-        "When the question is about software delivery, give the level of detail shown here: 'For a shared release, I would run one workflow with parallel checks for affected components and a promotion gate. I would keep separate pipelines if components need independent releases or approvals. To test it, force one required check to fail and verify that the affected artifact cannot be promoted.' Adapt the example. Those are design options and not claims about the project. For a non-delivery pipeline, apply the same reasoning to its own isolation boundary.\n"
-    } else {
-        ""
-    };
     let language = flash_code::language_rule(language_sample);
     let comparison;
     let answer_mode = if target == PromptTarget::Compare {
@@ -1658,7 +1642,7 @@ fn response_prompt_for(
         comparison.as_str()
     } else if factual {
         "This is a factual lookup about existing evidence. Put the requested fact in the first sentence with its numbered citation in square brackets. Give the value supported by the requested source. If it cannot be verified, state what is missing in one sentence."
-    } else if rationale && (!has_code || !delivery_guidance.is_empty()) {
+    } else if rationale && !has_code {
         concat!(
             "If the numbered evidence confirms why the team uses this approach, lead with that reason and its citation. Otherwise answer the purpose question with a conditional technical proposal beginning with exactly PROPUESTA:. ",
             "Start with what concrete benefit would make the approach worthwhile and when that benefit applies. Then state what you would do otherwise. ",
@@ -1681,7 +1665,7 @@ fn response_prompt_for(
     };
     ProviderPrompt {
         instructions: format!(
-            "{delivery_guidance}You are a private copilot for a live conversation, focused on {profile}. \
+            "You are a private copilot for a live conversation, focused on {profile}. \
              Give a direct answer the user can say aloud. \
              Never offer to execute, implement, inspect, or continue work for the user, and never ask the user to confirm an action. \
              End with the substantive answer. Do not append a follow-up question or invitation to continue. \
@@ -3095,8 +3079,6 @@ pub async fn wb_ask(
         let selected_turn = meeting_sources.first().filter(|_| focused);
         let selected_text = selected_turn.map_or(question, |turn| turn.text.as_str());
         let precise_text = ask.retrieval_target(question, selected_text);
-        let technical_question = (!ask.automatic && ask.turn_action.is_none() && ask.provider == Provider::Ollama)
-            .then(|| precise_text.to_owned());
         let (search_text, focus_topic) = [precise_text, selected_text]
             .into_iter()
             .find_map(|text| memory::FocusTopic::from_turn(text).map(|topic| (text, Some(topic))))
@@ -3230,15 +3212,6 @@ pub async fn wb_ask(
             file_focus::select(question, &ask.file_focus, &mut sources);
             if !ask.file_focus.is_empty() && sources.is_empty() {
                 return Err(tr("No quedan fuentes para esta consulta. Revisa la selección.", "No sources remain for this question. Review the selection.").into());
-            }
-        }
-        if let Some((question, turn_id)) = technical_question.as_deref().zip(
-            previous.as_ref().and_then(|reply| reply.sql_turn_id.as_deref()),
-        ) {
-            if technical::asks_about_concurrent_insert(question, focused)
-                && !sources.iter().any(|source| source.kind == SourceKind::Transcript && source.id == turn_id && source.meeting_id.is_none())
-            {
-                sources.extend(memory::current_turn_source(&app, &ask.meeting_id, turn_id)?);
             }
         }
         // Refinements may quote the previous proposal even if this turn's
@@ -3395,28 +3368,12 @@ pub async fn wb_ask(
             || SourceCounts::count(&sources),
             |lookup| lookup.context_by_kind(&sources),
         );
-        let local_technical = technical_question.as_deref()
-            .filter(|question| prompt.lookup.is_none()
-                && !asks_for_existing_evidence(question, &sources, focused && !ask.focused_question))
-            .and_then(|question| technical::postgres_duplicate_reply(question, &sources, ask.response_length, focused));
         let live_samples = match (live_fact, sources.first()) {
             (Some(_), Some(turn)) => focused_audio(&audio, captured_at, record.capture_started_ms, turn),
             _ => audio.as_slice(),
         };
-        let generated = match (local_technical, ask.provider) {
-            (Some(text), _) => {
-                check_response_policy(&app, &ask, &model)?;
-                if !sources_authorized() {
-                    return Err(tr("Cambió el acceso a las fuentes. Vuelve a pedir la respuesta.", "Source access changed. Ask again.").into());
-                }
-                let mut generated = Generation {
-                    local_method: Some(("sql_conflict", "Guía SQL local")),
-                    ..Default::default()
-                };
-                push(&mut generated, &text, |_| {}, start);
-                Ok(generated)
-            }
-            (None, Provider::Demo) => {
+        let generated = match ask.provider {
+            Provider::Demo => {
                 let mut generated = Generation::default();
                 let text = if ask.focus_segment_id.is_some() && !ask.automatic && !ask.focused_question {
                     let selected = &sources[0];
@@ -3439,9 +3396,9 @@ pub async fn wb_ask(
                 );
                 Ok(generated)
             }
-            (None, Provider::GeminiLive) => stream_live(&app, &state, &ask, &model, &prompt, live_samples, start,
+            Provider::GeminiLive => stream_live(&app, &state, &ask, &model, &prompt, live_samples, start,
                 key.as_ref().ok_or(tr("Guarda la clave de Gemini en Ajustes", "Save the Gemini key in Settings"))?.as_str(), sources_authorized).await,
-            (None, Provider::GeminiFlash | Provider::Ollama) => match stream_text(
+            Provider::GeminiFlash | Provider::Ollama => match stream_text(
                 &app, &state, &ask, &model, &prompt, start, key.as_ref().map(|key| key.as_str()),
                 interview_mode, &mut text_timing,
                 || !*delivery_cancelled.borrow() && check_response_policy(&app, &ask, &model).is_ok() && sources_authorized()
@@ -3621,11 +3578,6 @@ pub async fn wb_ask(
             dependencies,
             previous_meeting_id,
             attachments,
-            sql_turn_id: generated.local_method.and_then(|_| {
-                cited.iter()
-                    .find(|source| source.kind == SourceKind::Transcript && source.meeting_id.is_none())
-                    .map(|source| source.id.clone())
-            }),
             private_found,
         });
     }

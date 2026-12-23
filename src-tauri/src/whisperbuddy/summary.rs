@@ -1222,7 +1222,6 @@ pub async fn wb_generate_summary(
 mod tests {
     use super::*;
     use crate::whisperbuddy::memory::{Gap, Meeting, Profile, SegmentInput};
-    use std::time::Instant;
 
     fn segment(id: usize, time_ms: i64, text: String, status: Status, reviewed: bool) -> Segment {
         Segment {
@@ -2029,61 +2028,5 @@ mod tests {
         )
         .await;
         assert_eq!(result.err().as_deref(), Some("Resumen cancelado."));
-    }
-
-    /// Replays one meeting on a scratch copy using the production summary path and
-    /// writes artifacts only into the private directory passed by the operator.
-    #[tokio::test]
-    #[ignore = "requires an isolated SQLite backup, an output directory and local Ollama"]
-    async fn replay_private_summary_with_local_ollama() {
-        use std::fs;
-        use std::path::PathBuf;
-        let input = PathBuf::from(std::env::var_os("WB_MEETINGS_COPY").expect("WB_MEETINGS_COPY"));
-        let output = PathBuf::from(
-            std::env::var_os("WB_SUMMARY_REPLAY_DIR").expect("WB_SUMMARY_REPLAY_DIR"),
-        );
-        let meeting_id = std::env::var("WB_SUMMARY_REPLAY_ID").expect("WB_SUMMARY_REPLAY_ID");
-        let model = std::env::var("WB_SUMMARY_OLLAMA_MODEL").unwrap_or_else(|_| "gemma3:4b".into());
-        let model = providers::response_model(Provider::Ollama, Some(&model)).unwrap();
-        let scratch = output.join(format!("scratch-{}.sqlite3", std::process::id()));
-        fs::copy(input, &scratch).unwrap();
-        let records = memory::records_at(&scratch);
-        fs::remove_file(&scratch).unwrap();
-        let record = records
-            .unwrap()
-            .into_iter()
-            .find(|record| record.meeting.id == meeting_id)
-            .expect("replay meeting");
-        let local = draft(&record, local_points(&record.segments, None), 0, 0, None);
-        fs::write(output.join("extractive.md"), local.markdown).unwrap();
-
-        let client = providers::http().unwrap();
-        let start = Instant::now();
-        let result = summarize_with(
-            &record,
-            |instructions, evidence| {
-                let (client, model) = (&client, &model);
-                async move {
-                    providers::summarize_text(
-                        client,
-                        Provider::Ollama,
-                        model,
-                        &instructions,
-                        evidence,
-                        None,
-                    )
-                    .await
-                }
-            },
-            &AtomicBool::new(false),
-        )
-        .await
-        .unwrap();
-        fs::write(output.join("synthesized.md"), result.markdown).unwrap();
-        println!(
-            "Summary replay · {} turns, {} blocks, {} extractive fallbacks, synthesis fallback {}, {} suggestions, {:.3}s, model {}",
-            record.segments.len(), result.blocks, result.fallback_blocks, result.synthesis_fallback,
-            result.suggested, start.elapsed().as_secs_f64(), model
-        );
     }
 }

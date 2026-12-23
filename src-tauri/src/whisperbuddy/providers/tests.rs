@@ -425,23 +425,6 @@ fn interview_question_keeps_the_anchor_and_fills_only_three_pages_from_the_same_
 }
 
 #[test]
-fn interview_balanced_comparison_keeps_both_pages_from_three_documents() {
-    let mut direct = Vec::new();
-    for name in ["cv.pdf", "offer.pdf", "preparation.pdf"] {
-        for page in 1..=2 {
-            let mut item = interview_page(&format!("{name}-{page}"), name, page, "Excerpt");
-            item.document_id = Some(name.into());
-            direct.push(item);
-        }
-    }
-    let mut focused = vec![transcript("selected", "Question", 1_000)];
-    prioritize_interview_pages(&mut focused, &direct, false);
-    assert_eq!(focused.len(), 7);
-    assert_eq!(focused[0].id, "selected");
-    assert_eq!(focused[6].id, "preparation.pdf-2");
-}
-
-#[test]
 fn interview_direct_search_keeps_complementary_pages_without_inheriting_more() {
     let direct = [
         interview_page("a", "one.pdf", 1, "First"),
@@ -1365,8 +1348,6 @@ fn focused_pipeline_question_excludes_number_matches_and_keeps_recent_discussion
         ["focus", "prelude-1", "prelude-2", "prelude-3", "prelude-4", "workflow"]);
     let mut prompt = response_prompt("Sugiere qué puedo decir.", &prompt_test_meeting(), &sources, true);
     prompt.apply_response_length(ResponseLength::Standard, false);
-    assert!(prompt.instructions.contains("what concrete benefit would make the approach worthwhile"));
-    assert!(prompt.instructions.contains("parallel checks for affected components"));
     assert!(prompt.instructions.contains("how the team could check the result"));
     assert!(!prompt.evidence.to_string().contains("wiki"));
 }
@@ -1580,7 +1561,6 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
         dependencies: vec![("private-note".into(), "citation".into())],
         previous_meeting_id: None,
         attachments: Default::default(),
-        sql_turn_id: None,
         private_found: 0,
     };
     assert!(!previous.can_refine(&ask));
@@ -1616,7 +1596,7 @@ async fn lifecycle_deletion_cancels_and_forgets_queries_and_replies_using_delete
         });
         state.proposals.lock().await.push_back(PreviousReply {
             id: id.into(), meeting_id: meeting.into(), cloud: false, question: "?".into(),
-            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), attachments: Default::default(), sql_turn_id: None, private_found: 0,
+            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), attachments: Default::default(), private_found: 0,
         });
     }
     state.forget_meeting("origin").await;

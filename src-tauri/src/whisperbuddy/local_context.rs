@@ -905,6 +905,7 @@ impl Index {
         Ok(sources)
     }
 
+    #[cfg(test)]
     pub fn add(&self, source: NewSource) -> Result<LocalSource> {
         self.link(source, None, &[])
     }

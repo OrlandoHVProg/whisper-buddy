@@ -2373,17 +2373,6 @@ pub fn context_for(app: &AppHandle, meeting_id: &str, query: &str, cloud: bool) 
         .map(|(sources, _)| sources)
 }
 
-pub(super) fn current_turn_source(app: &AppHandle, meeting_id: &str, segment_id: &str) -> Result<Option<Source>> {
-    connect(app)?.query_row(
-        &format!("SELECT {SEGMENT_COLUMNS} FROM segments s WHERE s.meeting_id=?1 AND s.id=?2"),
-        params![meeting_id, segment_id],
-        Segment::from_row,
-    )
-    .optional()
-    .map(|segment| segment.map(Segment::source))
-    .map_err(db_error)
-}
-
 pub(super) fn context_for_turn(app: &AppHandle, meeting_id: &str, segment_id: &str, include_following: bool, cloud: bool) -> Result<(Vec<Source>, String)> {
     let (sources, query) = retrieve_with_focus(&mut connect(app)?, meeting_id, "", true, Some(segment_id), include_following, cloud)?;
     Ok((sources, query.unwrap_or_default()))
@@ -2472,17 +2461,6 @@ fn previous_sources_for(
     let sources = lifecycle::previous_sources(&tx, &record, query, include_context, cloud)?;
     tx.commit().map_err(db_error)?;
     Ok(sources)
-}
-
-/// Every meeting of a history file, for measurements over a copy of real data.
-#[cfg(test)]
-pub(super) fn records_at(path: &Path) -> Result<Vec<MeetingRecord>> {
-    let mut connection = open(path)?;
-    let meetings = list_meetings(&connection)?;
-    meetings
-        .iter()
-        .map(|meeting| load_meeting(&mut connection, &meeting.id))
-        .collect()
 }
 
 pub fn meeting_for(app: &AppHandle, meeting_id: &str) -> Result<Meeting> {

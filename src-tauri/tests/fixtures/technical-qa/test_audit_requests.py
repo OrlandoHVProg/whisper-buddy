@@ -15,7 +15,7 @@ class RequestAudit(unittest.TestCase):
             {"file": {"path": "y.ts"}, "text": "a+b"},
         ]
         self.assertEqual(positions(anchors, rows), [None])
-        rows.append({"file": {"path": "x.ts"}, "passages": [{"text": "a+"}, {"text": "b"}]})
+        rows.append({"file": {"path": "x.ts"}, "text": "a+b"})
         self.assertEqual(positions(anchors, rows), [4])
 
     def test_equal_counts_can_hide_a_lost_anchor(self):

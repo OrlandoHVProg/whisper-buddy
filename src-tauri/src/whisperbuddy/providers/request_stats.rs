@@ -62,7 +62,6 @@ impl TextTiming {
         stats["structuredCode"] = json!(true);
         stats["sizeVersion"] = json!(1);
         stats["requestBytes"] = json!(sizes.request_bytes);
-        stats["schemaBytes"] = json!(0);
         stats["systemBytes"] = json!(sizes.system_bytes);
         stats["contextBytes"] = json!(sizes.context_bytes);
         stats["questionPartBytes"] = json!(sizes.question_part_bytes);
@@ -121,7 +120,6 @@ mod tests {
             json!({
                 "verification":"accepted","revision":14,"structuredCode":true,"sizeVersion":1,
                 "requestBytes":raw.len(),
-                "schemaBytes":0,
                 "systemBytes":"Una línea\ncon acentos y \"comillas\".".len(),
                 "contextBytes":body["contents"][0]["parts"][0]["text"].as_str().unwrap().len(),
                 "questionPartBytes":"\nQuestion:\n¿Qué incluye?".len(),
