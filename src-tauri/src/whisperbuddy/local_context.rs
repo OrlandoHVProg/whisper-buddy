@@ -8,7 +8,7 @@ mod graphify;
 mod graphify_evidence;
 mod completion;
 mod definitions;
-pub(super) use completion::{declarations, names_routine, MAX_HITS};
+pub(super) use completion::{declarations, names_routine, More, Ranked};
 pub(super) use definitions::cases_of;
 mod implementation;
 mod manual;
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS local_sources (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, path TEXT NOT NULL,
     scope_kind TEXT NOT NULL, scope_id TEXT NOT NULL, allow_cloud INTEGER NOT NULL,
     single_file INTEGER NOT NULL, updated_at TEXT, error TEXT, root_id TEXT,
-    UNIQUE(path, kind, scope_kind, scope_id)
+    whole_files INTEGER NOT NULL DEFAULT 0, UNIQUE(path, kind, scope_kind, scope_id)
 );
 CREATE INDEX IF NOT EXISTS local_sources_scope ON local_sources(scope_kind, scope_id);
 CREATE INDEX IF NOT EXISTS local_sources_root ON local_sources(root_id);
@@ -79,13 +79,15 @@ const DELETE_TRIGGER: &str = "CREATE TRIGGER IF NOT EXISTS local_fragment_delete
 END;";
 /// From this many passages on, rebuilding the text index beats deleting one by one.
 const BULK_SWEEP: i64 = 5_000;
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 const EXCLUSIONS: &str = "
     CREATE TABLE IF NOT EXISTS local_exclusions (
         meeting_id TEXT NOT NULL,
         source_id TEXT NOT NULL REFERENCES local_sources(id) ON DELETE CASCADE,
         PRIMARY KEY(meeting_id, source_id)
     );";
+/// Whoever allowed excerpts before version 4 has not allowed whole files.
+const WHOLE_FILES: &str = "ALTER TABLE local_sources ADD COLUMN whole_files INTEGER NOT NULL DEFAULT 0;";
 /// Distinct note folders and repositories that can be indexed.
 const MAX_SOURCES: i64 = 24;
 /// Meetings and profiles that can be authorised to read them.
@@ -109,16 +111,18 @@ const MAX_GRAPH_SOURCES_PER_QUERY: usize = 2;
 const MAX_GRAPH_FRAGMENTS: usize = 3;
 const SOURCE_COLUMNS: &str =
     "s.id,s.kind,s.label,s.path,s.scope_kind,s.scope_id,s.allow_cloud,s.updated_at,s.error,
-    (SELECT count(*) FROM local_files counted WHERE counted.source_id=s.root_id),s.single_file,s.root_id";
+    (SELECT count(*) FROM local_files counted WHERE counted.source_id=s.root_id),s.single_file,s.root_id,s.whole_files";
 const CANDIDATE_COLUMNS: &str = "s.id,s.kind,s.label,s.path,s.scope_kind,s.scope_id,s.allow_cloud,
-    s.updated_at,s.error,0,s.single_file,s.root_id,f.path,f.revision,f.commit_id,g.id,g.title,g.heading,g.block,g.start_line,g.end_line,g.text,g.metadata";
-// One authorisation per indexed file for the scope in ?1 to ?3, preferring one that
-// allows cloud use. ?4 limits the choice to those when the request goes to the cloud.
+    s.updated_at,s.error,0,s.single_file,s.root_id,s.whole_files,f.path,f.revision,f.commit_id,g.id,g.title,g.heading,g.block,g.start_line,g.end_line,g.text,g.metadata";
+// One authorisation per indexed file for the scope in ?1 to ?3, preferring the one that
+// allows most to the cloud. ?4 limits the choice to those when the request goes to the cloud.
 const GRANT: &str = "(SELECT pick.id FROM local_sources pick WHERE pick.root_id=f.source_id
     AND ((pick.scope_kind='meeting' AND pick.scope_id=?1) OR (pick.scope_kind='profile' AND pick.scope_id=?2)
         OR (pick.scope_kind='project' AND pick.scope_id=?3))
     AND NOT EXISTS(SELECT 1 FROM local_exclusions e WHERE e.meeting_id=?1 AND e.source_id=pick.id)
-    AND (?4=0 OR pick.allow_cloud=1) ORDER BY pick.allow_cloud DESC,pick.id LIMIT 1)";
+    AND (?4=0 OR pick.allow_cloud=1) ORDER BY pick.allow_cloud DESC,pick.whole_files DESC,pick.id LIMIT 1)";
+// The same choice for each root, in a query that groups `local_sources` by it.
+const ROOT_GRANT: &str = "COALESCE(MIN(id) FILTER (WHERE whole_files=1),MIN(id) FILTER (WHERE allow_cloud=1),MIN(id))";
 const SCOPE_FILTER: &str = "((s.scope_kind='meeting' AND s.scope_id=?1)
     OR (s.scope_kind='profile' AND s.scope_id=?2) OR (s.scope_kind='project' AND s.scope_id=?3))
     AND NOT EXISTS(SELECT 1 FROM local_exclusions e WHERE e.meeting_id=?1 AND e.source_id=s.id)";
@@ -199,6 +203,8 @@ pub struct LocalSource {
     pub path: PathBuf,
     pub scope: Scope,
     pub allow_gemini: bool,
+    /// The cloud can get entire files of this source, not only excerpts.
+    pub whole_files: bool,
     pub files: i64,
     pub updated_at: Option<String>,
     pub error: Option<String>,
@@ -215,6 +221,7 @@ pub struct NewSource {
     pub path: PathBuf,
     pub scope: Scope,
     pub allow_cloud: bool,
+    pub whole_files: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -262,6 +269,12 @@ const DOCUMENTED_ROUTINE_CITATION: &str = ":routine2";
 const COMPLETE_BODY_CITATION: &str = ":body1";
 const FILE_CITATION: &str = ":file1";
 const DECLARATION_CITATION: &str = ":whole1";
+/// Followed by the last line of a block of an entire file.
+const BLOCK_CITATION: &str = ":to";
+
+fn block_end(citation_id: &str) -> Option<usize> {
+    citation_id.rsplit_once(BLOCK_CITATION)?.1.parse().ok()
+}
 
 impl Candidate {
     fn complete_body(&mut self, text: &str, declaration: usize) -> bool {
@@ -302,6 +315,22 @@ impl Candidate {
         self.hit.start_line = 1;
         self.hit.end_line = lines;
         self.hit.text = body.into();
+        true
+    }
+
+    /// Join what follows this passage up to a line, as part of an entire file. The sections of a
+    /// note stay apart, because people know them by their heading.
+    fn extend(&mut self, lines: &[&str], end: usize) -> bool {
+        let end = end.max(self.hit.end_line);
+        let Some(block) = lines.get(self.hit.start_line - 1..end).filter(|_| self.hit.kind == Kind::Git) else { return false };
+        if block.iter().map(|line| line.chars().count() + 1).sum::<usize>() > MAX_DECLARATION_CHARS {
+            return false;
+        }
+        self.hit.id = format!("{}{BLOCK_CITATION}{end}", citation(&self.fragment_id, &self.hit.revision));
+        self.hit.heading = None;
+        self.hit.block = None;
+        self.hit.end_line = end;
+        self.hit.text = block.join("\n");
         true
     }
 
@@ -404,7 +433,7 @@ fn scoped_passages(
     }
     let mut fragments = connection.prepare(&format!(
         "WITH grants AS MATERIALIZED (
-            SELECT root_id,COALESCE(MIN(id) FILTER (WHERE allow_cloud=1),MIN(id)) AS source_id
+            SELECT root_id,{ROOT_GRANT} AS source_id
             FROM local_sources s WHERE {SCOPE_FILTER} AND (?4=0 OR allow_cloud=1)
             AND (?6 IS NULL OR kind=?6)
             GROUP BY root_id
@@ -733,24 +762,31 @@ impl Index {
             initialized = self.share_roots(&mut connection, timeout)?;
         }
         if initialized == 2 {
-            let _writer = self.lock_writer();
-            connection.busy_timeout(INDEX_WRITE_TIMEOUT).map_err(index_error)?;
-            let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(index_error)?;
-            initialized = tx.pragma_query_value(None, "user_version", |row| row.get(0))
-                .map_err(index_error)?;
-            if initialized == 2 {
-                tx.execute_batch(EXCLUSIONS).map_err(index_error)?;
-                tx.pragma_update(None, "user_version", SCHEMA_VERSION).map_err(index_error)?;
-                initialized = SCHEMA_VERSION;
-            }
-            tx.commit().map_err(index_error)?;
-            connection.busy_timeout(timeout).map_err(index_error)?;
+            initialized = self.upgrade(&mut connection, timeout, 2, EXCLUSIONS)?;
+        }
+        if initialized == 3 {
+            initialized = self.upgrade(&mut connection, timeout, 3, WHOLE_FILES)?;
         }
         if initialized != SCHEMA_VERSION {
             return Err(tr("El índice local requiere una versión más reciente de WhisperBuddy", "The local index requires a newer version of WhisperBuddy").into());
         }
         Ok(connection)
+    }
+
+    /// Take the index from this version to the next one, unless another connection already did.
+    fn upgrade(&self, connection: &mut Connection, timeout: Duration, from: i32, change: &str) -> Result<i32> {
+        let _writer = self.lock_writer();
+        connection.busy_timeout(INDEX_WRITE_TIMEOUT).map_err(index_error)?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(index_error)?;
+        let mut version = tx.pragma_query_value(None, "user_version", |row| row.get(0)).map_err(index_error)?;
+        if version == from {
+            tx.execute_batch(change).map_err(index_error)?;
+            version = from + 1;
+            tx.pragma_update(None, "user_version", version).map_err(index_error)?;
+        }
+        tx.commit().map_err(index_error)?;
+        connection.busy_timeout(timeout).map_err(index_error)?;
+        Ok(version)
     }
 
     /// Version 1 indexed a path once per meeting. Keep the most complete copy of each
@@ -905,6 +941,11 @@ impl Index {
         Ok(sources)
     }
 
+    /// Where a file of a source is on this Mac, the same with every permission.
+    pub fn file(&self, scope: SearchScope<'_>, source_id: &str, path: &Path) -> Option<PathBuf> {
+        self.sources(scope).ok()?.iter().find(|source| source.id == source_id).map(|source| files::absolute_path(source, path))
+    }
+
     #[cfg(test)]
     pub fn add(&self, source: NewSource) -> Result<LocalSource> {
         self.link(source, None, &[])
@@ -973,9 +1014,10 @@ impl Index {
         }
         let (root_id, updated_at, error) = shared.unwrap_or_else(|| (new_id.clone(), None, None));
         tx.execute(
-            "INSERT INTO local_sources(id,kind,label,path,scope_kind,scope_id,allow_cloud,single_file,root_id,updated_at,error)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
-            params![new_id, source.kind.as_str(), label, path_text, scope, id, source.allow_cloud, single_file, root_id, updated_at, error],
+            "INSERT INTO local_sources(id,kind,label,path,scope_kind,scope_id,allow_cloud,whole_files,single_file,root_id,updated_at,error)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+            params![new_id, source.kind.as_str(), label, path_text, scope, id, source.allow_cloud,
+                source.allow_cloud && source.whole_files, single_file, root_id, updated_at, error],
         ).map_err(index_error)?;
         for meeting in others {
             tx.execute("INSERT INTO local_exclusions(meeting_id,source_id) VALUES (?1,?2)", params![meeting, new_id])
@@ -987,14 +1029,15 @@ impl Index {
         Ok(linked)
     }
 
-    pub fn configure(&self, source_id: &str, allow_cloud: bool) -> Result<LocalSource> {
+    /// Without the cloud there are no whole files either.
+    pub fn configure(&self, source_id: &str, allow_cloud: bool, whole_files: bool) -> Result<LocalSource> {
         let connection = self.open_write()?;
         let writer = self.lock_writer();
         let change = self.vocabulary_permission_change();
         if connection
             .execute(
-                "UPDATE local_sources SET allow_cloud=?2 WHERE id=?1",
-                params![source_id, allow_cloud],
+                "UPDATE local_sources SET allow_cloud=?2,whole_files=?3 WHERE id=?1",
+                params![source_id, allow_cloud, allow_cloud && whole_files],
             )
             .map_err(index_error)?
             == 0
@@ -1508,7 +1551,7 @@ impl Index {
         // Select the same grant as GRANT, once per root before matching FTS rows.
         let grants = format!(
             "grants AS MATERIALIZED (
-                SELECT root_id, COALESCE(MIN(id) FILTER (WHERE allow_cloud=1),MIN(id)) AS source_id
+                SELECT root_id, {ROOT_GRANT} AS source_id
                 FROM local_sources s WHERE {SCOPE_FILTER} AND (?4=0 OR allow_cloud=1)
                 AND s.kind=?6 GROUP BY root_id
             )"
@@ -1672,7 +1715,7 @@ impl Index {
         let mut sources = self.sources(scope)?;
         sources.retain(|source| source.kind == Kind::Obsidian && source.allow_gemini && source.files <= SMALL_FOLDER);
         // Two authorizations of one folder count once, with the one that a search uses.
-        sources.sort_by(|a, b| (&a.root_id, &a.id).cmp(&(&b.root_id, &b.id)));
+        sources.sort_by(|a, b| (&a.root_id, b.whole_files, &a.id).cmp(&(&b.root_id, a.whole_files, &b.id)));
         sources.dedup_by(|next, first| next.root_id == first.root_id);
         let connection = self.open()?;
         let mut notes = Vec::new();
@@ -1750,6 +1793,11 @@ impl Index {
         }
         if citation_id.ends_with(FILE_CITATION) && !candidate.align_file(&file.text, true) && !changed {
             return Err(tr("El archivo ya no está disponible", "The file is no longer available").into());
+        }
+        if let Some(end) = block_end(citation_id).filter(|_| !changed) {
+            if !candidate.extend(&file.text.lines().collect::<Vec<_>>(), end) {
+                return Err(tr("El pasaje ya no está disponible", "The passage is no longer available").into());
+            }
         }
         if citation_id.ends_with(DECLARATION_CITATION) && !candidate.align_declaration(&file.text) && !changed {
             return Err(tr("La función ya no está disponible", "The function is no longer available").into());
@@ -2105,29 +2153,30 @@ fn read_source(row: &Row<'_>) -> rusqlite::Result<LocalSource> {
         indexing: false,
         single_file: row.get(10)?,
         root_id: row.get::<_, Option<String>>(11)?.unwrap_or_default(),
+        whole_files: row.get(12)?,
     })
 }
 
 fn read_candidate(row: &Row<'_>) -> rusqlite::Result<Candidate> {
     let source = read_source(row)?;
-    let relative_path = PathBuf::from(row.get::<_, String>(12)?);
-    let fragment_id: String = row.get(15)?;
-    let revision: String = row.get(13)?;
-    let commit: Option<String> = row.get(14)?;
+    let relative_path = PathBuf::from(row.get::<_, String>(13)?);
+    let fragment_id: String = row.get(16)?;
+    let revision: String = row.get(14)?;
+    let commit: Option<String> = row.get(15)?;
     let path = files::absolute_path(&source, &relative_path);
     let hit = ContextHit {
         id: citation(&fragment_id, &revision),
         source_id: source.id.clone(),
         kind: source.kind,
         label: source.label.clone(),
-        title: row.get(16)?,
-        text: row.get(21)?,
+        title: row.get(17)?,
+        text: row.get(22)?,
         path,
         relative_path,
-        heading: row.get(17)?,
-        block: row.get(18)?,
-        start_line: row.get::<_, u32>(19)? as usize,
-        end_line: row.get::<_, u32>(20)? as usize,
+        heading: row.get(18)?,
+        block: row.get(19)?,
+        start_line: row.get::<_, u32>(20)? as usize,
+        end_line: row.get::<_, u32>(21)? as usize,
         revision,
         dirty: source.kind == Kind::Git && commit.is_none(),
         commit,
@@ -2136,7 +2185,7 @@ fn read_candidate(row: &Row<'_>) -> rusqlite::Result<Candidate> {
     Ok(Candidate {
         source,
         fragment_id,
-        metadata: row.get(22)?,
+        metadata: row.get(23)?,
         hit,
     })
 }
@@ -2201,6 +2250,7 @@ fn parse_citation(id: &str) -> Result<(&str, &str)> {
         .or_else(|| id.strip_suffix(COMPLETE_BODY_CITATION))
         .or_else(|| id.strip_suffix(FILE_CITATION))
         .or_else(|| id.strip_suffix(DECLARATION_CITATION))
+        .or_else(|| block_end(id).and_then(|_| Some(id.rsplit_once(BLOCK_CITATION)?.0)))
         .unwrap_or(id);
     let (fragment, revision) = id.split_once(':').ok_or(tr("Cita local inválida", "Invalid local citation"))?;
     if ![fragment, revision]
@@ -2369,6 +2419,8 @@ pub struct LocalSourceRequest {
     path: PathBuf,
     #[serde(default)]
     allow_gemini: bool,
+    #[serde(default)]
+    whole_files: bool,
 }
 
 fn profile_name(profile: Profile) -> &'static str {
@@ -2479,6 +2531,7 @@ pub async fn wb_local_context_link(
             path: source.path,
             scope,
             allow_cloud: source.allow_gemini,
+            whole_files: source.whole_files,
         }, meeting_id.as_deref(), &others);
         if let Some(id) = &meeting_id {
             memory::with_meeting_write(&app, id, add)
@@ -2498,9 +2551,10 @@ pub async fn wb_local_context_update(
     index: State<'_, Index>,
     source_id: String,
     allow_gemini: bool,
+    whole_files: bool,
 ) -> Result<LocalSource> {
     let index = index.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || index.configure(&source_id, allow_gemini))
+    tauri::async_runtime::spawn_blocking(move || index.configure(&source_id, allow_gemini, whole_files))
         .await
         .map_err(|_| tr("No se pudo actualizar la fuente local", "Could not update the local source"))?
 }

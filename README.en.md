@@ -16,7 +16,7 @@
 | “Which experience on my CV meets this requirement?” | Compare an English résumé with a Spanish job posting. Open cited pages in the original PDFs, including scans with OCR. |
 | “Does the code match our decision?” | Compare the transcript with Obsidian or Markdown notes and the implementation in a Git repository. Follow the citation to the relevant lines. |
 
-Transcription runs on your Mac. For AI answers, choose a local model through Ollama or configure Gemini with your own key. You control which sources may send excerpts to Gemini. Gemini Live requires separate permission for audio. [Data and permissions](docs/whisperbuddy.en.md#answer-providers-and-permissions) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
+Transcription runs on your Mac. For AI answers, choose a local model through Ollama or configure Gemini with your own key. You control which sources may send excerpts to Gemini and which may also send entire files. Gemini Live requires separate permission for audio. [Data and permissions](docs/whisperbuddy.en.md#answer-providers-and-permissions) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
 
 ## What's new in 0.1.79
 

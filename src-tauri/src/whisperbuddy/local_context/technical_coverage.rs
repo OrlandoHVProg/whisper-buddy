@@ -7,7 +7,7 @@
 //! WB_TECHNICAL_SUITE=crosscheck cargo test --lib offline_technical_requests -- --ignored --nocapture
 //! Check the 0.1.66 evidence and route baseline without calling a provider:
 //! cargo test --lib offline_technical_regressions -- --ignored --nocapture
-use super::{add, Fixture};
+use super::{add, files_for, Fixture, More};
 use crate::whisperbuddy::{
     local_context::{Index, Kind, Scope, SearchScope},
     memory::{self, Source, SourceKind},
@@ -442,12 +442,19 @@ async fn offline_question_bank() {
         let query = Case { id: case.id.clone(), question: case.question.clone(), kind: String::new(),
             sources: case.required_paths.iter().map(|p| Anchor { path: p.split_once('/').unwrap().1.into(), contains: String::new() }).collect() };
         let sources = retrieve(&index, &query).await;
-        let sent: Vec<_> = sources.iter().map(|s| {
+        let scope = SearchScope { meeting_id: "fixture", profile: "meeting", project: None };
+        for source in index.sources(scope).unwrap() {
+            index.configure(&source.id, true, std::env::var_os("WB_WHOLE").is_some()).unwrap();
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+        let more: Vec<_> = files_for(&index, scope, &case.question, &sources, Default::default(), &[], 300_000, deadline)
+            .hits.into_iter().map(Source::from).collect();
+        let sent: Vec<_> = sources.iter().chain(&more).map(|s| {
             let root = if s.kind == SourceKind::Git { "repo" } else { "notes" };
             format!("{root}/{}", s.local.as_ref().unwrap().path.display())
         }).collect();
         let missing: Vec<_> = case.required_paths.iter().filter(|p| !sent.contains(p)).collect();
-        let mut row = question_request(&case.question, &sources);
+        let mut row = question_request(&case.question, &sources, &more);
         row["id"] = case.id.clone().into();
         row["sent"] = sent.clone().into();
         row["missing"] = serde_json::json!(missing);
@@ -475,37 +482,47 @@ async fn offline_repository() {
     let fixture = Fixture::new();
     let index = fixture.index();
     let start = std::time::Instant::now();
-    add(&index, Kind::Git, repo, Scope::Meeting("fixture".into()), true);
+    let source = add(&index, Kind::Git, repo, Scope::Meeting("fixture".into()), true);
+    index.configure(&source.id, true, std::env::var_os("WB_WHOLE").is_some()).unwrap();
+    let room = std::env::var("WB_ROOM").map_or(300_000, |room| room.parse().unwrap());
     eprintln!("repository_indexed ms={}", start.elapsed().as_millis());
     // Words that a model proposed for each question, to measure the second search.
-    let terms: Option<std::collections::HashMap<String, Vec<String>>> = std::env::var_os("WB_TERMS")
-        .map(|path| serde_json::from_slice(&fs::read(path).unwrap()).unwrap());
+    let terms: std::collections::HashMap<String, Vec<String>> = std::env::var_os("WB_TERMS")
+        .map(|path| serde_json::from_slice(&fs::read(path).unwrap()).unwrap()).unwrap_or_default();
+    let scope = SearchScope { meeting_id: "fixture", profile: "interview", project: None };
+    let budget = || std::time::Instant::now() + std::time::Duration::from_millis(400);
     for case in cases {
         let start = std::time::Instant::now();
-        let sources = match &terms {
-            None => retrieve(&index, &case).await,
-            Some(terms) => {
-                let scope = SearchScope { meeting_id: "fixture", profile: "interview", project: None };
-                let found = memory::pilot_meeting_hits(&index, scope, &case.question, true, 8).await;
-                let asks = index.describes_code(scope, &case.question, true, &found);
-                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
-                let words = terms.get(&case.id).map_or(&[][..], Vec::as_slice);
-                let hits = if asks { index.described(scope, &case.question, words, true, found, deadline) } else { found };
-                eprintln!("described {} {asks}", case.id);
-                let mut sources: Vec<Source> = hits.into_iter().map(Source::from).collect();
-                // As `wb_ask` does: the other candidates are added after the selection.
-                let candidates = sources.split_off(sources.len().min(super::MAX_HITS));
-                crate::whisperbuddy::providers::select_technical_sources(&case.question, &mut sources);
-                sources.extend(candidates);
-                sources
+        let found = memory::pilot_meeting_hits(&index, scope, &case.question, true, 8).await;
+        let words = terms.get(&case.id).filter(|_| index.describes_code(scope, &case.question, true, &found));
+        let again = words.and_then(|words| index.described(scope, &case.question, words, true, found.clone(), budget()));
+        eprintln!("described {} {}", case.id, again.is_some());
+        let (hits, next) = again.unwrap_or_else(|| (found, Default::default()));
+        let mut sources: Vec<Source> = hits.into_iter().map(Source::from).collect();
+        // As `wb_ask` does: what else may help is added after the selection.
+        crate::whisperbuddy::providers::select_technical_sources(&case.question, &mut sources);
+        let ready = start.elapsed().as_millis();
+        let mut more = More::default();
+        let deadline = budget();
+        index.more(scope, &case.question, &sources, next, &[], room, deadline, |part| {
+            if std::time::Instant::now() < deadline {
+                more.extend([part]);
             }
-        };
+        });
         let ms = start.elapsed().as_millis();
-        let sent = question_request(&case.question, &sources)["body"].to_string();
+        let files: std::collections::BTreeMap<_, _> = more.hits.iter().map(|hit| (&hit.path, hit.id.clone())).collect();
+        let (files, sent): (usize, Vec<_>) = (files.len(), files.into_values().collect());
+        let check = std::time::Instant::now();
+        assert!(index.revisions_current(scope, &sent).unwrap());
+        let check = check.elapsed().as_millis();
+        let more: Vec<_> = more.hits.into_iter().map(Source::from).collect();
+        let sent = question_request(&case.question, &sources, &more)["body"].to_string();
         let sent = strip(&sent);
         let hits: String = case.sources.iter()
             .map(|anchor| if sent.contains(&strip(&anchor.contains)) { '1' } else { '-' }).collect();
-        eprintln!("repository_case {} {} {hits} {ms} {}", case.id, case.kind, sources.len());
+        let chars: usize = more.iter().map(|s| s.text.chars().count()).sum();
+        eprintln!("repository_case {} {} {hits} {ms} {} more_ms={} more={} files={files} chars={chars} check_ms={check}",
+            case.id, case.kind, sources.len(), ms - ready, more.len());
         if std::env::var("WB_SHOW").is_ok_and(|id| id.split(',').any(|i| i == case.id)) {
             let mut kept = sources.clone();
             crate::whisperbuddy::providers::select_technical_sources(&case.question, &mut kept);

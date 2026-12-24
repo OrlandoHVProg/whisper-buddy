@@ -131,6 +131,7 @@ export function SessionSettings({ record: { meeting, documents }, capture, devic
     list.find(device => id === "default" ? device.is_default : device.id === id)?.name ?? unavailable;
   const remote = deviceName(capture.systemIsInput ? devices.inputs : devices.outputs, capture.systemDevice);
   const count = (allowed: number, total: number) => t(`${allowed} de ${total}`, `${allowed} of ${total}`);
+  const whole = countLocalSources((sources ?? []).filter(item => item.wholeFiles));
   const audio = !allowAudio ? t("Sin permiso", "Not allowed") : live
     ? t("Hasta 12 s por consulta", "Up to 12 s per request")
     : t("Permitido · captura detenida", "Allowed · capture stopped");
@@ -153,7 +154,8 @@ export function SessionSettings({ record: { meeting, documents }, capture, devic
       {screenshots?.length !== 0 && <div><dt>{t("Texto de capturas", "Screenshot text")}</dt>
         <dd>{screenshots ? count(screenshots.filter(item => item.allowGemini).length, screenshots.length) : unavailable}</dd></div>}
       {sources?.length !== 0 && <div><dt>{t("Notas y código", "Notes and code")}</dt>
-        <dd>{sources ? count(countLocalSources(sources.filter(item => item.allowGemini)), countLocalSources(sources)) : unavailable}</dd></div>}
+        <dd>{sources ? count(countLocalSources(sources.filter(item => item.allowGemini)), countLocalSources(sources)) : unavailable}
+          {whole > 0 && <span>{t(`${whole} con archivos completos`, `${whole} with whole files`)}</span>}</dd></div>}
       {!documents.length && screenshots?.length === 0 && sources?.length === 0 &&
         <div><dt>{t("Adjuntos", "Attachments")}</dt><dd>{t("Sin archivos ni fuentes", "No files or sources")}</dd></div>}
       <div><dt>{t("Contexto previo", "Prior context")}</dt><dd>{meeting.usePreviousContext && meeting.allowPreviousContextInGemini

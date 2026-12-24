@@ -120,7 +120,7 @@ fn offline_technical_intent() {
 
 /// Build one request exactly as the app does and, when given an answer, pass
 /// it through the same reader. No provider is contacted.
-fn request(question: &str, sources: &[Source], raw: Option<&str>) -> Value {
+fn request(question: &str, sources: &[Source], more: &[Source], raw: Option<&str>) -> Value {
     let model = DEFAULT_GEMINI_FLASH_MODEL;
     let mut ask = super::policy_test_ask(Provider::GeminiFlash, false);
     ask.question = question.into();
@@ -131,6 +131,7 @@ fn request(question: &str, sources: &[Source], raw: Option<&str>) -> Value {
     let mut p = flash_code::prompt(mode, &ask, question, &meeting, sources, None);
     let contract = code_answer::Contract::select(model, &p, &ask);
     contract.prepare(&mut p);
+    p.follow_with(more);
     let body = gemini_text_body(&p, flash_answer_config(model, &p, &ask, false));
     let shown = raw.map(|raw| match contract {
         code_answer::Contract::Plain => json!({"text":raw}),
@@ -142,8 +143,8 @@ fn request(question: &str, sources: &[Source], raw: Option<&str>) -> Value {
     json!({"mode":mode.label(),"contract":format!("{contract:?}"),"body":body,"shown":shown})
 }
 
-pub(in crate::whisperbuddy) fn question_request(question: &str, sources: &[Source]) -> Value {
-    request(question, sources, None)
+pub(in crate::whisperbuddy) fn question_request(question: &str, sources: &[Source], more: &[Source]) -> Value {
+    request(question, sources, more, None)
 }
 
 // Reader changes are judged against every stored answer, not against the
@@ -181,7 +182,7 @@ fn offline_answer_replay() {
             });
             source
         }).collect();
-        let mut result = request(row["question"].as_str().unwrap(), &sources, row["output"].as_str());
+        let mut result = request(row["question"].as_str().unwrap(), &sources, &[], row["output"].as_str());
         result["id"] = row["id"].clone();
         writeln!(output, "{result}").unwrap();
     }

@@ -6,7 +6,7 @@ From **Local sources**, WhisperBuddy indexes Markdown files and folders and Git 
 
 ## Permissions
 
-Link a path to a meeting or profile. Each link has its own cloud provider permission. The index and permissions stay on your Mac. With Ollama, the assistant can use every active link for the meeting. With Gemini, it filters sources before searching and checks permission again before sending context. Revoking a link or editing a source updates which citations are available.
+Link a path to a meeting or profile. Each link has one permission to send excerpts to cloud providers and a separate one to send entire files. The index and permissions stay on your Mac. With Ollama, the assistant can use every active link for the meeting. With Gemini, it filters sources before searching and checks permission again before sending context. Revoking a link or editing a source updates which citations are available.
 
 In **Local sources**, you can check indexing status and refresh the index. You can choose any folder of `.md` files, including an Obsidian vault, and any repository you have cloned. [User guide](whisperbuddy.en.md#use-markdown-notes-and-git-repositories).
 

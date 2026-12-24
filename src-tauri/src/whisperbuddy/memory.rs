@@ -2544,9 +2544,10 @@ pub(super) async fn local_search(
 }
 
 /// Search again with the words proposed for the question. None if they add nothing.
+/// Next to the chosen sources goes what the search ranked after them.
 pub(super) async fn search_described(
     app: &AppHandle, meeting: &Meeting, question: &str, terms: &[String], found: Vec<ContextHit>,
-) -> Option<Vec<Source>> {
+) -> Option<(Vec<Source>, local_context::Ranked)> {
     if terms.is_empty() {
         return None;
     }
@@ -2558,8 +2559,32 @@ pub(super) async fn search_described(
         let scope = SearchScope { meeting_id: &meeting_id, profile, project: None };
         index.described(scope, &question, &terms, true, found, deadline)
     });
-    let hits = tokio::time::timeout_at(deadline.into(), search).await.ok()?.ok()?;
-    Some(hits.into_iter().map(Source::from).collect())
+    let (hits, next) = tokio::time::timeout_at(deadline.into(), search).await.ok()?.ok()??;
+    Some((hits.into_iter().map(Source::from).collect(), next))
+}
+
+/// Entire files and further passages to send after the chosen sources, with the sources that
+/// send entire files.
+pub(super) async fn more_sources(
+    app: &AppHandle, meeting: &Meeting, question: &str, chosen: &[Source], next: local_context::Ranked, excluded: Vec<PathBuf>, room: usize,
+) -> (Vec<Source>, Vec<String>) {
+    let Some(index) = app.try_state::<local_context::Index>().filter(|_| chosen.iter().any(|source| source.local.is_some())) else {
+        return Default::default();
+    };
+    let index = index.inner().clone();
+    let (meeting_id, profile) = (meeting.id.clone(), meeting.profile.as_str());
+    let (question, chosen) = (question.to_owned(), chosen.to_vec());
+    let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
+    let (ready, parts) = std::sync::mpsc::channel();
+    let search = tokio::task::spawn_blocking(move || {
+        let scope = SearchScope { meeting_id: &meeting_id, profile, project: None };
+        index.more(scope, &question, &chosen, next, &excluded, room, deadline, |part| _ = ready.send(part));
+    });
+    // Without time for the rest, what is ready goes.
+    let _ = tokio::time::timeout_at(deadline.into(), search).await;
+    let mut more = local_context::More::default();
+    more.extend(parts.try_iter());
+    (more.hits.into_iter().map(Source::from).collect(), more.whole)
 }
 
 // One path for live searches and replay. Each worker verifies its own grants

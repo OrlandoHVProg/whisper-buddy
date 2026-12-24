@@ -36,11 +36,11 @@ LIFECYCLE_MOCK = r"""
   const originalId = "aster-source";
   const controlId = "other-control";
   const sharedSource = {id:"profile-shared", label:"Biblioteca del perfil", path:"/fixtures/Perfil",
-    kind:"obsidian", scope:{kind:"profile", id:"meeting"}, allowGemini:false, files:1};
+    kind:"obsidian", scope:{kind:"profile", id:"meeting"}, allowGemini:false, wholeFiles:false, files:1};
   const localSource = {id:"aster-repo", label:"aster-repo", path:"/fixtures/aster-repo",
-    kind:"git", scope:{kind:"meeting", id:originalId}, allowGemini:true, files:1};
+    kind:"git", scope:{kind:"meeting", id:originalId}, allowGemini:true, wholeFiles:true, files:1};
   const privateSource = {id:"aster-private", label:"Nota privada de Aster", path:"/fixtures/aster-private.md",
-    kind:"obsidian", scope:{kind:"meeting", id:originalId}, allowGemini:false, files:1};
+    kind:"obsidian", scope:{kind:"meeting", id:originalId}, allowGemini:false, wholeFiles:false, files:1};
   const sourceTurn = {id:"aster-decision", startMs:198000, endMs:202000, channel:"mic", language:"es",
     speaker:"Lucía", text:turn, originalText:turn, reviewed:true, status:"agreed"};
 
@@ -320,7 +320,7 @@ def run(page, url, results, check, capture):
       };
     }""", SECOND)
     assert {item["path"] for item in draft["links"]} == {"/fixtures/aster-repo", "/fixtures/aster-private.md"}, draft
-    assert not any(item["allowGemini"] for item in draft["links"]), draft
+    assert not any(item["allowGemini"] or item["wholeFiles"] for item in draft["links"]), draft
     assert draft["segments"] == [], draft
     ask()
     expect(page.get_by_text("Sin contexto anterior autorizado.", exact=True)).to_be_visible()
@@ -339,8 +339,16 @@ def run(page, url, results, check, capture):
     note_permission = reuse.get_by_label("Permitir el envío a la nube para aster-private.md", exact=True)
     expect(repo_permission).not_to_be_checked()
     expect(note_permission).not_to_be_checked()
+    repo_files = reuse.get_by_label("Enviar archivos completos de aster-repo", exact=True)
+    expect(reuse.get_by_text("Envío de archivos completos permitido en la sesión anterior", exact=True)).to_have_count(1)
+    # Excerpts allowed by hand are still less than the previous session had.
+    repo_permission.check()
+    expect(repo_files).not_to_be_checked()
+    expect(previous_permissions).to_be_enabled()
     previous_permissions.click()
     expect(repo_permission).to_be_checked()
+    expect(repo_files).to_be_checked()
+    expect(previous_permissions).to_be_disabled()
     expect(note_permission).not_to_be_checked()
     repo_scope = reuse.get_by_label("Alcance de aster-repo", exact=True)
     repo_scope.select_option("profile")
@@ -354,6 +362,7 @@ def run(page, url, results, check, capture):
     reuse.get_by_role("button", name="Continuar", exact=True).click()
     reuse.get_by_label("Proveedor de respuestas").select_option("gemini_flash")
     expect(reuse.get_by_text("3 fuentes enlazadas · 1 con permiso para Gemini", exact=True)).to_be_visible()
+    expect(reuse.get_by_text("De las fuentes con «Archivos completos», también archivos enteros.")).to_be_visible()
     reuse.get_by_role("button", name="Revisar fuentes locales").click()
     expect(reuse.locator(".local-sources-setup > summary")).to_be_focused()
     expect(repo_permission).to_be_checked()
@@ -367,7 +376,7 @@ def run(page, url, results, check, capture):
     }""", arg=FOLLOW_UP)
     cloud_grants = page.evaluate("""(title) => {
       const current = fixture.state.meetings.find((item) => item.title === title);
-      return lifecycleFixture.links.filter(({scope, allowGemini}) => scope.id === current.id && allowGemini).map(({path}) => path);
+      return lifecycleFixture.links.filter(({scope, allowGemini, wholeFiles}) => scope.id === current.id && allowGemini && wholeFiles).map(({path}) => path);
     }""", FOLLOW_UP)
     assert cloud_grants == ["/fixtures/aster-repo"], cloud_grants
     check(results, "La reutilización solo copia permisos explícitos al alcance de la reunión y permite revisarlos", start)

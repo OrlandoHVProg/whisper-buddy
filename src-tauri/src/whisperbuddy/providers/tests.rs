@@ -1421,6 +1421,7 @@ fn focused_flash_request_contains_only_authorized_local_excerpts() {
                 path,
                 scope: Scope::Meeting(record.id.clone()),
                 allow_cloud: false,
+                whole_files: false,
             })
             .unwrap();
         index.refresh(&source.id).unwrap();
@@ -1498,8 +1499,8 @@ fn focused_flash_request_contains_only_authorized_local_excerpts() {
     let (before, before_counts) = request_body();
     assert_eq!(before["sources"].as_array().unwrap().len(), 3);
     assert_eq!(before_counts, json!({"transcript":3,"pdf":0,"obsidian":0,"git":0,"screenshot":0}));
-    index.configure(&git_id, true).unwrap();
-    index.configure(&note_id, true).unwrap();
+    index.configure(&git_id, true, false).unwrap();
+    index.configure(&note_id, true, false).unwrap();
     let (after, after_counts) = request_body();
     assert_eq!(after["sources"].as_array().unwrap().len(), 5);
     assert_eq!(after_counts, json!({"transcript":3,"pdf":0,"obsidian":1,"git":1,"screenshot":0}));
@@ -1509,7 +1510,7 @@ fn focused_flash_request_contains_only_authorized_local_excerpts() {
     let payload = after.to_string();
     assert!(payload.contains("FERROX-SQL-B7P2") && payload.contains("FERROX-ACK-M71"));
     assert!(!payload.contains("FERROX-LOCAL-Z63"));
-    index.configure(&note_id, false).unwrap();
+    index.configure(&note_id, false, false).unwrap();
     assert!(!request_body().0.to_string().contains("FERROX-ACK-M71"));
     fs::remove_dir_all(fixture).unwrap();
     println!("Prepared Gemini Flash request: 3 prior/anchor turns, 2 encoded authorized excerpts, 1 excluded; grant revocation respected. No network. {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
@@ -1569,6 +1570,7 @@ fn accepts_a_previous_reply_for_deliberate_refinement() {
         question: "How would you handle duplicate events?".into(),
         text: "Use an outbox and make the consumer idempotent.".into(),
         dependencies: vec![("private-note".into(), "citation".into())],
+        whole: Vec::new(),
         previous_meeting_id: None,
         attachments: Default::default(),
         private_found: 0,
@@ -1606,7 +1608,7 @@ async fn lifecycle_deletion_cancels_and_forgets_queries_and_replies_using_delete
         });
         state.proposals.lock().await.push_back(PreviousReply {
             id: id.into(), meeting_id: meeting.into(), cloud: false, question: "?".into(),
-            text: "prior answer".into(), dependencies: Vec::new(), previous_meeting_id: previous.map(str::to_owned), attachments: Default::default(), private_found: 0,
+            text: "prior answer".into(), dependencies: Vec::new(), whole: Vec::new(), previous_meeting_id: previous.map(str::to_owned), attachments: Default::default(), private_found: 0,
         });
     }
     state.forget_meeting("origin").await;
@@ -2688,6 +2690,47 @@ fn local_requests_keep_the_model_loaded_and_report_how_they_ended() {
     assert_eq!(outcome(false, "Siete años [1].", 3, 1), "answer");
 }
 
+fn passage_of(source: &str, path: &str, id: &str, text: &str) -> Source {
+    serde_json::from_value(json!({"id":id,"kind":"git","text":text,"sourceId":source,"label":"repo","title":"shop",
+        "path":path,"startLine":1,"endLine":2,"revision":"r1","commit":"abcdef","dirty":false})).unwrap()
+}
+
+#[test]
+fn files_that_follow_the_chosen_sources_change_neither_the_task_nor_its_hints() {
+    let question = "What does cost return for 3?";
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.question = question.into();
+    let chosen = [passage_of("s", "src/cost.ts", "a", "export function cost(n) { return n * RATE; }")];
+    let mode = flash_code::mode(&ask, question, &chosen).unwrap();
+    let alone = flash_code::prompt(mode, &ask, question, &prompt_test_meeting(), &chosen, None);
+    let mut followed = flash_code::prompt(mode, &ask, question, &prompt_test_meeting(), &chosen, None);
+    followed.follow_with(&[
+        passage_of("s", "src/rate.ts", "b", "export const RATE = rates.filter(Boolean).length ?? 4;"),
+        passage_of("s", "src/other.ts", "c", "export const OTHER = 1;"),
+    ]);
+    assert_eq!((&followed.instructions, &followed.evidence["guide"]), (&alone.instructions, &alone.evidence["guide"]));
+    let sent = followed.evidence["sources"].as_array().unwrap();
+    assert_eq!(sent[0], alone.evidence["sources"][0]);
+    assert_eq!(sent[1], json!({"cite":2,"kind":"git","text":"export const RATE = rates.filter(Boolean).length ?? 4;",
+        "file":{"path":"src/rate.ts","lines":[1,2],"working_tree_changed":false}}));
+    assert_eq!((sent.len(), &sent[2]["cite"]), (3, &json!(3)));
+}
+
+#[test]
+fn a_later_answer_depends_on_the_cited_files_and_on_every_source_sent() {
+    let sent = [
+        passage_of("shop", "a.ts", "a1", "1"), passage_of("shop", "a.ts", "a2", "2"),
+        passage_of("shop", "b.ts", "b1", "3"), passage_of("notes", "c.md", "c1", "4"), passage_of("notes", "d.md", "d1", "5"),
+    ];
+    let pair = |source: &str, id: &str| (source.to_owned(), id.to_owned());
+    // While it is written, only the chosen passages and the cited ones have to stay as they were.
+    assert_eq!(read_by(&[pair("shop", "a1")], "It returns 3 [3]. The rest is unknown.", &sent), ["a1", "b1"]);
+    assert_eq!(read_by(&[pair("shop", "a1")], "", &sent), ["a1"]);
+    let mut dependencies = vec![pair("shop", "a1")];
+    depend_on_cited(&mut dependencies, &sent[..2], &sent);
+    assert_eq!(dependencies, [pair("shop", "a1"), pair("shop", "a2"), pair("notes", "c1")]);
+}
+
 // Inspect the actual Flash request and Live frame evidence without opening a network connection.
 pub(in crate::whisperbuddy) fn attachment_payloads(
     meeting: &memory::Meeting,
@@ -3654,6 +3697,23 @@ fn source_choices_are_ephemeral_and_scoped_to_independent_technical_questions() 
     ask.previous_reply_id = None;
     ask.file_focus = serde_json::from_value(json!([{"sourceId":"s","path":"../price.ts","action":"exclude"}])).unwrap();
     assert!(!file_focus::allowed(&ask, DEFAULT_GEMINI_FLASH_MODEL));
+}
+
+#[test]
+fn a_file_set_aside_stays_out_with_every_permission_that_reaches_it() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.file_focus = serde_json::from_value(json!([
+        {"sourceId":"plan","path":"Plan.md","action":"exclude"}, {"sourceId":"folder","path":"Ideas.md","action":"prefer"},
+    ])).unwrap();
+    let excluded = file_focus::excluded(&ask.file_focus, |_, path| Some(std::path::Path::new("/notes").join(path)));
+    assert_eq!(excluded, [std::path::Path::new("/notes/Plan.md")]);
+    let mut folder = [passage_of("folder", "Plan.md", "a", "One"), passage_of("folder", "Ideas.md", "b", "Two")].map(|mut source| {
+        let local = source.local.as_mut().unwrap();
+        local.file = std::path::Path::new("/notes").join(&local.path);
+        source
+    }).to_vec();
+    file_focus::select("What is next?", &ask.file_focus, &excluded, &mut folder);
+    assert_eq!(folder.iter().map(|source| source.id.as_str()).collect::<Vec<_>>(), ["b"]);
 }
 
 // Exercise the real transport body and reader with a citation for each excerpt.

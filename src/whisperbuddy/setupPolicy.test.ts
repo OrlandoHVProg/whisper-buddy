@@ -12,7 +12,7 @@ const draft: SessionDraft = {
   provider: "gemini_live", model: "custom-live", models: { gemini_flash: "custom-flash" },
   auto: true, retainAudio: true, audioConsent: true,
   pdfPaths: ["/new.pdf"], geminiPdfPaths: ["/new.pdf"], geminiDocumentIds: ["p", "copy"],
-  localSources: [{ kind: "git", path: "/demo", scope: "profile", allowGemini: true, previouslyAllowedGemini: true }],
+  localSources: [{ kind: "git", path: "/demo", scope: "profile", allowGemini: true, wholeFiles: true, previously: { allowGemini: true, wholeFiles: true } }],
   includedSourceIds: ["repo"], includedDocumentIds: ["p"],
   reuse: {
     meetingId: "previous", title: "Sprint", createdAt: "2026-01-01", hasConversation: true,
@@ -58,10 +58,10 @@ describe("session setup", () => {
     expect(next).toMatchObject({ profile: "interview", audioConsent: false, readAhead: false, pdfPaths: draft.pdfPaths,
       geminiPdfPaths: [], geminiDocumentIds: [], includedSourceIds: [], includedDocumentIds: [],
       reuse: { usePreviousContext: false, allowPreviousContextInGemini: false },
-      localSources: [{ path: "/demo", scope: "meeting", allowGemini: false, previouslyAllowedGemini: false }],
+      localSources: [{ path: "/demo", scope: "meeting", allowGemini: false, wholeFiles: false, previously: undefined }],
     });
     expect(draftDocuments(next, [pdf]).every(doc => !doc.allowed)).toBe(true);
-    expect(draft.localSources[0].allowGemini).toBe(true);
+    expect(draft.localSources[0]).toMatchObject({ allowGemini: true, wholeFiles: true });
   });
 
   it("revokes grants on exclusion, removal and re-add, even for equal file names", () => {

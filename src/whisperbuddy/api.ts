@@ -67,6 +67,8 @@ export interface LocalSource {
   path: string;
   scope: { kind: "meeting" | "profile" | "project"; id: string };
   allowGemini: boolean;
+  /** Without it, the cloud provider gets excerpts only. */
+  wholeFiles: boolean;
   files: number;
   updatedAt?: string;
   indexing?: boolean;
@@ -76,6 +78,7 @@ export interface LocalSourceInput {
   kind: LocalSourceKind;
   path: string;
   allowGemini: boolean;
+  wholeFiles: boolean;
   meetingId?: string;
   profile?: Profile;
   /** The session that adds a profile source. */
@@ -232,7 +235,7 @@ export const commands = {
   page: (meetingId: string, documentId: string, page: number) => invoke<Page>("wb_document_page", { meetingId, documentId, page }),
   localSources: (scope: { meetingId?: string; profile?: Profile }) => invoke<LocalSource[]>("wb_local_context_list", scope),
   linkLocalSource: (source: LocalSourceInput) => invoke<LocalSource>("wb_local_context_link", { source }),
-  allowGeminiForSource: (sourceId: string, allowGemini: boolean) => invoke<LocalSource>("wb_local_context_update", { sourceId, allowGemini }),
+  setLocalSourceAccess: (sourceId: string, access: Pick<LocalSource, "allowGemini" | "wholeFiles">) => invoke<LocalSource>("wb_local_context_update", { sourceId, ...access }),
   reindexLocalSource: (sourceId: string) => invoke("wb_local_context_reindex", { sourceId }),
   unlinkLocalSource: (sourceId: string) => invoke("wb_local_context_unlink", { sourceId }),
   suggestRepo: (path: string) => invoke<{ path: string; label: string } | null>("wb_local_context_suggest_repo", { path }),

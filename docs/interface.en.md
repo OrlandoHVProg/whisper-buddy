@@ -50,7 +50,7 @@ If another question arrives while the assistant is busy, **Not answered** keeps 
 
 When Auto-Answer detects a valid question and the available context does not support a verifiable answer, **Assistant** keeps the question with **No answer**. **Retry** asks the same question again and can use nearby confirmed clarifications from later turns. The card remains available when you reopen the meeting from the library.
 
-When a retry produces a supported response, the original card shows **Answered on retry** with a **View answer** button. **Details** counts the excerpts sent to the provider from the transcript, PDFs, screenshots, notes, and repositories. It also distinguishes a failed index lookup from a partial search timeout. Citation numbers open the sources used in the response.
+When a retry produces a supported response, the original card shows **Answered on retry** with a **View answer** button. **Details** counts the passages sent to the provider from the transcript, PDFs, screenshots, notes, and repositories, and lists the files consulted, cited ones first. It also distinguishes a failed index lookup from a partial search timeout. Citation numbers open the sources used in the response.
 
 In **Settings → Assistant → Answer length**, choose **Brief**, **Standard**, or **Detailed**. **Standard** is the default. The change is saved and takes effect on the next request, including during a call. In responses about architecture, code, or debugging, **Suggested wording** marks the proposed solution. **Detailed** gives it room to explain the technical approach, its risks, and how to assess it with the team.
 

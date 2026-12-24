@@ -266,9 +266,9 @@ LOCAL_MOCK = r"""
       save();
       return row;
     },
-    wb_local_context_update: ({sourceId, allowGemini}) => {
+    wb_local_context_update: ({sourceId, allowGemini, wholeFiles}) => {
       const link = get(sourceId);
-      link.allowGemini = allowGemini;
+      Object.assign(link, {allowGemini, wholeFiles});
       save();
       return link;
     },
@@ -410,7 +410,7 @@ def run(page, url, artifacts, check):
     page.wait_for_function("localFixture.links.length === 2")
     linked = page.evaluate("localFixture.links")
     assert [item["scope"]["kind"] for item in linked] == ["meeting", "profile"]
-    assert all(not item["allowGemini"] for item in linked)
+    assert all(not item["allowGemini"] and not item["wholeFiles"] for item in linked)
     expect_source_count(2)
     expect(page.locator(".source-access-note")).to_have_text("2 fuentes enlazadas · 2 disponibles para Ollama")
     check(results, "Attachment count includes a meeting note and inherited profile repository with local-only defaults", start)
@@ -455,8 +455,30 @@ def run(page, url, artifacts, check):
     assert "ASTER-LOCAL-REVIEW" not in json.dumps(request)
 
     manage_sources()
+    note_row = page.get_by_role("dialog").locator(".local-source").filter(has=note_access)
+    note_files = page.get_by_label(re.compile(r"Enviar archivos completos de .*retención"))
+    access = lambda: page.evaluate("localFixture.links.filter(({kind}) => kind === 'obsidian').map(({allowGemini, wholeFiles}) => [allowGemini, wholeFiles])[0]")
+    expect(note_row).to_contain_text("No sale de este Mac.")
+    expect(note_files).to_have_count(0)
     note_access.check()
     expect(note_access).to_be_checked()
+    # Allowing excerpts is never allowing whole files.
+    expect(note_files).not_to_be_checked()
+    expect(note_row).to_contain_text("Gemini recibe extractos relacionados con cada pregunta. Un archivo corto puede ir entero.")
+    # What it allows is said before it is allowed.
+    expect(note_files).to_have_accessible_description(re.compile("Con «Archivos completos», puede recibir archivos enteros de esta fuente en cada pregunta"))
+    capture("local-context-excerpts.png")
+    assert access() == [True, False]
+    note_files.check()
+    expect(note_files).to_be_checked()
+    expect(note_row).to_contain_text("Gemini puede recibir archivos enteros de esta fuente en cada pregunta")
+    capture("local-context-whole-files.png")
+    assert access() == [True, True]
+    note_access.uncheck()
+    expect(note_files).to_have_count(0)
+    assert access() == [False, False]
+    note_access.check()
+    expect(note_files).not_to_be_checked()
     expect(page.get_by_role("dialog").get_by_role("status").filter(has_text="1 disponible para Gemini")).to_be_visible()
     close_dialog()
     expect(page.locator(".source-access-note")).to_have_text("2 fuentes enlazadas · 1 disponible para Gemini")
@@ -538,6 +560,16 @@ def run(page, url, artifacts, check):
     page.evaluate("localFixture.finishIndex()")
     expect(page.locator(".source-access-note")).to_have_text("1 fuente enlazada · 1 disponible para Ollama")
     check(results, "A new source updates both counts when indexing completes after closing the source panel", start)
+
+    # The notes of an interview have their own reading and never go whole with a question.
+    start = perf_counter()
+    manage_sources()
+    note_access.check()
+    expect(note_row).to_contain_text("Gemini recibe extractos relacionados con cada pregunta.")
+    expect(note_files).to_have_count(0)
+    expect(note_row).not_to_contain_text("Archivos completos")
+    close_dialog()
+    check(results, "The notes of an interview only offer excerpts", start)
 
     assert not errors, errors
     return results

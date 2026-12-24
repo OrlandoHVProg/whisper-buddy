@@ -50,7 +50,7 @@ Si llega otra pregunta mientras el asistente sigue ocupado, **Sin atender** la c
 
 Cuando Auto-Answer detecta una pregunta válida y el contexto disponible no da una respuesta verificable, **Asistencia** conserva la pregunta con **Sin respuesta**. **Reintentar** vuelve a consultar esa misma pregunta y puede usar aclaraciones cercanas confirmadas después. La tarjeta queda disponible al abrir la reunión desde el historial.
 
-Cuando el reintento produce una respuesta respaldada, **Respondida en reintento** enlaza la nueva tarjeta. **Detalles** muestra cuántos extractos de transcripción, PDF, captura, notas y repos se enviaron al proveedor. También distingue un índice que falló de una búsqueda parcial por tiempo. Los números junto al texto abren las fuentes que citó la respuesta.
+Cuando el reintento produce una respuesta respaldada, **Respondida en reintento** enlaza la nueva tarjeta. **Detalles** muestra cuántos fragmentos de transcripción, PDF, captura, notas y repos se enviaron al proveedor y la lista de archivos consultados, con los citados primero. También distingue un índice que falló de una búsqueda parcial por tiempo. Los números junto al texto abren las fuentes que citó la respuesta.
 
 En **Ajustes → Asistencia → Longitud de las respuestas**, elige **Breve**, **Estándar** o **Detallada**. **Estándar** es la opción inicial. El cambio se guarda y se aplica a la siguiente consulta, también durante una llamada. En arquitectura, código o diagnóstico, **Idea para responder** identifica la solución sugerida. **Detallada** da espacio para explicar el planteamiento técnico, sus riesgos y cómo evaluarlo con el equipo.
 

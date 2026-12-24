@@ -1,4 +1,5 @@
 use super::*;
+use crate::whisperbuddy::memory::Source;
 use serde_json::json;
 use std::fs;
 use std::process::Command;
@@ -49,6 +50,7 @@ fn add(index: &Index, kind: Kind, path: PathBuf, scope: Scope, cloud: bool) -> L
             path,
             scope,
             allow_cloud: cloud,
+            whole_files: false,
         })
         .unwrap();
     index.refresh(&linked.id).unwrap();
@@ -107,6 +109,7 @@ fn transient_writer_does_not_break_source_link_or_refresh() {
                 path,
                 scope: Scope::Meeting("follow-up".into()),
                 allow_cloud: false,
+                whole_files: false,
             });
             report_link.send(result.map(|_| ())).unwrap();
         });
@@ -195,6 +198,7 @@ fn concurrent_registration_initializes_a_fresh_index_once() {
                         path,
                         scope: Scope::Meeting(format!("follow-up-{worker}")),
                         allow_cloud: false,
+                        whole_files: false,
                     })
                 })
             })
@@ -340,7 +344,7 @@ fn open_query_finds_words_inside_a_call_even_when_the_heading_is_unrelated() {
     assert_eq!((hit.start_line, hit.end_line), (1, 1));
     assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
     assert!(index.search(meeting("elsewhere"), query, true, 5).unwrap().is_empty());
-    index.configure(&source.id, false).unwrap();
+    index.configure(&source.id, false, false).unwrap();
     assert!(index.search(scope, query, true, 5).unwrap().is_empty());
     assert!(index.search(scope, query, false, 1).unwrap()[0].text.contains("isCustomerContractExpired"));
 }
@@ -362,7 +366,7 @@ fn interval_lookup_prefers_the_duration_over_repeated_ui_mentions() {
         assert_eq!(hits[0].start_line, 1);
         assert!(!index.resolve(scope, &hits[0].id).unwrap().changed);
     }
-    index.configure(&source.id, false).unwrap();
+    index.configure(&source.id, false, false).unwrap();
     assert!(index.search(scope, "How often does the renewal run?", true, 5).unwrap().is_empty());
 }
 
@@ -1127,9 +1131,9 @@ fn graphify_keeps_the_existing_meeting_and_cloud_permissions() {
         .search(meeting("other"), GRAPH_QUERY, false, 2)
         .unwrap()
         .is_empty());
-    index.configure(&source.id, true).unwrap();
+    index.configure(&source.id, true, false).unwrap();
     assert!(graph_paths(&index, true).contains(&PathBuf::from(GRAPH_CALLER)));
-    index.configure(&source.id, false).unwrap();
+    index.configure(&source.id, false, false).unwrap();
     assert!(graph_paths(&index, true).is_empty());
     index.revoke(&source.id).unwrap();
     assert!(graph_paths(&index, false).is_empty());
@@ -1233,6 +1237,7 @@ fn an_index_built_per_meeting_is_shared_after_upgrading() {
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].root_id, "first");
     assert_eq!(sources[0].files, 1);
+    assert!(sources[0].allow_gemini && !sources[0].whole_files, "an earlier permission covers only excerpts");
     let connection = index.open().unwrap();
     let count = |table: &str| -> i64 {
         connection.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap()
@@ -1284,7 +1289,7 @@ fn scopes_metadata_and_cloud_permissions_are_enforced() {
         .authorized(meeting("aster"), std::slice::from_ref(&source.id), true)
         .unwrap());
     assert!(index.resolve(meeting("nebula"), &hit.id).is_err());
-    index.configure(&source.id, true).unwrap();
+    index.configure(&source.id, true, false).unwrap();
     assert_eq!(
         index
             .search(meeting("aster"), "ATR37", true, 5)
@@ -1339,11 +1344,11 @@ fn vocabulary_respects_scope_grant_and_revision() {
     assert_eq!(current.iter().map(|candidate| candidate.term.as_str()).collect::<Vec<_>>(), ["Vektaro", "VKX", "VegaKit"]);
     assert!(current.iter().all(|candidate| candidate.source_id == visible.id));
 
-    index.configure(&visible.id, false).unwrap();
+    index.configure(&visible.id, false, false).unwrap();
     assert!(revision.load(Ordering::Acquire) > initial_revision);
     assert!(terms().is_empty());
 
-    index.configure(&hidden.id, true).unwrap();
+    index.configure(&hidden.id, true, false).unwrap();
     assert!(terms().iter().any(|candidate| candidate.term == "PrivateControl"));
     fixture.write("VektaroPrivate.md", "---\ntitle: Vektaro\naliases: [NewControl]\n---\nVektaro actualizado.\n");
     assert!(!terms().iter().any(|candidate| candidate.term == "PrivateControl"));
@@ -1478,7 +1483,7 @@ fn small_authorized_scope_search_does_not_depend_on_global_fts() {
         assert!(!citation.changed);
         assert_eq!(citation.hit.text, hit.text);
     }
-    index.configure(&note.id, false).unwrap();
+    index.configure(&note.id, false, false).unwrap();
     let cloud_hits = index.search(scope, query, true, 5).unwrap();
     assert_eq!(cloud_hits.len(), 1);
     assert_eq!(cloud_hits[0].source_id, code.id);
@@ -1549,7 +1554,7 @@ fn mixed_search_keeps_verified_note_and_code_when_git_fills_the_shortlist() {
     let cloud = index.search(scope, query, true, 5).unwrap();
     assert!(cloud.iter().all(|hit| hit.kind == Kind::Git));
     assert!(cloud.iter().any(|hit| hit.id == code.id));
-    index.configure(&policy.id, true).unwrap();
+    index.configure(&policy.id, true, false).unwrap();
     let cloud = index.search(scope, query, true, 5).unwrap();
     assert!(cloud.iter().any(|hit| hit.source_id == policy.id));
 
@@ -1688,7 +1693,7 @@ fn local_evidence_at_the_end_of_a_long_git_line_uses_global_fts_and_the_current_
     fs::write(path, text.replace(" = 3", " = 5")).unwrap();
     assert!(lookup(scope, false).is_empty());
     assert!(!index.revisions_current(scope, &[hit.id]).unwrap());
-    index.configure(&source.id, false).unwrap();
+    index.configure(&source.id, false, false).unwrap();
     index.refresh(&source.id).unwrap();
     assert!(lookup(scope, true).is_empty());
     let changed = lookup(scope, false).remove(0);
@@ -2246,7 +2251,8 @@ fn profile_exclusions_follow_every_read_path_and_are_deleted_with_the_session() 
     let index = fixture.index();
     let source = add(&index, Kind::Obsidian, path.clone(), Scope::Profile("meeting".into()), true);
     // Simulate reopening an existing version 2 cache with all its grants and fragments.
-    index.open().unwrap().execute_batch("DROP TABLE local_exclusions; PRAGMA user_version=2;").unwrap();
+    index.open().unwrap().execute_batch(
+        "DROP TABLE local_exclusions; ALTER TABLE local_sources DROP COLUMN whole_files; PRAGMA user_version=2;").unwrap();
     let enabled = meeting("included");
     let disabled = meeting("excluded");
     let hit = index.search(enabled,"Jacaranda",true,4).unwrap().remove(0);
@@ -2278,7 +2284,7 @@ fn a_new_profile_source_joins_only_the_session_that_adds_it() {
     let fixture = Fixture::new();
     let path = fixture.write("Project/Redwood.md", "# Redwood\nRetención en Jacaranda durante treinta días.");
     let index = fixture.index();
-    let new = || NewSource { kind: Kind::Obsidian, path: path.clone(), scope: Scope::Profile("meeting".into()), allow_cloud: true };
+    let new = || NewSource { kind: Kind::Obsidian, path: path.clone(), scope: Scope::Profile("meeting".into()), allow_cloud: true, whole_files: false };
     let source = index.link(new(), Some("current"), &["earlier".into()]).unwrap();
     index.refresh(&source.id).unwrap();
     for cloud in [false, true] {
@@ -2478,7 +2484,7 @@ fn descriptive_flow_without_graph_keeps_the_verified_routine_and_its_limit() {
     assert_eq!(hit.text, source.trim_end());
     assert!(hit.id.ends_with(ROUTINE_CITATION));
     assert_eq!(index.resolve(scope, &hit.id).unwrap().hit.text, hit.text);
-    index.configure(&grant.id, false).unwrap();
+    index.configure(&grant.id, false, false).unwrap();
     assert!(search().is_empty());
 }
 
@@ -2526,7 +2532,7 @@ fn a_nested_declaration_keeps_its_branch_and_preserves_old_api_citations() {
         assert!(index.resolve(meeting("other"), &hit.id).is_err());
     }
     let id = index.search(scope, "adjusted", true, 1).unwrap()[0].id.clone();
-    index.configure(&grant.id, false).unwrap();
+    index.configure(&grant.id, false, false).unwrap();
     assert!(index.search(scope, "adjusted", true, 1).unwrap().is_empty());
     fs::write(path, source.replace("-10", "-11")).unwrap();
     assert!(index.resolve(scope, &id).unwrap().changed);
@@ -2572,7 +2578,7 @@ fn meeting_search_versions_only_attached_routine_prose_and_checks_permissions() 
     assert_eq!(reopened.hit.id, hit.id);
     assert!(index.revisions_current(scope, std::slice::from_ref(&hit.id)).unwrap());
     assert!(index.resolve(meeting("elsewhere"), &hit.id).is_err());
-    index.configure(&grant.id, false).unwrap();
+    index.configure(&grant.id, false, false).unwrap();
     assert!(search().is_empty());
     assert!(!index.resolve(scope, &hit.id).unwrap().hit.allow_cloud);
     fs::write(&path, source.replace("milisegundos", "segundos")).unwrap();
@@ -2615,7 +2621,7 @@ fn meeting_search_can_reopen_a_checked_helper_and_its_limit() {
     assert_eq!(reopened.hit.text, hit.text);
     assert_eq!(reopened.hit.id, hit.id);
     assert!(index.resolve(meeting("another"), &hit.id).is_err());
-    index.configure(&grant.id, false).unwrap();
+    index.configure(&grant.id, false, false).unwrap();
     assert!(search().is_empty());
     fs::write(&path, source.replace("45", "32")).unwrap();
     assert!(!index.revisions_current(scope, std::slice::from_ref(&hit.id)).unwrap());
@@ -2725,11 +2731,11 @@ fn follows_two_local_delegations_only_within_the_granted_repository() {
     assert_eq!(resolved.hit.text, found[1].hit.text);
     assert_eq!(lookup(meeting("unrelated"), None).len(), 1);
     assert_eq!(lookup(scope, Some(Instant::now())).len(), 1);
-    index.configure(&grant.id, false).unwrap();
+    index.configure(&grant.id, false, false).unwrap();
     assert_eq!(lookup(scope, None).len(), 1);
 
     // Re-enable this scope, then exercise the entire lookup without global FTS.
-    index.configure(&grant.id, true).unwrap();
+    index.configure(&grant.id, true, false).unwrap();
     connection.execute_batch("DROP TABLE local_fts;").unwrap();
     let hits = index.search(scope, "Does parcel mass exceed the quota?", true, 5).unwrap();
     assert!(hits.iter().any(|hit| hit.text.contains("parcel.mass >= quota")));
@@ -3044,7 +3050,7 @@ async fn selected_code_arrives_whole_with_what_it_uses() {
     fs::write(&ledger, "export const CEILING = 99;").unwrap();
     let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, 8).await;
     assert!(hits.iter().all(|h| h.path != ledger));
-    index.configure(&shop.id, false).unwrap();
+    index.configure(&shop.id, false, false).unwrap();
     let hits = memory::pilot_meeting_hits(&index, meeting("desk"), question, true, 8).await;
     assert!(hits.iter().all(|h| h.kind == Kind::Obsidian));
 }
@@ -3222,13 +3228,11 @@ async fn a_description_is_searched_again_with_the_words_of_the_code() {
     assert!(!index.describes_code(meeting("hidden"), question, true, &small));
     let terms = ["dedupeNotices", "sent", "notifying"].map(str::to_owned);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let hits = index.described(meeting("shop"), question, &terms, true, found.clone(), deadline);
+    let (hits, _) = index.described(meeting("shop"), question, &terms, true, found.clone(), deadline).unwrap();
     assert_eq!(hits[0].heading.as_deref(), Some("dedupeNotices"));
     assert!(hits[0].text.contains("return true;") && hits.len() <= 8);
     assert!(!hits.iter().any(|h| h.text.contains("Secretly")));
-    let ids = |hits: &[ContextHit]| hits.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
-    let nothing = index.described(meeting("shop"), question, &["zzzz".to_owned()], true, found.clone(), deadline);
-    assert_eq!(ids(&nothing), ids(&found));
+    assert!(index.described(meeting("shop"), question, &["zzzz".to_owned()], true, found, deadline).is_none());
 }
 
 #[tokio::test]
@@ -3249,7 +3253,7 @@ async fn several_pieces_of_a_described_file_bring_all_of_it() {
     add(&index, Kind::Git, root, Scope::Meeting("shop".into()), true);
     let terms = ["trip", "worth", "moving"].map(str::to_owned);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let hits = index.described(meeting("shop"), "¿A partir de cuántas compensa salir?", &terms, true, Vec::new(), deadline);
+    let (hits, _) = index.described(meeting("shop"), "¿A partir de cuántas compensa salir?", &terms, true, Vec::new(), deadline).unwrap();
     assert_eq!(hits[0].text, source);
     let resolved = index.resolve(meeting("shop"), &hits[0].id).unwrap();
     assert_eq!((resolved.changed, &resolved.hit.text), (false, &source));
@@ -3270,18 +3274,270 @@ async fn a_description_also_brings_the_next_candidates_up_to_a_size() {
     git(&root, &["add", "."]);
     add(&index, Kind::Git, root, Scope::Meeting("shop".into()), true);
     let terms = ["weigh", "parcel"].map(str::to_owned);
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let hits = index.described(meeting("shop"), "¿Qué se suma al peso?", &terms, true, Vec::new(), deadline);
-    let chars: usize = hits.iter().map(|h| h.text.chars().count()).sum();
-    assert!(hits.len() > MAX_HITS && (45_000..50_000).contains(&chars), "{} {chars}", hits.len());
-    assert!(hits.iter().all(|h| h.text.contains("return grams + ") && !h.text.contains("Twice")));
-    for hit in &hits {
+    let later = |ms| std::time::Instant::now() + Duration::from_millis(ms);
+    let question = "¿Qué se suma al peso?";
+    let search = || {
+        let (hits, next) = index.described(meeting("shop"), question, &terms, true, Vec::new(), later(5_000)).unwrap();
+        (cited(hits), next)
+    };
+    let (chosen, next) = search();
+    let more = files_for(&index, meeting("shop"), question, &chosen, next, &[], 300_000, later(5_000));
+    assert!(chosen.len() <= 8 && more.whole.is_empty());
+    let texts: Vec<_> = chosen.iter().map(|s| &s.text).chain(more.hits.iter().map(|h| &h.text)).collect();
+    let chars: usize = texts.iter().map(|text| text.chars().count()).sum();
+    assert!((40_000..50_000).contains(&chars), "{} {chars}", texts.len());
+    assert!(texts.iter().all(|text| text.contains("return grams + ") && !text.contains("Twice")));
+    for hit in &more.hits {
         assert!(!index.resolve(meeting("shop"), &hit.id).unwrap().changed);
     }
-    // Without time for more, the first ones still arrive.
-    let short = index.described(meeting("shop"), "¿Qué se suma al peso?", &terms, true, Vec::new(),
-        std::time::Instant::now() + Duration::from_millis(70));
-    assert!(short.len() <= MAX_HITS);
+    // Without room or time for more, the first ones still arrive.
+    let (_, next) = search();
+    assert!(files_for(&index, meeting("shop"), question, &chosen, next, &[], 0, later(5_000)).hits.is_empty());
+    let (_, next) = search();
+    assert!(files_for(&index, meeting("shop"), question, &chosen, next, &[], 300_000, later(70)).hits.is_empty());
+}
+
+fn cited(hits: Vec<ContextHit>) -> Vec<Source> {
+    hits.into_iter().map(Source::from).collect()
+}
+
+/// Everything that follows the chosen sources, once all of it is ready.
+fn files_for(
+    index: &Index, scope: SearchScope<'_>, question: &str, chosen: &[Source], next: Ranked, excluded: &[PathBuf],
+    room: usize, deadline: std::time::Instant,
+) -> More {
+    let mut more = More::default();
+    index.more(scope, question, chosen, next, excluded, room, deadline, |part| more.extend([part]));
+    more
+}
+
+/// Files in the order they are sent, each with its text.
+fn files_of(hits: &[ContextHit]) -> Vec<(String, String)> {
+    let mut files: Vec<(String, String)> = Vec::new();
+    for hit in hits {
+        let path = hit.relative_path.display().to_string();
+        match files.last_mut().filter(|(last, _)| *last == path) {
+            Some((_, text)) => *text += &format!("\n{}", hit.text),
+            None => files.push((path, hit.text.clone())),
+        }
+    }
+    files
+}
+
+struct Shop {
+    fixture: Fixture,
+    index: Index,
+    source: LocalSource,
+}
+
+/// A repository where `quote` uses `rates`, which uses `zones`. Nothing uses `labels`.
+fn shop(filler: usize) -> Shop {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("shop/src/quote.ts", "import { rateFor } from './rates';\n\nexport function quoteParcel(grams: number) {\n  return grams * rateFor(grams);\n}\n\nexport const CURRENCY = 'EUR';\n");
+    fixture.write("shop/src/rates.ts", "import { ZONES } from './zones';\n\nexport function rateFor(grams: number) {\n  return ZONES.near + grams;\n}\n\nexport const HEAVY = 900;\n");
+    fixture.write("shop/src/zones.ts", "export const ZONES = { near: 4, far: 9 };\n\nexport const ISLANDS = 17;\n");
+    fixture.write("shop/src/labels.ts", "export const LABEL_INK = 'violet';\n");
+    for i in 0..filler {
+        fixture.write(&format!("shop/filler/part{i}.ts"), &format!("export const part{i} = {i};\n{}", "// Kept for the yearly inventory.\n".repeat(100)));
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    let source = add(&index, Kind::Git, root, Scope::Meeting("shop".into()), true);
+    Shop { fixture, index, source }
+}
+
+impl Shop {
+    fn ask(&self, room: usize) -> (Vec<Source>, More) {
+        let question = "What does quoteParcel return?";
+        let hits = self.index.search(meeting("shop"), question, true, 1).unwrap();
+        assert_eq!(hits[0].relative_path, Path::new("src/quote.ts"));
+        let chosen = cited(hits);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let more = files_for(&self.index, meeting("shop"), question, &chosen, Default::default(), &[], room, deadline);
+        (chosen, more)
+    }
+
+    fn names(&self, room: usize) -> Vec<String> {
+        files_of(&self.ask(room).1.hits).into_iter().map(|(path, _)| path.trim_start_matches("src/").to_owned()).collect()
+    }
+}
+
+#[test]
+fn entire_files_need_their_own_permission() {
+    let shop = shop(0);
+    assert!(shop.names(300_000).is_empty());
+    assert!(!shop.index.configure(&shop.source.id, false, true).unwrap().whole_files, "nothing goes whole without the cloud");
+    assert!(shop.index.configure(&shop.source.id, true, true).unwrap().whole_files);
+    let (_, more) = shop.ask(300_000);
+    assert_eq!(more.whole, [shop.source.id.clone()]);
+    assert!(shop.index.sends_files(meeting("shop"), &more.whole));
+    // The permission can go while the answer is on its way.
+    shop.index.configure(&shop.source.id, true, false).unwrap();
+    assert!(!shop.index.sends_files(meeting("shop"), &more.whole) && !shop.index.sends_files(meeting("other"), &more.whole));
+    assert!(shop.names(300_000).is_empty());
+}
+
+#[test]
+fn the_widest_permission_of_a_repository_is_the_one_used() {
+    let shop = shop(0);
+    let wide = shop.index.add(NewSource {
+        kind: Kind::Git, path: shop.fixture.0.join("shop"), scope: Scope::Profile("meeting".into()), allow_cloud: true, whole_files: true,
+    }).unwrap();
+    assert_eq!(shop.index.search(meeting("shop"), "quoteParcel", true, 1).unwrap()[0].source_id, wide.id);
+    assert_eq!(shop.names(300_000).len(), 4);
+    // With two equal ones, no file goes twice.
+    shop.index.configure(&shop.source.id, true, true).unwrap();
+    assert_eq!(shop.names(300_000), ["quote.ts", "labels.ts", "rates.ts", "zones.ts"]);
+    assert_eq!(shop.ask(300_000).1.whole.len(), 1);
+}
+
+#[test]
+fn a_small_project_goes_in_full_without_repeating_what_was_chosen() {
+    let shop = shop(0);
+    shop.index.configure(&shop.source.id, true, true).unwrap();
+    let (chosen, more) = shop.ask(300_000);
+    let files = files_of(&more.hits);
+    assert_eq!(files.iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(), ["src/quote.ts", "src/labels.ts", "src/rates.ts", "src/zones.ts"]);
+    assert!(files[0].1.contains("CURRENCY") && !files[0].1.contains("grams * rateFor") && chosen[0].text.contains("grams * rateFor"));
+    assert!(files[2].1.contains("ZONES.near") && files[2].1.contains("HEAVY"));
+    // The passages that follow one another go together, and the citation opens the same lines.
+    let rates = more.hits.iter().find(|hit| hit.relative_path.ends_with("rates.ts")).unwrap();
+    assert_eq!((rates.start_line, rates.end_line, &rates.text), (1, 7, &fs::read_to_string(&rates.path).unwrap().trim_end().to_owned()));
+    for hit in &more.hits {
+        let opened = shop.index.resolve(meeting("shop"), &hit.id).unwrap();
+        assert_eq!((opened.changed, &opened.hit.text, opened.hit.end_line, &opened.hit.id), (false, &hit.text, hit.end_line, &hit.id));
+        assert!(shop.index.revisions_current(meeting("shop"), std::slice::from_ref(&hit.id)).unwrap());
+    }
+    // A file that changed after it was indexed stays out.
+    shop.fixture.write("shop/src/labels.ts", "export const LABEL_INK = 'black';\n");
+    assert_eq!(shop.names(300_000), ["quote.ts", "rates.ts", "zones.ts"]);
+}
+
+#[test]
+fn a_large_project_sends_the_chosen_files_and_the_ones_they_use() {
+    let shop = shop(60);
+    shop.index.configure(&shop.source.id, true, true).unwrap();
+    assert_eq!(shop.names(300_000), ["quote.ts", "rates.ts", "zones.ts"]);
+    // Each one is handed over on its own, so running out of time keeps those that were ready.
+    let mut parts = Vec::new();
+    let (chosen, _) = shop.ask(0);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    shop.index.more(meeting("shop"), "What does quoteParcel return?", &chosen, Default::default(), &[], 300_000, deadline, |part| parts.push(part));
+    let parts: Vec<_> = parts.iter().filter(|part| !part.hits.is_empty()).map(|part| (files_of(&part.hits).len(), part.whole.len())).collect();
+    assert_eq!(parts, [(1, 1); 3]);
+    // A file goes entire or not at all.
+    let size = |hits: &[ContextHit]| hits.iter().map(|hit| hit.text.chars().count() + 200).sum::<usize>();
+    let all = size(&shop.ask(300_000).1.hits);
+    assert_eq!(shop.names(all), ["quote.ts", "rates.ts", "zones.ts"]);
+    assert_eq!(shop.names(all - 1), ["quote.ts", "rates.ts"]);
+    assert!(shop.names(100).is_empty());
+}
+
+#[test]
+fn a_description_sends_the_files_that_the_search_ranked() {
+    let shop = shop(60);
+    shop.index.configure(&shop.source.id, true, true).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let question = "¿Con qué se escriben las etiquetas?";
+    let terms = ["label", "ink", "islands"].map(str::to_owned);
+    let (hits, next) = shop.index.described(meeting("shop"), question, &terms, true, Vec::new(), deadline).unwrap();
+    let chosen = cited(hits.into_iter().take(1).collect());
+    let more = files_for(&shop.index, meeting("shop"), question, &chosen, next, &[], 300_000, deadline);
+    let sent: Vec<String> = chosen.iter().map(|s| s.local.as_ref().unwrap().path.display().to_string())
+        .chain(files_of(&more.hits).into_iter().map(|(path, _)| path)).collect();
+    assert!(sent.contains(&"src/labels.ts".into()) && !sent.iter().any(|path| path.contains("filler")), "{sent:?}");
+}
+
+#[test]
+fn a_question_that_only_finds_a_note_also_brings_the_small_project() {
+    let shop = shop(0);
+    let notes = shop.fixture.write("notes/Pricing.md", "# Pricing\nIslands pay the far price, as agreed in May.");
+    let notes = add(&shop.index, Kind::Obsidian, notes.parent().unwrap().into(), Scope::Meeting("shop".into()), true);
+    let question = "What did we agree about islands in May?";
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let chosen: Vec<_> = cited(shop.index.search(meeting("shop"), question, true, 5).unwrap()).into_iter()
+        .filter(|source| source.local.as_ref().unwrap().source_id == notes.id).collect();
+    assert_eq!(chosen.len(), 1);
+    let ask = || files_for(&shop.index, meeting("shop"), question, &chosen, Default::default(), &[], 300_000, deadline);
+    // The permission of the repository does nothing for a question about another source.
+    shop.index.configure(&shop.source.id, true, true).unwrap();
+    assert!(ask().hits.is_empty());
+    shop.index.configure(&notes.id, true, true).unwrap();
+    let more = ask();
+    assert_eq!((files_of(&more.hits).len(), more.whole), (4, vec![shop.source.id.clone()]));
+}
+
+#[test]
+fn a_file_goes_once_and_never_if_it_was_set_aside() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let plan = fixture.write("Notes/Plan.md", "# Launch\nThe launch is in May.\n\n# Budget\nIt costs 40.");
+    fixture.write("Notes/Team.md", "# Team\nFour people.");
+    for path in [plan.clone(), plan.parent().unwrap().into()] {
+        let source = index.add(NewSource {
+            kind: Kind::Obsidian, path, scope: Scope::Meeting("launch".into()), allow_cloud: true, whole_files: true,
+        }).unwrap();
+        index.refresh(&source.id).unwrap();
+    }
+    let question = "When is the launch?";
+    let chosen = cited(index.search(meeting("launch"), question, true, 1).unwrap());
+    let ask = |excluded: &[PathBuf]| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        files_for(&index, meeting("launch"), question, &chosen, Default::default(), excluded, 300_000, deadline).hits
+    };
+    let count = |hits: &[ContextHit], text: &str| hits.iter().filter(|hit| hit.text.contains(text)).count();
+    let hits = ask(&[]);
+    assert_eq!([count(&hits, "in May"), count(&hits, "costs 40"), count(&hits, "Four people")], [0, 1, 1]);
+    let excluded: Vec<_> = index.sources(meeting("launch")).unwrap().iter()
+        .filter_map(|source| index.file(meeting("launch"), &source.id, Path::new("Plan.md"))).collect();
+    assert_eq!(excluded, [plan.clone(), plan]);
+    let hits = ask(&excluded[..1]);
+    assert_eq!([count(&hits, "costs 40"), count(&hits, "Four people")], [0, 1]);
+}
+
+#[test]
+fn every_piece_of_a_very_long_line_is_sent() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let words: Vec<_> = (0..700).map(|i| format!("word{i}")).collect();
+    fixture.write("shop/src/words.ts", &format!("export const WORDS = '{}';\n", words.join(" ")));
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    let source = add(&index, Kind::Git, root, Scope::Meeting("shop".into()), true);
+    index.configure(&source.id, true, true).unwrap();
+    let hits = index.search(meeting("shop"), "Where is word350 in WORDS?", true, 1).unwrap();
+    assert_eq!((hits.len(), hits[0].start_line, hits[0].end_line), (1, 1, 1));
+    let chosen = cited(hits);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let more = files_for(&index, meeting("shop"), "Where is word350 in WORDS?", &chosen, Default::default(), &[], 300_000, deadline);
+    let sent = |word: &String| chosen.iter().map(|source| &source.text).chain(more.hits.iter().map(|hit| &hit.text))
+        .any(|text| text.split(|c: char| !c.is_alphanumeric()).any(|other| other == word));
+    let missing: Vec<_> = words.iter().filter(|word| !sent(word)).collect();
+    // The line is cut by size, so a word can be divided between two pieces.
+    assert!(missing.len() < 5, "{missing:?}");
+}
+
+#[test]
+fn an_interview_never_sends_entire_notes() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let path = fixture.write("Notes/Story.md", "# Outage\nThe outage lasted two hours.\n\n# Salary\nI would accept 40.");
+    for profile in ["meeting", "interview"] {
+        let source = index.add(NewSource {
+            kind: Kind::Obsidian, path: path.parent().unwrap().into(), scope: Scope::Profile(profile.into()), allow_cloud: true, whole_files: true,
+        }).unwrap();
+        index.refresh(&source.id).unwrap();
+        let scope = SearchScope { meeting_id: "any", profile, project: None };
+        let chosen = cited(index.search(scope, "How long did the outage last?", true, 1).unwrap());
+        assert!(chosen[0].text.contains("two hours") && !chosen[0].text.contains("40"));
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let more = files_for(&index, scope, "How long did the outage last?", &chosen, Default::default(), &[], 300_000, deadline);
+        assert_eq!(more.hits.iter().any(|hit| hit.text.contains("40")), profile == "meeting");
+        assert_eq!(more.whole.is_empty(), profile == "interview");
+    }
 }
 
 #[test]

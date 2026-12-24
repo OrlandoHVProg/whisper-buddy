@@ -47,7 +47,7 @@ impl Index {
         let mut sources = connection
             .prepare(&format!(
                 "SELECT s.id,s.kind,s.label,s.path,s.scope_kind,s.scope_id,s.allow_cloud,
-                       s.updated_at,s.error,0,s.single_file,s.root_id
+                       s.updated_at,s.error,0,s.single_file,s.root_id,s.whole_files
                  FROM local_sources s WHERE {SCOPE_FILTER} AND s.allow_cloud=1 AND s.error IS NULL
                  ORDER BY s.scope_kind='meeting' DESC,s.label,s.id"
             ))

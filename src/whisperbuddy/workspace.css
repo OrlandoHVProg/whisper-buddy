@@ -474,6 +474,7 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .consulted-files { margin-block: 10px 4px; font-size: 12px; }
 .consulted-files strong { color: var(--text); }
 .consulted-files ul, .next-question-files ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.consulted-files ul { max-height: 280px; overflow: auto; }
 .consulted-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; border-top: 1px solid var(--line); padding-block: 6px; }
 .consulted-files li > div { min-width: 0; flex: 1 1 150px; overflow-wrap: anywhere; color: var(--text); }
 .consulted-origin { display: flex; gap: 5px; align-items: center; color: var(--muted); font-size: 11px; }
@@ -554,6 +555,8 @@ time, .live-clock, output, kbd, .meeting-counts, .citations button { font-varian
 .local-source-name .warning { color: var(--warning); }
 label.local-source-consent { display: inline-flex; align-items: center; column-gap: 6px; min-height: 32px; color: var(--muted); cursor: pointer; font-size: 12px; }
 .local-source-consent input { margin: 0; }
+.local-source-access { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 0 16px; min-width: 0; }
+.local-source-access small { flex: 1 0 100%; color: var(--muted); }
 .local-citation-meta { display: grid; gap: 4px; margin-bottom: 8px; color: var(--muted); overflow-wrap: anywhere; font-size: 12px; }
 .local-citation-meta .warning { color: var(--warning); }
 .search-results { display: grid; gap: 4px; padding: 12px; }

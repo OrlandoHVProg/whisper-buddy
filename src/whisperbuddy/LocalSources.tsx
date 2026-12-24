@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileText, FolderOpen, GitBranch, RotateCw, X } from "lucide-react";
 import { commands, type LocalSource, type LocalSourceKind, type Profile, type Provider } from "./api";
@@ -11,8 +11,13 @@ export interface DraftLocalSource {
   path: string;
   scope: "meeting" | "profile";
   allowGemini: boolean;
-  previouslyAllowedGemini?: boolean;
+  wholeFiles: boolean;
+  /** What the previous session allowed. It is applied only if the person asks for it. */
+  previously?: CloudAccess;
 }
+
+export type CloudAccess = Pick<LocalSource, "allowGemini" | "wholeFiles">;
+export const localOnly: CloudAccess = { allowGemini: false, wholeFiles: false };
 
 type IndexStatus = Partial<Pick<LocalSource, "files" | "updatedAt" | "indexing" | "error">>;
 type SourceAccess = Pick<LocalSource, "kind" | "path" | "allowGemini"> & IndexStatus;
@@ -94,14 +99,31 @@ function ScopeSelect({ label, value, change }: { label: string; value: DraftLoca
   </select>;
 }
 
-function CloudToggle({ name, allowed, disabled, change }: { name: string; allowed: boolean; disabled?: boolean; change: (value: boolean) => void }) {
+/** Two steps, so that nobody shares whole files by allowing excerpts. The notes of an interview
+ * never go whole with a question: they have their own reading, which sets apart what is private. */
+function CloudAccessChoice({ name, kind, profile, access, disabled, change }: { name: string; kind: LocalSourceKind; profile: Profile; access: CloudAccess; disabled?: boolean; change: (access: CloudAccess) => void }) {
   const { t } = useI18n();
-  return <label className="local-source-consent" title={t("El proveedor en la nube puede recibir extractos de esta fuente.", "The cloud provider may receive excerpts from this source.")}>
-    <input type="checkbox" aria-label={t(`Permitir el envío a la nube para ${name}`, `Allow cloud access for ${name}`)}
-      aria-description={t("El proveedor en la nube puede recibir extractos de esta fuente.", "The cloud provider may receive excerpts from this source.")}
-      checked={allowed} disabled={disabled} onChange={(event) => change(event.target.checked)} />
-    {t("Permitir el envío a la nube", "Allow sending to the cloud")}
-  </label>;
+  const detail = useId();
+  const canSendFiles = kind === "git" || profile !== "interview";
+  return <div className="local-source-access">
+    <label className="local-source-consent">
+      <input type="checkbox" aria-label={t(`Permitir el envío a la nube para ${name}`, `Allow cloud access for ${name}`)} aria-describedby={detail}
+        checked={access.allowGemini} disabled={disabled} onChange={(event) => change({ allowGemini: event.target.checked, wholeFiles: false })} />
+      {t("Permitir el envío a la nube", "Allow sending to the cloud")}
+    </label>
+    {access.allowGemini && canSendFiles && <label className="local-source-consent">
+      <input type="checkbox" aria-label={t(`Enviar archivos completos de ${name}`, `Send whole files from ${name}`)} aria-describedby={detail}
+        checked={access.wholeFiles} disabled={disabled} onChange={(event) => change({ allowGemini: true, wholeFiles: event.target.checked })} />
+      {t("Archivos completos", "Whole files")}
+    </label>}
+    <small id={detail}>{!access.allowGemini ? t("No sale de este Mac.", "It does not leave this Mac.")
+      : access.wholeFiles ? t("Gemini puede recibir archivos enteros de esta fuente en cada pregunta, aunque no los menciones.",
+        "Gemini may receive entire files from this source with each question, even if you don't mention them.")
+      : <>{t("Gemini recibe extractos relacionados con cada pregunta. Un archivo corto puede ir entero.",
+        "Gemini gets excerpts related to each question. A short file may go in full.")}
+        {canSendFiles && t(" Con «Archivos completos», puede recibir archivos enteros de esta fuente en cada pregunta, aunque no los menciones.",
+          " With “Whole files”, it may receive entire files from this source with each question, even if you don't mention them.")}</>}</small>
+  </div>;
 }
 
 function SourceDetails({ source, index, error }: { source: Pick<LocalSource, "label" | "kind" | "path">; index: string; error?: string | null }) {
@@ -124,7 +146,8 @@ function LinkedSource({ source, showPermission = false }: { source: LocalSource;
     <strong><KindIcon size={16} aria-hidden="true" />{source.label}</strong>
     <div className="local-source-status">
       <small>{scope}</small>
-      {showPermission && <small>{source.allowGemini ? t("Envío a la nube permitido", "Cloud access allowed") : t("Solo local", "Local only")}</small>}
+      {showPermission && <small>{source.wholeFiles ? t("Envío de archivos completos permitido", "Whole files allowed in the cloud")
+        : source.allowGemini ? t("Envío a la nube permitido", "Cloud access allowed") : t("Solo local", "Local only")}</small>}
     </div>
     <SourceDetails source={source} index={index} error={source.error} />
   </div>;
@@ -173,7 +196,8 @@ export function useProfileLocalSources(profile: Profile) {
   } };
 }
 
-export function SetupLocalSources({ sources, inherited, profileError, retryProfile, availability, expanded, onExpand, summaryRef, onChange, included, onInclude }: {
+export function SetupLocalSources({ profile, sources, inherited, profileError, retryProfile, availability, expanded, onExpand, summaryRef, onChange, included, onInclude }: {
+  profile: Profile;
   sources: DraftLocalSource[];
   inherited?: LocalSource[];
   included?: string[];
@@ -191,13 +215,15 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
 
   const add = (kind: LocalSourceKind, path: string) => {
     if (!sources.some((source) => source.kind === kind && source.path === path)) {
-      onChange([...sources, { kind, path, scope: "meeting", allowGemini: false }]);
+      onChange([...sources, { kind, path, scope: "meeting", ...localOnly }]);
     }
   };
   const change = (target: DraftLocalSource, update: Partial<DraftLocalSource>) => onChange(sources.map((source) => source === target ? { ...source, ...update } : source));
 
   const count = countLocalSources([...sources, ...(inherited ?? []).filter(source => included?.includes(source.id))]);
-  const previousPermissions = sources.filter(({ previouslyAllowedGemini, scope }) => previouslyAllowedGemini && scope === "meeting");
+  const previousPermissions = sources.filter(({ previously, scope }) => previously?.allowGemini && scope === "meeting");
+  const restored = ({ allowGemini, wholeFiles, previously }: DraftLocalSource) =>
+    allowGemini && (wholeFiles || !previously?.wholeFiles);
   return <details className="local-sources-setup" open={expanded} onToggle={(event) => onExpand(event.currentTarget.open)}>
     <summary ref={summaryRef}>{t("Fuentes locales", "Local sources")} {count > 0 && <span>{count}</span>}</summary>
     <div className="local-sources-body">
@@ -218,8 +244,8 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
         </li>)}
       </ul>}
       {previousPermissions.length > 0 && <div className="local-source-actions">
-        <button type="button" disabled={previousPermissions.every((source) => source.allowGemini)} onClick={() => onChange(sources.map((source) => previousPermissions.includes(source)
-          ? { ...source, allowGemini: true } : source))}>{t("Aplicar permisos de la sesión anterior", "Apply permissions from the previous session")}</button>
+        <button type="button" disabled={previousPermissions.every(restored)} onClick={() => onChange(sources.map((source) => previousPermissions.includes(source)
+          ? { ...source, ...source.previously } : source))}>{t("Aplicar permisos de la sesión anterior", "Apply permissions from the previous session")}</button>
       </div>}
       <SourcePicker disabled={false} onPick={async (kind, path) => {
         add(kind, path);
@@ -231,12 +257,14 @@ export function SetupLocalSources({ sources, inherited, profileError, retryProfi
         const Icon = source.kind === "git" ? GitBranch : FileText;
         return <li className="local-source" key={`${source.kind}:${source.path}`}>
           <div className="local-source-name"><strong><Icon size={16} aria-hidden="true" />{name}</strong>
-            {source.previouslyAllowedGemini && source.scope === "meeting" && <small>{t("Envío a la nube permitido en la sesión anterior", "Cloud access allowed in the previous session")}</small>}
+            {source.previously?.allowGemini && source.scope === "meeting" && <small>{source.previously.wholeFiles
+              ? t("Envío de archivos completos permitido en la sesión anterior", "Whole files allowed in the cloud in the previous session")
+              : t("Envío a la nube permitido en la sesión anterior", "Cloud access allowed in the previous session")}</small>}
             <SourceDetails source={{ ...source, label: name }} index={t("Se indexará al crear la reunión", "Indexed when the meeting is created")} />
           </div>
           <div className="local-source-actions">
-            <ScopeSelect label={t(`Alcance de ${name}`, `Scope for ${name}`)} value={source.scope} change={(scope) => change(source, { scope, allowGemini: false })} />
-            <CloudToggle name={name} allowed={source.allowGemini} change={(allowGemini) => change(source, { allowGemini })} />
+            <ScopeSelect label={t(`Alcance de ${name}`, `Scope for ${name}`)} value={source.scope} change={(scope) => change(source, { scope, ...localOnly })} />
+            <CloudAccessChoice name={name} kind={source.kind} profile={profile} access={source} change={(access) => change(source, access)} />
             <button className="icon-button" type="button" aria-label={t(`Retirar ${name}`, `Remove ${name}`)} onClick={() => onChange(sources.filter((item) => item !== source))}><X size={16} aria-hidden="true" /></button>
           </div>
           {source.scope === "profile" && <small className="muted-text">{source.allowGemini
@@ -326,7 +354,7 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
 
   async function add(kind: LocalSourceKind, path: string) {
     await mutate(t("Vinculando fuente…", "Linking source…"), async () => {
-      await commands.linkLocalSource({ kind, path, allowGemini: false, ...(scope === "meeting" ? { meetingId } : { profile, currentMeetingId: meetingId }) });
+      await commands.linkLocalSource({ kind, path, ...localOnly, ...(scope === "meeting" ? { meetingId } : { profile, currentMeetingId: meetingId }) });
       setHint(await relatedRepo(kind, path));
     });
   }
@@ -356,7 +384,7 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
       <ul className="local-source-list">{sources.map((source) => <li className="local-source" key={source.id}>
         <LinkedSource source={source} />
         <div className="local-source-actions">
-          <CloudToggle name={source.label} allowed={source.allowGemini} disabled={Boolean(pending)} change={(allowed) => void mutate(t("Guardando permiso…", "Saving permission…"), () => commands.allowGeminiForSource(source.id, allowed))} />
+          <CloudAccessChoice name={source.label} kind={source.kind} profile={profile} access={source} disabled={Boolean(pending)} change={(access) => void mutate(t("Guardando permiso…", "Saving permission…"), () => commands.setLocalSourceAccess(source.id, access))} />
           <button type="button" className="icon-button" title={t("Reindexar", "Reindex")} aria-label={t(`Reindexar ${source.label}`, `Reindex ${source.label}`)} disabled={Boolean(pending) || source.indexing} onClick={() => void mutate(t("Reindexando…", "Reindexing…"), () => commands.reindexLocalSource(source.id))}><RotateCw size={16} aria-hidden="true" /></button>
           <button type="button" className="icon-button" title={t("Retirar fuente", "Remove source")} aria-label={t(`Retirar ${source.label}`, `Remove ${source.label}`)} disabled={Boolean(pending)} onClick={(event) => {
             if (source.scope.kind === "meeting") unlink(source);

@@ -121,6 +121,7 @@ async fn real_ollama_cites_the_note_and_working_checkout() {
                 path: fixture.join(path),
                 scope: Scope::Meeting(record.id.clone()),
                 allow_cloud: false,
+                whole_files: false,
             })
             .unwrap();
         index.refresh(&source.id).unwrap();

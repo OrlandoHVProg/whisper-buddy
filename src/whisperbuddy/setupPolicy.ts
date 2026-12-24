@@ -48,7 +48,7 @@ export function selectDraftProfile(draft: SessionDraft, profile: Profile): Sessi
     ...draft, profile, audioConsent: false, readAhead: false,
     geminiPdfPaths: [], geminiDocumentIds: [], includedDocumentIds: [], includedSourceIds: [],
     localSources: draft.localSources.map(source => ({
-      ...source, scope: "meeting", allowGemini: false, previouslyAllowedGemini: false,
+      ...source, scope: "meeting", allowGemini: false, wholeFiles: false, previously: undefined,
     })),
     reuse: draft.reuse && { ...draft.reuse, usePreviousContext: false, allowPreviousContextInGemini: false },
   };

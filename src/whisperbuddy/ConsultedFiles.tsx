@@ -16,7 +16,7 @@ export function ConsultedFiles({ files, choices, sources, onChange, editable }: 
   const shown = files.flatMap((file) => {
     const source = eligibleSource(file, sources);
     return source && file.kind === source.kind ? [{ file, source }] : [];
-  });
+  }).sort((a, b) => Number(b.file.cited) - Number(a.file.cited));
   if (!shown.length) return null;
   const atLimit = choices.length >= maxFocusedFiles;
   return <section className="consulted-files">

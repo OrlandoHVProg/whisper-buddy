@@ -6,7 +6,7 @@ Desde **Fuentes locales**, WhisperBuddy indexa archivos y carpetas Markdown y re
 
 ## Permisos
 
-Vincula una ruta a una reunión o a un perfil. Cada vinculación tiene un permiso para los proveedores en la nube. El índice y los permisos residen en el Mac. Para Ollama, el asistente puede usar cualquier vínculo vigente de la reunión. Para Gemini, filtra antes de buscar y comprueba el permiso otra vez antes de enviar el contexto. Al revocar un vínculo o editar la fuente, se actualiza la disponibilidad de las citas.
+Vincula una ruta a una reunión o a un perfil. Cada vinculación tiene un permiso para enviar extractos a los proveedores en la nube y otro, aparte, para enviar archivos completos. El índice y los permisos residen en el Mac. Para Ollama, el asistente puede usar cualquier vínculo vigente de la reunión. Para Gemini, filtra antes de buscar y comprueba el permiso otra vez antes de enviar el contexto. Al revocar un vínculo o editar la fuente, se actualiza la disponibilidad de las citas.
 
 La ventana **Fuentes locales** muestra el estado del índice y permite actualizarlo. Puedes elegir cualquier carpeta de archivos `.md`, incluido un vault de Obsidian, y cualquier repositorio que ya tengas clonado. [Guía de uso](whisperbuddy.md#usar-notas-y-código-durante-la-reunión).
 

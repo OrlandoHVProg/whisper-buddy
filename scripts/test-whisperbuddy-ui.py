@@ -3013,7 +3013,7 @@ def run(page, manifest, url, artifact_dir, results):
     expect(unanswered_card.get_by_text("Sin respuesta.", exact=True)).to_be_visible(timeout=5000)
     expect(unanswered_card.get_by_text("Búsqueda local incompleta.", exact=True)).to_be_visible()
     unanswered_card.get_by_text("Detalles", exact=True).click()
-    expect(unanswered_card.get_by_text("Contexto enviado · 5 turnos · 1 extracto de nota · 3 extractos de repositorios", exact=True)).to_be_visible()
+    expect(unanswered_card.get_by_text("Contexto enviado · 5 turnos · 1 fragmento de nota · 3 fragmentos de repositorios", exact=True)).to_be_visible()
     unanswered_card.get_by_text("Detalles", exact=True).click()
     expect(unanswered_card.get_by_role("button", name="Reintentar", exact=True)).to_be_visible()
     expect(unanswered_card.get_by_role("button", name="Cancelar consulta")).not_to_be_visible()

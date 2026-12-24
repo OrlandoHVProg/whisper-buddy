@@ -270,6 +270,7 @@ fn answer_history_refreshes_prior_turns_and_hides_withdrawn_citations() {
             path,
             scope: Scope::Meeting(current.id.clone()),
             allow_cloud: false,
+            whole_files: false,
         })
         .unwrap();
     index.refresh(&grant.id).unwrap();

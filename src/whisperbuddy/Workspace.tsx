@@ -32,7 +32,7 @@ import { SummaryReview } from "./SummaryReview";
 import { PrivateNotesButton, PrivateNotesDialog, usePrivateNotes } from "./PrivateNotes";
 import { AudioTrack, LiveSession, toggleLivePanel, type LivePanel } from "./LiveSession";
 import { applyConfirmedTurn, createLiveTracks } from "./liveCapture";
-import { countLocalSources, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources } from "./LocalSources";
+import { countLocalSources, localOnly, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources } from "./LocalSources";
 import { effectiveTranscriptionLanguage, validateCaptureSource, CaptureModelDownload, CaptureModelOptions, NotesModelSelect, ResponseModelSetting, SessionSetup, captureModelFor, captureModels, alternateFlashLite, modelDefaults, notesModelDetail, modelDownloadActive, providerLabel, providers, transcriptionLanguageLabel, type CaptureModel, type SessionDraft } from "./SessionSetup";
 
 type ConfigurableProvider = Exclude<Provider, "demo">;
@@ -151,8 +151,8 @@ function sentContext({ transcript, pdf, screenshot = 0, obsidian, git }: NonNull
     [transcript, t("turno", "turn"), t("turnos", "turns")],
     [pdf, t("página de PDF", "PDF page"), t("páginas de PDF", "PDF pages")],
     [screenshot, t("extracto de captura", "screenshot excerpt"), t("extractos de capturas", "screenshot excerpts")],
-    [obsidian, t("extracto de nota", "note excerpt"), t("extractos de notas", "note excerpts")],
-    [git, t("extracto de repositorio", "repository excerpt"), t("extractos de repositorios", "repository excerpts")],
+    [obsidian, t("fragmento de nota", "note passage"), t("fragmentos de notas", "note passages")],
+    [git, t("fragmento de repositorio", "repository passage"), t("fragmentos de repositorios", "repository passages")],
   ] as const;
   const groups = counts.filter(([count]) => count > 0)
     .map(([count, singular, plural]) => `${count} ${count === 1 ? singular : plural}`);
@@ -826,7 +826,7 @@ export function Workspace() {
         provider: previous.meeting.options?.provider ?? "ollama", model: previous.meeting.options?.responseModel ?? "",
         notesModel: previous.meeting.options?.notesModel ?? notesModel,
         localSources: sources.filter((source) => source.scope.kind === "meeting" && source.scope.id === meeting.id)
-          .map(({ kind, path, allowGemini }) => ({ kind, path, scope: "meeting", allowGemini: false, previouslyAllowedGemini: allowGemini })),
+          .map(({ kind, path, allowGemini, wholeFiles }) => ({ kind, path, scope: "meeting", ...localOnly, previously: { allowGemini, wholeFiles } })),
         // Repeat the files that session used, not everything saved to the profile since.
         includedSourceIds: sources.filter((source) => source.scope.kind === "profile").map(({ id }) => id),
         includedDocumentIds: previous.documents.filter((document) => document.meetingId !== meeting.id).map(({ id }) => id),
@@ -979,9 +979,9 @@ export function Workspace() {
         catch (error) { failed.push(`${name} (${errorText(error)})`); }
       }
       if (attachments.length) await load(created.id);
-      for (const { kind, path, allowGemini, scope } of draft.localSources) {
+      for (const { kind, path, allowGemini, wholeFiles, scope } of draft.localSources) {
         try {
-          await commands.linkLocalSource({ kind, path, allowGemini, ...(scope === "meeting" ? { meetingId: created.id } : { profile: draft.profile, currentMeetingId: created.id }) });
+          await commands.linkLocalSource({ kind, path, allowGemini, wholeFiles, ...(scope === "meeting" ? { meetingId: created.id } : { profile: draft.profile, currentMeetingId: created.id }) });
         } catch (error) { failed.push(`${localSourceName(path)} (${errorText(error)})`); }
       }
       if (draft.localSources.length) setSourceRevision((value) => value + 1);

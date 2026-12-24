@@ -272,6 +272,7 @@ export function SessionSetup({
   const sourceCount = countLocalSources(local) + enabledPdfs.length;
   const permittedPdfs = enabledPdfs.filter(doc => doc.allowed).length;
   const permitted = countLocalSources(local.filter(source => source.allowGemini)) + permittedPdfs;
+  const wholeFiles = draft.provider === "gemini_flash" && local.some(source => source.wholeFiles);
   const startReady = !busy && !!draft.title.trim() && validModel && modelReady && !captureError && !profileUnavailable && !loadingSources;
   const selectedDefault = draft.provider === defaultProvider && draft.provider !== "demo"
     && (draft.model.trim() || modelDefaults[draft.provider]) === (defaultModel?.trim() || modelDefaults[draft.provider]);
@@ -351,7 +352,8 @@ export function SessionSetup({
         </div>}
         <div>
           <strong><MessageCircle aria-hidden="true" size={16} />{providerLabel(draft.provider, t)}</strong>
-          {cloud && <span>{t("Pregunta, contexto y extractos", "Question, context and excerpts")}</span>}
+          {cloud && <span>{wholeFiles ? t("Pregunta, contexto, extractos y archivos completos", "Question, context, excerpts and whole files")
+            : t("Pregunta, contexto y extractos", "Question, context and excerpts")}</span>}
           <span className={profileUnavailable ? "warning" : undefined}>{sourceStatus}</span>
           {draft.provider === "gemini_live" && <span>{draft.audioConsent ? t("Audio hasta 12 s", "Up to 12 s of audio") : t("Sin permiso de audio", "No audio permission")}</span>}
           {reuse?.usePreviousContext && <span>{cloud && reuse.allowPreviousContextInGemini
@@ -437,7 +439,7 @@ export function SessionSetup({
             </>}
           </section>}
           {pdfEditor}
-          <SetupLocalSources key={draft.profile} sources={draft.localSources} inherited={inherited} profileError={profileError} retryProfile={retryProfile}
+          <SetupLocalSources key={draft.profile} profile={draft.profile} sources={draft.localSources} inherited={inherited} profileError={profileError} retryProfile={retryProfile}
             included={draft.includedSourceIds} onInclude={(includedSourceIds) => update({ includedSourceIds })}
             availability={availability} expanded={sourcesExpanded} onExpand={setSourcesExpanded} summaryRef={sourceSummary}
             onChange={(localSources) => update({ localSources })} />
@@ -482,7 +484,8 @@ export function SessionSetup({
           </div>}
           {cloud && <div className="setup-notice">
             <p>{t("Gemini puede recibir la pregunta, el contexto escrito, los PDF autorizados y extractos de la reunión y de las demás fuentes autorizadas.",
-              "Gemini may receive your question, written context, authorized PDFs and excerpts from this meeting and other authorized sources.")}</p>
+              "Gemini may receive your question, written context, authorized PDFs and excerpts from this meeting and other authorized sources.")}
+              {wholeFiles && t(" De las fuentes con «Archivos completos», también archivos enteros.", " From sources with “Whole files”, also entire files.")}</p>
             <p className={missingKey ? "warning" : undefined} role="status">
               {keyAccess === "ready" ? t("Clave disponible. Conexión sin probar.", "Key available. Connection not tested.")
                 : keyAccess === "missing" ? t("Añade la clave en Ajustes. Puedes transcribir mientras tanto.", "Add a key in Settings. You can still transcribe.")

@@ -18,7 +18,7 @@
 | «¿Qué experiencia de mi CV cubre este requisito?» | Compara el currículum en inglés con una oferta en español. Abre las páginas citadas de los PDF, incluidos los escaneos con OCR. |
 | «¿El código refleja lo que decidimos?» | Contrasta la transcripción con las notas de Obsidian o Markdown y la implementación del repositorio Git. La cita abre las líneas pertinentes. |
 
-La transcripción se ejecuta en el Mac. Para las respuestas de IA puedes usar un modelo local con Ollama o configurar Gemini con tu propia clave. Tú eliges qué fuentes pueden enviar fragmentos a Gemini. Gemini Live requiere un permiso adicional para el audio. [Datos y permisos](docs/whisperbuddy.md#proveedores) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
+La transcripción se ejecuta en el Mac. Para las respuestas de IA puedes usar un modelo local con Ollama o configurar Gemini con tu propia clave. Tú eliges qué fuentes pueden enviar fragmentos a Gemini y cuáles, además, archivos enteros. Gemini Live requiere un permiso adicional para el audio. [Datos y permisos](docs/whisperbuddy.md#proveedores) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
 
 ## Qué cambia en la 0.1.79
 

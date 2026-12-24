@@ -478,6 +478,8 @@ struct PreviousReply {
     question: String,
     text: String,
     dependencies: Vec<(String, String)>,
+    /// The sources whose entire files it could quote.
+    whole: Vec<String>,
     previous_meeting_id: Option<String>,
     attachments: memory::attachments::Attachments,
     /// The private passages that were known when it was asked.
@@ -737,6 +739,18 @@ impl ProviderPrompt {
         self.evidence["sources"].as_array().is_some_and(|sources| {
             sources.iter().any(|source| source["kind"] == "git")
         })
+    }
+
+    /// Add sources after the ones that decided the task and its hints, with the next numbers.
+    fn follow_with(&mut self, sources: &[Source]) {
+        let Some(sent) = self.evidence["sources"].as_array_mut() else { return };
+        let first = sent.len();
+        sent.extend(numbered_references(sources).into_iter().enumerate().map(|(i, mut reference)| {
+            reference["cite"] = json!(first + i + 1);
+            reference["file"]["commit"] = Value::Null;
+            drop_empty_fields(&mut reference);
+            reference
+        }));
     }
 
     fn bytes(&self) -> usize {
@@ -1337,11 +1351,36 @@ pub(super) fn sent_text(source: &Source) -> &str {
     source.text.char_indices().nth(sent_chars(source)).map_or(source.text.as_str(), |(end, _)| &source.text[..end])
 }
 
+pub(super) fn sent_in_full(source: &Source) -> bool {
+    sent_text(source).len() == source.text.len()
+}
+
 const SUMMARY_CHARS: usize = 800;
+
+/// Characters of the number, the path and the lines of a source.
+pub(super) const REFERENCE_CHARS: usize = 200;
 
 /// Characters of a source in a request, with its reference.
 fn reference_chars(source: &Source) -> usize {
-    sent_text(source).chars().count() + source.summary.as_ref().map_or(0, |text| text.chars().count().min(SUMMARY_CHARS)) + 200
+    sent_text(source).chars().count() + source.summary.as_ref().map_or(0, |text| text.chars().count().min(SUMMARY_CHARS)) + REFERENCE_CHARS
+}
+
+/// The passages that an answer relies on: the chosen ones and those that it cites.
+fn read_by(dependencies: &[(String, String)], answer: &str, sources: &[Source]) -> Vec<String> {
+    let cited = citation_indices(answer, sources.len()).into_iter().filter_map(|number| sources.get(number - 1))
+        .filter(|source| source.local.is_some()).map(|source| &source.id);
+    dependencies.iter().map(|(_, id)| id).chain(cited).cloned().collect::<BTreeSet<_>>().into_iter().collect()
+}
+
+/// A later answer can quote this one. That needs the files it cites as they were, and every
+/// source that was sent still allowed. The other files can change in the meantime.
+fn depend_on_cited(dependencies: &mut Vec<(String, String)>, cited: &[Source], sent: &[Source]) {
+    for (source, is_cited) in cited.iter().map(|s| (s, true)).chain(sent.iter().map(|s| (s, false))) {
+        let Some(local) = &source.local else { continue };
+        if !dependencies.iter().any(|(id, passage)| *id == local.source_id && (!is_cited || *passage == source.id)) {
+            dependencies.push((local.source_id.clone(), source.id.clone()));
+        }
+    }
 }
 
 fn drop_empty_fields(reference: &mut Value) {
@@ -2278,6 +2317,7 @@ async fn stream_text(
     start: Instant,
     gemini_key: Option<&str>,
     interview_mode: bool,
+    compact: bool,
     timing: &mut TextTiming,
     may_retry: impl Fn() -> bool,
 ) -> Result<Generation, TextFailure> {
@@ -2304,7 +2344,6 @@ async fn stream_text(
             .post(OLLAMA_ENDPOINT)
             .json(&ollama_request(model, prompt, output_tokens))
     };
-    let compact = code_answer::Contract::select(model, prompt, ask) == code_answer::Contract::Compact;
     timing.quick_code = compact;
     let stream_plain = !ask.automatic && prompt.lookup.is_none() && !compact;
     let mut preview = code_answer::compact::Preview::default();
@@ -3105,7 +3144,7 @@ pub async fn wb_ask(
         let mut local = memory::local_search(&app, &record, local_query, ask.provider.cloud(), local_limit).await;
         // The question describes code and names nothing: look for it with the
         // words of a programmer. Any failure keeps what was already found.
-        let mut described = false;
+        let mut described = None;
         if ask.provider == Provider::GeminiFlash && ask.turn_action.is_none() && ask.previous_reply_id.is_none()
             && ask.file_focus.is_empty() && !local.described.is_empty()
         {
@@ -3118,9 +3157,9 @@ pub async fn wb_ask(
                 let (terms, report) = search_terms::propose(&client, &model, &key, search_text, start).await;
                 text_timing.term_search = Some(report);
                 let found = std::mem::take(&mut local.described);
-                if let Some(sources) = memory::search_described(&app, &record, search_text, &terms, found).await {
+                if let Some((sources, next)) = memory::search_described(&app, &record, search_text, &terms, found).await {
                     local.sources = sources;
-                    described = true;
+                    described = Some(next);
                 }
             }
         }
@@ -3163,25 +3202,20 @@ pub async fn wb_ask(
                 authorized(std::slice::from_ref(&citation.source_id))
             })
         });
-        // The rest of the candidates follow the chosen sources, whatever the limit of those is.
-        let candidates = if described {
-            local_sources.split_off(local_sources.len().min(local_context::MAX_HITS))
-        } else {
-            Vec::new()
-        };
         // A turn that asks about code gets the sources of a written question. The
         // three passages of any other turn would leave out what the routine uses.
-        let about_code = described || ask.provider == Provider::GeminiFlash && local_sources.iter().any(|s|
+        let about_code = described.is_some() || ask.provider == Provider::GeminiFlash && local_sources.iter().any(|s|
             s.kind == SourceKind::Git && local_context::names_routine(precise_text, s.local.as_ref().and_then(|l| l.heading.as_deref())));
         if focused && about_code {
             select_technical_sources(precise_text, &mut local_sources);
         } else if let Some(topic) = focus_topic.filter(|_| focused) {
             topic.retain_related(&mut local_sources);
         }
+        let sends_files = |ids: &[String]| ids.is_empty() || index.as_ref().is_some_and(|index| index.sends_files(scope, ids));
         let current_previous = memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())?;
         let mut previous = previous.filter(|reply| {
             let ids = reply.dependencies.iter().map(|(source, _)| source.clone()).collect::<Vec<_>>();
-            authorized(&ids) && reply.previous_meeting_id.as_ref().is_none_or(|id| current_previous.as_ref() == Some(id))
+            authorized(&ids) && sends_files(&reply.whole) && reply.previous_meeting_id.as_ref().is_none_or(|id| current_previous.as_ref() == Some(id))
                 && reply.attachments.authorized(&app, &ask.meeting_id, ask.provider.cloud())
         });
         let previous_sources = memory::previous_context_for(&app, &ask.meeting_id, local_query, ask.provider.cloud())?;
@@ -3211,13 +3245,13 @@ pub async fn wb_ask(
             let pages = memory::interview_pages(&app, &record, &page_query, true, found, room)?;
             sources.splice(usize::from(focused)..usize::from(focused), pages);
         }
-        sources.extend(candidates);
         sources.extend(capture);
+        let excluded = file_focus::excluded(&ask.file_focus, |id, path| index.as_ref()?.file(scope, id, path));
         if ask.provider == Provider::GeminiFlash && flash_lite(&model)
             && !ask.automatic && !focused && previous.is_none() && record.brief.is_none()
             && ask.response_length == ResponseLength::Standard
         {
-            file_focus::select(question, &ask.file_focus, &mut sources);
+            file_focus::select(question, &ask.file_focus, &excluded, &mut sources);
             if !ask.file_focus.is_empty() && sources.is_empty() {
                 return Err(tr("No quedan fuentes para esta consulta. Revisa la selección.", "No sources remain for this question. Review the selection.").into());
             }
@@ -3238,6 +3272,7 @@ pub async fn wb_ask(
             }
         }
         let mut dependencies = previous.as_ref().map_or_else(Vec::new, |reply| reply.dependencies.clone());
+        let mut whole = previous.as_ref().map_or_else(Vec::new, |reply| reply.whole.clone());
         for source in &sources {
             if let Some(citation) = &source.local {
                 let dependency = (citation.source_id.clone(), source.id.clone());
@@ -3254,7 +3289,7 @@ pub async fn wb_ask(
             check_response_policy(&app, &ask, &model)?;
             return Ok((local, sources, 0, Vec::new(), retrieval_ms, None,
                 memory::attachments::Attachments::default(), local_search_timed_out, local_search_failed,
-                false, SourceCounts::default(), None, false, None));
+                false, SourceCounts::default(), None, false, None, whole));
         }
         if interrupted_empty_search(&ask, &sources, previous.is_some(), local_search_timed_out, local_search_failed) {
             let _ = audit_result(&app, &ask.meeting_id, json!({
@@ -3354,20 +3389,35 @@ pub async fn wb_ask(
         let contract = code_answer::Contract::select(&model, &prompt, &ask);
         let compact = contract == code_answer::Contract::Compact;
         contract.prepare(&mut prompt);
+        // The chosen sources decide the task. What may also help follows them. A turn that only
+        // mentions a project does not need its files.
+        let chosen = sources.len();
+        if ask.provider == Provider::GeminiFlash && prompt.lookup.is_none() && !interview_mode
+            && (about_code || !focused && !ask.automatic)
+        {
+            let room = state.minutes.of(&model).for_documents(Instant::now());
+            let (more, files) = memory::more_sources(&app, &record, &page_query, &sources, described.unwrap_or_default(), excluded, room).await;
+            whole.extend(files);
+            prompt.follow_with(&more);
+            sources.extend(more);
+        }
         // Metadata only. Never audit the actual request body, names or paths.
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":87,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":88,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
                 "usesPrior":prompt.evidence.get("prior_exchange").is_some()})
         });
-        let source_ids = dependencies.iter().map(|(id, _)| id.clone()).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+        let source_ids = dependencies.iter().map(|(id, _)| id)
+            .chain(sources[chosen..].iter().filter_map(|source| source.local.as_ref()).map(|local| &local.source_id))
+            .cloned().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
         let sources_authorized = || {
             attachments.authorized(&app, &ask.meeting_id, ask.provider.cloud())
-                && authorized(&source_ids) && previous_meeting_id.as_ref().is_none_or(|id| {
+                && authorized(&source_ids) && sends_files(&whole)
+                && previous_meeting_id.as_ref().is_none_or(|id| {
                 memory::authorized_previous_meeting(&app, &ask.meeting_id, ask.provider.cloud())
                     .is_ok_and(|current| current.as_ref() == Some(id))
             })
@@ -3408,7 +3458,7 @@ pub async fn wb_ask(
                 key.as_ref().ok_or(tr("Guarda la clave de Gemini en Ajustes", "Save the Gemini key in Settings"))?.as_str(), sources_authorized).await,
             Provider::GeminiFlash | Provider::Ollama => match stream_text(
                 &app, &state, &ask, &model, &prompt, start, key.as_ref().map(|key| key.as_str()),
-                interview_mode, &mut text_timing,
+                interview_mode, compact, &mut text_timing,
                 || !*delivery_cancelled.borrow() && check_response_policy(&app, &ask, &model).is_ok() && sources_authorized()
                     && key.as_ref().is_none_or(|key| gemini.holds(key)),
             ).await {
@@ -3451,8 +3501,15 @@ pub async fn wb_ask(
         if factual_lookup {
             generated.text = render_factual_lookup(&prompt, &generated.text, &sources, ask.automatic);
         } else if compact {
-            // Check revisions and cloud consent before validating the final text.
-            let ids = dependencies.iter().map(|(_, id)| id.clone()).collect::<Vec<_>>();
+            let verification_start = Instant::now();
+            let parsed = code_answer::compact::render(&prompt, &generated.text, generated.finish.as_deref());
+            if let Some(stats) = request_stats.as_mut() {
+                stats["verificationMs"] = json!(verification_start.elapsed().as_millis() as u64);
+                stats["verification"] = json!(parsed.as_ref().err().map(|e| e.code()).unwrap_or("accepted"));
+            }
+            // The chosen sources and the ones it cites have to be as they were read. The others can
+            // change in the meantime, like the note that someone writes during the meeting.
+            let ids = read_by(&dependencies, parsed.as_deref().unwrap_or_default(), &sources);
             let current = index.as_ref().map(|v| v.inner().clone());
             let meeting_id = record.id.clone();
             let profile = record.profile.as_str();
@@ -3468,12 +3525,6 @@ pub async fn wb_ask(
                 text_timing.attach_sizes(&mut audit);
                 let _ = audit_result(&app, &ask.meeting_id, audit);
                 return Err(tr("Cambió una fuente o no se pudo comprobar. Vuelve a preguntar.", "A source changed or could not be verified. Ask again.").into());
-            }
-            let verification_start = Instant::now();
-            let parsed = code_answer::compact::render(&prompt, &generated.text, generated.finish.as_deref());
-            if let Some(stats) = request_stats.as_mut() {
-                stats["verificationMs"] = json!(verification_start.elapsed().as_millis() as u64);
-                stats["verification"] = json!(parsed.as_ref().err().map(|e| e.code()).unwrap_or("accepted"));
             }
             match parsed {
                 Ok(text) => generated.text = text,
@@ -3491,7 +3542,7 @@ pub async fn wb_ask(
             context_by_kind
         };
         Ok::<_, String>((generated, sources, prompt.bytes(), dependencies, retrieval_ms, previous_meeting_id,
-            attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design, rejection))
+            attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design, rejection, whole))
     };
     let mut interrupted = None;
     let result = tokio::select! {
@@ -3521,8 +3572,8 @@ pub async fn wb_ask(
             log::warn!("Could not record provider metrics: {error}");
         }
     }
-    let (mut generated, sources, prompt_bytes, dependencies, retrieval_ms, previous_meeting_id,
-        attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design, rejection) = result?;
+    let (mut generated, sources, prompt_bytes, mut dependencies, retrieval_ms, previous_meeting_id,
+        attachments, local_search_timed_out, local_search_failed, factual_lookup, context_by_kind, request_stats, design, rejection, whole) = result?;
     let missing_text = generated.text.trim().is_empty() && !ask.automatic;
     if !request_stats.as_ref().is_some_and(|s| s["structuredCode"] == true) {
         let filtered_len = strip_action_offer(&generated.text).len();
@@ -3572,6 +3623,7 @@ pub async fn wb_ask(
     if previous_meeting_id.is_some() && previous_meeting_id != current_previous {
         return Err(tr("Se borró la reunión anterior durante la consulta", "The previous meeting was deleted during the request").into());
     }
+    depend_on_cited(&mut dependencies, &cited, &sources);
     if is_proposal && dependencies.len() <= 16 {
         proposals.retain(|reply| reply.id != ask.request_id);
         if proposals.len() >= 64 {
@@ -3584,6 +3636,7 @@ pub async fn wb_ask(
             question: focus_query.as_deref().unwrap_or(question).chars().take(1000).collect(),
             text: text.chars().take(3000).collect(),
             dependencies,
+            whole,
             previous_meeting_id,
             attachments,
             private_found,

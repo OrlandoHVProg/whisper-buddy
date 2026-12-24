@@ -5,7 +5,7 @@ import { eligibleSource, focusForQuestion, maxFocusedFiles, updateFileFocus } fr
 const file: ConsultedFile = { sourceId: "repo-a", path: "src/queue.ts", kind: "git", cited: true };
 const source: LocalSource = {
   id: "repo-a", kind: "git", label: "Queue", path: "project",
-  scope: { kind: "meeting", id: "one" }, allowGemini: true, files: 2,
+  scope: { kind: "meeting", id: "one" }, allowGemini: true, wholeFiles: false, files: 2,
 };
 const request = { automatic: false, retry: false, action: "reply" } as const;
 

@@ -2,7 +2,7 @@
 //! by the UI are only compared for equality. They never reach a filesystem API.
 use super::{Ask, Provider, ResponseLength, Source, SourceKind};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,10 +54,17 @@ pub(super) fn allowed(ask: &Ask, model: &str) -> bool {
             }))
 }
 
-pub(super) fn select(question: &str, choices: &[Choice], sources: &mut Vec<Source>) {
+/// The files set aside. Another permission can reach the same file, so its place on this Mac identifies it.
+pub(super) fn excluded(choices: &[Choice], file: impl Fn(&str, &Path) -> Option<PathBuf>) -> Vec<PathBuf> {
+    choices.iter().filter(|choice| choice.action == Action::Exclude)
+        .filter_map(|choice| file(&choice.source_id, &choice.path)).collect()
+}
+
+pub(super) fn select(question: &str, choices: &[Choice], excluded: &[PathBuf], sources: &mut Vec<Source>) {
     let matches = |s: &Source, action| choices.iter().any(|c| c.action == action && c.matches(s));
     if !choices.is_empty() {
-        sources.retain(|s| !matches(s, Action::Exclude));
+        sources.retain(|s| !matches(s, Action::Exclude)
+            && !s.local.as_ref().is_some_and(|local| excluded.contains(&local.file)));
     }
     let preferred: Vec<_> = sources
         .iter()
@@ -128,6 +135,7 @@ mod tests {
                 choose("b", Action::Exclude),
                 choose("c", Action::Prefer),
             ],
+            &[],
             &mut sources,
         );
         assert_eq!(

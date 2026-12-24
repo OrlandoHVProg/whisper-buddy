@@ -3,9 +3,9 @@
 //! share no word with the question. Follow only what the verified code uses.
 use super::{
     definitions, files, graphify, parse_citation, graphify_evidence, index_error, read_candidate, still_allowed, Candidate,
-    ContextHit, Index, Kind, Result, SearchScope, CANDIDATE_COLUMNS, GRANT,
+    ContextHit, Index, Kind, LocalSource, Result, SearchScope, CANDIDATE_COLUMNS, GRANT, MAX_DECLARATION_CHARS,
 };
-use crate::whisperbuddy::providers;
+use crate::whisperbuddy::{memory::Source, providers};
 use rusqlite::{params, Connection};
 use std::{
     collections::{HashMap, VecDeque},
@@ -840,8 +840,31 @@ const MAX_DESCRIBED: usize = 6;
 /// Proposed words find the right file more often than the right routine. The
 /// model gets the next candidates too, as it does with the pages of large PDFs.
 const MAX_DESCRIBED_CHARS: usize = 45_000;
+/// Entire files for one question, about 4,000 lines. A project of that size goes in full.
+const MAX_FILES_CHARS: usize = 150_000;
 /// Time kept for handing over what was found.
 const DESCRIBED_MARGIN: Duration = Duration::from_millis(80);
+
+/// What a search ranked after the passages it chose.
+#[derive(Default)]
+pub(in crate::whisperbuddy) struct Ranked(Vec<Candidate>);
+
+/// What follows the chosen sources in a request.
+#[derive(Default)]
+pub(in crate::whisperbuddy) struct More {
+    pub hits: Vec<ContextHit>,
+    /// Sources with entire files among them.
+    pub whole: Vec<String>,
+}
+
+impl Extend<More> for More {
+    fn extend<T: IntoIterator<Item = More>>(&mut self, parts: T) {
+        for part in parts {
+            self.hits.extend(part.hits);
+            self.whole.extend(part.whole.into_iter().filter(|id| !self.whole.contains(id)).collect::<Vec<_>>());
+        }
+    }
+}
 
 impl Completion<'_> {
     /// Add a candidate with its whole routine, unless it is already there.
@@ -871,8 +894,7 @@ impl Index {
             && self.open().and_then(|connection| super::large_repository(&connection, scope, cloud)).unwrap_or(false)
     }
 
-    /// Search again with the words that the code is likely to use. After the
-    /// first `MAX_HITS` come other candidates, which the question may not need.
+    /// Search again with the words that the code is likely to use. None if they find nothing.
     pub(in crate::whisperbuddy) fn described(
         &self,
         scope: SearchScope<'_>,
@@ -881,7 +903,7 @@ impl Index {
         cloud: bool,
         found: Vec<ContextHit>,
         deadline: Instant,
-    ) -> Vec<ContextHit> {
+    ) -> Option<(Vec<ContextHit>, Ranked)> {
         let mut hits = Vec::new();
         let searched = self.open().and_then(|mut connection| {
             connection
@@ -896,10 +918,7 @@ impl Index {
             }
             Ok((step, rows))
         });
-        let Ok((mut step, rows)) = searched else { return found };
-        if hits.is_empty() {
-            return found;
-        }
+        let (mut step, rows) = searched.ok().filter(|_| !hits.is_empty())?;
         // Any of them can be the one described, so what they use only fills the gaps.
         let completed = step.whole_files(&mut hits, true).and_then(|()| {
             step.fixed = hits.iter().map(|hit| hit.id.clone()).collect();
@@ -918,22 +937,208 @@ impl Index {
         if let Err(error) = step.whole_files(&mut hits, true).and_then(|()| step.whole_notes(&mut hits)) {
             log::debug!("The described passages were not completed: {error}");
         }
-        let mut more = hits.clone();
+        Some((hits, Ranked(rows.collect())))
+    }
+
+    /// What follows the chosen sources, up to `room` characters: entire files where the person
+    /// allows them and, elsewhere, the next passages of the search. The question may not need them.
+    /// Each file is handed over as soon as it is `ready`, so that running out of time keeps the others.
+    pub(in crate::whisperbuddy) fn more(
+        &self,
+        scope: SearchScope<'_>,
+        question: &str,
+        chosen: &[Source],
+        next: Ranked,
+        excluded: &[PathBuf],
+        room: usize,
+        deadline: Instant,
+        mut ready: impl FnMut(More),
+    ) {
+        let mut room = room.min(MAX_FILES_CHARS);
+        let Some(deadline) = deadline.checked_sub(DESCRIBED_MARGIN) else { return };
+        let added = self.open().and_then(|mut connection| {
+            connection
+                .progress_handler(500, Some(move || Instant::now() >= deadline))
+                .map_err(index_error)?;
+            let mut step = Completion::new(connection, scope, question, true);
+            let open = whole_sources(&self.sources(scope)?, scope, chosen);
+            let (files, passages): (Vec<_>, Vec<_>) = next.0.into_iter().filter(|row| !excluded.contains(&row.hit.path))
+                .partition(|row| open.contains(&row.source.id));
+            let added = step.files(&open, chosen, &files, excluded, &mut room, deadline, &mut ready);
+            ready(More { hits: step.passages(chosen, passages, room, deadline), whole: Vec::new() });
+            added
+        });
+        if let Err(error) = added {
+            log::debug!("The files of the question were not completed: {error}");
+        }
+    }
+
+    /// Whether these sources can still send entire files.
+    pub(in crate::whisperbuddy) fn sends_files(&self, scope: SearchScope<'_>, sources: &[String]) -> bool {
+        self.sources(scope)
+            .is_ok_and(|allowed| sources.iter().all(|id| allowed.iter().any(|source| source.whole_files && source.id == *id)))
+    }
+}
+
+/// Sources that can send entire files, if the question is about any of them. The notes of an
+/// interview have their own reading, which sets apart what is private.
+fn whole_sources(sources: &[LocalSource], scope: SearchScope<'_>, chosen: &[Source]) -> Vec<String> {
+    let mut open: Vec<_> = sources.iter()
+        .filter(|source| source.whole_files && (source.kind == Kind::Git || scope.profile != "interview")).collect();
+    // Two permissions of one folder count once, with the one that a search uses.
+    open.sort_by_key(|source| (&source.root_id, &source.id));
+    open.dedup_by_key(|source| &source.root_id);
+    let open: Vec<_> = open.into_iter().map(|source| source.id.clone()).collect();
+    let asked = chosen.iter().filter_map(|source| source.local.as_ref()).any(|local| open.contains(&local.source_id));
+    if asked { open } else { Vec::new() }
+}
+
+/// Characters of a passage in a request, with its reference.
+fn size(hit: &ContextHit) -> usize {
+    hit.text.chars().count() + providers::REFERENCE_CHARS
+}
+
+/// This passage already goes among the chosen sources.
+fn shown(chosen: &[Source], hit: &ContextHit) -> bool {
+    chosen.iter().filter(|source| providers::sent_in_full(source)).any(|source| source.local.as_ref().is_some_and(|local| {
+        local.file == hit.path && local.start_line <= hit.start_line && local.end_line >= hit.end_line
+            // The pieces of a very long line share its number.
+            && source.text.contains(&hit.text)
+    }))
+}
+
+/// The rest of a file in few passages, so that their references do not take the room of other files.
+fn blocks(rows: Vec<Candidate>, text: &str, chosen: &[Source]) -> Vec<ContextHit> {
+    let lines: Vec<_> = text.lines().collect();
+    let mut blocks: Vec<Candidate> = Vec::new();
+    let mut joins = false;
+    for row in rows {
+        if shown(chosen, &row.hit) {
+            joins = false;
+        } else if !joins || !blocks.last_mut().is_some_and(|block| block.extend(&lines, row.hit.end_line)) {
+            blocks.push(row);
+            joins = true;
+        }
+    }
+    blocks.into_iter().map(|block| block.hit).collect()
+}
+
+impl Completion<'_> {
+    /// Every file of these sources, if they fit.
+    fn everything(&self, sources: &[String], room: usize) -> Result<Option<Vec<File>>> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT f.path,length(g.text),s.kind='git' FROM local_sources s JOIN local_files f ON f.source_id=s.root_id
+             JOIN local_fragments g ON g.file_id=f.id WHERE s.id=?1 ORDER BY f.path",
+        ).map_err(index_error)?;
+        let mut found: Vec<File> = Vec::new();
+        let (mut used, mut block) = (0, 0);
+        for source in sources {
+            let rows = statement.query_map([source], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?, row.get::<_, bool>(2)?)))
+                .map_err(index_error)?;
+            for row in rows {
+                let (path, chars, joins) = row.map_err(index_error)?;
+                let (file, chars) = ((source.clone(), PathBuf::from(path)), chars as usize);
+                let same = found.last() == Some(&file);
+                used += chars;
+                block += chars;
+                if !same || !joins || block > MAX_DECLARATION_CHARS {
+                    used += providers::REFERENCE_CHARS;
+                    block = chars;
+                }
+                if !same {
+                    found.push(file);
+                }
+                if used > room {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(Some(found))
+    }
+
+    /// Entire files, first those of the chosen passages. Then all the others if they fit, because
+    /// the words of a question can lead to a note and not to its code. Otherwise, the ones that the
+    /// search ranked or, without them, the ones that these files use.
+    fn files(
+        &mut self, open: &[String], chosen: &[Source], ranked: &[Candidate], excluded: &[PathBuf],
+        room: &mut usize, deadline: Instant, ready: &mut impl FnMut(More),
+    ) -> Result<()> {
+        let empty = *room;
+        let mut queue: VecDeque<File> = chosen.iter().filter_map(|source| source.local.as_ref())
+            .filter(|local| open.contains(&local.source_id))
+            .map(|local| (local.source_id.clone(), local.path.clone())).collect();
+        let everything = self.everything(open, empty)?;
+        // Until a file that would fit in an empty request no longer does.
+        let mut follow = everything.is_none() && ranked.is_empty();
+        queue.extend(everything.unwrap_or_else(|| ranked.iter().map(|row| file_of(&row.hit)).collect()));
+        let mut seen: Vec<File> = Vec::new();
+        // The same file can come from two permissions.
+        let mut taken = excluded.to_vec();
+        while let Some(file) = queue.pop_front() {
+            if seen.contains(&file) {
+                continue;
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            let rows = passages(&self.connection, &file.0, &file.1)?;
+            seen.push(file.clone());
+            let Some(first) = rows.first().filter(|row| !taken.contains(&row.hit.path)) else { continue };
+            taken.push(first.hit.path.clone());
+            let Some(current) = self.verified(first)? else { continue };
+            if follow {
+                queue.extend(self.used_by(&file, &current.text, &rows, deadline)?);
+            }
+            let rest = blocks(rows, &current.text, chosen);
+            let chars = rest.iter().map(size).sum::<usize>();
+            if chars > *room {
+                follow &= chars > empty;
+                continue;
+            }
+            *room -= chars;
+            let hits: Vec<_> = rest.into_iter().map(|mut hit| {
+                hit.commit.clone_from(&current.commit);
+                hit.dirty = hit.kind == Kind::Git && hit.commit.is_none();
+                hit
+            }).collect();
+            if !hits.is_empty() {
+                ready(More { hits, whole: vec![file.0] });
+            }
+        }
+        Ok(())
+    }
+
+    /// Files that declare what this one uses.
+    fn used_by(&mut self, (source, path): &File, text: &str, own: &[Candidate], deadline: Instant) -> Result<Vec<File>> {
+        let mut found = Vec::new();
+        if script(path) {
+            for import in imports(path, text) {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                found.extend(self.declared(source, path, &import, MAX_FORWARDS)?.map(|row| file_of(&row.hit)));
+            }
+        } else if followed(path) {
+            let mut whole = own[0].hit.clone();
+            text.clone_into(&mut whole.text);
+            found.extend(self.defined(source, path, text, own, &[whole], deadline)?.into_iter()
+                .filter(|(_, elsewhere)| *elsewhere).map(|(row, _)| file_of(&row.hit)));
+        }
+        Ok(found)
+    }
+
+    /// The next passages of a search, each with its whole routine.
+    fn passages(&mut self, chosen: &[Source], rows: Vec<Candidate>, room: usize, deadline: Instant) -> Vec<ContextHit> {
+        let already: usize = chosen.iter().filter(|s| s.local.is_some()).map(|s| s.text.chars().count()).sum();
+        let room = room.min(MAX_DESCRIBED_CHARS.saturating_sub(already));
+        let mut found = Vec::new();
         for row in rows {
-            let used: usize = more.iter().map(|hit| hit.text.chars().count()).sum();
-            if used >= MAX_DESCRIBED_CHARS || Instant::now() + DESCRIBED_MARGIN >= deadline
-                || step.describe(&mut more, row).is_err()
-            {
+            if found.iter().map(size).sum::<usize>() >= room || Instant::now() >= deadline || self.describe(&mut found, row).is_err() {
                 break;
             }
         }
-        // A candidate never replaces what was already chosen.
-        for hit in more {
-            if !hits.iter().any(|h| covers(h, &hit)) {
-                hits.push(hit);
-            }
-        }
-        hits
+        found.retain(|hit| !shown(chosen, hit));
+        found
     }
 }
 
