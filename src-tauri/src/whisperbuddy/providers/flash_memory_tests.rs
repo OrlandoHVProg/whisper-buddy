@@ -638,3 +638,58 @@ fn quick_code_replays_the_41_public_field_attempts_on_a_manual_clock() {
     assert_eq!(bounds, [36, 36]);
     assert_eq!(completed, [24, 24]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_words_of_a_described_question_get_a_second_request_within_the_same_wait() {
+    const NEVER: u64 = 60_000;
+    let words = r#"["dedupe"]"#;
+    // Milliseconds until the headers and until the text, status and text of each request, whether
+    // the second can go, and the outcome, the requests sent and when it ended.
+    for (requests, allowed, outcome, sent, ended) in [
+        ([(600, 0, 200, words), (0, 0, 200, words)], true, "found", 1, 600),
+        ([(NEVER, 0, 200, words), (700, 0, 200, words)], true, "found", 2, 1_700),
+        ([(1_900, 0, 200, words), (NEVER, 0, 200, words)], true, "found", 2, 1_900),
+        // The first complete reply counts, not the first headers, and a failure leaves the other.
+        ([(1_800, 0, 200, words), (100, NEVER, 200, words)], true, "found", 2, 1_800),
+        ([(1_200, 0, 503, ""), (900, 0, 200, words)], true, "found", 2, 1_900),
+        ([(1_900, 0, 200, words), (100, 0, 500, "")], true, "found", 2, 1_900),
+        ([(1_200, 0, 503, ""), (900, 0, 503, "")], true, "failed", 2, 1_900),
+        ([(NEVER, 0, 200, words), (NEVER, 0, 200, words)], true, "timed_out", 2, 2_500),
+        ([(NEVER, 0, 200, words), (700, 0, 200, words)], false, "timed_out", 1, 2_500),
+        ([(600, 0, 200, "[]"), (0, 0, 200, words)], true, "empty", 1, 600),
+        // An error before the second is due is not repeated.
+        ([(300, 0, 429, ""), (0, 0, 200, words)], true, "failed", 1, 300),
+        ([(300, 0, 503, ""), (0, 0, 200, words)], true, "failed", 1, 300),
+    ] {
+        let count = Cell::new(0);
+        let begin = tokio::time::Instant::now();
+        let (terms, report) = search_terms::propose(request(), Instant::now(), || allowed, |_| {
+            let (headers, body, code, text) = requests[count.replace(count.get() + 1)];
+            async move {
+                tokio::time::sleep(Duration::from_millis(headers)).await;
+                let late = futures::stream::once(async move {
+                    tokio::time::sleep(Duration::from_millis(body)).await;
+                    io::Result::Ok(flash_completed(text, None).into_bytes())
+                });
+                Ok(if code == 200 {
+                    tauri::http::Response::builder().status(200).body(reqwest::Body::wrap_stream(late)).unwrap().into()
+                } else {
+                    status(code)
+                })
+            }
+        }).await;
+        assert_eq!((report.outcome, count.get(), report.attempts.len()), (outcome, sent, sent), "{requests:?}");
+        assert_eq!(terms, if outcome == "found" { vec!["dedupe"] } else { vec![] }, "{requests:?}");
+        assert!(begin.elapsed().as_millis().abs_diff(ended) <= 5, "{requests:?} {:?}", begin.elapsed());
+    }
+}
+
+#[tokio::test]
+async fn words_cut_at_the_limit_are_a_failure_and_not_an_empty_list() {
+    let cut = format!("data: {}\n\n", json!({"candidates":[{"content":{"parts":[{"text":"[\"dedupe\", \"no"}]},"finishReason":"MAX_TOKENS"}]}));
+    let (terms, report) = search_terms::propose(request(), Instant::now(), || false,
+        |_| std::future::ready(Ok(stream(vec![Ok(cut.clone().into_bytes())])))).await;
+    assert!(terms.is_empty());
+    assert_eq!(report.outcome, "failed");
+    assert_eq!(serde_json::to_value(&report).unwrap()["attempts"][0]["incompleteReason"], "token_limit");
+}

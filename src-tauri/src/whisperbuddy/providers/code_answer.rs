@@ -62,7 +62,7 @@ fn substantive(source: &Value) -> bool {
         .is_some_and(|s| s.chars().any(char::is_alphanumeric))
 }
 
-fn imports_only(text: &str) -> bool {
+pub(super) fn imports_only(text: &str) -> bool {
     let mut found = false;
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let statement = line.trim_end_matches(';');

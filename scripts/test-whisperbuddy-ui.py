@@ -107,6 +107,12 @@ MOCK = r"""
         contextByKind:{transcript:0, pdf:0, screenshot:Number(Boolean(usable)), obsidian:0, git:0},
         provider, model:"simulado", elapsedMs:30};
     }
+    if (question.startsWith("¿Quién avisa a los clientes?")) {
+      return {text:"Ana, el lunes [1].", notesOnly:true, provider, model:"simulado", elapsedMs:30,
+        sources:[{id:"plan", kind:"obsidian", citationNumber:1, text:"Ana avisa a los clientes el lunes.",
+          local:{sourceId:"notas", label:"Notas", title:"plan", path:"plan.md", startLine:1, endLine:1, revision:"r1", dirty:false}}],
+        contextByKind:{transcript:0, pdf:0, obsidian:1, git:3}};
+    }
     const automaticOutcome = automatic ? automaticOutcomes.get(question) : undefined;
     if (automaticOutcome) return {text:"", sources:[], provider, model:"simulado", elapsedMs:30, automaticOutcome,
       contextByKind:{transcript:5, pdf:0, obsidian:1, git:3}, localSearchTimedOut:true};
@@ -1063,6 +1069,16 @@ def check_live_capture_context(browser, manifest, url, artifacts, results):
         expect(cloud.get_by_text("Factura CAP-74 · Retención 37 días", exact=False)).to_be_visible()
         expect(cloud.get_by_role("button", name=re.compile(r"Captura ·"))).to_be_visible()
         check(results, "Local screenshot OCR is cited and remote text requires explicit consent", start)
+
+        start = perf_counter()
+        notice = "Solo cita tus notas. No se ha comprobado en el código."
+        button("textbox", name="Pregunta para el asistente").fill("¿Quién avisa a los clientes?")
+        button("button", name="Enviar pregunta").click()
+        from_notes = page.locator(".suggestion").filter(has=button("heading", name="¿Quién avisa a los clientes?", exact=True))
+        expect(from_notes.get_by_text("Ana, el lunes", exact=False)).to_be_visible()
+        expect(from_notes.get_by_text(notice, exact=True)).to_be_visible()
+        expect(cloud.get_by_text(notice, exact=True)).to_have_count(0)
+        check(results, "An answer that only cites notes says that the code was not checked", start)
 
         start = perf_counter()
         old_id = page.evaluate("fixture.state.screenshots['live-context'][0].id")

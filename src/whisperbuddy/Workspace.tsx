@@ -141,6 +141,7 @@ function answerWarnings(answer: Answer, t: Translate, sourceChanged?: boolean) {
       `Check the duration. Not found in the citations · ${durations.join(", ")}`),
     sourceChanged && t("La fuente cambió. Comprueba la cita antes de usar esta respuesta.", "The source changed. Check the citation before using this answer."),
     answer.uncited && t("Sin cita verificable. Contrasta el dato antes de usarlo.", "No verifiable citation. Check the claim before relying on it."),
+    answer.notesOnly && !answer.uncited && t("Solo cita tus notas. No se ha comprobado en el código.", "It only cites your notes. It was not checked against the code."),
     answer.truncated && t("El modelo llegó a su límite y la respuesta quedó cortada.", "The model reached its limit and cut the answer short."),
     (answer.localSearchTimedOut || answer.localSearchFailed) && t("Búsqueda local incompleta.", "Local search incomplete."),
   ].filter((warning): warning is string => Boolean(warning));

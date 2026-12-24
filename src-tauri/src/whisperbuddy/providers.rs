@@ -530,6 +530,9 @@ pub struct Answer {
     truncated: bool,
     /// The provider answered from the evidence without a citation that can be opened.
     uncited: bool,
+    /// The question found code and the answer cites the notes alone.
+    #[serde(default)]
+    notes_only: bool,
     /// Also check citation coverage after loading or revoking a source.
     #[serde(default)]
     comparison: bool,
@@ -2212,6 +2215,10 @@ fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
         })
 }
 
+/// Reasoning shares the output limit with the answer. The smaller model takes some 2,400 tokens to
+/// reason about code and reaches 4,000, which used to cut the answer short.
+const REASONING_TOKENS: u32 = 7_168;
+
 fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, interview_mode: bool) -> Value {
     let tokens = ask.response_length.output_tokens(ask.automatic);
     let mut config = gemini_generation_config(prompt, tokens);
@@ -2238,9 +2245,8 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
             (_, true) => ("LOW", 512),
             // What stays private was separated beforehand, which leaves less to reason about.
             (ResponseLength::Standard, _) if prompt.notes_sorted() => ("LOW", 1024),
-            // Reasoning shares the output budget. Leave room for it and for the whole answer.
-            (ResponseLength::Standard, _) => ("MEDIUM", 3072),
-            (ResponseLength::Detailed, _) => ("HIGH", 3072),
+            (ResponseLength::Standard, _) => ("MEDIUM", REASONING_TOKENS),
+            (ResponseLength::Detailed, _) => ("HIGH", REASONING_TOKENS),
         };
         config["thinkingConfig"] = json!({"thinkingLevel": level});
         config["maxOutputTokens"] = json!(tokens + extra);
@@ -2252,7 +2258,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
     {
         let lite = flash_lite(model);
         config["thinkingConfig"] = json!({"thinkingLevel": if lite { "HIGH" } else { "LOW" }});
-        config["maxOutputTokens"] = json!(tokens + if lite { 3072 } else { 1024 });
+        config["maxOutputTokens"] = json!(tokens + if lite { REASONING_TOKENS } else { 1024 });
     }
     config
 }
@@ -2409,6 +2415,16 @@ enum IncompleteReason {
     TextAfterFinish,
     SizeLimit,
     OtherFinish,
+}
+
+impl IncompleteReason {
+    fn of(finish: Option<&str>) -> Self {
+        match finish {
+            finish if stopped_at_limit(finish) => Self::TokenLimit,
+            None => Self::MissingTerminator,
+            _ => Self::OtherFinish,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -2638,11 +2654,7 @@ where
                 // A summary may reuse complete JSON at the token limit. A
                 // conversational answer must have its own normal terminator.
                 Ok(generated) if provider == Provider::GeminiFlash && generated.finish.as_deref() != Some("STOP") => {
-                    TextFailure::incomplete(match generated.finish.as_deref() {
-                        finish if stopped_at_limit(finish) => IncompleteReason::TokenLimit,
-                        None => IncompleteReason::MissingTerminator,
-                        _ => IncompleteReason::OtherFinish,
-                    })
+                    TextFailure::incomplete(IncompleteReason::of(generated.finish.as_deref()))
                 }
                 Ok(mut generated) => {
                     if let Some(stats) = sizes.as_mut() {
@@ -3149,12 +3161,17 @@ pub async fn wb_ask(
             && ask.file_focus.is_empty() && !local.described.is_empty()
         {
             let gate = state.flash_availability.begin(&model, Instant::now()).ok();
+            let minute = state.minutes.of(&model);
             // It is optional, so it does not take what a question needs of this minute.
             if let (Some(_), Ok(client), Ok(key), true) = (gate, state.flash_http(), gemini.authorized_key().await,
-                state.minutes.of(&model).take(search_text.len(), Instant::now()))
+                minute.take(search_text.len(), Instant::now()))
             {
                 check_response_policy(&app, &ask, &model)?;
-                let (terms, report) = search_terms::propose(&client, &model, &key, search_text, start).await;
+                let request = search_terms::request(&client, &model, &key, search_text)?;
+                let (terms, report) = search_terms::propose(request, start,
+                    || check_response_policy(&app, &ask, &model).is_ok() && gemini.holds(&key)
+                        && minute.take(search_text.len(), Instant::now()),
+                    reqwest::RequestBuilder::send).await;
                 text_timing.term_search = Some(report);
                 let found = std::mem::take(&mut local.described);
                 if let Some((sources, next)) = memory::search_described(&app, &record, search_text, &terms, found).await {
@@ -3405,7 +3422,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":88,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":89,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3653,6 +3670,7 @@ pub async fn wb_ask(
     let truncated = !text.is_empty() && stopped_at_limit(generated.finish.as_deref());
     let uncited = generated.local_method.is_none() && !is_proposal && question_for_participants.is_none()
         && !text.is_empty() && cited.is_empty() && !sources.is_empty() && !factual_lookup;
+    let notes_only = request_stats.as_ref().is_some_and(|s| s["route"] == flash_code::Mode::Trace.label()) && cites_notes_alone(&cited);
     let output_model = generated.local_method.map_or(model.as_str(), |(_, label)| label);
     let mut audit = json!({"provider":ask.provider,"model":output_model,"elapsedMs":elapsed_ms,
         "localMethod":generated.local_method.map(|(method, _)| method),
@@ -3664,7 +3682,7 @@ pub async fn wb_ask(
             else if let Some(result) = automatic_outcome { result.metric() }
             else { outcome(is_proposal, &text, context_by_kind.total(), cited.len()) },
         "failure":if rejection.is_some() { Some("verification") } else { missing_text.then_some("empty") },
-        "sources":context_by_kind.total(),"cited":cited.len(),"truncated":truncated,"retries":generated.retries,
+        "sources":context_by_kind.total(),"cited":cited.len(),"notesOnly":notes_only,"truncated":truncated,"retries":generated.retries,
         "textTiming":text_timing.preparation_ms.map(|_| &text_timing),
         "contextByKind":&context_by_kind,"citedByKind":SourceCounts::count(&cited),
         "factualLookup":factual_lookup,
@@ -3713,6 +3731,7 @@ pub async fn wb_ask(
         output_bytes,
         truncated,
         uncited,
+        notes_only,
         comparison: !ask.automatic && ask.focus_segment_id.is_some()
             && matches!(ask.turn_action, Some(TurnAction::Compare)),
         local_search_timed_out,
@@ -3753,6 +3772,14 @@ pub async fn wb_ask(
         answer.consulted_files = file_focus::consulted(&sources, &answer.sources);
     }
     Ok(answer)
+}
+
+/// Imports only name the code, so citing them does not check anything against it.
+fn cites_notes_alone(cited: &[Source]) -> bool {
+    !cited.is_empty() && cited.iter().all(|source| match source.kind {
+        SourceKind::Git => code_answer::imports_only(&source.text),
+        kind => kind == SourceKind::Obsidian,
+    })
 }
 
 impl Answer {

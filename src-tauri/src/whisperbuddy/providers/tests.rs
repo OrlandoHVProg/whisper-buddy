@@ -319,11 +319,11 @@ fn interview_pages_follow_the_reasoning_scale_and_keep_their_numbers() {
     ];
     let client = http().unwrap();
     for (automatic, length, count, level, budget, larger) in [
-        (false, ResponseLength::Standard, 3, "MEDIUM", 4096, 2048),
-        (false, ResponseLength::Standard, 4, "MEDIUM", 4096, 2048),
+        (false, ResponseLength::Standard, 3, "MEDIUM", 8192, 2048),
+        (false, ResponseLength::Standard, 4, "MEDIUM", 8192, 2048),
         (true, ResponseLength::Standard, 3, "LOW", 1024, 1024),
         (true, ResponseLength::Brief, 3, "LOW", 512, 512),
-        (false, ResponseLength::Detailed, 3, "HIGH", 4608, 2560),
+        (false, ResponseLength::Detailed, 3, "HIGH", 8704, 2560),
     ] {
         let mut ask = policy_test_ask(Provider::GeminiFlash, automatic);
         ask.focus_segment_id = automatic.then(|| "turn".into());
@@ -348,10 +348,10 @@ fn interview_pages_follow_the_reasoning_scale_and_keep_their_numbers() {
     // Without private passages to tell apart, a standard answer needs less reasoning.
     let notes = private_notes::PrivateNotes::default();
     for (document, length, level, budget) in [
-        ("none", ResponseLength::Standard, "MEDIUM", 4096),
+        ("none", ResponseLength::Standard, "MEDIUM", 8192),
         // One of the two documents that are sent was not read beforehand.
-        ("cv", ResponseLength::Standard, "MEDIUM", 4096),
-        ("job", ResponseLength::Standard, "LOW", 2048), ("job", ResponseLength::Detailed, "HIGH", 4608),
+        ("cv", ResponseLength::Standard, "MEDIUM", 8192),
+        ("job", ResponseLength::Standard, "LOW", 2048), ("job", ResponseLength::Detailed, "HIGH", 8704),
     ] {
         if let Some(page) = sources.iter().find(|source| source.id == document) {
             notes.mark(&record.id, page.document_id.as_deref().unwrap(), page.page, &page.text, &[]);
@@ -590,7 +590,7 @@ fn flash_reasoning_is_scoped_to_manual_code_and_known_models() {
     let mut ask = policy_test_ask(Provider::GeminiFlash, false);
     ask.response_length = ResponseLength::Standard;
     let base = gemini_generation_config(&prompt, ask.response_length.output_tokens(false));
-    for (model, level, budget) in [(DEFAULT_GEMINI_FLASH_MODEL, "HIGH", 4096), ("gemini-3.8-flash", "LOW", 2048)] {
+    for (model, level, budget) in [(DEFAULT_GEMINI_FLASH_MODEL, "HIGH", 8192), ("gemini-3.8-flash", "LOW", 2048)] {
         let config = flash_answer_config(model, &prompt, &ask, false);
         assert_eq!(config["thinkingConfig"]["thinkingLevel"], level);
         assert_eq!(config["maxOutputTokens"], budget);
@@ -1250,6 +1250,7 @@ fn automatic_missing_context_is_distinct_from_filtered_speech() {
         output_bytes: 0,
         truncated: false,
         uncited: false,
+        notes_only: false,
         comparison: false,
         local_search_timed_out: false,
         local_search_failed: false,
@@ -3666,7 +3667,7 @@ fn standard_technical_body_preserves_instructions_and_separates_evidence() {
         contract.prepare(&mut p);
         let config = flash_answer_config(model, &p, &ask, false);
         assert_eq!(config["thinkingConfig"]["thinkingLevel"], "MEDIUM");
-        assert_eq!(config["maxOutputTokens"], 4096);
+        assert_eq!(config["maxOutputTokens"], 8192);
         assert!(config.get("responseJsonSchema").is_none());
         assert!(config.get("responseMimeType").is_none());
         assert_eq!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &p, &ask, false), config);
@@ -3811,7 +3812,7 @@ fn explicit_flash_lite_alternative_keeps_grounding_and_does_not_change_default()
     let alternate = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(alternate, initial);
     assert_eq!(alternate["thinkingConfig"]["thinkingLevel"], "MEDIUM");
-    assert_eq!(alternate["maxOutputTokens"], 4096);
+    assert_eq!(alternate["maxOutputTokens"], 8192);
     ask.response_length = ResponseLength::Detailed;
     let detailed = flash_answer_config(ALTERNATE_FLASH_LITE, &p, &ask, false);
     assert_eq!(detailed["thinkingConfig"]["thinkingLevel"], "HIGH");
@@ -4066,6 +4067,19 @@ fn required_results_follow_the_limit_the_answer_itself_states() {
     for rule in ["La nota pide entre `kg >= 6` y `kg <= 20` [cite 2].", "La nota lo pide desde seis [cite 2].",
                  "En el límite `6 >= 6` se cumple [cite 2]."] {
         assert!(answer(rule, [true, true, true]).is_ok(), "{rule}");
+    }
+}
+
+#[test]
+fn an_answer_is_checked_against_the_code_only_if_it_cites_more_than_imports() {
+    let note = file_passage(SourceKind::Obsidian, "plan.md", "Ana writes to the clients on Monday.");
+    let import = file_passage(SourceKind::Git, "index.ts", "import { price } from './price';");
+    let code = file_passage(SourceKind::Git, "price.ts", "export function price() { return 1; }");
+    for (cited, alone) in [
+        (vec![], false), (vec![&note], true), (vec![&note, &import], true), (vec![&note, &code], false), (vec![&code], false),
+    ] {
+        let cited: Vec<_> = cited.into_iter().cloned().collect();
+        assert_eq!(cites_notes_alone(&cited), alone, "{}", cited.len());
     }
 }
 

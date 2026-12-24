@@ -141,6 +141,8 @@ export interface Answer {
   truncated?: boolean;
   /** The text has no citation that can be opened. */
   uncited?: boolean;
+  /** The question found code and the answer cites the notes alone. */
+  notesOnly?: boolean;
   /** Compare checks which kinds of evidence have an openable citation. */
   comparison?: boolean;
   /** Notes and repositories did not answer in time and are missing from the evidence. */

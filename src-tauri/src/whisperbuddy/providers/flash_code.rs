@@ -621,6 +621,14 @@ Match the operation and data fields across languages. Follow helpers. Ignore unr
 Cite implementation [cite N]. For requested rules, cite the matching note separately [cite M]. Never attach citations to new advice. Guide and checks are optional hints, never evidence. Never wrap citations in code or links. \
 Keep proposed and adopted decisions distinct. State missing evidence briefly. Never cite unrelated text to prove absence. ";
 
+// Any question that finds something of a repository comes this way, also one about the team or the
+// customers. The model tells them apart in any wording, and its answer can cite the notes alone.
+const NOTES_OR_CODE: &str = "\
+First decide what the answer depends on. If it depends on what people said, agreed, planned or know and not on what the program does, \
+skip every step about code below and answer directly from the notes [cite M]. If it depends on what the program does or on whether it \
+does what was agreed, follow the steps. In both cases, when the question asks for a text to write or say to someone, write it in full, \
+ready to use, with its citations after it. ";
+
 const TRACE: &str = "\
 Calculate from code alone first. Report each result once with the decisive expression. Keep units, equality, order and side effects. ";
 
@@ -1340,11 +1348,15 @@ pub(super) fn prompt(
             }
         }
         Mode::Trace => {
+            let notes = sources.iter().any(|s| s.kind == SourceKind::Obsidian);
+            if notes && standalone {
+                instructions.push_str(NOTES_OR_CODE);
+            }
             instructions.push_str(TRACE);
             percentage_instructions(&prompt, &mut instructions);
             // Both cases travel with the evidence. Guessing from the wording
             // whether a rule was requested dropped the comparison people wanted.
-            instructions.push_str(if sources.iter().any(|s| s.kind == SourceKind::Obsidian) {
+            instructions.push_str(if notes {
                 COMPARE
             } else {
                 "Code alone establishes behavior, not policy. If the answer depends on a rule, say that no document states it. "

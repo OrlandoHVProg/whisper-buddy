@@ -159,13 +159,19 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
     if ids.is_empty() || citation_indices(&text, usize::MAX) != ids {
         return Err(Rejection::Layout);
     }
+    let mut proof = ids.clone();
     if !matches!(p.flash_mode, Some(Mode::Discussion(_))) && !ids.iter().any(|&n| {
         let s = &sources[n - 1];
         s["kind"] == "git" && s["text"].as_str().is_some_and(|t| !imports_only(t))
     }) {
-        return Err(Rejection::MissingRefs);
+        // A change to the program starts from its code. The answer to a question can come from the
+        // notes alone, and the finished answer says so. Imports prove nothing in either case.
+        proof.retain(|&n| sources[n - 1]["kind"] != "git");
+        if p.flash_mode != Some(Mode::Trace) || !final_answer || proof.is_empty() {
+            return Err(Rejection::MissingRefs);
+        }
     }
-    if super::wrong_symbol(checked, sources, &ids) {
+    if super::wrong_symbol(checked, sources, &proof) {
         return Err(Rejection::Scope);
     }
     if final_answer {
@@ -322,6 +328,31 @@ mod tests {
             assert!(show(bad).is_err(), "{bad}");
         }
         assert!(render(&p, "Result [cite 1]", Some("MAX_TOKENS")).is_err());
+    }
+
+    #[test]
+    fn the_answer_to_a_question_can_cite_the_notes_alone() {
+        let mut p = ProviderPrompt {
+            flash_mode: Some(Mode::Trace),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"Who tells the clients about the new price?", "sources":[
+                {"kind":"git","cite":1,"text":"function price() { return 1; }","file":{"path":"price.js","heading":"price"}},
+                {"kind":"obsidian","cite":2,"text":"Ana writes to the clients on Monday."},
+                {"kind":"git","cite":3,"text":"import { price } from './price';","file":{"path":"index.js"}}
+            ]}),
+        };
+        let answer = "Ana does, on Monday [cite 2].";
+        assert_eq!(render(&p, answer, Some("STOP")).unwrap(), answer);
+        // The draft waits, because only the finished answer carries the notice.
+        assert!(Preview::default().update(&p, &format!("{answer} She")).is_none());
+        // It still needs a citation, imports prove nothing, and what it says of a routine needs its code.
+        for bad in ["Ana does, on Monday.", "Ana does [cite 3].", "Ana does [cite 4].", "`price()` returns 2 [cite 2].",
+            "`price()` returns 2 [cite 2, 3]."] {
+            assert!(render(&p, bad, Some("STOP")).is_err(), "{bad}");
+        }
+        p.flash_mode = Some(Mode::Design);
+        assert_eq!(render(&p, answer, Some("STOP")), Err(Rejection::MissingRefs));
     }
 
     fn request(q: &str, code: &str, note: &str) -> ProviderPrompt {
