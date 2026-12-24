@@ -61,8 +61,8 @@ export function canReadAhead(profile: Profile, provider: Provider) {
 
 /** Match MODELS in private_notes.rs. The first one is for who did not choose. */
 export const notesModels: Record<string, string> = {
-  "gemini-4-hydrogen": "Gemini 4 Hydrogen",
   "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+  "gemini-4-hydrogen": "Gemini 4 Hydrogen",
 };
 
 export function effectiveTranscriptionLanguage(model: string, language: TranscriptionLanguage) {

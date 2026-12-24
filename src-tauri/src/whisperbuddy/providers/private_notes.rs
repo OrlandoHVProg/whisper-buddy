@@ -36,8 +36,9 @@ const DECISION_CHARS: usize = 50;
 /// The speaker goes with each sentence.
 const SPEAKER_CHARS: usize = 40;
 const INSTRUCTIONS: &str = include_str!("private_notes.txt");
-/// The models that a person can choose to read the notes. The first one is for who did not choose.
-pub(in crate::whisperbuddy) const MODELS: [&str; 2] = ["gemini-4-hydrogen", RESERVE];
+/// The models that a person can choose to read the notes. The first one is for who did not choose:
+/// its free readings last all day. The other one misses fewer private sentences, but has few of them.
+pub(in crate::whisperbuddy) const MODELS: [&str; 2] = [RESERVE, "gemini-4-hydrogen"];
 /// The one that reads when the chosen one cannot, because it is seldom busy.
 const RESERVE: &str = super::DEFAULT_GEMINI_FLASH_MODEL;
 
@@ -1149,7 +1150,7 @@ mod tests {
         assert_eq!(waits[..RETRY_DELAYS.len()], RETRY_DELAYS.map(Some));
         assert_eq!(waits.last(), Some(&None));
         // The reserve does not wait for all of them.
-        assert_eq!([2, 3].map(|attempts| retry_delay(&busy, attempts, patience(MODELS[0], 0).0)), [Some(RETRY_DELAYS[1]), None]);
+        assert_eq!([2, 3].map(|attempts| retry_delay(&busy, attempts, patience(MODELS[1], 0).0)), [Some(RETRY_DELAYS[1]), None]);
         let retry_delay = |failure: &TextFailure, attempts| retry_delay(failure, attempts, &RETRY_DELAYS);
         assert_eq!(retry_delay(&failed("http", Some(503), Some(20)), 1), Some(Duration::from_secs(20)));
         assert_eq!(retry_delay(&failed("http", Some(503), Some(600)), 1), None);
@@ -1207,7 +1208,7 @@ mod tests {
 
     #[test]
     fn the_reserve_reads_only_while_the_chosen_model_cannot() {
-        let [best, reserve] = MODELS;
+        let [reserve, best] = MODELS;
         let reader = PrivateNotes::default();
         let unread = |chosen| reader.unread("now", Notes::new(vec![
             interview_page("cv", "cv.pdf", 1, "Porter."), interview_page("cv", "cv.pdf", 2, "Gardener."),
@@ -1235,7 +1236,7 @@ mod tests {
 
     #[test]
     fn each_model_keeps_its_own_marks() {
-        let [best, small] = MODELS;
+        let [small, best] = MODELS;
         let reader = PrivateNotes::default();
         let text = "Any day works. Mondays are better.";
         let unread = |chosen| reader.unread("now", Notes::new(vec![interview_page("cv", "cv.pdf", 1, text)], None), chosen).map(|(model, _)| model);
@@ -1263,7 +1264,7 @@ mod tests {
 
     #[test]
     fn a_busy_model_is_asked_less_each_time_and_the_reserve_is_not() {
-        let [best, reserve] = MODELS;
+        let [reserve, best] = MODELS;
         let reader = PrivateNotes::default();
         let minutes = |model, asked: Option<u64>| {
             let mut state = reader.state();
