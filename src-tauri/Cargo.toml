@@ -75,3 +75,8 @@ tokio = { version = "1", features = ["test-util"] }
 tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 pdf-extract = "0.12"
+
+# Cargo strips debug info from release builds, and dyld rejects the proc macros
+# that the current macOS linker leaves after it. The app is still stripped.
+[profile.release.build-override]
+strip = "none"
