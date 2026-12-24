@@ -988,6 +988,8 @@ fn whole_sources(sources: &[LocalSource], scope: SearchScope<'_>, chosen: &[Sour
     // Two permissions of one folder count once, with the one that a search uses.
     open.sort_by_key(|source| (&source.root_id, &source.id));
     open.dedup_by_key(|source| &source.root_id);
+    // Their identifiers are random, and a question sends the same in every session.
+    open.sort_by_key(|source| (source.kind.as_str(), &source.path));
     let open: Vec<_> = open.into_iter().map(|source| source.id.clone()).collect();
     let asked = chosen.iter().filter_map(|source| source.local.as_ref()).any(|local| open.contains(&local.source_id));
     if asked { open } else { Vec::new() }

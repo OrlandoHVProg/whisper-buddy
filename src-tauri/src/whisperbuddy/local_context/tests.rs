@@ -3497,6 +3497,25 @@ fn a_question_that_only_finds_a_note_also_brings_the_small_project() {
 }
 
 #[test]
+fn the_order_of_the_files_does_not_depend_on_when_a_source_was_added() {
+    let shop = shop(0);
+    let notes = shop.fixture.write("notes/Pricing.md", "# Pricing\nIslands pay the far price, as agreed in May.");
+    shop.index.configure(&shop.source.id, true, true).unwrap();
+    let (mut earlier, mut later) = (None, None);
+    while earlier.is_none() || later.is_none() {
+        let notes = shop.index.add(NewSource {
+            kind: Kind::Obsidian, path: notes.parent().unwrap().into(), scope: Scope::Meeting("shop".into()), allow_cloud: true, whole_files: true,
+        }).unwrap();
+        shop.index.refresh(&notes.id).unwrap();
+        let sent = files_of(&shop.ask(300_000).1.hits);
+        assert_eq!(sent.len(), 5, "{sent:?}");
+        *if notes.id < shop.source.id { &mut earlier } else { &mut later } = Some(sent);
+        shop.index.revoke(&notes.id).unwrap();
+    }
+    assert_eq!(earlier, later);
+}
+
+#[test]
 fn a_file_goes_once_and_never_if_it_was_set_aside() {
     let fixture = Fixture::new();
     let index = fixture.index();
