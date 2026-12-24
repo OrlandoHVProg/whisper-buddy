@@ -3297,6 +3297,33 @@ async fn a_description_also_brings_the_next_candidates_up_to_a_size() {
     assert!(files_for(&index, meeting("shop"), question, &chosen, next, &[], 300_000, later(70)).hits.is_empty());
 }
 
+#[tokio::test]
+async fn short_passages_for_a_description_count_by_their_text() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    for i in 0..120 {
+        fixture.write(&format!("shop/src/crate{i}.ts"), &format!("export const parcelWeight{i} = {i}; // {}\n", "yard ".repeat(40)));
+    }
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("shop".into()), true);
+    let later = || std::time::Instant::now() + Duration::from_secs(5);
+    let question = "¿Qué se suma al peso?";
+    let search = || {
+        let (hits, next) = index.described(meeting("shop"), question, &["parcel".to_owned(), "weight".to_owned()], true, Vec::new(), later()).unwrap();
+        (cited(hits), next)
+    };
+    let (chosen, next) = search();
+    let all = files_for(&index, meeting("shop"), question, &chosen, next, &[], 300_000, later()).hits;
+    // They are far from the most text, so their references leave none of them out.
+    assert_eq!(chosen.len() + all.len(), 120);
+    // The size of the request still counts the references.
+    let (_, next) = search();
+    let some = files_for(&index, meeting("shop"), question, &chosen, next, &[], 20_000, later()).hits;
+    assert!((40..55).contains(&some.len()), "{}", some.len());
+}
+
 fn cited(hits: Vec<ContextHit>) -> Vec<Source> {
     hits.into_iter().map(Source::from).collect()
 }

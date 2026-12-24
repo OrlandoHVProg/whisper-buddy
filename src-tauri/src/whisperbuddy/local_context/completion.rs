@@ -1129,15 +1129,22 @@ impl Completion<'_> {
 
     /// The next passages of a search, each with its whole routine.
     fn passages(&mut self, chosen: &[Source], rows: Vec<Candidate>, room: usize, deadline: Instant) -> Vec<ContextHit> {
-        let already: usize = chosen.iter().filter(|s| s.local.is_some()).map(|s| s.text.chars().count()).sum();
-        let room = room.min(MAX_DESCRIBED_CHARS.saturating_sub(already));
-        let mut found = Vec::new();
+        let chars = |text: &str| text.chars().count();
+        let already: usize = chosen.iter().filter(|s| s.local.is_some()).map(|s| chars(&s.text)).sum();
+        let mut found: Vec<ContextHit> = Vec::new();
         for row in rows {
-            if found.iter().map(size).sum::<usize>() >= room || Instant::now() >= deadline || self.describe(&mut found, row).is_err() {
+            // Many short passages are worth as much as a few long ones. Their references only
+            // count for the size of the request.
+            if already + found.iter().map(|hit| chars(&hit.text)).sum::<usize>() >= MAX_DESCRIBED_CHARS
+                || found.iter().map(size).sum::<usize>() >= room
+                || Instant::now() >= deadline || self.describe(&mut found, row).is_err()
+            {
                 break;
             }
+            if found.last().is_some_and(|hit| shown(chosen, hit)) {
+                found.pop();
+            }
         }
-        found.retain(|hit| !shown(chosen, hit));
         found
     }
 }
