@@ -1,5 +1,17 @@
 # Cambios de WhisperBuddy
 
+## [0.1.79](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.79) · 2026-12-24
+
+[Informe técnico](docs/validacion-mac-0.1.79.md) · [Technical report](docs/validacion-mac-0.1.79.en.md) · [Comparar con la 0.1.78](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.78...v0.1.79)
+
+- **Entrevistas.** Tus notas de preparación pueden mezclar lo que quieres decir con lo que es solo para ti. El asistente lo separa antes de responder.
+- **Lo que no se va a contar.** Una pantalla nueva en **Fuentes y adjuntos** enseña tus notas por frases, con lo que se ha apartado. Puedes ocultar o volver a contar cualquier parte.
+- **Modelo que lee las notas.** Se elige aparte del que responde: Gemini 3.5 Flash-Lite o Gemini 4 Hydrogen.
+- **Leer las notas antes de empezar.** Con esta opción, el asistente tiene en cuenta enteras la conversación anterior y tus carpetas de notas, no solo extractos.
+- **Documentos largos.** Una entrevista admite unas 140 páginas enteras. En conjuntos mayores se añaden las más cercanas a la pregunta, también si están en otro idioma.
+
+Antes de actualizar, cierra la app y guarda una [copia completa](docs/whisperbuddy.md#datos-y-copia-del-mac). Al abrir por primera vez, el historial pasa al esquema 16 y la 0.1.78 ya no puede abrirlo.
+
 ## [0.1.78](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.78) · 2026-12-20
 
 [Informe técnico](docs/validacion-mac-0.1.78.md) · [Technical report](docs/validacion-mac-0.1.78.en.md) · [Comparar con la 0.1.77](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.77...v0.1.78)
