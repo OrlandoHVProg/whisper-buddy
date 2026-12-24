@@ -3422,7 +3422,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":89,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":90,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

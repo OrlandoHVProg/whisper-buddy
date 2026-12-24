@@ -1359,7 +1359,9 @@ pub(super) fn prompt(
             instructions.push_str(if notes {
                 COMPARE
             } else {
-                "Code alone establishes behavior, not policy. If the answer depends on a rule, say that no document states it. "
+                // A search can miss the note, and more notes can follow the chosen sources.
+                "Code alone establishes behavior, not policy. If the answer depends on a rule that these sources do not state, \
+                say that the sources found do not state it, never that it does not exist. "
             });
             instructions.push_str("If only behavior is asked, give only behavior. \
                 If a change is asked for, add the smallest exact change and the results it would give, without citing them. ");

@@ -2832,7 +2832,7 @@ fn design_answers_require_observable_results_without_mislabeling_pending_work() 
         assert!(prompt.instructions.contains("If only behavior is asked"), "{q}");
     }
     let missing = flash_code::prompt(flash_code::Mode::Trace, &ask, "Compare this with policy.", &prompt_test_meeting(), &sources, None);
-    assert!(missing.instructions.contains("no document states it"));
+    assert!(missing.instructions.contains("the sources found do not state it") && !missing.instructions.contains("no document"));
 }
 
 #[test]

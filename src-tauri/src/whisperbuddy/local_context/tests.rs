@@ -3496,6 +3496,76 @@ fn a_question_that_only_finds_a_note_also_brings_the_small_project() {
     assert_eq!((files_of(&more.hits).len(), more.whole), (4, vec![shop.source.id.clone()]));
 }
 
+/// A large repository and a folder with these many short notes about the van.
+fn shop_with_notes(notes: usize) -> (Shop, LocalSource) {
+    let shop = shop(60);
+    for i in 0..notes {
+        shop.fixture.write(&format!("notes/Van {i}.md"), &format!("# Van {i}\nLa furgoneta {i} sale con las etiquetas puestas, como se habló en mayo."));
+    }
+    let notes = add(&shop.index, Kind::Obsidian, shop.fixture.0.join("notes"), Scope::Meeting("shop".into()), true);
+    (shop, notes)
+}
+
+#[test]
+fn a_description_keeps_the_notes_that_the_question_found() {
+    let (shop, notes) = shop_with_notes(4);
+    let deadline = || std::time::Instant::now() + Duration::from_secs(5);
+    let question = "¿Con qué etiquetas sale la furgoneta desde mayo?";
+    let found: Vec<_> = shop.index.search(meeting("shop"), question, true, 8).unwrap().into_iter()
+        .filter(|hit| hit.source_id == notes.id).collect();
+    assert_eq!(found.len(), 4);
+    let terms = ["part", "inventory"].map(str::to_owned);
+    let (hits, next) = shop.index.described(meeting("shop"), question, &terms, true, found.clone(), deadline()).unwrap();
+    // The best code goes first and two notes are always among the chosen sources.
+    assert!(hits.len() <= 8 && hits[0].kind == Kind::Git);
+    let chosen_notes: Vec<_> = hits.iter().filter(|hit| hit.kind == Kind::Obsidian).map(|hit| hit.id.clone()).collect();
+    assert_eq!(chosen_notes[..2], [found[0].id.clone(), found[1].id.clone()]);
+    // The turns of the meeting can leave only five places. The other notes follow before any more
+    // code, and none is sent twice.
+    let chosen = cited(hits.into_iter().take(5).collect());
+    let more = files_for(&shop.index, meeting("shop"), question, &chosen, next, &[], 300_000, deadline());
+    let left = 4 - chosen.iter().filter(|source| source.local.as_ref().unwrap().source_id == notes.id).count();
+    assert!(left > 0 && more.hits.len() > left);
+    assert!(more.hits[..left].iter().all(|hit| hit.kind == Kind::Obsidian && !hit.dirty));
+    let sent: Vec<_> = chosen.iter().map(|source| source.local.as_ref().unwrap().path.clone())
+        .chain(more.hits.iter().map(|hit| hit.relative_path.clone())).collect();
+    for i in 0..4 {
+        assert_eq!(sent.iter().filter(|path| **path == Path::new(&format!("Van {i}.md"))).count(), 1, "{sent:?}");
+    }
+    assert!(more.whole.is_empty());
+}
+
+#[test]
+fn the_notes_of_an_interview_never_follow_the_chosen_sources() {
+    let (shop, notes) = shop_with_notes(7);
+    let scope = SearchScope { profile: "interview", ..meeting("shop") };
+    let deadline = || std::time::Instant::now() + Duration::from_secs(5);
+    let question = "¿Con qué etiquetas sale la furgoneta desde mayo?";
+    let found: Vec<_> = shop.index.search(scope, question, true, 8).unwrap().into_iter()
+        .filter(|hit| hit.source_id == notes.id).collect();
+    assert_eq!(found.len(), 7);
+    let terms = ["part", "inventory"].map(str::to_owned);
+    let (hits, next) = shop.index.described(scope, question, &terms, true, found, deadline()).unwrap();
+    // What is private is taken out of the chosen sources, not of what follows them.
+    let more = files_for(&shop.index, scope, question, &cited(hits.into_iter().take(1).collect()), next, &[], 300_000, deadline());
+    assert!(!more.hits.is_empty() && more.hits.iter().all(|hit| hit.kind == Kind::Git));
+}
+
+#[test]
+fn a_small_folder_goes_in_full_next_to_a_repository_that_does_not_fit() {
+    let (shop, notes) = shop_with_notes(3);
+    shop.index.configure(&shop.source.id, true, true).unwrap();
+    assert_eq!(shop.names(300_000), ["quote.ts", "rates.ts", "zones.ts"]);
+    // The question is in another language, so the search finds none of these notes.
+    shop.index.configure(&notes.id, true, true).unwrap();
+    assert_eq!(shop.names(300_000), ["quote.ts", "Van 0.md", "Van 1.md", "Van 2.md", "rates.ts", "zones.ts"]);
+    assert_eq!(shop.ask(300_000).1.whole.len(), 2);
+    // A folder that would take the room of the code only sends what the question finds.
+    shop.fixture.write("notes/Archive.md", &format!("# Archive\n{}", "Un párrafo antiguo sobre la nave.\n".repeat(1_500)));
+    shop.index.refresh(&notes.id).unwrap();
+    assert_eq!(shop.names(300_000), ["quote.ts", "rates.ts", "zones.ts"]);
+}
+
 #[test]
 fn the_order_of_the_files_does_not_depend_on_when_a_source_was_added() {
     let shop = shop(0);

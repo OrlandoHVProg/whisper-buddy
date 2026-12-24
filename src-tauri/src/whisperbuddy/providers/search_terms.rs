@@ -42,12 +42,12 @@ pub(super) fn body(model: &str, question: &str) -> Value {
     })
 }
 
-/// Words to search for. They are never shown or sent back as evidence.
-fn terms(text: &str) -> Vec<String> {
-    serde_json::from_str::<Vec<String>>(text.trim()).unwrap_or_default().into_iter()
+/// Words to search for, if the reply is a list. They are never shown or sent back as evidence.
+fn terms(text: &str) -> Option<Vec<String>> {
+    Some(serde_json::from_str::<Vec<String>>(text.trim()).ok()?.into_iter()
         .map(|term| term.trim().to_owned())
         .filter(|term| !term.is_empty() && term.chars().count() <= MAX_TERM_CHARS)
-        .take(MAX_TERMS).collect()
+        .take(MAX_TERMS).collect())
 }
 
 pub(super) fn request(client: &reqwest::Client, model: &str, key: &str, question: &str) -> Result<reqwest::RequestBuilder, String> {
@@ -63,7 +63,7 @@ async fn reply(
     let read = read_text_response(response, Provider::GeminiFlash, |_| {}, start).await;
     attempt.response_read_end_ms = Some(start.elapsed().as_millis() as u64);
     match read {
-        Ok(generated) if generated.finish.as_deref() == Some("STOP") => return Some((terms(&generated.text), generated.usage)),
+        Ok(generated) if generated.finish.as_deref() == Some("STOP") => return Some((terms(&generated.text)?, generated.usage)),
         Ok(generated) => attempt.incomplete_reason = Some(IncompleteReason::of(generated.finish.as_deref())),
         Err(failure) => {
             attempt.provider_status = failure.provider_status;
@@ -116,10 +116,10 @@ mod tests {
         assert_eq!(sent["contents"][0]["parts"], json!([{"text": "¿Cómo evitamos avisos repetidos?"}]));
         let level = |model| body(model, "¿Cómo evitamos avisos repetidos?")["generationConfig"]["thinkingConfig"]["thinkingLevel"].clone();
         assert_eq!([super::super::DEFAULT_GEMINI_FLASH_MODEL, "gemini-3.8-flash"].map(level), ["MINIMAL", "LOW"]);
-        assert_eq!(terms(" [\"dedupe\", \" notifyOnce \", \"\"] "), ["dedupe", "notifyOnce"]);
-        assert!(terms("Here are the words: dedupe").is_empty() && terms("[]").is_empty());
+        assert_eq!(terms(" [\"dedupe\", \" notifyOnce \", \"\"] ").unwrap(), ["dedupe", "notifyOnce"]);
+        assert!(terms("Here are the words: dedupe").is_none() && terms("{\"terms\":[\"dedupe\"]}").is_none() && terms("[]").unwrap().is_empty());
         let many: Vec<_> = (0..30).map(|i| format!("word{i}")).chain(["x".repeat(80)]).collect();
-        assert_eq!(terms(&serde_json::to_string(&many).unwrap()).len(), MAX_TERMS);
-        assert!(terms(&json!(["x".repeat(80)]).to_string()).is_empty());
+        assert_eq!(terms(&serde_json::to_string(&many).unwrap()).unwrap().len(), MAX_TERMS);
+        assert!(terms(&json!(["x".repeat(80)]).to_string()).unwrap().is_empty());
     }
 }
