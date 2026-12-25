@@ -551,10 +551,22 @@ pub(super) fn follow_up(question: &str, prior: &str, solution: &str) -> bool {
 
 // Only the utterance decides the response language. Most project notes,
 // code comments and even the meeting title may use a different language.
-/// The language to answer in, from the grammatical words of the question. Those
-/// appear even in the shortest ones, where a statistical guess is unreliable.
-/// Words that exist in both languages, such as "me" or "has", are left out.
+/// The language to answer in: the one that the question asks for or, without that, its own.
 pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
+    let text = words(question);
+    if text.contains("answer in english") || text.contains("responde en ingles") {
+        Some(whatlang::Lang::Eng)
+    } else if text.contains("answer in spanish") || text.contains("responde en espanol") {
+        Some(whatlang::Lang::Spa)
+    } else {
+        question_language(question)
+    }
+}
+
+/// The language of the question, from its grammatical words. Those appear even in
+/// the shortest ones, where a statistical guess is unreliable.
+/// Words that exist in both languages, such as "me" or "has", are left out.
+pub(super) fn question_language(question: &str) -> Option<whatlang::Lang> {
     use whatlang::Lang::{Eng, Spa};
     const ENGLISH: &[&str] = &[
         "the", "an", "of", "to", "in", "at", "for", "with", "from", "by", "about", "and", "or", "but", "if",
@@ -575,13 +587,7 @@ pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
         "algo", "dime", "explica", "muestra",
     ];
     let text = words(question);
-    if text.contains("answer in english") || text.contains("responde en ingles") {
-        return Some(Eng);
-    }
-    if question.contains('¿')
-        || text.contains("answer in spanish")
-        || text.contains("responde en espanol")
-    {
+    if question.contains('¿') {
         return Some(Spa);
     }
     let count = |list: &[&str]| text.split_whitespace().filter(|word| list.contains(word)).count();
@@ -654,12 +660,14 @@ Cause: the exact condition or call that does it today [cite N], which can be ano
 Change: the new condition or step and where it goes. If it replaces a check, say what still stops the cases that the check was right to stop. If the question gives values, say what each one gives before and after. \
 Dependencies: every other place in the sources that uses that value or function, and what was already saved, sent or promised with the old one. Say what must change with it. \
 Conditions: the rules, limits and earlier incidents in the notes that it must respect [cite M], and whether somebody still has to approve it. \
-Repeats: if the work can run twice, at the same time or stop halfway, say what is already done at each step when it stops and what trying again repeats. Then prevent it: one identifier for the operation that every retry reuses, one atomic claim before it starts and a saved mark after each step. Say what an outside service does not detect. \
+Repeats: if the work saves, sends or charges something and can run twice, at the same time or stop halfway, say what is already done at each step when it stops and what trying again repeats. Then prevent it: one identifier for the operation that every retry reuses, one atomic claim before it starts and a saved mark after each step. Say what an outside service does not detect. \
 Never agree with an idea in the question before checking all this. ";
 
 // The model recognizes these questions in any wording, unlike a list of verbs.
 const CHANGE_ASKED: &str = "\
-If the question asks what to change, whether a change is enough or how to make something safe, use the calculations that follow only to think, without writing them, and answer this way. ";
+If the question asks what to change, whether a change is enough or how to make something safe, answer only this way. ";
+
+const NOT_CHANGE_ASKED: &str = "For any other question: ";
 
 const DESIGN: &str = "\
 Trace the current expression [cite N] and helpers first. Give actual outputs in the given input order, preserving spaces and side effects. \
@@ -1377,6 +1385,7 @@ pub(super) fn prompt(
             if compact {
                 instructions.push_str(CHANGE_ASKED);
                 instructions.push_str(CHANGE);
+                instructions.push_str(NOT_CHANGE_ASKED);
             }
             instructions.push_str(TRACE);
             percentage_instructions(&prompt, &mut instructions);

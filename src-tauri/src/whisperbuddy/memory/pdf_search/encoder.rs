@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 use tokenizers::Tokenizer;
 
 type Vector = Arc<[f32]>;
@@ -129,9 +130,11 @@ pub(in crate::whisperbuddy::memory) fn passage(text: &str) -> Option<Vec<f32>> {
     encoder()?.lock().ok()?.embed(&format!("passage: {text}")).map(|vector| vector.to_vec())
 }
 
-/// The vector of a question, to compare it with those of the notes.
-pub(in crate::whisperbuddy::memory) fn question(text: &str) -> Option<Vec<f32>> {
-    encoder()?.lock().ok()?.embed(&format!("query: {text}")).map(|vector| vector.to_vec())
+/// The vector of a question, to compare it with those of the notes. `None` if the model is free
+/// too late, so that a question nobody waits for does not take it from the meeting.
+pub(in crate::whisperbuddy::memory) fn question(text: &str, deadline: Instant) -> Option<Vec<f32>> {
+    let mut encoder = encoder()?.lock().ok().filter(|_| Instant::now() < deadline)?;
+    encoder.embed(&format!("query: {text}")).map(|vector| vector.to_vec())
 }
 
 /// Scores of this text will reuse the vector computed here.

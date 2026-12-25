@@ -2574,7 +2574,7 @@ pub(super) async fn foreign_notes(app: &AppHandle, meeting: &Meeting, question: 
     let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
     let search = tokio::task::spawn_blocking(move || {
         let scope = SearchScope { meeting_id: &meeting_id, profile, project: None };
-        index.foreign_notes(scope, language, &chosen, deadline, || pdf_search::encoder::question(&question))
+        index.foreign_notes(scope, language, &chosen, deadline, || pdf_search::encoder::question(&question, deadline))
     });
     let notes = tokio::time::timeout_at(deadline.into(), search).await;
     // The next question finds what this one could not wait for.
@@ -2589,14 +2589,40 @@ pub(super) async fn foreign_notes(app: &AppHandle, meeting: &Meeting, question: 
     }
 }
 
+/// The preparation of notes in progress, if any, and the one that comes after it.
+struct Preparing {
+    running: bool,
+    next: Option<(String, Option<&'static str>)>,
+}
+
+static PREPARING: std::sync::Mutex<Preparing> = std::sync::Mutex::new(Preparing { running: false, next: None });
+
+fn preparing() -> std::sync::MutexGuard<'static, Preparing> {
+    PREPARING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Prepare the notes in other languages than this one, or than the one of the session. The model
-/// is not loaded if there are none.
+/// is not loaded if there are none. The last session that asks goes first: what was ready of the
+/// others is kept, and they go on the next time that they ask.
 pub(super) fn prepare_foreign_notes(app: &AppHandle, meeting_id: &str, language: Option<&'static str>) {
-    static PREPARING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let Some(index) = app.try_state::<local_context::Index>() else { return };
-    let (app, index, id) = (app.clone(), index.inner().clone(), meeting_id.to_owned());
-    tauri::async_runtime::spawn_blocking(move || {
-        let Ok(_alone) = PREPARING.try_lock() else { return };
+    let (app, index) = (app.clone(), index.inner().clone());
+    {
+        let mut preparing = preparing();
+        preparing.next = Some((meeting_id.to_owned(), language));
+        if std::mem::replace(&mut preparing.running, true) {
+            return;
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || loop {
+        let (id, language) = {
+            let mut preparing = preparing();
+            let Some(next) = preparing.next.take() else {
+                preparing.running = false;
+                return;
+            };
+            next
+        };
         let prepared = meeting_for(&app, &id).and_then(|meeting| {
             let language = language.unwrap_or(match meeting.language {
                 TranscriptionLanguage::Spanish => "spa",
@@ -2604,6 +2630,9 @@ pub(super) fn prepare_foreign_notes(app: &AppHandle, meeting_id: &str, language:
                 TranscriptionLanguage::Auto => tr("spa", "eng"),
             });
             index.prepare_foreign_notes(local_scope(&meeting), language, |piece| {
+                if preparing().next.is_some() {
+                    return None;
+                }
                 // Give way to the turns of the meeting, which wait for the same model.
                 std::thread::sleep(Duration::from_millis(1));
                 pdf_search::encoder::passage(piece)

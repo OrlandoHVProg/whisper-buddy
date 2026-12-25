@@ -3024,6 +3024,9 @@ fn technical_answer_language_follows_the_question_across_mixed_materials() {
         ("¿Cómo lo harías? Responde en inglés.", true),
         ("Como lo evitarias si dayOfWeek no existe", false),
     ] {
+        // The words that a search has to match are those of the question, whatever the answer uses.
+        let own = if q.contains("in Spanish") { true } else { english && !q.contains('¿') };
+        assert_eq!(flash_code::question_language(q), Some(if own { whatlang::Lang::Eng } else { whatlang::Lang::Spa }), "{q}");
         let mode = flash_code::mode(&ask, q, &sources).unwrap();
         assert_eq!(mode, flash_code::Mode::Design, "{q}");
         let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None);
@@ -3427,6 +3430,11 @@ fn a_question_about_code_says_how_to_answer_a_change_in_any_wording() {
             assert_eq!(sent.matches("Dependencies: every other place").count(), 1, "{q}");
             // Only where the question may ask for something else.
             assert_eq!(sent.contains("If the question asks what to change"), !listed, "{q}");
+            // What another question has to show does not contradict it.
+            let other = sent.find("For any other question");
+            assert_eq!(other.is_some(), !listed, "{q}");
+            assert!(other.is_none_or(|other| other > sent.find("Never agree with an idea").unwrap()
+                && other < sent.find("Substitute every input").unwrap()), "{q}");
             assert_eq!(sent.contains("150"), words, "{q}");
         }
     }
@@ -3732,7 +3740,9 @@ fn a_file_set_aside_stays_out_with_every_permission_that_reaches_it() {
     ])).unwrap();
     let excluded = file_focus::excluded(&ask.file_focus, |_, path| Some(std::path::Path::new("/notes").join(path)));
     assert_eq!(excluded, [std::path::Path::new("/notes/Plan.md")]);
-    let mut folder = [passage_of("folder", "Plan.md", "a", "One"), passage_of("folder", "Ideas.md", "b", "Two")].map(|mut source| {
+    // Git can keep the old case of a name.
+    let mut folder = [passage_of("folder", "Plan.md", "a", "One"), passage_of("folder", "Ideas.md", "b", "Two"),
+        passage_of("repo", "plan.md", "c", "One")].map(|mut source| {
         let local = source.local.as_mut().unwrap();
         local.file = std::path::Path::new("/notes").join(&local.path);
         source

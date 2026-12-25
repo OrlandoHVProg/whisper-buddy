@@ -4,7 +4,7 @@ use crate::whisperbuddy::localization::tr;
 mod api_passage;
 mod content_policy;
 mod files;
-pub(super) use files::prose;
+pub(super) use files::{prose, same as same_file};
 mod graphify;
 mod graphify_evidence;
 mod completion;

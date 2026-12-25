@@ -4036,6 +4036,17 @@ fn notes_in_another_language_are_found_by_their_meaning() {
         .filter(|hit| hit.path == deposit).map(Source::from).collect();
     assert_eq!(found.len(), 1);
     assert_eq!(ask(scope, "eng", &found), ["llaves.md"]);
+    // The same note linked on its own is still one, and a change during the search leaves it out.
+    let alone = add(&index, Kind::Obsidian, deposit.clone(), Scope::Meeting("flat".into()), true);
+    index.prepare_foreign_notes(scope, "eng", subject).unwrap();
+    assert_eq!(ask(scope, "eng", &[]), ["fianza.md", "llaves.md"]);
+    index.revoke(&alone.id).unwrap();
+    let during = index.foreign_notes(scope, "eng", &[], soon(), || {
+        fs::write(&deposit, spanish("el jardín")).unwrap();
+        index.refresh(&notes.id).unwrap();
+        subject("How much is the deposit?")
+    }).unwrap();
+    assert_eq!(during.iter().map(|hit| hit.relative_path.as_path()).collect::<Vec<_>>(), [Path::new("llaves.md")]);
     // A note that changed waits to be prepared again, and its permission can go.
     fs::write(&deposit, spanish("el ruido")).unwrap();
     assert_eq!(ask(scope, "eng", &[]), ["llaves.md"]);

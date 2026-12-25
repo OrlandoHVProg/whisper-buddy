@@ -1,4 +1,4 @@
-use crate::whisperbuddy::localization::{channel_label, speaker_label, tr, tr_format};
+use crate::whisperbuddy::localization::{channel_label, speaker_label, tr, tr_format, OWN_TRACK};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::future::Future;
@@ -149,7 +149,7 @@ fn speaker(segment: &Segment) -> &str {
         .speaker
         .as_deref()
         .unwrap_or(match segment.capture.channel {
-            Channel::Mic => "Tú",
+            Channel::Mic => OWN_TRACK,
             Channel::System => "Audio remoto",
         })
 }

@@ -1,6 +1,7 @@
 //! Ephemeral controls over the already authorized shortlist. Paths supplied
 //! by the UI are only compared for equality. They never reach a filesystem API.
 use super::{Ask, Provider, ResponseLength, Source, SourceKind};
+use crate::whisperbuddy::local_context::same_file;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -64,7 +65,7 @@ pub(super) fn select(question: &str, choices: &[Choice], excluded: &[PathBuf], s
     let matches = |s: &Source, action| choices.iter().any(|c| c.action == action && c.matches(s));
     if !choices.is_empty() {
         sources.retain(|s| !matches(s, Action::Exclude)
-            && !s.local.as_ref().is_some_and(|local| excluded.contains(&local.file)));
+            && !s.local.as_ref().is_some_and(|local| excluded.iter().any(|file| same_file(file, &local.file))));
     }
     let preferred: Vec<_> = sources
         .iter()

@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use crate::whisperbuddy::local_context::prose;
+use crate::whisperbuddy::localization::OWN_TRACK;
 use memory::private_choices::Choice;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -283,6 +284,10 @@ impl Notes {
         if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
             let page = Page { place: None, speaker: None, text: brief_sent(brief) };
             documents.push(Document { id: String::new(), lasting: String::new(), name: "Candidate's brief".into(), kind: None, pages: vec![page] });
+        }
+        // A search brings the turns by how much they help, and what surrounds each one matters.
+        for document in documents.iter_mut().filter(|document| document.kind == Some(SourceKind::Transcript)) {
+            document.pages.sort_by_key(|page| page.place);
         }
         documents.sort_by_key(Document::chars);
         let mut chars = 0;
@@ -802,12 +807,14 @@ fn echoes(index: &[Sentence], private: &[bool]) -> HashSet<usize> {
     let mut found = HashSet::new();
     let sentences: Vec<_> = index.iter().zip(private).enumerate().collect();
     for conversation in sentences.chunk_by(|(_, (a, _)), (_, (b, _))| a.document == b.document) {
-        // The private matters are of the candidate, who says most of them.
+        // The private matters are of the candidate, who says most of them if nothing tells who it is.
         let mut said: HashMap<&str, usize> = HashMap::new();
         for (_, (sentence, _)) in conversation.iter().filter(|(_, (_, private))| **private) {
             *said.entry(sentence.speaker.unwrap_or_default()).or_default() += sentence.words().len();
         }
-        let Some((candidate, _)) = said.into_iter().max_by_key(|(name, length)| (*length, *name)) else { continue };
+        let own = conversation.iter().any(|(_, (sentence, _))| sentence.speaker == Some(OWN_TRACK));
+        let most = said.into_iter().max_by_key(|(name, length)| (*length, *name)).map(|(name, _)| name);
+        let Some(candidate) = most.map(|most| if own { OWN_TRACK } else { most }) else { continue };
         let mut look = |sentences: &mut dyn Iterator<Item = &(usize, (&Sentence, &bool))>| {
             let mut near = false;
             for (at, (sentence, private)) in sentences {
@@ -1456,6 +1463,21 @@ mod tests {
         };
         assert_eq!(decided(&|private| private), conversation.map(|(.., kept)| kept));
         assert_eq!(decided(&|_| false), [false; 12]);
+    }
+
+    #[test]
+    fn the_microphone_tells_who_the_candidate_is() {
+        // The other person says more about it, and a search brings the turns in any order.
+        let turn = |at: i64, speaker: &str, text: &str| Source { id: at.to_string(), kind: SourceKind::Transcript, document_id: None,
+            page: None, start_ms: Some(at), meeting_id: Some("before".into()), speaker: Some(speaker.into()), ..interview_page("", "", 0, text) };
+        let notes = Notes::new(vec![
+            turn(3, "Audio remoto", "That is a lot less than now."), turn(1, "Audio remoto", "So you told me that you would accept forty thousand."),
+            turn(2, OWN_TRACK, "Forty, yes."), turn(4, "Audio remoto", "Next, the shifts."),
+        ], None);
+        let (_, index) = numbered(&notes.0);
+        assert_eq!(index.iter().map(Sentence::words).collect::<Vec<_>>()[1], "Forty, yes.");
+        assert_eq!(echoes(&index, &[true, true, false, false]), HashSet::from([0, 2]));
+        assert_eq!(echoes(&index, &[true, false, false, false]), HashSet::new());
     }
 
     #[test]

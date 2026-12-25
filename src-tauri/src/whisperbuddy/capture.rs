@@ -1,4 +1,4 @@
-use crate::whisperbuddy::localization::{tr, tr_format};
+use crate::whisperbuddy::localization::{tr, tr_format, OWN_TRACK};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -658,7 +658,7 @@ async fn start_track(
                 speaker: result.speaker.or_else(|| {
                     Some(
                         if matches!(output_channel, Channel::Mic) {
-                            "Tú"
+                            OWN_TRACK
                         } else {
                             "Audio remoto"
                         }

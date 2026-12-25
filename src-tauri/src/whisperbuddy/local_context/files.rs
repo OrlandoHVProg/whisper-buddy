@@ -189,6 +189,12 @@ fn protected_path(path: &Path) -> bool {
     })
 }
 
+/// Whether two paths of linked sources are one file. Git keeps the case that a name had when it was
+/// added, and most Macs do not tell it apart.
+pub(in crate::whisperbuddy) fn same(a: &Path, b: &Path) -> bool {
+    a.as_os_str().eq_ignore_ascii_case(b)
+}
+
 /// Whether a linked folder of notes would read this file.
 pub(super) fn note(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("md"))

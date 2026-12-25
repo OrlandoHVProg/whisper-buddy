@@ -5,6 +5,7 @@ use super::{files, index_error, still_allowed, ContextHit, Index, Result, Search
 use crate::whisperbuddy::memory::{note_pieces, Source};
 use rusqlite::{params, Connection, Row};
 use std::collections::HashMap;
+use std::path::Path;
 use std::time::Instant;
 
 pub(super) const MEANINGS: &str = "
@@ -59,6 +60,15 @@ fn rows<T, const N: usize>(connection: &Connection, query: &str, values: [&str; 
         .collect::<rusqlite::Result<_>>().map_err(index_error)
 }
 
+fn any_prepared(connection: &Connection, values: [&str; 4]) -> Result<bool> {
+    connection.query_row(&format!("SELECT EXISTS(SELECT 1 {})", prepared()), values, |row| row.get(0)).map_err(index_error)
+}
+
+/// The notes in other languages than the fourth value that a question can use.
+fn prepared() -> String {
+    format!("FROM local_meanings m WHERE m.root_id IN ({}) AND m.language NOT IN ('',?4) AND m.vectors<>x''", folders())
+}
+
 impl Index {
     /// Prepare the notes in other languages than this one, and tell whether there are any. What
     /// changes later is prepared again.
@@ -103,13 +113,12 @@ impl Index {
             }
             let _writer = self.lock_writer();
             self.open_write()?.execute(
-                "UPDATE local_meanings SET vectors=?2 WHERE fragment=?1 AND EXISTS(SELECT 1 FROM local_fragments WHERE id=?1 AND text=?3)",
-                params![id, vectors, text],
+                "UPDATE local_meanings SET vectors=?2 WHERE fragment=?1 AND vectors=x''
+                 AND EXISTS(SELECT 1 FROM local_fragments WHERE id=?1 AND text=?3 AND title=?4 AND coalesce(heading,'')=?5)",
+                params![id, vectors, text, title, heading],
             ).map_err(index_error)?;
         }
-        connection.query_row(&format!(
-            "SELECT EXISTS(SELECT 1 FROM local_meanings m WHERE m.root_id IN ({}) AND m.language NOT IN ('',?4) AND m.vectors<>x'')", folders()
-        ), [scope.meeting_id, scope.profile, project, language], |row| row.get(0)).map_err(index_error)
+        any_prepared(&connection, [scope.meeting_id, scope.profile, project, language])
     }
 
     /// Passages of notes in other languages than this one, by how close they are to the
@@ -122,14 +131,15 @@ impl Index {
         }
         let mut connection = self.open()?;
         connection.progress_handler(500, Some(move || Instant::now() >= deadline)).map_err(index_error)?;
-        let prepared: Vec<(String, Vec<u8>)> = rows(&connection, &format!(
-            "SELECT m.fragment,m.vectors FROM local_meanings m
-             WHERE m.root_id IN ({}) AND m.language NOT IN ('',?4) AND m.vectors<>x''", folders()
-        ), [scope.meeting_id, scope.profile, scope.project.unwrap_or_default(), language], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        if prepared.is_empty() {
+        let values = [scope.meeting_id, scope.profile, scope.project.unwrap_or_default(), language];
+        if !any_prepared(&connection, values)? {
             return Ok(Vec::new());
         }
         let Some(question) = embed() else { return Ok(Vec::new()) };
+        // A note can change meanwhile. From here on, its vectors and its text are of the same moment.
+        let connection = connection.transaction().map_err(index_error)?;
+        let prepared: Vec<(String, Vec<u8>)> = rows(&connection, &format!("SELECT m.fragment,m.vectors {}", prepared()),
+            values, |row| Ok((row.get(0)?, row.get(1)?)))?;
         let mut order: Vec<_> = prepared.iter().map(|(id, vectors)| (closeness(&question, vectors), id)).collect();
         order.sort_by(|(a, first), (b, second)| b.total_cmp(a).then_with(|| first.cmp(second)));
         let mut notes = Vec::new();
@@ -139,8 +149,10 @@ impl Index {
             }
             let Some(candidate) = Self::citation_candidate(&connection, scope, fragment)? else { continue };
             let hit = candidate.hit;
-            let known = chosen.iter().filter_map(|source| source.local.as_ref())
-                .any(|note| note.file == hit.path && note.start_line <= hit.end_line && hit.start_line <= note.end_line);
+            // A folder and a note of it can be linked apart.
+            let overlaps = |file: &Path, first, last| files::same(file, &hit.path) && first <= hit.end_line && hit.start_line <= last;
+            let known = chosen.iter().filter_map(|source| source.local.as_ref()).any(|note| overlaps(&note.file, note.start_line, note.end_line))
+                || notes.iter().any(|note: &ContextHit| overlaps(&note.path, note.start_line, note.end_line));
             if !known && still_allowed(&connection, &candidate.source.id, scope, true)?.is_some()
                 && files::verify(&candidate.source, &hit.relative_path, &mut HashMap::new()).is_some_and(|file| file.revision == hit.revision)
             {

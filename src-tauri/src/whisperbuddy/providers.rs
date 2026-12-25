@@ -3242,7 +3242,7 @@ pub async fn wb_ask(
         let capture = memory::capture_context(&app, &ask.meeting_id, precise_text, ask.provider.cloud())?;
         let page_query = precise_text.to_owned();
         let language = (ask.provider == Provider::GeminiFlash && !ask.automatic && ask.file_focus.is_empty()
-            && !flash_code::excludes_notes(precise_text)).then(|| flash_code::answer_language(precise_text)).flatten();
+            && !flash_code::excludes_notes(precise_text)).then(|| flash_code::question_language(precise_text)).flatten();
         let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused && !about_code);
         if let Some(language) = language {
             sources.extend(memory::foreign_notes(&app, &record, &page_query, language.code(), &sources).await);
