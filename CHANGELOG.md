@@ -1,5 +1,17 @@
 # Cambios de WhisperBuddy
 
+## [0.1.80](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.80) · 2026-12-25
+
+[Informe técnico](docs/validacion-mac-0.1.80.md) · [Technical report](docs/validacion-mac-0.1.80.en.md) · [Comparar con la 0.1.79](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.79...v0.1.80)
+
+- **Archivos completos.** Un permiso nuevo para cada carpeta de notas o repositorio. Con él, Gemini Flash puede leer archivos enteros además de extractos, y mejoran las respuestas sobre tu código y tus notas. Viene desactivado. Si ya permitías el envío a la nube de alguna fuente, la app te pregunta una vez cuáles pueden usarlo.
+- **Notas.** Una pregunta sobre un repositorio grande tiene en cuenta también las notas relacionadas. Si la respuesta se apoya solo en tus notas, lo indica.
+- **Describir el código.** La búsqueda funciona mejor cuando explicas lo que hace una función sin decir su nombre.
+- **Respuestas largas.** Estándar dispone de más espacio para las explicaciones extensas.
+- **Repositorios al día.** Después de un commit, el índice conserva lo que ya tenía de los archivos que siguen igual y gasta mucho menos procesador. Corrige también un error por el que un repositorio podía dejar de actualizarse.
+
+Antes de actualizar, cierra la app y guarda una [copia completa](docs/whisperbuddy.md#datos-y-copia-del-mac). Tus reuniones no cambian de formato. El índice de fuentes locales pasa al esquema 4 y la 0.1.79 ya no puede abrirlo.
+
 ## [0.1.79](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.79) · 2026-12-24
 
 [Informe técnico](docs/validacion-mac-0.1.79.md) · [Technical report](docs/validacion-mac-0.1.79.en.md) · [Comparar con la 0.1.78](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.78...v0.1.79)

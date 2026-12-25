@@ -4,7 +4,7 @@
 
 **[WhisperDev](https://whisperdev.es/#whisperbuddy)** builds this open-source meeting and interview assistant for Apple Silicon Macs. Transcribe the microphone and system audio separately in English and Spanish. Ask a question during a call and open the citation to check what was agreed, review a PDF page or read the original line of code.
 
-[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.79](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.79) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
+[**Download for Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [What's new in 0.1.80](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.80) · [Product demo](https://whisperdev.es/#whisperbuddy) · [User guide](docs/whisperbuddy.en.md) · [Español](README.md)
 
 ![A sample meeting with the live transcript alongside an answer citing the agreed 30 days and a pending proposal for 90](docs/media/whisperbuddy-live.webp)
 
@@ -18,15 +18,15 @@
 
 Transcription runs on your Mac. For AI answers, choose a local model through Ollama or configure Gemini with your own key. You control which sources may send excerpts to Gemini and which may also send entire files. Gemini Live requires separate permission for audio. [Data and permissions](docs/whisperbuddy.en.md#answer-providers-and-permissions) · [Reproduce the code tests](src-tauri/tests/fixtures/technical-qa/README.md)
 
-## What's new in 0.1.79
+## What's new in 0.1.80
 
-In an interview, the assistant separates what you want to say from what your notes keep only for you. **What stays private** shows it sentence by sentence, and you can change it.
+Each notes folder or repository can have a new permission, **Whole files**. With it, Gemini Flash reads entire files as well as excerpts, and answers about your code and notes improve. It starts off, and the app asks you once about the sources that could already send excerpts to Gemini.
 
-It also takes longer documents and, if you allow it, reads your notes and the previous conversation in full before starting.
+Questions about large repositories also take the related notes into account, and the index of a repository updates much sooner after a commit.
 
-Before updating, close the app and keep a [full copy](docs/whisperbuddy.en.md#data-and-backups). The history moves to schema 16 the first time you open it, and 0.1.78 can no longer read it.
+Before updating, close the app and keep a [full copy](docs/whisperbuddy.en.md#data-and-backups). Your meetings keep their format. The local sources index moves to schema 4, and 0.1.79 can no longer open it.
 
-[Technical report](docs/validacion-mac-0.1.79.en.md) · [PDF search](docs/validacion-mac-0.1.52.en.md) · [Changelog](CHANGELOG.md)
+[Technical report](docs/validacion-mac-0.1.80.en.md) · [PDF search](docs/validacion-mac-0.1.52.en.md) · [Changelog](CHANGELOG.md)
 
 ## Updating WhisperBuddy
 
