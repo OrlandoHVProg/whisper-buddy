@@ -5,7 +5,7 @@ use super::{contracts, flash_code, imports_only, language, ProviderPrompt, Rejec
 #[cfg(test)]
 use super::Mode;
 
-fn entry(p: &ProviderPrompt) -> Option<&Value> {
+pub(super) fn entry(p: &ProviderPrompt) -> Option<&Value> {
     contracts::entry(p).filter(|s| s["text"].as_str().is_some_and(|t| !imports_only(t)))
 }
 

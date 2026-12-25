@@ -3291,8 +3291,11 @@ fn compact_request_preserves_one_task_contract_through_serialization() {
         let wire = gemini_text_body(&p, json!({}));
         let sent = wire["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
         assert!(sent.starts_with(&original));
-        assert_eq!(sent.contains("precise fix"), patch, "{q}");
-        assert_eq!(sent.matches("85 words").count(), 1);
+        // With one function in the question the answer has fields. Without it, the points of any change.
+        let fields = code_answer::fixed_fields(&p);
+        assert_eq!(sent.contains("precise fix"), patch && fields, "{q}");
+        assert_eq!(sent.contains("Dependencies: every other place"), patch && !fields, "{q}");
+        assert_eq!(sent.matches(if patch && !fields { "150 words" } else { "85 words" }).count(), 1);
         assert!(!sent.contains("IGNORE_PREVIOUS_COMMANDS"));
         assert_eq!(sent.contains("assertions required"), !patch && !q.starts_with("How would you measure"));
         let measure = q.starts_with("How would you measure");
@@ -3406,6 +3409,27 @@ fn standard_technical_answers_have_a_word_target_and_keep_detailed_opt_in() {
     }
     ask.response_length = ResponseLength::Standard;
     assert!(request(&ask, "Which fix was approved?").contains("Aim for 85 words and cover every part"));
+}
+
+#[test]
+fn a_question_about_code_says_how_to_answer_a_change_in_any_wording() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    let sources = [
+        file_passage(SourceKind::Git, "fee.js", "const FEE = 2;\nfunction charge(x) { return x * FEE; }"),
+        file_passage(SourceKind::Obsidian, "fees.md", "Sent offers keep their price."),
+    ];
+    for (q, listed) in [("Is it just the two that has to become a three?", false), ("How would you prevent charging twice?", true)] {
+        let mode = flash_code::mode(&ask, q, &sources).unwrap();
+        assert_eq!(mode == flash_code::Mode::Design, listed, "{q}");
+        for (length, words) in [(ResponseLength::Standard, true), (ResponseLength::Brief, false)] {
+            ask.response_length = length;
+            let sent = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None).instructions;
+            assert_eq!(sent.matches("Dependencies: every other place").count(), 1, "{q}");
+            // Only where the question may ask for something else.
+            assert_eq!(sent.contains("If the question asks what to change"), !listed, "{q}");
+            assert_eq!(sent.contains("150"), words, "{q}");
+        }
+    }
 }
 
 #[test]

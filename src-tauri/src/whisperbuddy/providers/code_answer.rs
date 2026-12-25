@@ -46,6 +46,11 @@ impl Contract {
     }
 }
 
+/// Whether the answer about a change has a field for each part: the question names one function.
+pub(super) fn fixed_fields(p: &ProviderPrompt) -> bool {
+    fields::entry(p).is_some()
+}
+
 fn language(p: &ProviderPrompt) -> Option<whatlang::Lang> {
     flash_code::answer_language(p.evidence["question"].as_str().unwrap_or_default())
 }
