@@ -3990,3 +3990,72 @@ fn identifiers_do_not_choose_a_search_scope() {
         assert!(files::SearchTerms::new(q).unwrap().prefers_tests(), "{q}");
     }
 }
+
+/// A vector that says which of these words a text has, in either language.
+fn subject(text: &str) -> Option<Vec<f32>> {
+    let text = text.to_lowercase();
+    let mut vector = vec![0.01; 384];
+    for (i, words) in [["fianza", "deposit"], ["llave", "key"], ["ruido", "noise"]].iter().enumerate() {
+        vector[i] += words.iter().map(|word| text.matches(word).count() as f32).sum::<f32>();
+    }
+    Some(vector)
+}
+
+#[test]
+fn notes_in_another_language_are_found_by_their_meaning() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let spanish = |about: &str| format!("# Acuerdo\nEn la reunión de enero todos los vecinos decidieron por mayoría que {about} se revisa cada año.");
+    let deposit = fixture.write("notes/fianza.md", &spanish("la fianza"));
+    fixture.write("notes/llaves.md", &spanish("la llave del portal"));
+    fixture.write("notes/deposit.md", "# Deposit\nWe agreed with the neighbours that the deposit is always returned within a month.");
+    fixture.write("private/fianza.md", &spanish("la fianza secreta"));
+    let scope = meeting("flat");
+    let notes = add(&index, Kind::Obsidian, fixture.0.join("notes"), Scope::Meeting("flat".into()), true);
+    add(&index, Kind::Obsidian, fixture.0.join("private"), Scope::Meeting("flat".into()), false);
+    let soon = || Instant::now() + Duration::from_secs(5);
+    let ask = |scope, language: &str, chosen: &[Source]| -> Vec<String> {
+        index.foreign_notes(scope, language, chosen, soon(), || subject("How much is the deposit?")).unwrap()
+            .into_iter().map(|hit| hit.relative_path.display().to_string()).collect()
+    };
+    assert!(ask(scope, "eng", &[]).is_empty());
+    assert!(index.prepare_foreign_notes(scope, "eng", subject).unwrap());
+    assert!(!index.prepare_foreign_notes(meeting("other"), "eng", subject).unwrap());
+    // The ones in the language of the question are left to the words, and nothing leaves without permission.
+    assert_eq!(ask(scope, "eng", &[]), ["fianza.md", "llaves.md"]);
+    assert!(ask(meeting("other"), "eng", &[]).is_empty());
+    // Only what a language needs is prepared, and only once.
+    assert!(ask(scope, "spa", &[]).is_empty());
+    index.prepare_foreign_notes(scope, "eng", |_| panic!("prepared twice")).unwrap();
+    let read = std::cell::RefCell::new(Vec::new());
+    index.prepare_foreign_notes(scope, "spa", |text| { read.borrow_mut().push(text.to_owned()); subject(text) }).unwrap();
+    assert!(matches!(read.borrow().as_slice(), [only] if only.contains("deposit is always returned")), "{read:?}");
+    assert_eq!(ask(scope, "spa", &[]), ["deposit.md"]);
+    // What the answer already has does not go twice.
+    let found: Vec<Source> = index.search(scope, "fianza vecinos", true, 4).unwrap().into_iter()
+        .filter(|hit| hit.path == deposit).map(Source::from).collect();
+    assert_eq!(found.len(), 1);
+    assert_eq!(ask(scope, "eng", &found), ["llaves.md"]);
+    // A note that changed waits to be prepared again, and its permission can go.
+    fs::write(&deposit, spanish("el ruido")).unwrap();
+    assert_eq!(ask(scope, "eng", &[]), ["llaves.md"]);
+    index.refresh(&notes.id).unwrap();
+    assert_eq!(ask(scope, "eng", &[]), ["llaves.md"]);
+    index.prepare_foreign_notes(scope, "eng", subject).unwrap();
+    assert_eq!(ask(scope, "eng", &[]).len(), 2);
+    index.configure(&notes.id, false, false).unwrap();
+    assert!(ask(scope, "eng", &[]).is_empty());
+}
+
+#[test]
+fn an_index_without_meanings_is_brought_up_to_date() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("notes/plan.md", "# Plan\nLa reunión de los vecinos decidió que la llave se entrega cada lunes por la mañana.");
+    add(&index, Kind::Obsidian, fixture.0.join("notes"), Scope::Meeting("flat".into()), true);
+    index.open().unwrap().execute_batch("DROP TABLE local_meanings; PRAGMA user_version=4;").unwrap();
+    index.prepare_foreign_notes(meeting("flat"), "eng", subject).unwrap();
+    let hits = index.foreign_notes(meeting("flat"), "eng", &[], Instant::now() + Duration::from_secs(5), || subject("The key?")).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(index.search(meeting("flat"), "llave", true, 4).unwrap().len(), 1);
+}

@@ -1,5 +1,6 @@
-//! Multilingual E5 only scores meeting turns and authorized excerpts locally. No
-//! network, document names, persistent index, text logs or stored query vectors.
+//! Multilingual E5 only scores meeting turns, authorized excerpts and linked notes locally. No
+//! network, document names, text logs or stored query vectors. Only the vectors of the linked
+//! notes are kept, in the index that already holds their text.
 use ort::{session::Session, value::Tensor};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -116,6 +117,21 @@ fn encoder() -> Option<&'static Mutex<Encoder>> {
             model.map(Mutex::new)
         })
         .as_ref()
+}
+
+/// Load the model, so that the first question does not wait for it.
+pub(in crate::whisperbuddy::memory) fn load() {
+    encoder();
+}
+
+/// The vector of a note, which stays in the index of the local sources and not in memory.
+pub(in crate::whisperbuddy::memory) fn passage(text: &str) -> Option<Vec<f32>> {
+    encoder()?.lock().ok()?.embed(&format!("passage: {text}")).map(|vector| vector.to_vec())
+}
+
+/// The vector of a question, to compare it with those of the notes.
+pub(in crate::whisperbuddy::memory) fn question(text: &str) -> Option<Vec<f32>> {
+    encoder()?.lock().ok()?.embed(&format!("query: {text}")).map(|vector| vector.to_vec())
 }
 
 /// Scores of this text will reuse the vector computed here.

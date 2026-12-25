@@ -25,6 +25,7 @@ mod pdf_search;
 pub(super) mod private_choices;
 pub(super) use pdf_search::{FEWEST_CHARS, MOST_CHARS};
 pub(super) use pdf_search::interview_fact_request;
+pub(super) use pdf_search::pieces as note_pieces;
 mod review_state;
 pub(crate) mod screenshots;
 mod technical;
@@ -2561,6 +2562,59 @@ pub(super) async fn search_described(
     });
     let (hits, next) = tokio::time::timeout_at(deadline.into(), search).await.ok()?.ok()??;
     Some((hits.into_iter().map(Source::from).collect(), next))
+}
+
+/// Notes in another language than the question, which its words do not find, by their meaning.
+/// `language` is the one of the question.
+pub(super) async fn foreign_notes(app: &AppHandle, meeting: &Meeting, question: &str, language: &'static str, chosen: &[Source]) -> Vec<Source> {
+    let Some(index) = app.try_state::<local_context::Index>() else { return Vec::new() };
+    let index = index.inner().clone();
+    let (meeting_id, profile) = (meeting.id.clone(), meeting.profile.as_str());
+    let (question, chosen) = (question.to_owned(), chosen.to_vec());
+    let deadline = Instant::now() + LOCAL_SEARCH_BUDGET;
+    let search = tokio::task::spawn_blocking(move || {
+        let scope = SearchScope { meeting_id: &meeting_id, profile, project: None };
+        index.foreign_notes(scope, language, &chosen, deadline, || pdf_search::encoder::question(&question))
+    });
+    let notes = tokio::time::timeout_at(deadline.into(), search).await;
+    // The next question finds what this one could not wait for.
+    prepare_foreign_notes(app, &meeting.id, Some(language));
+    match notes {
+        Ok(Ok(Ok(notes))) => notes.into_iter().map(Source::from).collect(),
+        Ok(Ok(Err(error))) => {
+            log::warn!("The notes in another language were not searched: {error}");
+            Vec::new()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Prepare the notes in other languages than this one, or than the one of the session. The model
+/// is not loaded if there are none.
+pub(super) fn prepare_foreign_notes(app: &AppHandle, meeting_id: &str, language: Option<&'static str>) {
+    static PREPARING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let Some(index) = app.try_state::<local_context::Index>() else { return };
+    let (app, index, id) = (app.clone(), index.inner().clone(), meeting_id.to_owned());
+    tauri::async_runtime::spawn_blocking(move || {
+        let Ok(_alone) = PREPARING.try_lock() else { return };
+        let prepared = meeting_for(&app, &id).and_then(|meeting| {
+            let language = language.unwrap_or(match meeting.language {
+                TranscriptionLanguage::Spanish => "spa",
+                TranscriptionLanguage::English => "eng",
+                TranscriptionLanguage::Auto => tr("spa", "eng"),
+            });
+            index.prepare_foreign_notes(local_scope(&meeting), language, |piece| {
+                // Give way to the turns of the meeting, which wait for the same model.
+                std::thread::sleep(Duration::from_millis(1));
+                pdf_search::encoder::passage(piece)
+            })
+        });
+        match prepared {
+            Ok(true) => pdf_search::encoder::load(),
+            Ok(false) => {}
+            Err(error) => log::warn!("The notes in another language were not prepared: {error}"),
+        }
+    });
 }
 
 /// Entire files and further passages to send after the chosen sources, with the sources that

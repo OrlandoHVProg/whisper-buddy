@@ -2133,6 +2133,9 @@ pub async fn wb_prepare_provider(
             gemini.authorized_key().await?;
             private_notes::read_in_background(&app, &choice.meeting_id, &[]);
             memory::prepare_interview_pages(&app, &choice.meeting_id);
+            if provider == Provider::GeminiFlash {
+                memory::prepare_foreign_notes(&app, &choice.meeting_id, None);
+            }
             Ok(())
         }
         Provider::Ollama => {
@@ -3238,7 +3241,12 @@ pub async fn wb_ask(
         let previous_sources = memory::previous_context_for(&app, &ask.meeting_id, local_query, ask.provider.cloud())?;
         let capture = memory::capture_context(&app, &ask.meeting_id, precise_text, ask.provider.cloud())?;
         let page_query = precise_text.to_owned();
+        let language = (ask.provider == Provider::GeminiFlash && !ask.automatic && ask.file_focus.is_empty()
+            && !flash_code::excludes_notes(precise_text)).then(|| flash_code::answer_language(precise_text)).flatten();
         let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused && !about_code);
+        if let Some(language) = language {
+            sources.extend(memory::foreign_notes(&app, &record, &page_query, language.code(), &sources).await);
+        }
         // Only whoever reads the documents can tell whether they answer a spoken question.
         if ask.provider.cloud() && record.profile == memory::Profile::Interview && ask.turn_action.is_none()
             && flash_code::mode(&ask, question, &sources)
@@ -3422,7 +3430,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":90,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":91,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],

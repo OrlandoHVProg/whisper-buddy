@@ -586,7 +586,7 @@ fn ranked(tx: &Transaction<'_>, meeting: &Meeting, query: &str, cloud: bool) -> 
 }
 
 /// Pieces that the local model can compare with a question.
-fn pieces(text: &str) -> Vec<String> {
+pub(in crate::whisperbuddy) fn pieces(text: &str) -> Vec<String> {
     let mut pieces: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
         match pieces.last_mut() {
