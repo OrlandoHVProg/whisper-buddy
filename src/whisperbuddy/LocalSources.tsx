@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileText, FolderOpen, GitBranch, RotateCw, X } from "lucide-react";
-import { commands, type LocalSource, type LocalSourceKind, type Profile, type Provider } from "./api";
+import { commands, type LocalSource, type LocalSourceKind, type Profile, type Provider, type UndecidedSource } from "./api";
 import { Modal } from "./Dialog";
 import { useI18n, type Translate } from "./i18n";
 import { withSelection } from "./setupPolicy";
@@ -121,9 +121,71 @@ function CloudAccessChoice({ name, kind, profile, access, disabled, change }: { 
         "Gemini may receive entire files from this source with each question, even if you don't mention them.")
       : <>{t("Gemini recibe extractos relacionados con cada pregunta. Un archivo corto puede ir entero.",
         "Gemini gets excerpts related to each question. A short file may go in full.")}
-        {canSendFiles && t(" Con «Archivos completos», puede recibir archivos enteros de esta fuente en cada pregunta, aunque no los menciones.",
-          " With “Whole files”, it may receive entire files from this source with each question, even if you don't mention them.")}</>}</small>
+        {canSendFiles && t(" Con «Archivos completos» suele responder mejor y puede recibir archivos enteros de esta fuente en cada pregunta, aunque no los menciones.",
+          " With “Whole files” it usually answers better, and it may receive entire files from this source with each question, even if you don't mention them.")}</>}</small>
   </div>;
+}
+
+/** Two sources can share files: one folder inside another, or the same one as notes and as a repository. */
+const shares = (inner: UndecidedSource, outer: UndecidedSource) => inner.id !== outer.id
+  && (inner.path === outer.path || inner.path.startsWith(`${outer.path}/`));
+
+/** Asked once about the folders that were linked before whole files had their own permission. */
+export function WholeFilesRequest({ sources, close }: { sources: UndecidedSource[]; close: () => void }) {
+  const { t } = useI18n();
+  const detail = useId();
+  const [allowed, setAllowed] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const every = allowed.length === sources.length;
+
+  async function save() {
+    setError("");
+    setSaving(true);
+    try {
+      await commands.decideWholeFiles(sources.map(({ id }) => ({ id, wholeFiles: allowed.includes(id) })));
+      close();
+    } catch (error) {
+      setError(errorText(error));
+      setSaving(false);
+    }
+  }
+
+  return <Modal title={t("¿Enviar archivos completos a Gemini?", "Send whole files to Gemini?")} className="whole-files-modal" close={close} closeDisabled={saving}>
+    <div className="whole-files-detail" id={detail}>
+      <p>{t("Gemini recibe hoy extractos de estas fuentes. Con archivos completos, Gemini Flash suele responder mejor sobre tu código y tus notas.",
+        "Gemini now gets excerpts from these sources. With whole files, Gemini Flash usually answers better about your code and notes.")}</p>
+      <p>{t("Marca solo las que pueda recibir enteras: en cada pregunta pueden salir de este Mac archivos que no menciones. Vale para todas las reuniones en las que ya permitías enviarlas.",
+        "Select only the ones it may receive in full: each question can send files from this Mac that you don't mention. It applies to every meeting where you already allowed them.")}</p>
+    </div>
+    <fieldset className="whole-files-choice" disabled={saving} aria-describedby={detail}
+      aria-label={t("Fuentes que pueden enviar archivos completos", "Sources that may send whole files")}>
+      {sources.length > 1 && <label className="whole-files-row whole-files-all">
+        <input type="checkbox" checked={every} ref={(input) => { if (input) input.indeterminate = allowed.length > 0 && !every; }}
+          onChange={() => setAllowed(every ? [] : sources.map(({ id }) => id))} />
+        {t("Todas", "All")} ({sources.length})
+      </label>}
+      <ul>{sources.map((source) => {
+        const { id, kind, label, path } = source;
+        const KindIcon = kind === "git" ? GitBranch : FileText;
+        const open = allowed.includes(id) ? undefined : sources.find((outer) => allowed.includes(outer.id) && shares(source, outer));
+        return <li key={id}><label className="whole-files-row">
+          <input type="checkbox" checked={allowed.includes(id)} onChange={(event) => setAllowed(withSelection(allowed, id, event.target.checked))} />
+          <span><strong><KindIcon size={16} aria-hidden="true" />{label}</strong>
+            <small>{kind === "git" ? "Git" : "Markdown"} · {path}</small>
+            {open && <small className="warning">{t(`Comparte archivos con «${open.label}», que sí has marcado. Esos podrán ir enteros.`,
+              `It shares files with “${open.label}”, which you selected. Those may go in full.`)}</small>}</span>
+        </label></li>;
+      })}</ul>
+    </fieldset>
+    <p className="whole-files-detail">{t("Las que no marques siguen como hasta ahora: extractos, y un archivo corto puede ir entero. Podrás cambiarlo en «Fuentes locales», dentro de una reunión.",
+      "The ones you leave out stay as they are: excerpts, and a short file may go in full. You can change this in “Local sources”, inside a meeting.")}</p>
+    {error && <p className="warning local-source-error" role="alert">{error}</p>}
+    <footer className="modal-actions">
+      <button type="button" data-dialog-focus disabled={saving} onClick={close}>{t("Decidir más tarde", "Decide later")}</button>
+      <button type="button" className="primary" disabled={saving} onClick={() => void save()}>{t("Guardar", "Save")}</button>
+    </footer>
+  </Modal>;
 }
 
 function SourceDetails({ source, index, error }: { source: Pick<LocalSource, "label" | "kind" | "path">; index: string; error?: string | null }) {
@@ -327,6 +389,8 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [hint, setHint] = useState<RepoHint>();
+  /** A profile source that this session had left out, back with the permissions of the profile. */
+  const [returned, setReturned] = useState<LocalSource>();
   const [unlinkTarget, setUnlinkTarget] = useState<LocalSource>();
   const unlinkTrigger = useRef<HTMLButtonElement | null>(null);
   const controls = useRef<HTMLFieldSetElement>(null);
@@ -341,6 +405,7 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
 
   async function mutate(message: string, action: () => Promise<unknown>) {
     setError("");
+    setReturned(undefined);
     setPending(message);
     try {
       await action();
@@ -354,7 +419,8 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
 
   async function add(kind: LocalSourceKind, path: string) {
     await mutate(t("Vinculando fuente…", "Linking source…"), async () => {
-      await commands.linkLocalSource({ kind, path, ...localOnly, ...(scope === "meeting" ? { meetingId } : { profile, currentMeetingId: meetingId }) });
+      const linked = await commands.linkLocalSource({ kind, path, ...localOnly, ...(scope === "meeting" ? { meetingId } : { profile, currentMeetingId: meetingId }) });
+      if (linked.allowGemini) setReturned(linked);
       setHint(await relatedRepo(kind, path));
     });
   }
@@ -375,6 +441,11 @@ export function MeetingLocalSources({ meetingId, profile, provider, sources, lis
       <RepoSuggestion hint={hint} disabled={Boolean(pending)} onAdd={({ path }) => void add("git", path)} />
     </fieldset>
     {pending && <p className="muted-text" role="status">{pending}</p>}
+    {returned && <p className="muted-text" role="status">{returned.wholeFiles
+      ? t(`«${returned.label}» ya estaba en el perfil y conserva sus permisos: Gemini puede recibir archivos completos.`,
+        `“${returned.label}” was already in the profile and keeps its permissions: Gemini may receive whole files.`)
+      : t(`«${returned.label}» ya estaba en el perfil y conserva sus permisos: Gemini puede recibir extractos.`,
+        `“${returned.label}” was already in the profile and keeps its permissions: Gemini may receive excerpts.`)}</p>}
     {error && <p className="warning local-source-error" role="alert">{error}</p>}
     {listError && <div className="local-source-feedback">
       <p className="warning" role="alert">{t("No se pudieron consultar las fuentes.", "Could not load sources.")} {listError}</p>

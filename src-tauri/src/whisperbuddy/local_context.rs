@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS local_sources (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, path TEXT NOT NULL,
     scope_kind TEXT NOT NULL, scope_id TEXT NOT NULL, allow_cloud INTEGER NOT NULL,
     single_file INTEGER NOT NULL, updated_at TEXT, error TEXT, root_id TEXT,
-    whole_files INTEGER NOT NULL DEFAULT 0, UNIQUE(path, kind, scope_kind, scope_id)
+    whole_files INTEGER NOT NULL DEFAULT 0, ask_whole_files INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(path, kind, scope_kind, scope_id)
 );
 CREATE INDEX IF NOT EXISTS local_sources_scope ON local_sources(scope_kind, scope_id);
 CREATE INDEX IF NOT EXISTS local_sources_root ON local_sources(root_id);
@@ -86,8 +87,10 @@ const EXCLUSIONS: &str = "
         source_id TEXT NOT NULL REFERENCES local_sources(id) ON DELETE CASCADE,
         PRIMARY KEY(meeting_id, source_id)
     );";
-/// Whoever allowed excerpts before version 4 has not allowed whole files.
-const WHOLE_FILES: &str = "ALTER TABLE local_sources ADD COLUMN whole_files INTEGER NOT NULL DEFAULT 0;";
+/// Whoever allowed excerpts before version 4 has not allowed whole files, and is asked once.
+const WHOLE_FILES: &str = "ALTER TABLE local_sources ADD COLUMN whole_files INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE local_sources ADD COLUMN ask_whole_files INTEGER NOT NULL DEFAULT 0;
+    UPDATE local_sources SET ask_whole_files=allow_cloud;";
 /// Distinct note folders and repositories that can be indexed.
 const MAX_SOURCES: i64 = 24;
 /// Meetings and profiles that can be authorised to read them.
@@ -214,6 +217,23 @@ pub struct LocalSource {
     /// Identifies the index shared by every authorisation of the same path.
     #[serde(skip)]
     root_id: String,
+}
+
+/// A linked folder that waits for an answer about whole files, however many sessions use it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UndecidedSource {
+    pub id: String,
+    pub kind: Kind,
+    pub label: String,
+    pub path: PathBuf,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WholeFilesChoice {
+    pub id: String,
+    pub whole_files: bool,
 }
 
 pub struct NewSource {
@@ -1036,7 +1056,7 @@ impl Index {
         let change = self.vocabulary_permission_change();
         if connection
             .execute(
-                "UPDATE local_sources SET allow_cloud=?2,whole_files=?3 WHERE id=?1",
+                "UPDATE local_sources SET allow_cloud=?2,whole_files=?3,ask_whole_files=0 WHERE id=?1",
                 params![source_id, allow_cloud, allow_cloud && whole_files],
             )
             .map_err(index_error)?
@@ -1049,6 +1069,52 @@ impl Index {
         drop(writer);
         source.indexing = self.active().contains_key(&source.root_id);
         Ok(source)
+    }
+
+    /// Permissions given before whole files had their own, without an answer yet. The notes of an
+    /// interview never go whole, so there is nothing to ask about them. A session that is not in
+    /// the history is being deleted.
+    fn awaiting_choice(connection: &Connection, sessions: &HashMap<String, Profile>) -> Result<Vec<(String, UndecidedSource)>> {
+        let mut stmt = connection.prepare(&format!(
+            "SELECT {SOURCE_COLUMNS} FROM local_sources s WHERE s.ask_whole_files=1 AND s.allow_cloud=1
+             ORDER BY s.kind,s.label COLLATE NOCASE,s.path,s.id"
+        )).map_err(index_error)?;
+        let sources = stmt.query_map([], read_source).map_err(index_error)?
+            .collect::<rusqlite::Result<Vec<_>>>().map_err(index_error)?;
+        let interview = profile_name(Profile::Interview);
+        Ok(sources.into_iter().filter(|source| {
+            let profile = match &source.scope {
+                Scope::Meeting(id) => sessions.get(id).copied().map(profile_name),
+                Scope::Profile(profile) => Some(profile.as_str()),
+                Scope::Project(_) => Some(""),
+            };
+            profile.is_some_and(|profile| source.kind == Kind::Git || profile != interview)
+        }).map(|LocalSource { id, kind, label, path, root_id, .. }| (id, UndecidedSource { id: root_id, kind, label, path })).collect())
+    }
+
+    /// The folders to ask about, each one once.
+    pub(super) fn undecided(&self, sessions: &HashMap<String, Profile>) -> Result<Vec<UndecidedSource>> {
+        if !self.path.exists() {
+            return Ok(Vec::new());
+        }
+        let mut seen = HashSet::new();
+        Ok(Self::awaiting_choice(&self.open()?, sessions)?.into_iter()
+            .map(|(_, source)| source).filter(|source| seen.insert(source.id.clone())).collect())
+    }
+
+    /// Record the answers together. One that arrived first by another way stays as it is.
+    pub(super) fn decide(&self, sessions: &HashMap<String, Profile>, choices: &[WholeFilesChoice]) -> Result<()> {
+        let mut connection = self.open_write()?;
+        let _writer = self.lock_writer();
+        let _change = self.vocabulary_permission_change();
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(index_error)?;
+        for (id, source) in Self::awaiting_choice(&tx, sessions)? {
+            if let Some(choice) = choices.iter().find(|choice| choice.id == source.id) {
+                tx.execute("UPDATE local_sources SET whole_files=?2,ask_whole_files=0 WHERE id=?1",
+                    params![id, choice.whole_files]).map_err(index_error)?;
+            }
+        }
+        tx.commit().map_err(index_error)
     }
 
     /// Delete grants and the index of any root that becomes unshared in the same transaction.
@@ -2557,6 +2623,30 @@ pub async fn wb_local_context_update(
     tauri::async_runtime::spawn_blocking(move || index.configure(&source_id, allow_gemini, whole_files))
         .await
         .map_err(|_| tr("No se pudo actualizar la fuente local", "Could not update the local source"))?
+}
+
+fn sessions(app: &AppHandle) -> Result<HashMap<String, Profile>> {
+    let mut sessions = HashMap::new();
+    for profile in [Profile::Meeting, Profile::Interview] {
+        sessions.extend(memory::other_meetings(app, profile, None)?.into_iter().map(|id| (id, profile)));
+    }
+    Ok(sessions)
+}
+
+#[tauri::command]
+pub async fn wb_local_context_undecided(app: AppHandle, index: State<'_, Index>) -> Result<Vec<UndecidedSource>> {
+    let index = index.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || index.undecided(&sessions(&app)?))
+        .await
+        .map_err(|_| tr("No se pudieron consultar las fuentes locales", "Could not check the local sources"))?
+}
+
+#[tauri::command]
+pub async fn wb_local_context_decide(app: AppHandle, index: State<'_, Index>, choices: Vec<WholeFilesChoice>) -> Result<()> {
+    let index = index.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || index.decide(&sessions(&app)?, &choices))
+        .await
+        .map_err(|_| tr("No se pudieron actualizar las fuentes locales", "Could not update the local sources"))?
 }
 
 #[tauri::command]

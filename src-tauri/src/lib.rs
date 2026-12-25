@@ -89,6 +89,8 @@ pub fn run() {
             local_context::wb_local_context_list,
             local_context::wb_local_context_link,
             local_context::wb_local_context_update,
+            local_context::wb_local_context_undecided,
+            local_context::wb_local_context_decide,
             local_context::wb_local_context_reindex,
             local_context::wb_local_context_unlink,
             local_context::wb_local_context_resolve,

@@ -221,6 +221,9 @@ LOCAL_MOCK = r"""
   const bridge = window.__TAURI_INTERNALS__;
   const invoke = bridge.invoke;
   const links = JSON.parse(sessionStorage.getItem("wb-local-fixtures") || "[]");
+  let undecided = JSON.parse(sessionStorage.getItem("wb-undecided-fixtures") || "[]");
+  let decideFails = false;
+  let undecidedFails = sessionStorage.getItem("wb-undecided-fails") === "yes";
   const providerInputs = [];
   const answers = new Map();
   const stale = new Set();
@@ -256,6 +259,12 @@ LOCAL_MOCK = r"""
       if (source.path !== picked.path) throw new Error("Ruta no autorizada por el selector de prueba");
       const scope = source.meetingId ? {kind:"meeting", id:source.meetingId}
         : {kind:"profile", id:source.profile};
+      const current = window.fixture.state.meetings.find(({id}) => id === source.currentMeetingId);
+      const known = links.find((link) => link.path === source.path && link.scope.kind === "profile" && link.scope.id === scope.id);
+      if (scope.kind === "profile" && current?.excludedSourceIds?.includes(known?.id)) {
+        current.excludedSourceIds = current.excludedSourceIds.filter((id) => id !== known.id);
+        return known;
+      }
       const row = {id:crypto.randomUUID(), ...source, label:picked.label, scope, files:1,
         updatedAt:"2026-11-14T08:00:00Z", revision:1};
       if (delayNewIndex) {
@@ -271,6 +280,15 @@ LOCAL_MOCK = r"""
       Object.assign(link, {allowGemini, wholeFiles});
       save();
       return link;
+    },
+    wb_local_context_undecided: () => {
+      if (undecidedFails) throw new Error("El índice de prueba está ocupado");
+      return undecided;
+    },
+    wb_local_context_decide: ({choices}) => {
+      if (decideFails) throw new Error("No se pudo guardar el permiso de prueba");
+      undecided = undecided.filter(({id}) => !choices.some((choice) => choice.id === id));
+      sessionStorage.setItem("wb-undecided-fixtures", JSON.stringify(undecided));
     },
     wb_local_context_reindex: ({sourceId}) => {
       const link = get(sourceId);
@@ -325,6 +343,9 @@ LOCAL_MOCK = r"""
   };
   window.localFixture = {links, providerInputs, markStale: (id) => stale.add(id),
     delayIndex: () => { delayNewIndex = true; },
+    failDecision: (fails) => { decideFails = fails; },
+    failUndecided: (fails) => { undecidedFails = fails; sessionStorage.setItem("wb-undecided-fails", fails ? "yes" : "no"); },
+    askAbout: (sources) => sessionStorage.setItem("wb-undecided-fixtures", JSON.stringify(sources)),
     finishIndex: () => {
       const indexing = links.find((link) => link.indexing);
       Object.assign(indexing, {files:1, updatedAt:"2026-11-14T08:00:00Z", indexing:false});
@@ -466,7 +487,7 @@ def run(page, url, artifacts, check):
     expect(note_files).not_to_be_checked()
     expect(note_row).to_contain_text("Gemini recibe extractos relacionados con cada pregunta. Un archivo corto puede ir entero.")
     # What it allows is said before it is allowed.
-    expect(note_files).to_have_accessible_description(re.compile("Con «Archivos completos», puede recibir archivos enteros de esta fuente en cada pregunta"))
+    expect(note_files).to_have_accessible_description(re.compile("Con «Archivos completos» suele responder mejor y puede recibir archivos enteros de esta fuente en cada pregunta"))
     capture("local-context-excerpts.png")
     assert access() == [True, False]
     note_files.check()
@@ -535,6 +556,17 @@ def run(page, url, artifacts, check):
     assert unused == page.evaluate("localFixture.links.filter(({scope}) => scope.kind === 'profile').map(({id}) => id)"), unused
     expect_source_count(0)
     ask(REPO_QUERY, no_match)
+    # Adding again a profile source that this session left out says which permissions it brings.
+    page.evaluate("localFixture.links.filter(({scope}) => scope.kind === 'profile').forEach((link) => Object.assign(link, {allowGemini:true, wholeFiles:true}))")
+    manage_sources()
+    page.get_by_label("Alcance de las nuevas fuentes", exact=True).select_option("profile")
+    button("Añadir repositorio Git", page.get_by_role("dialog")).click()
+    expect(page.get_by_role("dialog").get_by_role("status").filter(has_text="ya estaba en el perfil y conserva sus permisos: Gemini puede recibir archivos completos.")).to_be_visible()
+    expect(repo_access).to_be_checked()
+    repo_access.uncheck()
+    expect(page.get_by_role("dialog").get_by_text("ya estaba en el perfil")).to_have_count(0)
+    close_dialog()
+    expect_source_count(1)
     button("Reuniones").click()
     setup("Segunda reunión del perfil")
     include.check()
@@ -570,6 +602,95 @@ def run(page, url, artifacts, check):
     expect(note_row).not_to_contain_text("Archivos completos")
     close_dialog()
     check(results, "The notes of an interview only offer excerpts", start)
+
+    # Folders linked before whole files had their own permission are asked about once.
+    start = perf_counter()
+    request = page.get_by_role("dialog", name="¿Enviar archivos completos a Gemini?")
+    heading = page.get_by_role("heading", name="Reuniones", exact=True)
+    decisions = lambda: page.evaluate("fixture.calls.filter(({name}) => name === 'wb_local_context_decide').map(({args}) => args.choices)")
+    reopen = lambda: (page.goto(url, wait_until="networkidle"), heading.wait_for())
+    folders = [{"id": f"folder-{number}", "kind": "git" if number % 2 else "obsidian", "label": f"carpeta-{number}",
+        "path": f"/demo/proyectos/carpeta-{number}"} for number in range(1, 10)]
+    reopen()
+    expect(request).to_have_count(0)
+    page.evaluate("(folders) => localFixture.askAbout(folders)", folders)
+    reopen()
+    expect(request).to_be_visible()
+    boxes = request.get_by_role("listitem").get_by_role("checkbox")
+    every = request.get_by_role("checkbox", name="Todas (9)", exact=True)
+    expect(boxes).to_have_count(9)
+    assert not any(box.is_checked() for box in boxes.all()), "Nothing is allowed beforehand"
+    expect(request).to_contain_text("en cada pregunta pueden salir de este Mac archivos que no menciones")
+    expect(button("Guardar", request)).to_be_in_viewport()
+    capture("whole-files-request.png")
+    # Leaving it for later saves nothing, and it comes back only when the app opens again.
+    button("Decidir más tarde", request).click()
+    expect(request).to_have_count(0)
+    setup("Reunión sin responder")
+    page.keyboard.press("Escape")
+    button("Descartar preparación").click()
+    expect(heading).to_be_visible()
+    expect(request).to_have_count(0)
+    assert decisions() == []
+    reopen()
+    every.check()
+    assert all(box.is_checked() for box in boxes.all())
+    every.uncheck()
+    boxes.nth(0).check()
+    boxes.nth(2).check()
+    assert every.evaluate("(input) => input.indeterminate")
+    page.evaluate("localFixture.failDecision(true)")
+    button("Guardar", request).click()
+    expect(request.get_by_role("alert")).to_have_text("No se pudo guardar el permiso de prueba")
+    expect(boxes.nth(2)).to_be_checked()
+    page.evaluate("localFixture.failDecision(false)")
+    button("Guardar", request).click()
+    expect(request).to_have_count(0)
+    assert decisions()[-1] == [{"id": folder["id"], "wholeFiles": index in (0, 2)} for index, folder in enumerate(folders)]
+    reopen()
+    expect(request).to_have_count(0)
+    # A busy index is asked again the next time the library is free, with what is pending by then.
+    page.evaluate("(folders) => { localFixture.askAbout(folders); localFixture.failUndecided(true); }", folders[:3])
+    reopen()
+    expect(request).to_have_count(0)
+    page.evaluate("localFixture.failUndecided(false)")
+    button("Ajustes").click()
+    close_dialog()
+    expect(boxes).to_have_count(3)
+    button("Decidir más tarde", request).click()
+    # A folder left out says when another one that is allowed holds the same files.
+    nested = [{"id": "notes", "kind": "obsidian", "label": "Notas", "path": "/demo/Notas"},
+        {"id": "clients", "kind": "obsidian", "label": "Clientes", "path": "/demo/Notas/Clientes"},
+        {"id": "code", "kind": "git", "label": "Notas", "path": "/demo/Notas"},
+        {"id": "other", "kind": "obsidian", "label": "Notas2", "path": "/demo/Notas2"}]
+    page.evaluate("(folders) => localFixture.askAbout(folders)", nested)
+    reopen()
+    shared = request.get_by_text("Comparte archivos con «Notas», que sí has marcado. Esos podrán ir enteros.")
+    expect(shared).to_have_count(0)
+    boxes.nth(0).check()
+    expect(shared).to_have_count(2)
+    expect(request.get_by_role("listitem").nth(3)).not_to_contain_text("Comparte archivos")
+    expect(request.get_by_role("checkbox", name="Git · /demo/Notas")).to_have_count(1)
+    capture("whole-files-request-shared.png")
+    boxes.nth(1).check()
+    boxes.nth(2).check()
+    expect(shared).to_have_count(0)
+    button("Decidir más tarde", request).click()
+    # A single folder needs no shortcut, and a small window keeps the actions in view.
+    page.set_viewport_size({"width": 520, "height": 480})
+    page.evaluate("(folders) => localFixture.askAbout(folders)", folders)
+    reopen()
+    expect(button("Guardar", request)).to_be_attached()
+    assert request.evaluate("(dialog) => dialog.scrollWidth <= dialog.clientWidth")
+    capture("whole-files-request-small.png")
+    page.evaluate("(folders) => localFixture.askAbout(folders)", folders[:1])
+    reopen()
+    expect(boxes).to_have_count(1)
+    expect(every).to_have_count(0)
+    button("Guardar", request).click()
+    assert decisions()[-1] == [{"id": "folder-1", "wholeFiles": False}]
+    page.set_viewport_size({"width": 1280, "height": 900})
+    check(results, "Folders linked earlier are asked about whole files once, with nothing chosen beforehand", start)
 
     assert not errors, errors
     return results

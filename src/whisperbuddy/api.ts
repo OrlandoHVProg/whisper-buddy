@@ -74,6 +74,8 @@ export interface LocalSource {
   indexing?: boolean;
   error?: string;
 }
+/** A linked folder allowed to send excerpts before whole files had their own permission. */
+export type UndecidedSource = Pick<LocalSource, "id" | "kind" | "label" | "path">;
 export interface LocalSourceInput {
   kind: LocalSourceKind;
   path: string;
@@ -238,6 +240,8 @@ export const commands = {
   localSources: (scope: { meetingId?: string; profile?: Profile }) => invoke<LocalSource[]>("wb_local_context_list", scope),
   linkLocalSource: (source: LocalSourceInput) => invoke<LocalSource>("wb_local_context_link", { source }),
   setLocalSourceAccess: (sourceId: string, access: Pick<LocalSource, "allowGemini" | "wholeFiles">) => invoke<LocalSource>("wb_local_context_update", { sourceId, ...access }),
+  undecidedLocalSources: () => invoke<UndecidedSource[]>("wb_local_context_undecided", {}),
+  decideWholeFiles: (choices: { id: string; wholeFiles: boolean }[]) => invoke<void>("wb_local_context_decide", { choices }),
   reindexLocalSource: (sourceId: string) => invoke("wb_local_context_reindex", { sourceId }),
   unlinkLocalSource: (sourceId: string) => invoke("wb_local_context_unlink", { sourceId }),
   suggestRepo: (path: string) => invoke<{ path: string; label: string } | null>("wb_local_context_suggest_repo", { path }),

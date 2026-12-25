@@ -557,6 +557,20 @@ label.local-source-consent { display: inline-flex; align-items: center; column-g
 .local-source-consent input { margin: 0; }
 .local-source-access { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 0 16px; min-width: 0; }
 .local-source-access small { flex: 1 0 100%; color: var(--muted); }
+.modal.whole-files-modal { width: min(560px, calc(100vw - 24px)); }
+.whole-files-detail { display: grid; gap: 8px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.whole-files-choice { margin: 14px 0 12px; padding: 0; border: 0; border-block: 1px solid var(--line); }
+/* Ends in the middle of a row, so that a longer list shows that it continues. */
+.whole-files-choice ul { display: grid; max-height: min(44dvh, 350px); margin: 0; padding: 0; overflow-y: auto; scrollbar-gutter: stable; list-style: none; }
+label.whole-files-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 8px 2px; cursor: pointer; font-size: 13px; }
+label.whole-files-row:hover { background: var(--hover); }
+label.whole-files-all { align-items: center; border-bottom: 1px solid var(--line); font-weight: 600; }
+.whole-files-row input { width: 16px; height: 16px; margin: 1px 0 0; }
+.whole-files-row strong { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.whole-files-row strong svg { flex: none; color: var(--muted); }
+.whole-files-row small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
+.whole-files-row small.warning { color: var(--warning); }
+.whole-files-modal .modal-actions { margin-top: 16px; }
 .local-citation-meta { display: grid; gap: 4px; margin-bottom: 8px; color: var(--muted); overflow-wrap: anywhere; font-size: 12px; }
 .local-citation-meta .warning { color: var(--warning); }
 .search-results { display: grid; gap: 4px; padding: 12px; }

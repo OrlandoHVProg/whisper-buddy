@@ -2252,7 +2252,8 @@ fn profile_exclusions_follow_every_read_path_and_are_deleted_with_the_session() 
     let source = add(&index, Kind::Obsidian, path.clone(), Scope::Profile("meeting".into()), true);
     // Simulate reopening an existing version 2 cache with all its grants and fragments.
     index.open().unwrap().execute_batch(
-        "DROP TABLE local_exclusions; ALTER TABLE local_sources DROP COLUMN whole_files; PRAGMA user_version=2;").unwrap();
+        "DROP TABLE local_exclusions; ALTER TABLE local_sources DROP COLUMN whole_files;
+         ALTER TABLE local_sources DROP COLUMN ask_whole_files; PRAGMA user_version=2;").unwrap();
     let enabled = meeting("included");
     let disabled = meeting("excluded");
     let hit = index.search(enabled,"Jacaranda",true,4).unwrap().remove(0);
@@ -3404,6 +3405,75 @@ fn entire_files_need_their_own_permission() {
     shop.index.configure(&shop.source.id, true, false).unwrap();
     assert!(!shop.index.sends_files(meeting("shop"), &more.whole) && !shop.index.sends_files(meeting("other"), &more.whole));
     assert!(shop.names(300_000).is_empty());
+}
+
+/// Take the index back to the version that only knew about excerpts.
+fn forget_whole_files(index: &Index) {
+    index.open().unwrap().execute_batch(
+        "ALTER TABLE local_sources DROP COLUMN whole_files; ALTER TABLE local_sources DROP COLUMN ask_whole_files;
+         PRAGMA user_version=3;").unwrap();
+}
+
+#[test]
+fn folders_linked_before_whole_files_existed_are_asked_about_once() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let sessions = HashMap::from([("weekly", Profile::Meeting), ("closed", Profile::Meeting), ("interview", Profile::Interview)]
+        .map(|(id, profile)| (id.to_owned(), profile)));
+    assert!(index.undecided(&sessions).unwrap().is_empty());
+    let notes = fixture.write("Shared/Harbor.md", "# Harbor\nThe crane opens at seven.").parent().unwrap().to_path_buf();
+    let kept = fixture.write("Kept/Local.md", "# Local\nIt stays here.");
+    let private = fixture.write("Interview/Prep.md", "# Prep\nOnly for me.");
+    let profile = add(&index, Kind::Obsidian, notes.clone(), Scope::Profile("meeting".into()), true);
+    let session = add(&index, Kind::Obsidian, notes.clone(), Scope::Meeting("weekly".into()), true);
+    let closed = add(&index, Kind::Obsidian, notes.clone(), Scope::Meeting("closed".into()), false);
+    let interview = add(&index, Kind::Obsidian, notes.clone(), Scope::Meeting("interview".into()), true);
+    add(&index, Kind::Obsidian, kept, Scope::Profile("meeting".into()), false);
+    add(&index, Kind::Obsidian, private.clone(), Scope::Profile("interview".into()), true);
+    add(&index, Kind::Obsidian, private.clone(), Scope::Meeting("interview".into()), true);
+    // A session that already left the history, while its sources are being removed.
+    let deleted = add(&index, Kind::Obsidian, private, Scope::Meeting("deleted".into()), true);
+    // What is linked with the choice in front of the person has nothing to ask.
+    assert!(index.undecided(&sessions).unwrap().is_empty());
+
+    forget_whole_files(&index);
+    let asked = index.undecided(&sessions).unwrap();
+    // One folder, however many sessions use it. Notes of an interview never go whole.
+    assert_eq!(asked.iter().map(|source| (&source.path, source.kind)).collect::<Vec<_>>(), [(&profile.path, Kind::Obsidian)]);
+    let whole = |id: &str| source_by_id(&index.open().unwrap(), id).unwrap().whole_files;
+    assert!(!whole(&profile.id) && !whole(&session.id), "nothing changes until the person answers");
+
+    index.decide(&sessions, &[&asked[0].id, &deleted.root_id].map(|id| WholeFilesChoice { id: id.clone(), whole_files: true })).unwrap();
+    assert!(whole(&profile.id) && whole(&session.id));
+    for source in [&closed, &interview, &deleted] {
+        assert!(!whole(&source.id), "it only widens a permission that covers whole files");
+    }
+    assert!(index.undecided(&sessions).unwrap().is_empty());
+}
+
+#[test]
+fn an_answer_about_whole_files_is_not_asked_again_nor_changed() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    let [north, south, west] = ["North", "South", "West"].map(|name| {
+        let path = fixture.write(&format!("{name}/Note.md"), "# Note\nThe crane opens at seven.");
+        add(&index, Kind::Obsidian, path.parent().unwrap().into(), Scope::Profile("meeting".into()), true)
+    });
+    forget_whole_files(&index);
+    let none = HashMap::new();
+    assert_eq!(index.undecided(&none).unwrap().len(), 3);
+    // Choosing in the sources of a session is an answer too.
+    index.configure(&west.id, true, true).unwrap();
+    let asked: Vec<_> = index.undecided(&none).unwrap().into_iter().map(|source| source.id).collect();
+    assert_eq!(asked.len(), 2);
+    let answer = |whole_files| -> Vec<_> {
+        [&north, &south, &west].map(|source| WholeFilesChoice { id: source.root_id.clone(), whole_files }).into()
+    };
+    index.decide(&none, &answer(false)).unwrap();
+    assert!(index.undecided(&none).unwrap().is_empty());
+    index.decide(&none, &answer(true)).unwrap();
+    let whole = [&north, &south, &west].map(|source| source_by_id(&index.open().unwrap(), &source.id).unwrap().whole_files);
+    assert_eq!(whole, [false, false, true]);
 }
 
 #[test]

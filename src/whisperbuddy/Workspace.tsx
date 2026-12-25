@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import { isTauri } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { ExportSnapshot, FileFocus, Screenshot, ReminderReference } from "./api";
+import type { ExportSnapshot, FileFocus, Screenshot, ReminderReference, UndecidedSource } from "./api";
 import { ArrowLeft, Bookmark, CalendarDays, CalendarPlus, ChevronRight, Circle, Clipboard, ExternalLink, FileText, FolderDown, FolderOpen, ListChecks, Maximize2, MessageSquare, MessageSquareReply, Play, Plus, Search, Send, Settings2, Shield, Square, SquarePen, Trash2, X } from "lucide-react";
 import { commands, on, type Answer, type CalendarEvent, type Caption, type CaptionEvent, type CaptureOptions, type CaptureStatus, type Device, type Download, type Exports, type GeminiAccess, type LocalGeminiStatus, type LocalSourceKind, type Meeting, type MeetingOptions, type MeetingRecord, type Provider, type ResolvedCitation, type ResponseLength, type Review, type Segment, type Source, type ScreenshotInfo } from "./api";
 import { AutoAnswer, autoAnswerClock } from "./autoAnswer";
@@ -32,7 +32,7 @@ import { SummaryReview } from "./SummaryReview";
 import { PrivateNotesButton, PrivateNotesDialog, usePrivateNotes } from "./PrivateNotes";
 import { AudioTrack, LiveSession, toggleLivePanel, type LivePanel } from "./LiveSession";
 import { applyConfirmedTurn, createLiveTracks } from "./liveCapture";
-import { countLocalSources, localOnly, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources } from "./LocalSources";
+import { countLocalSources, localOnly, localSourceAvailability, localSourceName, MeetingLocalSources, useMeetingLocalSources, WholeFilesRequest } from "./LocalSources";
 import { effectiveTranscriptionLanguage, validateCaptureSource, CaptureModelDownload, CaptureModelOptions, NotesModelSelect, ResponseModelSetting, SessionSetup, captureModelFor, captureModels, alternateFlashLite, modelDefaults, notesModelDetail, modelDownloadActive, providerLabel, providers, transcriptionLanguageLabel, type CaptureModel, type SessionDraft } from "./SessionSetup";
 
 type ConfigurableProvider = Exclude<Provider, "demo">;
@@ -210,8 +210,10 @@ export function Workspace() {
   const [libraryState, setLibraryState] = useState<"loading" | "ready" | "error">("loading");
   const [record, setRecord] = useState<MeetingRecord>();
   const updates = useUpdates();
-  const [modal, setModal] = useState<"updates" | "new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "private-notes" | "delete" | "summary">();
+  const [modal, setModal] = useState<"updates" | "new" | "settings" | "exports" | "calendar" | "publish" | "local-sources" | "whole-files" | "private-notes" | "delete" | "summary">();
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [undecided, setUndecided] = useState<UndecidedSource[]>([]);
+  const wholeFilesAsked = useRef(false);
   const [deleteTarget, setDeleteTarget] = useState<Meeting>();
   const [setup, setSetup] = useState<SessionDraft>();
   const [reminders, setReminders] = useState<ReminderReference[]>([]);
@@ -483,6 +485,22 @@ export function Workspace() {
     });
     return () => { current = false; };
   }, [modal, windowPrivacy]);
+
+  // Looked up each time the library is free, because a meeting can answer for some of them. Nothing
+  // changes without an answer, so a failure waits for the next time.
+  const libraryIdle = libraryState === "ready" && !record && !active && !modal && !preview && !busy && !modelDownloadActive(download);
+  useEffect(() => {
+    if (!libraryIdle || wholeFilesAsked.current) return;
+    let current = true;
+    void commands.undecidedLocalSources().then((sources) => {
+      if (!current) return;
+      wholeFilesAsked.current = true;
+      if (!sources.length) return;
+      setUndecided(sources);
+      setModal("whole-files");
+    }, () => {});
+    return () => { current = false; };
+  }, [libraryIdle]);
 
   useEffect(() => setSourceDraft(undefined), [active]);
 
@@ -2156,6 +2174,7 @@ export function Workspace() {
       </div>
     </Modal>}
     {modal === "private-notes" && keepsBack && <PrivateNotesDialog key={selected} notes={privateNotes} close={() => setModal(undefined)} />}
+    {modal === "whole-files" && <WholeFilesRequest sources={undecided} close={() => setModal(undefined)} />}
     {modal === "local-sources" && record && <Modal title={t("Fuentes locales", "Local sources")} close={() => setModal(undefined)}>
       <MeetingLocalSources key={record.meeting.id} meetingId={record.meeting.id} profile={record.meeting.profile} provider={provider} sources={localSources}
         listError={localSourceError} onRetry={() => setSourceRevision((value) => value + 1)} onChange={() => {
