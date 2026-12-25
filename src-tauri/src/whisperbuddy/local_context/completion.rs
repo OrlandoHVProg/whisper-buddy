@@ -973,12 +973,11 @@ impl Index {
                 .progress_handler(500, Some(move || Instant::now() >= deadline))
                 .map_err(index_error)?;
             let mut step = Completion::new(connection, scope, question, true);
-            let sources = self.sources(scope)?;
-            let open = whole_sources(&sources, scope, chosen);
-            // A repository can hold the notes of the interview too. They are the same notes.
-            let apart: Vec<_> = sources.iter().filter(|source| !follows(source.kind, scope)).collect();
+            let open = whole_sources(&self.sources(scope)?, scope, chosen);
+            // A repository can hold a linked folder of notes too. They are the same notes, also if this interview leaves them out.
+            let apart = if follows(Kind::Obsidian, scope) { Vec::new() } else { self.note_places()? };
             let excluded = |path: &Path| excluded.iter().any(|file| file == path)
-                || apart.iter().any(|notes| notes.path == path || files::note(path) && path.starts_with(&notes.path));
+                || files::note(path) && apart.iter().any(|notes| files::inside(path, notes));
             let (files, passages): (Vec<_>, Vec<_>) = next.0.into_iter()
                 .filter(|row| follows(row.hit.kind, scope) && !excluded(&row.hit.path))
                 .partition(|row| open.contains(&row.source.id));

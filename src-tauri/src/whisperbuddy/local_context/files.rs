@@ -194,6 +194,24 @@ pub(super) fn note(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
 }
 
+/// Whether a path is this file or folder, or is inside. Git can write it in another case
+/// and reach the same place, so what counts is the place and not its name.
+pub(super) fn inside(path: &Path, place: &Path) -> bool {
+    path.starts_with(place)
+        || identity(place).is_some_and(|place| path.ancestors().any(|part| identity(part) == Some(place)))
+}
+
+#[cfg(unix)]
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    fs::symlink_metadata(path).ok().map(|metadata| (metadata.dev(), metadata.ino()))
+}
+
+#[cfg(not(unix))]
+fn identity(path: &Path) -> Option<PathBuf> {
+    fs::canonicalize(path).ok()
+}
+
 pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {
     // Only tracked files are read. Generated output is not tracked, so a tracked
     // `build` folder holds the scripts that a team writes.
@@ -935,9 +953,7 @@ pub(super) fn symbol(line: &str, extension: &str) -> Option<String> {
 }
 
 fn last_word(text: &str) -> Option<&str> {
-    let text = text.trim_end();
-    let start = text.rfind(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '$'))).map_or(0, |i| i + 1);
-    Some(&text[start..]).filter(|word| !word.is_empty())
+    text.trim_end().rsplit(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '$'))).next().filter(|word| !word.is_empty())
 }
 
 /// Name of a routine declared as `Duration timeout(int tries) {`. A call has no
@@ -946,7 +962,7 @@ fn method(line: &str) -> Option<&str> {
     let line = line.trim();
     let (before, after) = line.split_once('(')?;
     let name = last_word(before)?;
-    let before = before[..before.len() - name.len()].trim_end_matches("::");
+    let before = before.strip_suffix(name)?.trim_end_matches("::");
     let kind = before.trim_end();
     let kind_word = last_word(kind.trim_end_matches(['>', '?', '*', '&', ']', '[']))?;
     let plain = before.ends_with([' ', '*', '&', ':']) && !before.replace("::", "").contains([':', '=', '"', '\'', '+', '-', '!', '{', '}', ')'])

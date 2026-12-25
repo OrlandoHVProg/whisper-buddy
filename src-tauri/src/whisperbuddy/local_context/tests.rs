@@ -3756,6 +3756,102 @@ fn a_repository_does_not_send_the_notes_of_an_interview() {
         assert!(sent("BATCH = 25") && sent("drained at night"), "{profile}");
         assert_eq!([sent("accept 40"), sent("offer is 45")], [profile == "meeting"; 2]);
     }
+    // An interview that leaves the notes out does not get them from the repository either.
+    let scope = SearchScope { meeting_id: "any", profile: "interview", project: None };
+    let notes: Vec<_> = index.sources(scope).unwrap().into_iter().filter(|source| source.kind == Kind::Obsidian).map(|source| source.id).collect();
+    index.exclude_profile_sources(scope, &notes).unwrap();
+    assert_eq!(index.sources(scope).unwrap().len(), 1);
+    let question = "What does drainQueue return?";
+    let chosen = cited(index.search(scope, question, true, 1).unwrap());
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let more = files_for(&index, scope, question, &chosen, Default::default(), &[], 300_000, deadline);
+    let sent = |text: &str| more.hits.iter().any(|hit| hit.text.contains(text));
+    assert!(sent("drained at night") && !sent("accept 40") && !sent("offer is 45"));
+}
+
+/// Git keeps the name that a folder had when it was added, and the disk of a Mac ignores its case.
+#[test]
+fn a_renamed_folder_does_not_send_the_notes_of_an_interview() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("shop/queue.ts", "export function drainQueue(items: string[]) {\n  return items.splice(0, 25);\n}\n");
+    fixture.write("shop/README.md", "# Shop\nThe queue is drained at night.");
+    fixture.write("shop/Prep/Story.md", "# Salary\nI would accept 40.");
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    fs::rename(root.join("Prep"), root.join("prep")).unwrap();
+    if !root.join("Prep").exists() {
+        return; // This disk tells the two names apart, so Git no longer finds the note.
+    }
+    add(&index, Kind::Obsidian, root.join("prep"), Scope::Meeting("talk".into()), false);
+    let source = index.add(NewSource {
+        kind: Kind::Git, path: root, scope: Scope::Meeting("talk".into()), allow_cloud: true, whole_files: true,
+    }).unwrap();
+    index.refresh(&source.id).unwrap();
+    for profile in ["meeting", "interview"] {
+        let scope = SearchScope { meeting_id: "talk", profile, project: None };
+        let question = "What does drainQueue return?";
+        let chosen = cited(index.search(scope, question, true, 1).unwrap());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let more = files_for(&index, scope, question, &chosen, Default::default(), &[], 300_000, deadline);
+        let sent = |text: &str| more.hits.iter().any(|hit| hit.text.contains(text));
+        assert!(sent("drained at night"), "{profile}");
+        assert_eq!(sent("accept 40"), profile == "meeting");
+    }
+}
+
+/// The name before a parenthesis can follow any symbol, or be apart from it.
+#[test]
+fn symbols_before_a_parenthesis_do_not_stop_the_index() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    // The text of a string or of a long comment is read as any other line.
+    let lines = "'Orders —ask(sku)',\n¿cuántos(sku)?\n注文、数(sku)\n“total”(sku)\nun ñu (sku)\n";
+    for extension in ["dart", "java", "cs", "cpp", "go", "kt", "swift", "ts", "py", "rb"] {
+        fixture.write(&format!("shop/a.{extension}"), &format!("{lines}func (—ñ) (sku)\nfun —ñ<é>.(sku)\n"));
+    }
+    fixture.write("shop/last.dart", &format!("{lines}Duration restPause(int tries) {{\n  return Duration(seconds: tries * 7);\n}}\n"));
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    add(&index, Kind::Git, root, Scope::Meeting("desk".into()), true);
+    assert_eq!(index.sources(meeting("desk")).unwrap()[0].files, 11);
+    let hits = index.search(meeting("desk"), "What does restPause return?", true, 1).unwrap();
+    assert_eq!(hits[0].heading.as_deref(), Some("restPause"));
+}
+
+#[test]
+fn another_commit_keeps_the_passages_of_the_files_that_did_not_change() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("shop/queue.ts", "export function drainQueue() {\n  return 25;\n}\n");
+    fixture.write("shop/price.ts", "export function basePrice() {\n  return 40;\n}\n");
+    let root = fixture.0.join("shop");
+    let commit = || {
+        git(&root, &["add", "."]);
+        git(&root, &["-c", "user.name=Fixture", "-c", "user.email=local@example.invalid", "commit", "-qm", "step"]);
+        git(&root, &["rev-parse", "HEAD"])
+    };
+    git(&root, &["init", "-q"]);
+    commit();
+    let source = add(&index, Kind::Git, root.clone(), Scope::Meeting("desk".into()), true);
+    let passages = |path: &str| -> (Vec<i64>, Option<String>) {
+        let db = index.open().unwrap();
+        let mut rows = db.prepare(
+            "SELECT g.rowid,f.commit_id FROM local_files f JOIN local_fragments g ON g.file_id=f.id WHERE f.path=?1 ORDER BY g.rowid").unwrap();
+        let found: Vec<(i64, Option<String>)> = rows.query_map([path], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(|row| row.unwrap()).collect();
+        (found.iter().map(|row| row.0).collect(), found[0].1.clone())
+    };
+    let kept = passages("price.ts").0;
+    fixture.write("shop/queue.ts", "export function drainQueue() {\n  return 50;\n}\n");
+    let head = commit();
+    index.refresh(&source.id).unwrap();
+    assert_eq!(passages("price.ts"), (kept, Some(head.clone())));
+    for (question, text) in [("What does basePrice return?", "return 40"), ("What does drainQueue return?", "return 50")] {
+        let hits = index.search(meeting("desk"), question, true, 1).unwrap();
+        assert!(hits[0].text.contains(text) && hits[0].commit.as_ref() == Some(&head) && !hits[0].dirty, "{hits:?}");
+    }
 }
 
 #[test]

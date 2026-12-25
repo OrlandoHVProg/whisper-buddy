@@ -961,6 +961,13 @@ impl Index {
         Ok(sources)
     }
 
+    /// Folders and files linked as notes, in any session or profile.
+    fn note_places(&self) -> Result<Vec<PathBuf>> {
+        self.open()?.prepare("SELECT DISTINCT path FROM local_sources WHERE kind='obsidian'")
+            .and_then(|mut rows| rows.query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?.collect())
+            .map_err(index_error)
+    }
+
     /// Where a file of a source is on this Mac, the same with every permission.
     pub fn file(&self, scope: SearchScope<'_>, source_id: &str, path: &Path) -> Option<PathBuf> {
         self.sources(scope).ok()?.iter().find(|source| source.id == source_id).map(|source| files::absolute_path(source, path))
@@ -2010,11 +2017,10 @@ impl Index {
             }
             present.insert(path.clone());
             if let Some((revision, commit, stored)) = old.get(path) {
-                if *revision == file.revision && *commit == file.commit
-                    && !files::needs_reindex(path, stored.as_deref(), &file.text)
-                {
-                    if *stored != token {
-                        restamp.push((path.clone(), token));
+                // A commit moves every file of its repository. The ones with the same text keep their passages.
+                if *revision == file.revision && !files::needs_reindex(path, stored.as_deref(), &file.text) {
+                    if *stored != token || *commit != file.commit {
+                        restamp.push((path.clone(), file.commit, token));
                     }
                     continue;
                 }
@@ -2070,11 +2076,11 @@ impl Index {
                     .map_err(index_error)?;
             }
             let mut stamp = tx
-                .prepare("UPDATE local_files SET stamp=?3 WHERE source_id=?1 AND path=?2")
+                .prepare("UPDATE local_files SET commit_id=?3,stamp=?4 WHERE source_id=?1 AND path=?2")
                 .map_err(index_error)?;
-            for (path, token) in &restamp {
+            for (path, commit, token) in &restamp {
                 stamp
-                    .execute(params![root_id, path_text(path)?, token])
+                    .execute(params![root_id, path_text(path)?, commit, token])
                     .map_err(index_error)?;
             }
         }
