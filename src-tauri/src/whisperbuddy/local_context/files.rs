@@ -189,10 +189,16 @@ fn protected_path(path: &Path) -> bool {
     })
 }
 
-/// Whether two paths of linked sources are one file. Git keeps the case that a name had when it was
-/// added, and most Macs do not tell it apart.
+/// What the disk knows a file by. Git keeps the name that it had when it was added, and most Macs
+/// open it with another case or another way to write its accents.
+pub(super) fn identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    path.metadata().ok().map(|file| (file.dev(), file.ino()))
+}
+
+/// Whether two paths of linked sources are one file.
 pub(in crate::whisperbuddy) fn same(a: &Path, b: &Path) -> bool {
-    a.as_os_str().eq_ignore_ascii_case(b)
+    a == b || identity(a).is_some_and(|file| identity(b) == Some(file))
 }
 
 /// Whether a linked folder of notes would read this file.

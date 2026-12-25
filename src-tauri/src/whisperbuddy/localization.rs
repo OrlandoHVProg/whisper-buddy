@@ -39,14 +39,11 @@ pub(super) fn channel_label(channel: Channel) -> &'static str {
     }
 }
 
-/// The track of the microphone, which is the person who uses the app.
-pub(super) const OWN_TRACK: &str = "Tú";
-
 // The recorder stores the original Spanish track labels. Confirming a
 // classification does not turn a track label into a person's name.
 pub(super) fn speaker_label(channel: Channel, speaker: Option<&str>) -> &str {
     match (channel, speaker) {
-        (Channel::Mic, None | Some(OWN_TRACK)) => tr(OWN_TRACK, "You"),
+        (Channel::Mic, None | Some("Tú")) => tr("Tú", "You"),
         (Channel::System, None | Some("Audio remoto")) => channel_label(channel),
         (_, Some(name)) => name,
     }

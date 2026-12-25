@@ -15,7 +15,6 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use crate::whisperbuddy::local_context::prose;
-use crate::whisperbuddy::localization::OWN_TRACK;
 use memory::private_choices::Choice;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -173,6 +172,8 @@ struct Document {
 struct Page {
     place: Option<i64>,
     speaker: Option<String>,
+    /// Said by the candidate into the microphone.
+    own: bool,
     text: String,
 }
 
@@ -266,7 +267,7 @@ impl Notes {
         for source in material {
             let Some((id, lasting)) = document_id(&source).zip(lasting_id(&source)) else { continue };
             let speaker = source.speaker.as_ref().map(|name| name.chars().take(SPEAKER_CHARS).collect());
-            let page = Page { place: place(&source), speaker, text: sent_text(&source).to_owned() };
+            let page = Page { place: place(&source), speaker, own: source.own, text: sent_text(&source).to_owned() };
             // What an answer used can also come with its whole document. A page that does not fit in
             // one request stays unread.
             if page.text.trim().is_empty() || page.size() > REQUEST_CHARS || !seen.insert(source.id.clone()) {
@@ -282,7 +283,7 @@ impl Notes {
             }
         }
         if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
-            let page = Page { place: None, speaker: None, text: brief_sent(brief) };
+            let page = Page { place: None, speaker: None, own: false, text: brief_sent(brief) };
             documents.push(Document { id: String::new(), lasting: String::new(), name: "Candidate's brief".into(), kind: None, pages: vec![page] });
         }
         // A search brings the turns by how much they help, and what surrounds each one matters.
@@ -736,6 +737,7 @@ struct Decided {
 struct Sentence<'a> {
     document: usize,
     speaker: Option<&'a str>,
+    own: bool,
     page: Key,
     text: &'a str,
     range: Range<usize>,
@@ -782,13 +784,13 @@ fn numbered(documents: &[Document]) -> (Value, Vec<Sentence<'_>>) {
     let mut index = Vec::new();
     let documents: Vec<_> = documents.iter().enumerate().map(|(i, document)| {
         let mut listed = Vec::new();
-        for Page { speaker, text, .. } in &document.pages {
+        for Page { speaker, own, text, .. } in &document.pages {
             let page = key(&document.id, text);
             let speaker = speaker.as_deref();
             let who = speaker.map(|name| format!("[{name}] ")).unwrap_or_default();
             for range in sentences(text) {
                 let words = text[range.clone()].split_whitespace().collect::<Vec<_>>().join(" ");
-                index.push(Sentence { document: i + 1, speaker, page: page.clone(), text, range });
+                index.push(Sentence { document: i + 1, speaker, own: *own, page: page.clone(), text, range });
                 listed.push(format!("{}. {who}{words}", index.len()));
             }
         }
@@ -807,18 +809,18 @@ fn echoes(index: &[Sentence], private: &[bool]) -> HashSet<usize> {
     let mut found = HashSet::new();
     let sentences: Vec<_> = index.iter().zip(private).enumerate().collect();
     for conversation in sentences.chunk_by(|(_, (a, _)), (_, (b, _))| a.document == b.document) {
-        // The private matters are of the candidate, who says most of them if nothing tells who it is.
+        // The private matters are of the candidate. Without a microphone, it is who says most of them.
         let mut said: HashMap<&str, usize> = HashMap::new();
         for (_, (sentence, _)) in conversation.iter().filter(|(_, (_, private))| **private) {
             *said.entry(sentence.speaker.unwrap_or_default()).or_default() += sentence.words().len();
         }
-        let own = conversation.iter().any(|(_, (sentence, _))| sentence.speaker == Some(OWN_TRACK));
-        let most = said.into_iter().max_by_key(|(name, length)| (*length, *name)).map(|(name, _)| name);
-        let Some(candidate) = most.map(|most| if own { OWN_TRACK } else { most }) else { continue };
+        let Some((most, _)) = said.into_iter().max_by_key(|(name, length)| (*length, *name)) else { continue };
+        let heard = conversation.iter().any(|(_, (sentence, _))| sentence.own);
+        let candidate = |sentence: &Sentence| if heard { sentence.own } else { sentence.speaker.unwrap_or_default() == most };
         let mut look = |sentences: &mut dyn Iterator<Item = &(usize, (&Sentence, &bool))>| {
             let mut near = false;
             for (at, (sentence, private)) in sentences {
-                let own = sentence.speaker.unwrap_or_default() == candidate;
+                let own = candidate(sentence);
                 if near && !own {
                     found.insert(*at);
                 }
@@ -1091,7 +1093,7 @@ mod tests {
     }
 
     fn document(id: &str, name: &str, pages: &[&str]) -> Document {
-        let pages = pages.iter().zip(1..).map(|(&text, place)| Page { place: Some(place), speaker: None, text: text.into() }).collect();
+        let pages = pages.iter().zip(1..).map(|(&text, place)| Page { place: Some(place), speaker: None, own: false, text: text.into() }).collect();
         Document { id: id.into(), lasting: id.into(), name: name.into(), kind: Some(SourceKind::Pdf), pages }
     }
 
@@ -1447,7 +1449,7 @@ mod tests {
             ("Ana", "I will say that I want to learn.", false, false),
         ];
         let turns: Vec<_> = conversation.chunk_by(|a, b| a.0 == b.0).enumerate().map(|(i, turn)| Page {
-            place: Some(i as i64), speaker: Some(turn[0].0.into()), text: turn.iter().map(|sentence| sentence.1).collect(),
+            place: Some(i as i64), speaker: Some(turn[0].0.into()), own: false, text: turn.iter().map(|sentence| sentence.1).collect(),
         }).collect();
         let documents = [Document { kind: Some(SourceKind::Transcript), pages: turns, ..document("before", "Rehearsal", &[]) }];
         let (_, index) = numbered(&documents);
@@ -1467,17 +1469,18 @@ mod tests {
 
     #[test]
     fn the_microphone_tells_who_the_candidate_is() {
-        // The other person says more about it, and a search brings the turns in any order.
-        let turn = |at: i64, speaker: &str, text: &str| Source { id: at.to_string(), kind: SourceKind::Transcript, document_id: None,
-            page: None, start_ms: Some(at), meeting_id: Some("before".into()), speaker: Some(speaker.into()), ..interview_page("", "", 0, text) };
+        // The other person says more about it, a name can be corrected in one turn and a search
+        // brings them in any order.
+        let turn = |at: i64, speaker: &str, text: &str| Source { id: at.to_string(), kind: SourceKind::Transcript, document_id: None, page: None,
+            own: speaker != "Leo", start_ms: Some(at), meeting_id: Some("before".into()), speaker: Some(speaker.into()), ..interview_page("", "", 0, text) };
         let notes = Notes::new(vec![
-            turn(3, "Audio remoto", "That is a lot less than now."), turn(1, "Audio remoto", "So you told me that you would accept forty thousand."),
-            turn(2, OWN_TRACK, "Forty, yes."), turn(4, "Audio remoto", "Next, the shifts."),
+            turn(3, "Leo", "That is a lot less than now."), turn(1, "Leo", "So you told me that you would accept forty thousand."),
+            turn(2, "Ana", "Forty, yes."), turn(5, "Leo", "Next, the shifts."), turn(4, "Tú", "Let us go on."),
         ], None);
         let (_, index) = numbered(&notes.0);
         assert_eq!(index.iter().map(Sentence::words).collect::<Vec<_>>()[1], "Forty, yes.");
-        assert_eq!(echoes(&index, &[true, true, false, false]), HashSet::from([0, 2]));
-        assert_eq!(echoes(&index, &[true, false, false, false]), HashSet::new());
+        assert_eq!(echoes(&index, &[true, true, false, false, false]), HashSet::from([0, 2]));
+        assert_eq!(echoes(&index, &[true, false, false, false, false]), HashSet::new());
     }
 
     #[test]

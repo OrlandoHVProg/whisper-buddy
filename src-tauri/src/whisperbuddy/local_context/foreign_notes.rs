@@ -149,10 +149,10 @@ impl Index {
             }
             let Some(candidate) = Self::citation_candidate(&connection, scope, fragment)? else { continue };
             let hit = candidate.hit;
-            // A folder and a note of it can be linked apart.
-            let overlaps = |file: &Path, first, last| files::same(file, &hit.path) && first <= hit.end_line && hit.start_line <= last;
-            let known = chosen.iter().filter_map(|source| source.local.as_ref()).any(|note| overlaps(&note.file, note.start_line, note.end_line))
-                || notes.iter().any(|note: &ContextHit| overlaps(&note.path, note.start_line, note.end_line));
+            // A folder and a note of it can be linked apart. The pieces of a very long line share its number.
+            let holds = |file: &Path, text: &str| text.contains(&hit.text) && files::same(file, &hit.path);
+            let known = chosen.iter().any(|source| source.local.as_ref().is_some_and(|note| holds(&note.file, &source.text)))
+                || notes.iter().any(|note: &ContextHit| holds(&note.path, &note.text));
             if !known && still_allowed(&connection, &candidate.source.id, scope, true)?.is_some()
                 && files::verify(&candidate.source, &hit.relative_path, &mut HashMap::new()).is_some_and(|file| file.revision == hit.revision)
             {

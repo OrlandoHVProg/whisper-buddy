@@ -226,6 +226,7 @@ fn transcript(id: &str, text: &str, start_ms: i64) -> Source {
         speaker: Some("Invitado".into()),
         status: Some(Status::Unreviewed),
         verified: false,
+        own: false,
         summary: None,
         document_id: None,
         document_name: None,
@@ -1631,6 +1632,7 @@ fn factual_local_lookup_does_not_prompt_for_a_technical_proposal() {
         speaker: None,
         status: None,
         verified: false,
+        own: false,
         summary: None,
         document_id: None,
         document_name: None,
@@ -3024,15 +3026,19 @@ fn technical_answer_language_follows_the_question_across_mixed_materials() {
         ("¿Cómo lo harías? Responde en inglés.", true),
         ("Como lo evitarias si dayOfWeek no existe", false),
     ] {
-        // The words that a search has to match are those of the question, whatever the answer uses.
-        let own = if q.contains("in Spanish") { true } else { english && !q.contains('¿') };
-        assert_eq!(flash_code::question_language(q), Some(if own { whatlang::Lang::Eng } else { whatlang::Lang::Spa }), "{q}");
         let mode = flash_code::mode(&ask, q, &sources).unwrap();
         assert_eq!(mode, flash_code::Mode::Design, "{q}");
         let p = flash_code::prompt(mode, &ask, q, &prompt_test_meeting(), &sources, None);
         assert_eq!(p.instructions.contains("in English"), english, "{q}");
         assert_eq!(p.instructions.contains("PROPOSAL:"), english, "{q}");
         assert_eq!(p.instructions.contains("PROPUESTA:"), !english, "{q}");
+    }
+    // The words that a search has to match are those of the question, whatever the answer uses.
+    for (q, english) in [
+        ("How would you fix it? Answer in Spanish.", true), ("Answer in Spanish. What did we agree about the salary?", true),
+        ("¿Cómo lo harías? Responde en inglés.", false), ("Sueldo de la oferta? Answer in English.", false),
+    ] {
+        assert_eq!(flash_code::question_language(q), Some(if english { whatlang::Lang::Eng } else { whatlang::Lang::Spa }), "{q}");
     }
     assert_eq!(proposal_body("PROPOSAL: Change the predicate."), Some("Change the predicate."));
     assert!(proposal_body("PROPOSAL: Is this allowed?").is_none());
@@ -3740,9 +3746,7 @@ fn a_file_set_aside_stays_out_with_every_permission_that_reaches_it() {
     ])).unwrap();
     let excluded = file_focus::excluded(&ask.file_focus, |_, path| Some(std::path::Path::new("/notes").join(path)));
     assert_eq!(excluded, [std::path::Path::new("/notes/Plan.md")]);
-    // Git can keep the old case of a name.
-    let mut folder = [passage_of("folder", "Plan.md", "a", "One"), passage_of("folder", "Ideas.md", "b", "Two"),
-        passage_of("repo", "plan.md", "c", "One")].map(|mut source| {
+    let mut folder = [passage_of("folder", "Plan.md", "a", "One"), passage_of("folder", "Ideas.md", "b", "Two")].map(|mut source| {
         let local = source.local.as_mut().unwrap();
         local.file = std::path::Path::new("/notes").join(&local.path);
         source

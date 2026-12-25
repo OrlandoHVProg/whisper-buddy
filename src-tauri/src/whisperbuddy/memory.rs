@@ -425,6 +425,7 @@ impl Segment {
             speaker: self.capture.speaker,
             status: Some(self.status),
             verified: self.reviewed && !self.legacy_review,
+            own: self.capture.channel == Channel::Mic,
             summary: self.summary.filter(|_| self.reviewed && !self.legacy_review),
             document_id: None,
             document_name: None,
@@ -528,6 +529,9 @@ pub struct Source {
     // Internal only. Reconstructed from the authorized segment on every read.
     #[serde(skip)]
     pub(super) verified: bool,
+    /// Said into the microphone by the person who uses the app, whatever name the turn has.
+    #[serde(skip)]
+    pub(super) own: bool,
     pub summary: Option<String>,
     pub document_id: Option<String>,
     pub document_name: Option<String>,
@@ -573,6 +577,7 @@ impl From<ContextHit> for Source {
             speaker: None,
             status: None,
             verified: false,
+            own: false,
             summary: None,
             document_id: None,
             document_name: None,
@@ -2051,6 +2056,7 @@ fn matched(
                     speaker: None,
                     status: None,
                     verified: false,
+                    own: false,
                     summary: None,
                     document_id: Some(document_id),
                     document_name: Some(row.get(1)?),

@@ -4054,8 +4054,35 @@ fn notes_in_another_language_are_found_by_their_meaning() {
     assert_eq!(ask(scope, "eng", &[]), ["llaves.md"]);
     index.prepare_foreign_notes(scope, "eng", subject).unwrap();
     assert_eq!(ask(scope, "eng", &[]).len(), 2);
+    // A note that changes while it is prepared does not keep the meaning that it had.
+    fs::write(&deposit, spanish("la fianza")).unwrap();
+    index.refresh(&notes.id).unwrap();
+    let changed = std::cell::Cell::new(false);
+    index.prepare_foreign_notes(scope, "eng", |text| {
+        if text.contains("fianza") && !changed.replace(true) {
+            fs::write(&deposit, spanish("el tejado")).unwrap();
+            index.refresh(&notes.id).unwrap();
+        }
+        subject(text)
+    }).unwrap();
+    assert!(changed.get());
+    assert_eq!(ask(scope, "eng", &[]), ["llaves.md"]);
     index.configure(&notes.id, false, false).unwrap();
     assert!(ask(scope, "eng", &[]).is_empty());
+}
+
+#[test]
+fn a_file_is_the_same_one_with_any_way_to_write_its_name() {
+    let fixture = Fixture::new();
+    let guide = fixture.write("notes/Guía.md", "# Guía");
+    let other = fixture.write("notes/Otra.md", "# Guía");
+    assert!(files::same(&guide, &guide) && !files::same(&guide, &other));
+    assert!(files::same(Path::new("/gone/a.md"), Path::new("/gone/a.md")) && !files::same(Path::new("/gone/a.md"), Path::new("/gone/b.md")));
+    // The disk decides if these are one file. Most Macs say so.
+    for name in ["notes/GUÍA.md", "notes/Gui\u{301}a.md"] {
+        let path = fixture.0.join(name);
+        assert_eq!(files::same(&guide, &path), path.exists(), "{name}");
+    }
 }
 
 #[test]

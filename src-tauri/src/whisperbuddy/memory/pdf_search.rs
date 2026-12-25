@@ -400,6 +400,7 @@ fn source(id: String, name: String, page: i64, text: String) -> Source {
         speaker: None,
         status: None,
         verified: false,
+        own: false,
         summary: None,
         document_id: Some(id),
         document_name: Some(name),

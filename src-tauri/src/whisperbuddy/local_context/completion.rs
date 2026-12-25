@@ -974,7 +974,9 @@ impl Index {
                 .map_err(index_error)?;
             let mut step = Completion::new(connection, scope, question, true);
             let open = whole_sources(&self.sources(scope)?, scope, chosen);
-            let excluded = |path: &Path| excluded.iter().any(|file| files::same(file, path)) || reads_apart(scope) && files::prose(path);
+            let set_aside: Vec<_> = excluded.iter().filter_map(|file| files::identity(file)).collect();
+            let excluded = |path: &Path| !set_aside.is_empty() && files::identity(path).is_none_or(|file| set_aside.contains(&file))
+                || reads_apart(scope) && files::prose(path);
             let (files, passages): (Vec<_>, Vec<_>) = next.0.into_iter()
                 .filter(|row| !excluded(&row.hit.path))
                 .partition(|row| open.contains(&row.source.id));

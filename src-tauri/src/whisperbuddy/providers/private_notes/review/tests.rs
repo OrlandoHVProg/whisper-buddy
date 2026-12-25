@@ -35,7 +35,7 @@ fn copies_with_other_line_breaks_are_one_decision() {
 fn a_note_that_changed_shows_what_is_left_of_a_hidden_sentence() {
     let reader = PrivateNotes::default();
     let hide = |sentence: &str| Decision { document: "plan".into(), place: None, sentence: sentence.into(), hidden: Some(vec![(0, sentence.len())]) }.choice().unwrap().0;
-    let page = |text: &str| Page { place: None, speaker: None, text: text.into() };
+    let page = |text: &str| Page { place: None, speaker: None, own: false, text: text.into() };
     let notes = |pages| Notes(vec![Document { id: "2:plan".into(), lasting: "plan".into(), name: "plan.md".into(), kind: Some(SourceKind::Obsidian), pages }]);
     let choices = [hide("I would take 27."), hide("I am tired.")];
     let shown = reader.review("now", notes(vec![page("Bring keys. I would"), page("take 27. Smile.")]), &choices, false, MODELS[0]).remove(0);

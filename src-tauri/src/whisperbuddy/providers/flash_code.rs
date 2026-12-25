@@ -553,13 +553,16 @@ pub(super) fn follow_up(question: &str, prior: &str, solution: &str) -> bool {
 // code comments and even the meeting title may use a different language.
 /// The language to answer in: the one that the question asks for or, without that, its own.
 pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
-    let text = words(question);
+    requested_language(&words(question)).or_else(|| question_language(question))
+}
+
+fn requested_language(text: &str) -> Option<whatlang::Lang> {
     if text.contains("answer in english") || text.contains("responde en ingles") {
         Some(whatlang::Lang::Eng)
     } else if text.contains("answer in spanish") || text.contains("responde en espanol") {
         Some(whatlang::Lang::Spa)
     } else {
-        question_language(question)
+        None
     }
 }
 
@@ -586,10 +589,13 @@ pub(super) fn question_language(question: &str) -> Option<whatlang::Lang> {
         "cuanto", "cuanta", "cuantos", "cuantas", "porque", "mas", "muy", "tambien", "ya", "algun", "alguna",
         "algo", "dime", "explica", "muestra",
     ];
-    let text = words(question);
     if question.contains('¿') {
         return Some(Spa);
     }
+    // To ask for a language says nothing about the one in use.
+    let own: String = question.split_inclusive(['.', '?', '!', '\n']).filter(|part| requested_language(&words(part)).is_none()).collect();
+    let question = if own.trim().is_empty() { question } else { &own };
+    let text = words(question);
     let count = |list: &[&str]| text.split_whitespace().filter(|word| list.contains(word)).count();
     match count(ENGLISH).cmp(&count(SPANISH)) {
         std::cmp::Ordering::Greater => Some(Eng),

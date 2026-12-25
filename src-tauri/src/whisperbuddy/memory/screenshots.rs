@@ -351,6 +351,7 @@ fn read_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<Source> {
         speaker: None,
         status: None,
         verified: false,
+        own: false,
         summary: None,
         document_id: None,
         document_name: None,
