@@ -3727,77 +3727,31 @@ fn an_interview_never_sends_entire_notes() {
 }
 
 #[test]
-fn a_repository_does_not_send_the_notes_of_an_interview() {
+fn an_interview_gets_the_code_of_a_repository_and_not_what_was_written_in_it() {
     let fixture = Fixture::new();
     let index = fixture.index();
     fixture.write("shop/src/queue.ts", "export function drainQueue(items: string[]) {\n  return items.splice(0, BATCH);\n}\n");
     fixture.write("shop/src/batch.ts", "export const BATCH = 25;\n");
-    fixture.write("shop/README.md", "# Shop\nThe queue is drained at night.");
-    let story = fixture.write("shop/prep/Story.md", "# Salary\nI would accept 40.");
-    let lone = fixture.write("shop/Offer.md", "# Offer\nThe other offer is 45.");
+    fixture.write("shop/settings.toml", "[queue]\nnight = true\n");
+    fixture.write("shop/README", "The queue is drained at night.");
+    fixture.write("shop/prep/Story.md", "# Salary\nI would accept 40.");
+    fixture.write("shop/prep/offer.TXT", "The other offer is 45.");
     let root = fixture.0.join("shop");
     git(&root, &["init", "-q"]);
     git(&root, &["add", "."]);
-    let link = |kind, path, profile: &str, whole_files| {
-        let source = index.add(NewSource { kind, path, scope: Scope::Profile(profile.into()), allow_cloud: whole_files, whole_files }).unwrap();
-        index.refresh(&source.id).unwrap();
-    };
     for profile in ["meeting", "interview"] {
-        link(Kind::Git, root.clone(), profile, true);
-        // The notes can be linked as a folder or one by one, even if they do not leave the Mac.
-        link(Kind::Obsidian, story.parent().unwrap().into(), profile, false);
-        link(Kind::Obsidian, lone.clone(), profile, false);
+        let source = index.add(NewSource {
+            kind: Kind::Git, path: root.clone(), scope: Scope::Profile(profile.into()), allow_cloud: true, whole_files: true,
+        }).unwrap();
+        index.refresh(&source.id).unwrap();
         let scope = SearchScope { meeting_id: "any", profile, project: None };
         let question = "What does drainQueue return?";
         let chosen = cited(index.search(scope, question, true, 1).unwrap());
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         let more = files_for(&index, scope, question, &chosen, Default::default(), &[], 300_000, deadline);
         let sent = |text: &str| more.hits.iter().any(|hit| hit.text.contains(text));
-        assert!(sent("BATCH = 25") && sent("drained at night"), "{profile}");
-        assert_eq!([sent("accept 40"), sent("offer is 45")], [profile == "meeting"; 2]);
-    }
-    // An interview that leaves the notes out does not get them from the repository either.
-    let scope = SearchScope { meeting_id: "any", profile: "interview", project: None };
-    let notes: Vec<_> = index.sources(scope).unwrap().into_iter().filter(|source| source.kind == Kind::Obsidian).map(|source| source.id).collect();
-    index.exclude_profile_sources(scope, &notes).unwrap();
-    assert_eq!(index.sources(scope).unwrap().len(), 1);
-    let question = "What does drainQueue return?";
-    let chosen = cited(index.search(scope, question, true, 1).unwrap());
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let more = files_for(&index, scope, question, &chosen, Default::default(), &[], 300_000, deadline);
-    let sent = |text: &str| more.hits.iter().any(|hit| hit.text.contains(text));
-    assert!(sent("drained at night") && !sent("accept 40") && !sent("offer is 45"));
-}
-
-/// Git keeps the name that a folder had when it was added, and the disk of a Mac ignores its case.
-#[test]
-fn a_renamed_folder_does_not_send_the_notes_of_an_interview() {
-    let fixture = Fixture::new();
-    let index = fixture.index();
-    fixture.write("shop/queue.ts", "export function drainQueue(items: string[]) {\n  return items.splice(0, 25);\n}\n");
-    fixture.write("shop/README.md", "# Shop\nThe queue is drained at night.");
-    fixture.write("shop/Prep/Story.md", "# Salary\nI would accept 40.");
-    let root = fixture.0.join("shop");
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "."]);
-    fs::rename(root.join("Prep"), root.join("prep")).unwrap();
-    if !root.join("Prep").exists() {
-        return; // This disk tells the two names apart, so Git no longer finds the note.
-    }
-    add(&index, Kind::Obsidian, root.join("prep"), Scope::Meeting("talk".into()), false);
-    let source = index.add(NewSource {
-        kind: Kind::Git, path: root, scope: Scope::Meeting("talk".into()), allow_cloud: true, whole_files: true,
-    }).unwrap();
-    index.refresh(&source.id).unwrap();
-    for profile in ["meeting", "interview"] {
-        let scope = SearchScope { meeting_id: "talk", profile, project: None };
-        let question = "What does drainQueue return?";
-        let chosen = cited(index.search(scope, question, true, 1).unwrap());
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let more = files_for(&index, scope, question, &chosen, Default::default(), &[], 300_000, deadline);
-        let sent = |text: &str| more.hits.iter().any(|hit| hit.text.contains(text));
-        assert!(sent("drained at night"), "{profile}");
-        assert_eq!(sent("accept 40"), profile == "meeting");
+        assert!(sent("BATCH = 25") && sent("night = true"), "{profile}");
+        assert_eq!(["drained at night", "accept 40", "offer is 45"].map(sent), [profile == "meeting"; 3]);
     }
 }
 

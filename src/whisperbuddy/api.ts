@@ -125,7 +125,7 @@ export interface PrivateSentence { text: string; gemini: PrivateMark[]; yours: P
 export interface PrivatePage { place: number | null; speaker: string | null; reader: string | null; pending: boolean; sentences: PrivateSentence[] }
 /** The preparation text of the interview has no kind. Without `ahead`, Gemini only gets excerpts. In `lost`, what was hidden and is not there with the same words. */
 export interface PrivateDocument {
-  id: string; name: string; kind: "pdf" | "obsidian" | "transcript" | null; ahead: boolean; pages: PrivatePage[];
+  id: string; name: string; kind: "pdf" | LocalSourceKind | "transcript" | null; ahead: boolean; pages: PrivatePage[];
   lost: { place: number | null; sentence: string }[];
 }
 export interface PrivateReview { reading: boolean; model: string; documents: PrivateDocument[]; tooLong: string[] }

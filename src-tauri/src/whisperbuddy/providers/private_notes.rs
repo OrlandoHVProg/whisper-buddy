@@ -9,9 +9,12 @@ use super::{
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
+use std::borrow::Cow;
 use std::ops::Range;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+use crate::whisperbuddy::local_context::prose;
 use memory::private_choices::Choice;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -199,18 +202,29 @@ pub(super) struct KeptBack {
 pub(super) fn document_id(source: &Source) -> Option<String> {
     match source.kind {
         SourceKind::Pdf => source.document_id.clone(),
-        SourceKind::Obsidian => source.local.as_ref().map(|local| format!("{}:{}", local.revision, local.file.display())),
         SourceKind::Transcript => source.meeting_id.clone(),
-        _ => None,
+        _ => written(source).map(|(revision, file)| format!("{revision}:{}", file.display())),
     }
 }
 
 /// The document whatever its version, for what the person decides about it.
 fn lasting_id(source: &Source) -> Option<String> {
     match &source.local {
-        Some(local) => Some(local.file.display().to_string()),
+        Some(_) => written(source).map(|(_, file)| file.display().to_string()),
         None => document_id(source),
     }
+}
+
+/// The version of a note and its file. A repository can hold the same note that a linked folder
+/// has, and Git keeps the name that it had when it was added, so the disk says which one it is.
+fn written(source: &Source) -> Option<(&str, Cow<'_, Path>)> {
+    let local = source.local.as_ref()?;
+    let file = match source.kind {
+        SourceKind::Obsidian => Cow::Borrowed(local.file.as_path()),
+        SourceKind::Git if prose(&local.path) => local.file.canonicalize().map_or(Cow::Borrowed(local.file.as_path()), Cow::Owned),
+        _ => return None,
+    };
+    Some((&local.revision, file))
 }
 
 /// Where a text is in its document: the page, or when a turn starts. A fragment of a note has none.
@@ -261,7 +275,10 @@ impl Notes {
                 documents.push(Document { id, lasting, kind: Some(source.kind), pages: Vec::new(), name: name(&source) });
                 documents.len() - 1
             });
-            documents[at].pages.push(page);
+            // A search can find one passage both as a note and in the repository that holds it.
+            if source.local.is_none() || !documents[at].pages.contains(&page) {
+                documents[at].pages.push(page);
+            }
         }
         if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
             let page = Page { place: None, speaker: None, text: brief_sent(brief) };
@@ -709,12 +726,20 @@ struct Decided {
     sentences: Vec<Decision>,
 }
 
-/// A numbered sentence: its document, its page with the text, and its position there.
+/// A numbered sentence: its document, its page with the text, and its position there. In a
+/// conversation, also who says it.
 struct Sentence<'a> {
     document: usize,
+    speaker: Option<&'a str>,
     page: Key,
     text: &'a str,
     range: Range<usize>,
+}
+
+impl Sentence<'_> {
+    fn words(&self) -> &str {
+        &self.text[self.range.clone()]
+    }
 }
 
 /// The requests of a reading. Only a document that does not fit in one is cut.
@@ -754,11 +779,12 @@ fn numbered(documents: &[Document]) -> (Value, Vec<Sentence<'_>>) {
         let mut listed = Vec::new();
         for Page { speaker, text, .. } in &document.pages {
             let page = key(&document.id, text);
-            let speaker = speaker.as_ref().map(|name| format!("[{name}] ")).unwrap_or_default();
+            let speaker = speaker.as_deref();
+            let who = speaker.map(|name| format!("[{name}] ")).unwrap_or_default();
             for range in sentences(text) {
                 let words = text[range.clone()].split_whitespace().collect::<Vec<_>>().join(" ");
-                index.push(Sentence { document: i + 1, page: page.clone(), text, range });
-                listed.push(format!("{}. {speaker}{words}", index.len()));
+                index.push(Sentence { document: i + 1, speaker, page: page.clone(), text, range });
+                listed.push(format!("{}. {who}{words}", index.len()));
             }
         }
         let mut entry = json!({"document": i + 1, "name": document.name.rsplit(['/', '\\']).next(), "sentences": listed});
@@ -768,6 +794,34 @@ fn numbered(documents: &[Document]) -> (Value, Vec<Sentence<'_>>) {
         entry
     }).collect();
     (json!({"documents": documents}), index)
+}
+
+/// What somebody else says right before or after a private passage of a conversation, which asks
+/// for it or reacts to it and so gives it away. A word or two in between changes nothing.
+fn echoes(index: &[Sentence], private: &[bool]) -> HashSet<usize> {
+    let mut found = HashSet::new();
+    let sentences: Vec<_> = index.iter().zip(private).enumerate().collect();
+    for conversation in sentences.chunk_by(|(_, (a, _)), (_, (b, _))| a.document == b.document) {
+        // The private matters are of the candidate, who says most of them.
+        let mut said: HashMap<&str, usize> = HashMap::new();
+        for (_, (sentence, _)) in conversation.iter().filter(|(_, (_, private))| **private) {
+            *said.entry(sentence.speaker.unwrap_or_default()).or_default() += sentence.words().len();
+        }
+        let Some((candidate, _)) = said.into_iter().max_by_key(|(name, length)| (*length, *name)) else { continue };
+        let mut look = |sentences: &mut dyn Iterator<Item = &(usize, (&Sentence, &bool))>| {
+            let mut near = false;
+            for (at, (sentence, private)) in sentences {
+                let own = sentence.speaker.unwrap_or_default() == candidate;
+                if near && !own {
+                    found.insert(*at);
+                }
+                near = own && **private || near && sentence.words().split_whitespace().count() <= 2;
+            }
+        };
+        look(&mut conversation.iter());
+        look(&mut conversation.iter().rev());
+    }
+    found
 }
 
 /// The passages of each page that a model finds private, and how many sentences it left undecided.
@@ -785,7 +839,8 @@ fn private_ranges(model: &'static str, output: &str, documents: &[Document], ind
         read.private.entry(model).or_default();
     }
     let mut shared = vec![None; documents.len()];
-    let mut missing: Vec<bool> = index.iter().map(|_| true).collect();
+    let mut missing = vec![true; index.len()];
+    let mut found = vec![false; index.len()];
     for document in decided {
         let known = shared.get_mut(document.document.checked_sub(1)?)?;
         let own = index.iter().any(|sentence| sentence.document == document.document);
@@ -799,6 +854,7 @@ fn private_ranges(model: &'static str, output: &str, documents: &[Document], ind
             let sentence = index.get(at).filter(|sentence| sentence.document == document.document)?;
             missing[at] = false;
             if words.contains(char::is_alphanumeric) {
+                found[at] = true;
                 // Words that are not in one place of the sentence keep all of it back.
                 let Range { start, end } = sentence.range;
                 let words = locate(&sentence.text[start..end], &words).unwrap_or(0..end - start);
@@ -810,6 +866,9 @@ fn private_ranges(model: &'static str, output: &str, documents: &[Document], ind
     let mut undecided = 0;
     for (sentence, _) in index.iter().zip(missing).filter(|(sentence, missing)| *missing && !shared[sentence.document - 1]) {
         undecided += 1;
+        private.entry(&sentence.page).or_default().push(sentence.range.clone());
+    }
+    for sentence in echoes(index, &found).into_iter().map(|at| &index[at]) {
         private.entry(&sentence.page).or_default().push(sentence.range.clone());
     }
     for (page, private) in private {
@@ -1364,6 +1423,42 @@ mod tests {
     }
 
     #[test]
+    fn what_another_person_says_around_something_private_is_private_too() {
+        // Who says each sentence, if the model marks it, and if the answers go without it.
+        let conversation = [
+            ("Leo", "How long have you been there?", false, false),
+            ("Ana", "Six years. ", false, false),
+            ("Leo", "Good. ", false, false),
+            ("Leo", "But the forklift story, that was you, wasn't it?", false, true),
+            ("Ana", "Yes. ", false, false),
+            ("Ana", "I dropped a whole pallet.", true, true),
+            ("Leo", "Wow. ", false, true),
+            ("Leo", "A whole pallet. ", false, true),
+            ("Leo", "Next one is about the shifts.", false, false),
+            ("Ana", "I can work nights from May.", false, false),
+            ("Leo", "Never mention your boss.", true, true),
+            ("Ana", "I will say that I want to learn.", false, false),
+        ];
+        let turns: Vec<_> = conversation.chunk_by(|a, b| a.0 == b.0).enumerate().map(|(i, turn)| Page {
+            place: Some(i as i64), speaker: Some(turn[0].0.into()), text: turn.iter().map(|sentence| sentence.1).collect(),
+        }).collect();
+        let documents = [Document { kind: Some(SourceKind::Transcript), pages: turns, ..document("before", "Rehearsal", &[]) }];
+        let (_, index) = numbered(&documents);
+        assert_eq!(index.len(), conversation.len());
+        let decided = |marked: &dyn Fn(bool) -> bool| {
+            let sentences: Vec<_> = conversation.iter().enumerate()
+                .map(|(i, (_, words, private, _))| json!({"id": i + 1, "private": if marked(*private) { words.trim() } else { "" }})).collect();
+            let output = json!([{"document": 1, "shared": false, "sentences": sentences}]).to_string();
+            let (pages, undecided) = private_ranges(MODELS[0], &output, &documents, &index).unwrap();
+            assert_eq!(undecided, 0);
+            index.iter().map(|sentence| pages[&sentence.page].marks(MODELS[0]).iter()
+                .any(|range| range.start < sentence.range.end && sentence.range.start < range.end)).collect::<Vec<_>>()
+        };
+        assert_eq!(decided(&|private| private), conversation.map(|(.., kept)| kept));
+        assert_eq!(decided(&|_| false), [false; 12]);
+    }
+
+    #[test]
     fn a_corrected_turn_is_not_a_part_of_what_was_read() {
         for (kind, known) in [(SourceKind::Pdf, true), (SourceKind::Transcript, false)] {
             let documents = [Document { kind: Some(kind), ..document("before", "Rehearsal", &["Any day works."]) }];
@@ -1534,6 +1629,43 @@ mod tests {
         };
         reader.state().decide("now", vec![choice("before", Some(4_000), "Yes.", &["Yes."])]);
         assert!(reader.holds_private("now", &turn(4_000)) && !reader.holds_private("now", &turn(9_000)));
+    }
+
+    /// A folder of notes can be inside a linked repository, where Git keeps the name it had when it was added.
+    #[test]
+    fn a_note_is_the_same_one_in_the_repository_that_holds_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("prep")).unwrap();
+        std::fs::write(root.join("prep/Story.md"), "").unwrap();
+        let from = |kind, path: &str, text: &str| -> Source {
+            let mut source: Source = serde_json::from_value(json!({"id": format!("{kind:?}{text}"), "kind": kind, "text": text, "sourceId": "linked",
+                "label": "shop", "title": "Story", "path": path, "startLine": 1, "endLine": 1, "revision": "1", "dirty": false})).unwrap();
+            source.local.as_mut().unwrap().file = root.join(path);
+            source
+        };
+        let (salary, badge) = ("Ask for 50. I would accept 40.", "Bring the badge.");
+        // Only some disks tell the two names apart.
+        let name = if root.join("Prep").exists() { "Prep/Story.md" } else { "prep/Story.md" };
+        let (note, copy) = (from(SourceKind::Obsidian, "prep/Story.md", salary), from(SourceKind::Git, name, salary));
+        assert_eq!((document_id(&copy), lasting_id(&copy)), (document_id(&note), lasting_id(&note)));
+        assert!(document_id(&copy).is_some() && document_id(&from(SourceKind::Git, "prep/story.rs", salary)).is_none());
+
+        let reader = PrivateNotes::default();
+        reader.mark("now", &document_id(&note).unwrap(), None, salary, &["I would accept 40."]);
+        assert!(reader.holds_private("now", &copy));
+        let mut sources = vec![copy.clone(), from(SourceKind::Git, name, badge)];
+        reader.leave_out("now", &mut sources, &mut None);
+        assert_eq!(sources.iter().map(|source| source.text.as_str()).collect::<Vec<_>>(), [badge]);
+        // What was not read yet is read for the next answer.
+        reader.use_now("now", &sources);
+        assert_eq!(reader.used("now", MODELS[0]).len(), 1);
+        // Found both ways, it is read once.
+        assert_eq!(Notes::new(vec![note.clone(), copy.clone()], None).0.iter().map(|document| document.pages.len()).collect::<Vec<_>>(), [1]);
+        // What the person decided about the note counts for its copy.
+        let reader = PrivateNotes::default();
+        reader.state().decide("now", vec![choice(&lasting_id(&note).unwrap(), None, "I would accept 40.", &["I would accept 40."])]);
+        assert!(reader.holds_private("now", &copy));
     }
 
     #[test]

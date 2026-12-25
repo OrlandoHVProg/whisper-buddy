@@ -194,22 +194,13 @@ pub(super) fn note(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
 }
 
-/// Whether a path is this file or folder, or is inside. Git can write it in another case
-/// and reach the same place, so what counts is the place and not its name.
-pub(super) fn inside(path: &Path, place: &Path) -> bool {
-    path.starts_with(place)
-        || identity(place).is_some_and(|place| path.ancestors().any(|part| identity(part) == Some(place)))
-}
-
-#[cfg(unix)]
-fn identity(path: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::fs::MetadataExt;
-    fs::symlink_metadata(path).ok().map(|metadata| (metadata.dev(), metadata.ino()))
-}
-
-#[cfg(not(unix))]
-fn identity(path: &Path) -> Option<PathBuf> {
-    fs::canonicalize(path).ok()
+/// Whether someone wrote this file for people to read, and not for a program.
+pub(in crate::whisperbuddy) fn prose(path: &Path) -> bool {
+    let extension = path.extension().map(|extension| extension.to_ascii_lowercase());
+    match extension.as_ref().and_then(|extension| extension.to_str()) {
+        Some(extension) => matches!(extension, "md" | "txt" | "rst"),
+        None => matches!(path.file_name().and_then(|name| name.to_str()), Some("README" | "LICENSE")),
+    }
 }
 
 pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {

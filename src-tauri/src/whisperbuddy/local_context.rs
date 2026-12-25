@@ -4,6 +4,7 @@ use crate::whisperbuddy::localization::tr;
 mod api_passage;
 mod content_policy;
 mod files;
+pub(super) use files::prose;
 mod graphify;
 mod graphify_evidence;
 mod completion;
@@ -959,13 +960,6 @@ impl Index {
             .collect::<rusqlite::Result<_>>()
             .map_err(index_error)?;
         Ok(sources)
-    }
-
-    /// Folders and files linked as notes, in any session or profile.
-    fn note_places(&self) -> Result<Vec<PathBuf>> {
-        self.open()?.prepare("SELECT DISTINCT path FROM local_sources WHERE kind='obsidian'")
-            .and_then(|mut rows| rows.query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?.collect())
-            .map_err(index_error)
     }
 
     /// Where a file of a source is on this Mac, the same with every permission.

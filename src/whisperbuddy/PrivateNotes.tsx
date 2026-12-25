@@ -14,7 +14,7 @@ interface State { meetingId?: string; review?: PrivateReview; reading?: boolean;
 export type PrivateNotes = ReturnType<typeof usePrivateNotes>;
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
-const icons = { pdf: FileText, obsidian: FileText, transcript: MessageSquare };
+const icons = { pdf: FileText, obsidian: FileText, git: FileText, transcript: MessageSquare };
 
 function hiddenLabel(count: number, t: Translate) {
   return count === 1 ? t("1 frase oculta", "1 hidden sentence") : t(`${count} frases ocultas`, `${count} hidden sentences`);

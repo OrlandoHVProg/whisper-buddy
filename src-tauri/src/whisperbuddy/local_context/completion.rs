@@ -974,12 +974,9 @@ impl Index {
                 .map_err(index_error)?;
             let mut step = Completion::new(connection, scope, question, true);
             let open = whole_sources(&self.sources(scope)?, scope, chosen);
-            // A repository can hold a linked folder of notes too. They are the same notes, also if this interview leaves them out.
-            let apart = if follows(Kind::Obsidian, scope) { Vec::new() } else { self.note_places()? };
-            let excluded = |path: &Path| excluded.iter().any(|file| file == path)
-                || files::note(path) && apart.iter().any(|notes| files::inside(path, notes));
+            let excluded = |path: &Path| excluded.iter().any(|file| file == path) || reads_apart(scope) && files::prose(path);
             let (files, passages): (Vec<_>, Vec<_>) = next.0.into_iter()
-                .filter(|row| follows(row.hit.kind, scope) && !excluded(&row.hit.path))
+                .filter(|row| !excluded(&row.hit.path))
                 .partition(|row| open.contains(&row.source.id));
             let added = step.files(&open, chosen, &files, &excluded, &mut room, deadline, &mut ready);
             ready(More { hits: step.passages(chosen, passages, room, deadline), whole: Vec::new() });
@@ -997,16 +994,16 @@ impl Index {
     }
 }
 
-/// The notes of an interview have their own reading, which sets apart what is private. It is taken
-/// out of the chosen sources, so nothing else of those notes can go after them.
-fn follows(kind: Kind, scope: SearchScope<'_>) -> bool {
-    kind == Kind::Git || scope.profile != "interview"
+/// What was written before an interview has its own reading, which sets apart what is private, also
+/// in a repository. It is taken out of the chosen sources, so nothing else of it can go after them.
+fn reads_apart(scope: SearchScope<'_>) -> bool {
+    scope.profile == "interview"
 }
 
 /// Sources that can send entire files, if the question is about any of them.
 fn whole_sources(sources: &[LocalSource], scope: SearchScope<'_>, chosen: &[Source]) -> Vec<String> {
     let mut open: Vec<_> = sources.iter()
-        .filter(|source| source.whole_files && follows(source.kind, scope)).collect();
+        .filter(|source| source.whole_files && (source.kind == Kind::Git || !reads_apart(scope))).collect();
     // Two permissions of one folder count once, with the one that a search uses.
     open.sort_by_key(|source| (&source.root_id, &source.id));
     open.dedup_by_key(|source| &source.root_id);
