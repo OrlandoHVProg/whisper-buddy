@@ -189,6 +189,11 @@ fn protected_path(path: &Path) -> bool {
     })
 }
 
+/// Whether a linked folder of notes would read this file.
+pub(super) fn note(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+}
+
 pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {
     // Only tracked files are read. Generated output is not tracked, so a tracked
     // `build` folder holds the scripts that a team writes.
@@ -202,7 +207,7 @@ pub(super) fn allowed_file(kind: Kind, path: &Path) -> bool {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match kind {
-        Kind::Obsidian => extension == "md",
+        Kind::Obsidian => note(path),
         Kind::Git => {
             matches!(
                 extension.as_str(),

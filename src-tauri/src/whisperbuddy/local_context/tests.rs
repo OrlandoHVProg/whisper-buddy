@@ -3727,6 +3727,38 @@ fn an_interview_never_sends_entire_notes() {
 }
 
 #[test]
+fn a_repository_does_not_send_the_notes_of_an_interview() {
+    let fixture = Fixture::new();
+    let index = fixture.index();
+    fixture.write("shop/src/queue.ts", "export function drainQueue(items: string[]) {\n  return items.splice(0, BATCH);\n}\n");
+    fixture.write("shop/src/batch.ts", "export const BATCH = 25;\n");
+    fixture.write("shop/README.md", "# Shop\nThe queue is drained at night.");
+    let story = fixture.write("shop/prep/Story.md", "# Salary\nI would accept 40.");
+    let lone = fixture.write("shop/Offer.md", "# Offer\nThe other offer is 45.");
+    let root = fixture.0.join("shop");
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    let link = |kind, path, profile: &str, whole_files| {
+        let source = index.add(NewSource { kind, path, scope: Scope::Profile(profile.into()), allow_cloud: whole_files, whole_files }).unwrap();
+        index.refresh(&source.id).unwrap();
+    };
+    for profile in ["meeting", "interview"] {
+        link(Kind::Git, root.clone(), profile, true);
+        // The notes can be linked as a folder or one by one, even if they do not leave the Mac.
+        link(Kind::Obsidian, story.parent().unwrap().into(), profile, false);
+        link(Kind::Obsidian, lone.clone(), profile, false);
+        let scope = SearchScope { meeting_id: "any", profile, project: None };
+        let question = "What does drainQueue return?";
+        let chosen = cited(index.search(scope, question, true, 1).unwrap());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let more = files_for(&index, scope, question, &chosen, Default::default(), &[], 300_000, deadline);
+        let sent = |text: &str| more.hits.iter().any(|hit| hit.text.contains(text));
+        assert!(sent("BATCH = 25") && sent("drained at night"), "{profile}");
+        assert_eq!([sent("accept 40"), sent("offer is 45")], [profile == "meeting"; 2]);
+    }
+}
+
+#[test]
 fn manual_search_follows_compound_identifiers_within_grants_and_budget() {
     let (fixture, root, _) = graph_repo();
     let index = fixture.index();

@@ -973,11 +973,16 @@ impl Index {
                 .progress_handler(500, Some(move || Instant::now() >= deadline))
                 .map_err(index_error)?;
             let mut step = Completion::new(connection, scope, question, true);
-            let open = whole_sources(&self.sources(scope)?, scope, chosen);
+            let sources = self.sources(scope)?;
+            let open = whole_sources(&sources, scope, chosen);
+            // A repository can hold the notes of the interview too. They are the same notes.
+            let apart: Vec<_> = sources.iter().filter(|source| !follows(source.kind, scope)).collect();
+            let excluded = |path: &Path| excluded.iter().any(|file| file == path)
+                || apart.iter().any(|notes| notes.path == path || files::note(path) && path.starts_with(&notes.path));
             let (files, passages): (Vec<_>, Vec<_>) = next.0.into_iter()
-                .filter(|row| follows(row.hit.kind, scope) && !excluded.contains(&row.hit.path))
+                .filter(|row| follows(row.hit.kind, scope) && !excluded(&row.hit.path))
                 .partition(|row| open.contains(&row.source.id));
-            let added = step.files(&open, chosen, &files, excluded, &mut room, deadline, &mut ready);
+            let added = step.files(&open, chosen, &files, &excluded, &mut room, deadline, &mut ready);
             ready(More { hits: step.passages(chosen, passages, room, deadline), whole: Vec::new() });
             added
         });
@@ -1094,7 +1099,7 @@ impl Completion<'_> {
     /// the words of a question can lead to a note and not to its code. Otherwise, those of the small
     /// sources and the ones that the search ranked or, without them, the ones that these files use.
     fn files(
-        &mut self, open: &[String], chosen: &[Source], ranked: &[Candidate], excluded: &[PathBuf],
+        &mut self, open: &[String], chosen: &[Source], ranked: &[Candidate], excluded: &dyn Fn(&Path) -> bool,
         room: &mut usize, deadline: Instant, ready: &mut impl FnMut(More),
     ) -> Result<()> {
         let empty = *room;
@@ -1110,7 +1115,7 @@ impl Completion<'_> {
         }
         let mut seen: Vec<File> = Vec::new();
         // The same file can come from two permissions.
-        let mut taken = excluded.to_vec();
+        let mut taken: Vec<PathBuf> = Vec::new();
         while let Some(file) = queue.pop_front() {
             if seen.contains(&file) {
                 continue;
@@ -1120,7 +1125,7 @@ impl Completion<'_> {
             }
             let rows = passages(&self.connection, &file.0, &file.1)?;
             seen.push(file.clone());
-            let Some(first) = rows.first().filter(|row| !taken.contains(&row.hit.path)) else { continue };
+            let Some(first) = rows.first().filter(|row| !excluded(&row.hit.path) && !taken.contains(&row.hit.path)) else { continue };
             taken.push(first.hit.path.clone());
             let Some(current) = self.verified(first)? else { continue };
             if follow {

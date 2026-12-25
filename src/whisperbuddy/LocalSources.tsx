@@ -127,8 +127,8 @@ function CloudAccessChoice({ name, kind, profile, access, disabled, change }: { 
 }
 
 /** Two sources can share files: one folder inside another, or the same one as notes and as a repository. */
-const shares = (inner: UndecidedSource, outer: UndecidedSource) => inner.id !== outer.id
-  && (inner.path === outer.path || inner.path.startsWith(`${outer.path}/`));
+const shares = (one: UndecidedSource, other: UndecidedSource) => one.id !== other.id
+  && (one.path === other.path || one.path.startsWith(`${other.path}/`) || other.path.startsWith(`${one.path}/`));
 
 /** Asked once about the folders that were linked before whole files had their own permission. */
 export function WholeFilesRequest({ sources, close }: { sources: UndecidedSource[]; close: () => void }) {
@@ -168,7 +168,7 @@ export function WholeFilesRequest({ sources, close }: { sources: UndecidedSource
       <ul>{sources.map((source) => {
         const { id, kind, label, path } = source;
         const KindIcon = kind === "git" ? GitBranch : FileText;
-        const open = allowed.includes(id) ? undefined : sources.find((outer) => allowed.includes(outer.id) && shares(source, outer));
+        const open = allowed.includes(id) ? undefined : sources.find((other) => allowed.includes(other.id) && shares(source, other));
         return <li key={id}><label className="whole-files-row">
           <input type="checkbox" checked={allowed.includes(id)} onChange={(event) => setAllowed(withSelection(allowed, id, event.target.checked))} />
           <span><strong><KindIcon size={16} aria-hidden="true" />{label}</strong>
