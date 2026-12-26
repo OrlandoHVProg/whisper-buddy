@@ -182,7 +182,7 @@ pub async fn wb_private_notes(app: AppHandle, meeting_id: String) -> Result<Revi
         let read_ahead = std::mem::replace(&mut record.options.read_ahead, true);
         let private_notes = &handle.state::<Requests>().private_notes;
         let (choices, model) = saved(&handle, &id)?;
-        let material = memory::interview_material(&handle, &record, private_notes.used(&id, model))?;
+        let material = memory::interview_material(&handle, &record, private_notes.used(&id, None))?;
         let names: Vec<_> = material.iter().filter_map(|source| Some((document_id(source)?, short(&name(source))))).collect();
         let notes = Notes::new(material, record.brief.as_deref());
         let mut too_long: Vec<String> = Vec::new();

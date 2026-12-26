@@ -191,7 +191,7 @@ fn protected_path(path: &Path) -> bool {
 
 /// What the disk knows a file by. Git keeps the name that it had when it was added, and most Macs
 /// open it with another case or another way to write its accents.
-pub(super) fn identity(path: &Path) -> Option<(u64, u64)> {
+fn identity(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     path.metadata().ok().map(|file| (file.dev(), file.ino()))
 }
@@ -199,6 +199,14 @@ pub(super) fn identity(path: &Path) -> Option<(u64, u64)> {
 /// Whether two paths of linked sources are one file.
 pub(in crate::whisperbuddy) fn same(a: &Path, b: &Path) -> bool {
     a == b || identity(a).is_some_and(|file| identity(b) == Some(file))
+}
+
+/// Tells the files that were left out, with any name. Saving one can make it another file on the disk,
+/// so its name counts too. One that is gone cannot be told, and stays out.
+pub(super) fn left_out(files: &[PathBuf]) -> impl Fn(&Path) -> bool + '_ {
+    let known: Vec<_> = files.iter().filter_map(|file| identity(file)).collect();
+    move |path| files.iter().any(|file| file == path)
+        || !known.is_empty() && identity(path).is_none_or(|file| known.contains(&file))
 }
 
 /// Whether a linked folder of notes would read this file.

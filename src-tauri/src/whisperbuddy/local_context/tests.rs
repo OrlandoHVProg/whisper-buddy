@@ -3739,19 +3739,35 @@ fn an_interview_gets_the_code_of_a_repository_and_not_what_was_written_in_it() {
     let root = fixture.0.join("shop");
     git(&root, &["init", "-q"]);
     git(&root, &["add", "."]);
-    for profile in ["meeting", "interview"] {
-        let source = index.add(NewSource {
-            kind: Kind::Git, path: root.clone(), scope: Scope::Profile(profile.into()), allow_cloud: true, whole_files: true,
-        }).unwrap();
+    // Git keeps the name that a folder had when it was added. Only some disks still find it there.
+    fs::rename(root.join("prep"), root.join("Prep")).unwrap();
+    if !root.join("prep").exists() {
+        fs::rename(root.join("Prep"), root.join("prep")).unwrap();
+    }
+    let link = |kind, path, profile: &str, allowed| {
+        let source = index.add(NewSource { kind, path, scope: Scope::Profile(profile.into()), allow_cloud: allowed, whole_files: allowed }).unwrap();
         index.refresh(&source.id).unwrap();
+        source.id
+    };
+    // The notes can also be linked apart without permission to leave the Mac, and be left out of a session.
+    for (profile, notes) in [("meeting", None), ("interview", None), ("interview", Some("linked")), ("interview", Some("left out"))] {
         let scope = SearchScope { meeting_id: "any", profile, project: None };
+        match notes {
+            None => _ = link(Kind::Git, root.clone(), profile, true),
+            Some("linked") => _ = link(Kind::Obsidian, root.join("prep").canonicalize().unwrap(), profile, false),
+            Some(_) => {
+                let id = index.sources(scope).unwrap().into_iter().find(|source| source.kind == Kind::Obsidian).unwrap().id;
+                index.exclude_profile_sources(scope, &[id]).unwrap();
+                assert_eq!(index.sources(scope).unwrap().len(), 1);
+            }
+        }
         let question = "What does drainQueue return?";
         let chosen = cited(index.search(scope, question, true, 1).unwrap());
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         let more = files_for(&index, scope, question, &chosen, Default::default(), &[], 300_000, deadline);
         let sent = |text: &str| more.hits.iter().any(|hit| hit.text.contains(text));
         assert!(sent("BATCH = 25") && sent("night = true"), "{profile}");
-        assert_eq!(["drained at night", "accept 40", "offer is 45"].map(sent), [profile == "meeting"; 3]);
+        assert_eq!(["drained at night", "accept 40", "offer is 45"].map(sent), [profile == "meeting"; 3], "{notes:?}");
     }
 }
 
@@ -4002,5 +4018,12 @@ fn a_file_is_the_same_one_with_any_way_to_write_its_name() {
     for name in ["notes/GUÍA.md", "notes/Gui\u{301}a.md"] {
         let path = fixture.0.join(name);
         assert_eq!(files::same(&guide, &path), path.exists(), "{name}");
+        assert_eq!(files::left_out(std::slice::from_ref(&guide))(&path), files::same(&guide, &path) || !path.exists());
     }
+    // Most editors save a file by putting a new one in its place.
+    let files = [guide.clone()];
+    let left_out = files::left_out(&files);
+    fs::rename(fixture.write("notes/new", "# Guía"), &guide).unwrap();
+    assert!(left_out(&guide) && !left_out(&other));
+    assert!(!files::left_out(&[])(Path::new("/gone/a.md")));
 }
