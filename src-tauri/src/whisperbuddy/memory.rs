@@ -2415,17 +2415,23 @@ pub(super) fn read_ahead(app: &AppHandle, record: &Meeting) -> Result<Vec<Source
     Ok(material)
 }
 
+/// The notes and texts of a repository that did not change and still have permission.
+pub(super) fn current_notes(app: &AppHandle, record: &Meeting, mut used: Vec<Source>) -> Vec<Source> {
+    let index = app.try_state::<local_context::Index>();
+    let scope = local_scope(record);
+    used.retain(|source| source.local.as_ref().zip(index.as_ref()).is_some_and(|(local, index)| {
+        index.revisions_current(scope, std::slice::from_ref(&source.id)).unwrap_or(false)
+            && index.authorized(scope, std::slice::from_ref(&local.source_id), true).unwrap_or(false)
+    }));
+    used
+}
+
 /// What the candidate wrote or said before this interview and Gemini can read now: the
 /// documents, what an answer already `used` and what can be read ahead.
 pub(super) fn interview_material(app: &AppHandle, record: &Meeting, used: Vec<Source>) -> Result<Vec<Source>> {
-    let index = app.try_state::<local_context::Index>();
-    let scope = local_scope(record);
     let (notes, turns): (Vec<_>, Vec<_>) = used.into_iter().partition(|source| source.local.is_some());
     let mut material = read_ahead(app, record)?;
-    material.extend(notes.into_iter().filter(|source| source.local.as_ref().zip(index.as_ref()).is_some_and(|(local, index)| {
-        index.revisions_current(scope, std::slice::from_ref(&source.id)).unwrap_or(false)
-            && index.authorized(scope, std::slice::from_ref(&local.source_id), true).unwrap_or(false)
-    })));
+    material.extend(current_notes(app, record, notes));
     let connection = connect(app)?;
     let record = meeting_by_id(&connection, &record.id)?;
     let previous = lifecycle::previous_meeting_id(&record, true);
