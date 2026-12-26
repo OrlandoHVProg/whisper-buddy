@@ -3033,13 +3033,6 @@ fn technical_answer_language_follows_the_question_across_mixed_materials() {
         assert_eq!(p.instructions.contains("PROPOSAL:"), english, "{q}");
         assert_eq!(p.instructions.contains("PROPUESTA:"), !english, "{q}");
     }
-    // The words that a search has to match are those of the question, whatever the answer uses.
-    for (q, english) in [
-        ("How would you fix it? Answer in Spanish.", true), ("Answer in Spanish. What did we agree about the salary?", true),
-        ("¿Cómo lo harías? Responde en inglés.", false), ("Sueldo de la oferta? Answer in English.", false),
-    ] {
-        assert_eq!(flash_code::question_language(q), Some(if english { whatlang::Lang::Eng } else { whatlang::Lang::Spa }), "{q}");
-    }
     assert_eq!(proposal_body("PROPOSAL: Change the predicate."), Some("Change the predicate."));
     assert!(proposal_body("PROPOSAL: Is this allowed?").is_none());
 }

@@ -551,25 +551,10 @@ pub(super) fn follow_up(question: &str, prior: &str, solution: &str) -> bool {
 
 // Only the utterance decides the response language. Most project notes,
 // code comments and even the meeting title may use a different language.
-/// The language to answer in: the one that the question asks for or, without that, its own.
-pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
-    requested_language(&words(question)).or_else(|| question_language(question))
-}
-
-fn requested_language(text: &str) -> Option<whatlang::Lang> {
-    if text.contains("answer in english") || text.contains("responde en ingles") {
-        Some(whatlang::Lang::Eng)
-    } else if text.contains("answer in spanish") || text.contains("responde en espanol") {
-        Some(whatlang::Lang::Spa)
-    } else {
-        None
-    }
-}
-
-/// The language of the question, from its grammatical words. Those appear even in
-/// the shortest ones, where a statistical guess is unreliable.
+/// The language to answer in, from the grammatical words of the question. Those
+/// appear even in the shortest ones, where a statistical guess is unreliable.
 /// Words that exist in both languages, such as "me" or "has", are left out.
-pub(super) fn question_language(question: &str) -> Option<whatlang::Lang> {
+pub(super) fn answer_language(question: &str) -> Option<whatlang::Lang> {
     use whatlang::Lang::{Eng, Spa};
     const ENGLISH: &[&str] = &[
         "the", "an", "of", "to", "in", "at", "for", "with", "from", "by", "about", "and", "or", "but", "if",
@@ -589,13 +574,16 @@ pub(super) fn question_language(question: &str) -> Option<whatlang::Lang> {
         "cuanto", "cuanta", "cuantos", "cuantas", "porque", "mas", "muy", "tambien", "ya", "algun", "alguna",
         "algo", "dime", "explica", "muestra",
     ];
-    if question.contains('¿') {
+    let text = words(question);
+    if text.contains("answer in english") || text.contains("responde en ingles") {
+        return Some(Eng);
+    }
+    if question.contains('¿')
+        || text.contains("answer in spanish")
+        || text.contains("responde en espanol")
+    {
         return Some(Spa);
     }
-    // To ask for a language says nothing about the one in use.
-    let own: String = question.split_inclusive(['.', '?', '!', '\n']).filter(|part| requested_language(&words(part)).is_none()).collect();
-    let question = if own.trim().is_empty() { question } else { &own };
-    let text = words(question);
     let count = |list: &[&str]| text.split_whitespace().filter(|word| list.contains(word)).count();
     match count(ENGLISH).cmp(&count(SPANISH)) {
         std::cmp::Ordering::Greater => Some(Eng),

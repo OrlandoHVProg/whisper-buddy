@@ -9,7 +9,6 @@ mod graphify;
 mod graphify_evidence;
 mod completion;
 mod definitions;
-mod foreign_notes;
 pub(super) use completion::{declarations, names_routine, More, Ranked};
 pub(super) use definitions::cases_of;
 mod implementation;
@@ -82,7 +81,7 @@ const DELETE_TRIGGER: &str = "CREATE TRIGGER IF NOT EXISTS local_fragment_delete
 END;";
 /// From this many passages on, rebuilding the text index beats deleting one by one.
 const BULK_SWEEP: i64 = 5_000;
-const SCHEMA_VERSION: i32 = 5;
+const SCHEMA_VERSION: i32 = 4;
 const EXCLUSIONS: &str = "
     CREATE TABLE IF NOT EXISTS local_exclusions (
         meeting_id TEXT NOT NULL,
@@ -768,7 +767,6 @@ impl Index {
             if initialized == 0 {
                 tx.execute_batch(SCHEMA).map_err(index_error)?;
                 tx.execute_batch(EXCLUSIONS).map_err(index_error)?;
-                tx.execute_batch(foreign_notes::MEANINGS).map_err(index_error)?;
                 tx.execute(
                     "INSERT INTO local_fts(local_fts,rank) VALUES ('secure-delete',1)",
                     [],
@@ -789,9 +787,6 @@ impl Index {
         }
         if initialized == 3 {
             initialized = self.upgrade(&mut connection, timeout, 3, WHOLE_FILES)?;
-        }
-        if initialized == 4 {
-            initialized = self.upgrade(&mut connection, timeout, 4, foreign_notes::MEANINGS)?;
         }
         if initialized != SCHEMA_VERSION {
             return Err(tr("El índice local requiere una versión más reciente de WhisperBuddy", "The local index requires a newer version of WhisperBuddy").into());
