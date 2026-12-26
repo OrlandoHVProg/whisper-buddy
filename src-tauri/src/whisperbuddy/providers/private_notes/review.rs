@@ -182,8 +182,8 @@ pub async fn wb_private_notes(app: AppHandle, meeting_id: String) -> Result<Revi
         let read_ahead = std::mem::replace(&mut record.options.read_ahead, true);
         let private_notes = &handle.state::<Requests>().private_notes;
         let (choices, model) = saved(&handle, &id)?;
-        let (unread, read) = private_notes.used(&id, model);
-        let material = memory::interview_material(&handle, &record, unread)?;
+        // With `read_ahead`, the earlier session is there in full.
+        let material = memory::interview_material(&handle, &record, Vec::new())?;
         let names: Vec<_> = material.iter().filter_map(|source| Some((document_id(source)?, short(&name(source))))).collect();
         let notes = Notes::new(material, record.brief.as_deref());
         let mut too_long: Vec<String> = Vec::new();
@@ -192,8 +192,7 @@ pub async fn wb_private_notes(app: AppHandle, meeting_id: String) -> Result<Revi
                 too_long.push(name);
             }
         }
-        // With `read_ahead`, the earlier session is already there in full.
-        let notes = notes.with_read(&memory::current_notes(&handle, &record, read));
+        let notes = notes.with_used(&memory::current_notes(&handle, &record, private_notes.used(&id)));
         Ok(Review { reading, model, documents: private_notes.review(&id, notes, &choices, read_ahead, model), too_long })
     }).await.map_err(|error| error.to_string())?
 }

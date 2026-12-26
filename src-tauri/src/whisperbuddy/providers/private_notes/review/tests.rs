@@ -91,24 +91,17 @@ fn a_text_of_a_repository_stays_after_it_is_read_and_hides_no_document() {
     let from = |text: &str| -> Source { serde_json::from_value(json!({"id": text, "kind": "git", "text": text, "sourceId": "shop",
         "label": "shop", "title": "README", "path": "README.md", "startLine": 1, "endLine": 1, "revision": "1", "dirty": false})).unwrap() };
     let texts = [from("I would accept 40."), from("Bring the badge.")];
-    let long: Vec<_> = (1..=4).map(|page| Source { id: page.to_string(), ..interview_page("cv", "cv.pdf", page, &"word ".repeat(MOST_READ / 20 - 3)) }).collect();
-    let shown = || {
-        let (unread, read) = reader.used("now", MODELS[0]);
-        let notes = Notes::new([long.clone(), unread].concat(), None).with_read(&read);
-        reader.review("now", notes, &[], false, MODELS[0]).into_iter()
-            .map(|document| (document.name, document.pages.iter().filter(|page| page.pending).count(), document.pages.len())).collect::<Vec<_>>()
-    };
+    // There is no room for anything else.
+    let long: Vec<_> = (1..=4).map(|page| Source { id: page.to_string(), ..interview_page("cv", "cv.pdf", page, &"word ".repeat(MOST_READ / 20)) }).collect();
+    let shown = |model| reader.review("now", Notes::new(long.clone(), None).with_used(&reader.used("now")), &[], false, model).into_iter()
+        .map(|document| (document.name, document.pages.iter().filter(|page| page.pending).count(), document.pages.len())).collect::<Vec<_>>();
+    let [reserve, best] = MODELS;
     reader.use_now("now", &texts);
-    assert_eq!(shown(), [("README".into(), 2, 2), ("cv.pdf".into(), 4, 4)]);
-    for text in &texts {
-        reader.mark("now", &document_id(text).unwrap(), None, &text.text, &[]);
-    }
-    assert_eq!(shown(), [("README".into(), 0, 2), ("cv.pdf".into(), 4, 4)]);
-    // Everything together is over the limit now, but what was read does not count.
-    let more = from(&"One more word. ".repeat(10));
-    reader.use_now("now", [&more]);
-    reader.mark("now", &document_id(&more).unwrap(), None, &more.text, &[]);
-    assert_eq!(shown(), [("README".into(), 0, 3), ("cv.pdf".into(), 4, 4)]);
+    assert_eq!(shown(reserve), [("README".into(), 2, 2), ("cv.pdf".into(), 4, 4)]);
+    reader.mark("now", &document_id(&texts[0]).unwrap(), None, &texts[0].text, &["accept 40"]);
+    assert_eq!(shown(reserve), [("README".into(), 1, 2), ("cv.pdf".into(), 4, 4)]);
+    // The other one has to read what the reserve read for it.
+    assert_eq!(shown(best), [("README".into(), 2, 2), ("cv.pdf".into(), 4, 4)]);
 }
 
 /// What the screen shows as kept back is exactly what an answer takes out.

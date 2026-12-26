@@ -304,8 +304,8 @@ impl Notes {
         }
     }
 
-    /// Add notes that were read, for the person to see them. They take nothing from what is left to read.
-    fn with_read(mut self, notes: &[Source]) -> Self {
+    /// Add what the answers used of the notes, for the person to see it. It takes no room from the documents.
+    fn with_used(mut self, notes: &[Source]) -> Self {
         notes.iter().for_each(|note| self.add(note));
         self.0.sort_by_key(Document::chars);
         self
@@ -397,11 +397,16 @@ impl PrivateNotes {
         }
     }
 
-    /// What the answers used, apart: what the chosen model has not read, and what it has.
-    fn used(&self, interview: &str, chosen: &str) -> (Vec<Source>, Vec<Source>) {
+    fn used(&self, interview: &str) -> Vec<Source> {
+        self.state().used.get(interview).cloned().unwrap_or_default()
+    }
+
+    /// What the answers used and the chosen model has not read.
+    fn used_unread(&self, interview: &str, chosen: &str) -> Vec<Source> {
+        let mut used = self.used(interview);
         let state = self.state();
-        let is_read = |source: &Source| source_key(source).is_some_and(|key| read_by(state.read.get(interview), &key, chosen));
-        state.used.get(interview).into_iter().flatten().cloned().partition(|source| !is_read(source))
+        used.retain(|source| !source_key(source).is_some_and(|key| read_by(state.read.get(interview), &key, chosen)));
+        used
     }
 
     /// Try again now with the models that could not read.
@@ -947,7 +952,7 @@ async fn material(app: &AppHandle, meeting_id: &str) -> Result<(&'static str, No
         if !reads(&record) {
             return Ok((chosen, Notes(Vec::new())));
         }
-        let (used, _) = app.state::<Requests>().private_notes.used(&id, chosen);
+        let used = app.state::<Requests>().private_notes.used_unread(&id, chosen);
         Ok((chosen, Notes::new(memory::interview_material(&app, &record, used)?, record.brief.as_deref())))
     }).await.map_err(|error| error.to_string())?
 }
@@ -1386,8 +1391,7 @@ mod tests {
             meeting_id: meeting.map(str::to_owned), ..interview_page("", "", 0, text)
         };
         let reader = PrivateNotes::default();
-        let ids = |sources: Vec<Source>| sources.into_iter().map(|source| source.id).collect::<Vec<_>>();
-        let used_by = |model| ids(reader.used("now", model).0);
+        let used_by = |model| reader.used_unread("now", model).into_iter().map(|source| source.id).collect::<Vec<_>>();
         let used = || used_by(MODELS[0]);
         // The documents are read anyway, and the interviewer heard the current conversation.
         reader.use_now("now", &[interview_page("cv", "cv.pdf", 1, "Porter."), turn("1", None, "Hello."), turn("2", Some("before"), "Any day.")]);
@@ -1397,7 +1401,6 @@ mod tests {
         reader.use_now("now", &[turn("2", Some("before"), "Any day.")]);
         // The other model has not read it, if the person chooses that one.
         assert_eq!((used(), used_by(MODELS[1])), (vec!["3".into()], vec!["2".into(), "3".into()]));
-        assert_eq!(ids(reader.used("now", MODELS[0]).1), ["2"]);
         // Only what was read can go in full.
         let mut sources = vec![turn("2", Some("before"), "Any day."), turn("3", Some("before"), "Not Mondays."), turn("1", None, "Hello.")];
         reader.retain_read("now", &mut sources);
@@ -1407,7 +1410,7 @@ mod tests {
         // Once corrected, a turn is another text, also for the model that read it.
         let corrected = Source { start_ms: Some(0), ..turn("2", Some("before"), "Any day but Sunday.") };
         reader.use_now("now", [&corrected]);
-        assert_eq!(reader.used("now", MODELS[0]).0.iter().map(|source| source.text.as_str()).collect::<Vec<_>>(), ["Any day but Sunday.", "Not Mondays."]);
+        assert_eq!(reader.used_unread("now", MODELS[0]).iter().map(|source| source.text.as_str()).collect::<Vec<_>>(), ["Any day but Sunday.", "Not Mondays."]);
         reader.forget("before");
         assert!(used().is_empty());
     }
@@ -1698,7 +1701,7 @@ mod tests {
         assert_eq!(sources.iter().map(|source| source.text.as_str()).collect::<Vec<_>>(), [badge]);
         // What was not read yet is read for the next answer.
         reader.use_now("now", &sources);
-        assert_eq!(reader.used("now", MODELS[0]).0.len(), 1);
+        assert_eq!(reader.used_unread("now", MODELS[0]).len(), 1);
         // Found both ways, it is read once.
         assert_eq!(Notes::new(vec![note.clone(), copy.clone()], None).0.iter().map(|document| document.pages.len()).collect::<Vec<_>>(), [1]);
         // What the person decided about the note counts for its copy.
