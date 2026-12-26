@@ -1,5 +1,15 @@
 # Cambios de WhisperBuddy
 
+## [0.1.81](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.81) · 2026-12-26
+
+[Informe técnico](docs/validacion-mac-0.1.81.md) · [Technical report](docs/validacion-mac-0.1.81.en.md) · [Comparar con la 0.1.80](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.80...v0.1.81)
+
+- **Conversación anterior.** Si una entrevista continúa una conversación anterior, Gemini aparta también lo que la otra persona pregunta o comenta justo antes o después de algo que es solo para ti. Con **Leer las notas antes de empezar** lee esa conversación por adelantado.
+- **Notas en un repositorio.** En una entrevista, los textos de un repositorio, como un README o una carpeta de notas, pasan por la misma lectura que tus notas en cuanto una respuesta los usa. Lo que ocultas en una vale también para su copia.
+- **Archivos que dejas fuera.** Un archivo que excluyes en **Archivos consultados** sigue fuera aunque el repositorio escriba su nombre de otra forma.
+
+Antes de actualizar, cierra la app y guarda una [copia completa](docs/whisperbuddy.md#datos-y-copia-del-mac). Tus reuniones y el índice de fuentes locales no cambian de formato.
+
 ## [0.1.80](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.80) · 2026-12-25
 
 [Informe técnico](docs/validacion-mac-0.1.80.md) · [Technical report](docs/validacion-mac-0.1.80.en.md) · [Comparar con la 0.1.79](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.79...v0.1.80)
