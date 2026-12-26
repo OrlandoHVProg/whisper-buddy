@@ -36,7 +36,7 @@ fn a_note_that_changed_shows_what_is_left_of_a_hidden_sentence() {
     let reader = PrivateNotes::default();
     let hide = |sentence: &str| Decision { document: "plan".into(), place: None, sentence: sentence.into(), hidden: Some(vec![(0, sentence.len())]) }.choice().unwrap().0;
     let page = |text: &str| Page { place: None, speaker: None, own: false, text: text.into() };
-    let notes = |pages| Notes(vec![Document { id: "2:plan".into(), lasting: "plan".into(), name: "plan.md".into(), kind: Some(SourceKind::Obsidian), pages }]);
+    let notes = |pages| Notes(vec![Document { id: "2:plan".into(), lasting: "plan".into(), name: "plan.md".into(), kind: Some(SourceKind::Obsidian), whole: true, pages }]);
     let choices = [hide("I would take 27."), hide("I am tired.")];
     let shown = reader.review("now", notes(vec![page("Bring keys. I would"), page("take 27. Smile.")]), &choices, false, MODELS[0]).remove(0);
     let marks: Vec<_> = shown.pages.iter().flat_map(|page| &page.sentences).map(|sentence| (sentence.text.as_str(), sentence.gemini.clone(), sentence.yours.clone())).collect();
@@ -93,15 +93,16 @@ fn a_text_of_a_repository_stays_after_it_is_read_and_hides_no_document() {
     let texts = [from("I would accept 40."), from("Bring the badge.")];
     // There is no room for anything else.
     let long: Vec<_> = (1..=4).map(|page| Source { id: page.to_string(), ..interview_page("cv", "cv.pdf", page, &"word ".repeat(MOST_READ / 20)) }).collect();
-    let shown = |model| reader.review("now", Notes::new(long.clone(), None).with_used(&reader.used("now")), &[], false, model).into_iter()
-        .map(|document| (document.name, document.pages.iter().filter(|page| page.pending).count(), document.pages.len())).collect::<Vec<_>>();
+    // Nobody knows what the rest of the README says, also if the notes are read ahead.
+    let shown = |model| reader.review("now", Notes::new(long.clone(), None).with_used(&reader.used("now")), &[], true, model).into_iter()
+        .map(|document| (if document.ahead { document.name } else { format!("part of {}", document.name) }, document.pages.iter().filter(|page| page.pending).count(), document.pages.len())).collect::<Vec<_>>();
     let [reserve, best] = MODELS;
     reader.use_now("now", &texts);
-    assert_eq!(shown(reserve), [("README".into(), 2, 2), ("cv.pdf".into(), 4, 4)]);
+    assert_eq!(shown(reserve), [("part of README".into(), 2, 2), ("cv.pdf".into(), 4, 4)]);
     reader.mark("now", &document_id(&texts[0]).unwrap(), None, &texts[0].text, &["accept 40"]);
-    assert_eq!(shown(reserve), [("README".into(), 1, 2), ("cv.pdf".into(), 4, 4)]);
+    assert_eq!(shown(reserve), [("part of README".into(), 1, 2), ("cv.pdf".into(), 4, 4)]);
     // The other one has to read what the reserve read for it.
-    assert_eq!(shown(best), [("README".into(), 2, 2), ("cv.pdf".into(), 4, 4)]);
+    assert_eq!(shown(best), [("part of README".into(), 2, 2), ("cv.pdf".into(), 4, 4)]);
 }
 
 /// What the screen shows as kept back is exactly what an answer takes out.

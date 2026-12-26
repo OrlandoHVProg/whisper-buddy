@@ -146,7 +146,7 @@ impl PrivateNotes {
         let state = self.state();
         let read = state.read.get(interview);
         let used: HashSet<_> = state.used.get(interview).into_iter().flatten().filter_map(source_key).collect();
-        let ahead = |document: &Document| read_ahead || matches!(document.kind, None | Some(SourceKind::Pdf));
+        let ahead = |document: &Document| document.whole && (read_ahead || matches!(document.kind, None | Some(SourceKind::Pdf)));
         notes.0.iter().map(|document| ReviewDocument {
             id: document.lasting.clone(),
             name: short(&document.name),

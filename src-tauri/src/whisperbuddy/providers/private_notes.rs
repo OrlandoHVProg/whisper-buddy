@@ -164,6 +164,8 @@ struct Document {
     lasting: String,
     name: String,
     kind: Option<SourceKind>,
+    /// Without it, there are only the excerpts that the answers used.
+    whole: bool,
     pages: Vec<Page>,
 }
 
@@ -266,12 +268,12 @@ impl Notes {
         let mut seen = HashSet::new();
         // What an answer used can also come with its whole document.
         for source in material.iter().filter(|source| seen.insert(source.id.as_str())) {
-            notes.add(source);
+            notes.add(source, true);
         }
         let mut documents = notes.0;
         if let Some(brief) = brief.filter(|text| !text.trim().is_empty()) {
             let page = Page { place: None, speaker: None, own: false, text: brief_sent(brief) };
-            documents.push(Document { id: String::new(), lasting: String::new(), name: "Candidate's brief".into(), kind: None, pages: vec![page] });
+            documents.push(Document { id: String::new(), lasting: String::new(), name: "Candidate's brief".into(), kind: None, whole: true, pages: vec![page] });
         }
         // A search brings the turns by how much they help, and what surrounds each one matters.
         for document in documents.iter_mut().filter(|document| document.kind == Some(SourceKind::Transcript)) {
@@ -287,7 +289,7 @@ impl Notes {
     }
 
     /// Add the text of a source to its document. One that does not fit in a request stays unread.
-    fn add(&mut self, source: &Source) {
+    fn add(&mut self, source: &Source, whole: bool) {
         let Some((id, lasting)) = document_id(source).zip(lasting_id(source)) else { return };
         let speaker = source.speaker.as_ref().map(|name| name.chars().take(SPEAKER_CHARS).collect());
         let page = Page { place: place(source), speaker, own: source.own, text: sent_text(source).to_owned() };
@@ -295,7 +297,7 @@ impl Notes {
             return;
         }
         let at = self.0.iter().position(|document| document.id == id).unwrap_or_else(|| {
-            self.0.push(Document { id, lasting, kind: Some(source.kind), pages: Vec::new(), name: name(source) });
+            self.0.push(Document { id, lasting, kind: Some(source.kind), whole, pages: Vec::new(), name: name(source) });
             self.0.len() - 1
         });
         // A search can find one passage both as a note and in the repository that holds it.
@@ -306,7 +308,7 @@ impl Notes {
 
     /// Add what the answers used of the notes, for the person to see it. It takes no room from the documents.
     fn with_used(mut self, notes: &[Source]) -> Self {
-        notes.iter().for_each(|note| self.add(note));
+        notes.iter().for_each(|note| self.add(note, false));
         self.0.sort_by_key(Document::chars);
         self
     }
@@ -784,8 +786,8 @@ fn requests(documents: &[Document]) -> Vec<Vec<Document>> {
             left = left.saturating_sub(size);
             let Some(request) = requests.last_mut() else { continue };
             if !started {
-                let Document { id, lasting, name, kind, .. } = document;
-                request.push(Document { id: id.clone(), lasting: lasting.clone(), name: name.clone(), kind: *kind, pages: Vec::new() });
+                let Document { id, lasting, name, kind, whole, .. } = document;
+                request.push(Document { id: id.clone(), lasting: lasting.clone(), name: name.clone(), kind: *kind, whole: *whole, pages: Vec::new() });
                 started = true;
             }
             if let Some(part) = request.last_mut() {
@@ -1111,7 +1113,7 @@ mod tests {
 
     fn document(id: &str, name: &str, pages: &[&str]) -> Document {
         let pages = pages.iter().zip(1..).map(|(&text, place)| Page { place: Some(place), speaker: None, own: false, text: text.into() }).collect();
-        Document { id: id.into(), lasting: id.into(), name: name.into(), kind: Some(SourceKind::Pdf), pages }
+        Document { id: id.into(), lasting: id.into(), name: name.into(), kind: Some(SourceKind::Pdf), whole: true, pages }
     }
 
     /// What goes in the text of a passage that was read, and what is kept back.
