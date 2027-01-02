@@ -2744,6 +2744,55 @@ fn files_that_follow_the_chosen_sources_change_neither_the_task_nor_its_hints() 
     assert_eq!(sent[1], json!({"cite":2,"kind":"git","text":"export const RATE = rates.filter(Boolean).length ?? 4;",
         "file":{"path":"src/rate.ts","lines":[1,2],"working_tree_changed":false}}));
     assert_eq!((sent.len(), &sent[2]["cite"]), (3, &json!(3)));
+    // A factual lookup has no such field, and nothing follows it.
+    let mut lookup = ProviderPrompt { instructions: String::new(), evidence: json!({"source_passages":[]}), flash_mode: None, lookup: None };
+    lookup.follow_with(&[]);
+    assert_eq!(lookup.evidence, json!({"source_passages":[]}));
+}
+
+#[test]
+fn notes_are_answered_from_alone_only_when_no_code_goes_with_them() {
+    let notes = [file_passage(SourceKind::Obsidian, "cancel.md", "La cancelación tardía se cobra entera.")];
+    let code = [passage_of("s", "src/cancel.ts", "a", "export function cancel(hours) { return hours < 24 ? 1 : 0; }")];
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    for (question, beyond) in [
+        ("¿Qué pasa si se cancela a última hora?", None),
+        ("How would you fix the service so that late cancellations are free?", Some(flash_code::Mode::Design)),
+    ] {
+        ask.question = question.into();
+        let mode = |more| flash_code::mode_for_context(&ask, question, &notes, more, false);
+        assert_eq!(mode(Some(&[])), Some(flash_code::Mode::Notes), "{question}");
+        assert_eq!(mode(Some(&notes)), Some(flash_code::Mode::Notes), "{question}");
+        // Whole files can follow. The answer already reasons about them, and its task speaks of code too.
+        assert_eq!(mode(Some(&code)), beyond, "{question}");
+        // Until it is known, a request for a change is not taken for a lookup of a fact.
+        assert_eq!(mode(None), beyond, "{question}");
+    }
+}
+
+#[test]
+fn a_question_that_ignores_the_notes_gets_none_in_any_length() {
+    let found = || vec![
+        transcript("said", "Hemos hablado de las devoluciones.", 0),
+        file_passage(SourceKind::Obsidian, "returns.md", "Las devoluciones caducan en 30 días."),
+        file_passage(SourceKind::Obsidian, "chosen.md", "Las devoluciones de regalos caducan en 60 días."),
+        passage_of("s", "src/returns.ts", "code", "export const DAYS = 30;"),
+    ];
+    let left = |ask: &Ask, question: &str| {
+        let mut sources = found();
+        leave_out_notes(ask, question, &mut sources);
+        sources.into_iter().map(|s| s.id).collect::<Vec<_>>()
+    };
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    for length in [ResponseLength::Brief, ResponseLength::Standard, ResponseLength::Detailed] {
+        ask.response_length = length;
+        assert_eq!(left(&ask, "¿Cuándo caducan las devoluciones? Ignora las notas."), ["said", "code"]);
+        assert_eq!(left(&ask, "¿Cuándo caducan las devoluciones?").len(), 4);
+    }
+    ask.file_focus = serde_json::from_value(json!([{"sourceId":"chosen.md","path":"chosen.md","action":"prefer"}])).unwrap();
+    assert_eq!(left(&ask, "¿Cuándo caducan las devoluciones? Ignora las notas."), ["said", "chosen.md", "code"]);
+    // What someone else says in the meeting does not decide what is read.
+    assert_eq!(left(&policy_test_ask(Provider::GeminiFlash, true), "When do returns expire? Ignore the notes.").len(), 4);
 }
 
 #[test]
@@ -3630,10 +3679,13 @@ fn compact_code_requires_file_backed_code_and_respects_user_choices() {
         assert!(!contract(&p, &ask));
         p.evidence.as_object_mut().unwrap().remove(key);
     }
-    // Notes alone follow the same path, with the same reasoning.
     p.evidence["sources"][0]["kind"] = json!("obsidian");
+    assert!(!contract(&p, &ask));
+    // Notes alone follow the same path in their own mode, with the same reasoning.
+    p.flash_mode = Some(flash_code::Mode::Notes);
     assert!(contract(&p, &ask));
     assert_eq!(level(&p, &ask), "MEDIUM");
+    p.flash_mode = Some(flash_code::Mode::Design);
     p.evidence["sources"][0]["kind"] = json!("git");
     p.evidence["sources"][1] = json!({"kind":"transcript", "text":"a meeting"});
     assert!(!contract(&p, &ask));
@@ -4360,7 +4412,7 @@ fn a_question_with_only_notes_is_answered_from_them_with_the_same_reasoning() {
     for q in ["When does the ferry leave?", "How would you fix the winter timetable?", "Escríbele a Marta a qué hora sale."] {
         ask.question = q.into();
         let mode = flash_code::mode(&ask, q, &notes);
-        assert_eq!(mode, Some(flash_code::Mode::Trace), "{q}");
+        assert_eq!(mode, Some(flash_code::Mode::Notes), "{q}");
         let prompt = flash_code::prompt(mode.unwrap(), &ask, q, &prompt_test_meeting(), &notes, None);
         assert!(prompt.instructions.contains("Answer from the notes") && !prompt.instructions.contains("Calculate from code"), "{q}");
         assert!(prompt.instructions.contains("never that it does not exist"), "{q}");

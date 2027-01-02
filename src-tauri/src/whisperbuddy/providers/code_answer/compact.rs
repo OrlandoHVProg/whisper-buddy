@@ -160,7 +160,9 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
         return Err(Rejection::Layout);
     }
     // What is left of a tag, in any spelling, is a wrong citation, not a missing one.
-    if checked.to_ascii_lowercase().contains("[cite") {
+    if checked.split('[').skip(1).any(|tag| tag.trim_start().split(|c: char| !c.is_alphanumeric() && c != '_')
+        .next().is_some_and(|word| word.eq_ignore_ascii_case("cite")))
+    {
         return Err(Rejection::InvalidId);
     }
     // A finished answer that cites nothing is shown with a notice, because it can still be right.
@@ -270,6 +272,26 @@ mod tests {
             .unwrap()
             .iter()
             .all(|s| s.get("check_if_relevant").is_none()));
+    }
+
+    #[test]
+    fn a_wrong_citation_is_never_taken_for_a_missing_one() {
+        let p = ProviderPrompt {
+            flash_mode: Some(Mode::Notes),
+            lookup: None,
+            instructions: String::new(),
+            evidence: json!({"question":"When do returns expire?", "sources":[
+                {"kind":"obsidian","cite":1,"text":"Returns expire after 30 days."}
+            ]}),
+        };
+        let read = |raw: &str| render(&p, raw, Some("STOP"));
+        assert!(read("After 30 days.").is_ok() && read("After 30 days [cite 1].").is_ok());
+        assert!(read("After 30 days [see the policy].").is_ok());
+        assert!(read("Use `days[ citeIndex ]` [cite 1].").is_ok());
+        assert!(read("With `days = []` cite the policy [cite 1].").is_ok());
+        for tag in ["[cite 0]", "[ cite 0]", "[  CITE: 7]", "[ cite 9", "[cite]"] {
+            assert!(read(&format!("After 30 days {tag}.")).is_err(), "{tag}");
+        }
     }
 
     #[test]

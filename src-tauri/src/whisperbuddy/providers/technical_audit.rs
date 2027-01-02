@@ -127,7 +127,7 @@ fn request(question: &str, sources: &[Source], more: &[Source], raw: Option<&str
     ask.model = Some(model.into());
     let mut meeting = super::prompt_test_meeting();
     meeting.profile = memory::Profile::Interview;
-    let Some(mode) = flash_code::mode(&ask, question, sources) else { return json!({"mode":null}) };
+    let Some(mode) = flash_code::mode_for_context(&ask, question, sources, Some(more), false) else { return json!({"mode":null}) };
     let mut p = flash_code::prompt(mode, &ask, question, &meeting, sources, None);
     let contract = code_answer::Contract::select(model, &p, &ask);
     contract.prepare(&mut p);

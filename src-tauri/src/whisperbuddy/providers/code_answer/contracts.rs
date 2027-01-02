@@ -414,7 +414,7 @@ fn invented_approval(p: &ProviderPrompt, text: &str, ids: &[usize]) -> bool {
 
 pub(super) fn check_support(p: &ProviderPrompt, text: &str, ids: &[usize]) -> Result<(), Rejection> {
     let q = p.evidence["question"].as_str().unwrap_or_default();
-    if matches!(p.flash_mode, Some(super::Mode::Design | super::Mode::Trace)) && invented_approval(p, text, ids) {
+    if matches!(p.flash_mode, Some(super::Mode::Design | super::Mode::Trace | super::Mode::Notes)) && invented_approval(p, text, ids) {
         return Err(Rejection::WrongKind);
     }
     if let Some(super::Mode::Discussion(topic)) = p.flash_mode {

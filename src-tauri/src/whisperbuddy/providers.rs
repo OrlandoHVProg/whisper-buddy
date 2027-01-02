@@ -33,6 +33,14 @@ pub(super) fn select_technical_sources(question: &str, sources: &mut Vec<Source>
 pub(super) fn excludes_notes(question: &str) -> bool {
     flash_code::excludes_notes(question)
 }
+
+/// A written question that asks to ignore the notes gets none, whatever else it reads or the length
+/// of its answer. A note that the person chose for it stays.
+fn leave_out_notes(ask: &Ask, question: &str, sources: &mut Vec<Source>) {
+    if !ask.automatic && ask.focus_segment_id.is_none() && excludes_notes(question) {
+        sources.retain(|s| s.kind != SourceKind::Obsidian || file_focus::preferred(&ask.file_focus, s));
+    }
+}
 mod request_stats;
 mod availability;
 mod search_terms;
@@ -770,7 +778,8 @@ impl ProviderPrompt {
 
     /// Add sources after the ones that decided the task and its hints, with the next numbers.
     fn follow_with(&mut self, sources: &[Source]) {
-        let Some(sent) = self.evidence["sources"].as_array_mut() else { return };
+        // Indexing would add the field to a prompt that has none.
+        let Some(sent) = self.evidence.get_mut("sources").and_then(Value::as_array_mut) else { return };
         let first = sent.len();
         sent.extend(numbered_references(sources).into_iter().enumerate().map(|(i, mut reference)| {
             reference["cite"] = json!(first + i + 1);
@@ -2241,7 +2250,7 @@ fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
         && data.get("prior_exchange").is_none()
         && data.get("brief").is_none()
         && data["sources"].as_array().is_some_and(|sources| {
-            !sources.is_empty()
+            (prompt.flash_mode == Some(flash_code::Mode::Notes) || sources.iter().any(|s| s["kind"] == "git"))
                 && sources.iter().all(|s| {
                     matches!(s["kind"].as_str(), Some("git" | "obsidian"))
                         && s.pointer("/file/lines").is_some_and(Value::is_array)
@@ -3298,6 +3307,7 @@ pub async fn wb_ask(
             sources.splice(usize::from(focused)..usize::from(focused), pages);
         }
         sources.extend(capture);
+        leave_out_notes(&ask, question, &mut sources);
         let excluded = file_focus::excluded(&ask.file_focus, |id, path| index.as_ref()?.file(scope, id, path));
         if ask.provider == Provider::GeminiFlash && flash_lite(&model)
             && !ask.automatic && !focused && previous.is_none() && record.brief.is_none()
@@ -3377,7 +3387,7 @@ pub async fn wb_ask(
             notes.leave_out(&record.id, &mut sources, &mut answered.brief);
         }
         let record = answered;
-        let flash_mode = if interview.is_some() { None } else { flash_code::mode_for_context(&ask, question, &sources, previous.is_some()) };
+        let flash_mode = if interview.is_some() { None } else { flash_code::mode_for_context(&ask, question, &sources, None, previous.is_some()) };
         let design = flash_mode.is_some_and(flash_code::Mode::proposes);
         let spoken_fact = if !design && ask.automatic && previous.is_none()
             && !matches!(ask.response_length, ResponseLength::Detailed)
@@ -3400,6 +3410,22 @@ pub async fn wb_ask(
                 focused && !ask.automatic && !ask.focused_question)
         };
         let interview_mode = interview.is_some();
+        // The chosen sources decide the task. What may also help follows them. A turn that only
+        // mentions a project does not need its files.
+        let more = if ask.provider == Provider::GeminiFlash && lookup.is_none() && !interview_mode
+            && (about_code || !focused && !ask.automatic)
+        {
+            let room = state.minutes.of(&model).for_documents(Instant::now());
+            let (more, files) = memory::more_sources(&app, &record, &page_query, &sources, described.unwrap_or_default(), excluded, room).await;
+            whole.extend(files);
+            more
+        } else {
+            Vec::new()
+        };
+        // Code can follow the notes, and then they are not all there is to answer from.
+        let flash_mode = if interview_mode { None } else {
+            flash_code::mode_for_context(&ask, question, &sources, Some(&more), previous.is_some())
+        };
         let mut prompt = if let Some(interview) = interview {
             interview
         } else if let Some(lookup) = lookup {
@@ -3439,18 +3465,9 @@ pub async fn wb_ask(
         let contract = code_answer::Contract::select(&model, &prompt, &ask);
         let compact = contract == code_answer::Contract::Compact;
         contract.prepare(&mut prompt);
-        // The chosen sources decide the task. What may also help follows them. A turn that only
-        // mentions a project does not need its files.
         let chosen = sources.len();
-        if ask.provider == Provider::GeminiFlash && prompt.lookup.is_none() && !interview_mode
-            && (about_code || !focused && !ask.automatic)
-        {
-            let room = state.minutes.of(&model).for_documents(Instant::now());
-            let (more, files) = memory::more_sources(&app, &record, &page_query, &sources, described.unwrap_or_default(), excluded, room).await;
-            whole.extend(files);
-            prompt.follow_with(&more);
-            sources.extend(more);
-        }
+        prompt.follow_with(&more);
+        sources.extend(more);
         // Metadata only. Never audit the actual request body, names or paths.
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
@@ -3705,8 +3722,7 @@ pub async fn wb_ask(
     let checked = request_stats.as_ref().is_some_and(|s| s["structuredCode"] == true);
     let uncited = generated.local_method.is_none() && (!is_proposal || checked) && question_for_participants.is_none()
         && !text.is_empty() && cited.is_empty() && !sources.is_empty() && !factual_lookup;
-    let notes_only = request_stats.as_ref().is_some_and(|s| s["route"] == flash_code::Mode::Trace.label())
-        && sources.iter().any(|source| source.kind == SourceKind::Git) && cites_notes_alone(&cited);
+    let notes_only = request_stats.as_ref().is_some_and(|s| s["route"] == flash_code::Mode::Trace.label()) && cites_notes_alone(&cited);
     let output_model = generated.local_method.map_or(model.as_str(), |(_, label)| label);
     let mut audit = json!({"provider":ask.provider,"model":output_model,"elapsedMs":elapsed_ms,
         "localMethod":generated.local_method.map(|(method, _)| method),

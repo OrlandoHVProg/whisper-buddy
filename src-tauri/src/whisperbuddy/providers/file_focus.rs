@@ -37,6 +37,11 @@ impl Choice {
     }
 }
 
+/// Whether the person chose this file for the question.
+pub(super) fn preferred(choices: &[Choice], source: &Source) -> bool {
+    choices.iter().any(|c| c.action == Action::Prefer && c.matches(source))
+}
+
 pub(super) fn allowed(ask: &Ask, model: &str) -> bool {
     ask.file_focus.is_empty()
         || (ask.file_focus.len() <= 8
@@ -62,24 +67,19 @@ pub(super) fn excluded(choices: &[Choice], file: impl Fn(&str, &Path) -> Option<
 }
 
 pub(super) fn select(question: &str, choices: &[Choice], excluded: &[PathBuf], sources: &mut Vec<Source>) {
-    let matches = |s: &Source, action| choices.iter().any(|c| c.action == action && c.matches(s));
     if !choices.is_empty() {
-        sources.retain(|s| !matches(s, Action::Exclude)
+        sources.retain(|s| !choices.iter().any(|c| c.action == Action::Exclude && c.matches(s))
             && !s.local.as_ref().is_some_and(|local| excluded.iter().any(|file| same_file(file, &local.file))));
     }
-    let preferred: Vec<_> = sources
-        .iter()
-        .filter(|s| matches(s, Action::Prefer))
-        .cloned()
-        .collect();
+    let chosen: Vec<_> = sources.iter().filter(|s| preferred(choices, s)).cloned().collect();
     super::select_technical_sources(question, sources);
-    for s in preferred {
+    for s in chosen {
         if !sources.iter().any(|other| other.id == s.id) {
             sources.push(s)
         }
     }
     if !choices.is_empty() {
-        sources.sort_by_key(|s| !matches(s, Action::Prefer));
+        sources.sort_by_key(|s| !preferred(choices, s));
     }
 }
 
