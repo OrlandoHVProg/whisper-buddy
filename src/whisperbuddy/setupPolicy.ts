@@ -1,4 +1,4 @@
-import { commands, type CaptureOptions, type Document, type Profile, type Provider, type TranscriptionLanguage } from "./api";
+import { commands, type CaptureOptions, type Document, type LocalSource, type Profile, type Provider, type TranscriptionLanguage } from "./api";
 import type { Translate } from "./i18n";
 import type { DraftLocalSource } from "./LocalSources";
 
@@ -15,6 +15,7 @@ export interface SessionDraft {
   auto: boolean;
   retainAudio: boolean;
   audioConsent: boolean;
+  /** Undefined until the person answers. It counts as no. */
   readAhead?: boolean;
   notesModel?: string;
   pdfPaths: string[];
@@ -45,7 +46,7 @@ export function selectDraftProfile(draft: SessionDraft, profile: Profile): Sessi
   if (profile === draft.profile) return draft;
   // A new destination must not inherit the previous profile's grants or publish a draft source to it.
   return {
-    ...draft, profile, audioConsent: false, readAhead: false,
+    ...draft, profile, audioConsent: false, readAhead: undefined,
     geminiPdfPaths: [], geminiDocumentIds: [], includedDocumentIds: [], includedSourceIds: [],
     localSources: draft.localSources.map(source => ({
       ...source, scope: "meeting", allowGemini: false, wholeFiles: false, previously: undefined,
@@ -57,6 +58,13 @@ export function selectDraftProfile(draft: SessionDraft, profile: Profile): Sessi
 /** Only an interview keeps something back from who listens, and only Gemini Flash reads ahead. */
 export function canReadAhead(profile: Profile, provider: Provider) {
   return profile === "interview" && provider === "gemini_flash";
+}
+
+/** The question has no answer chosen beforehand, and it only appears if there is something to read. */
+export function asksToReadAhead(draft: SessionDraft, sources: readonly Pick<LocalSource, "kind" | "allowGemini">[]) {
+  return canReadAhead(draft.profile, draft.provider) && (
+    sources.some(source => source.kind === "obsidian" && source.allowGemini)
+    || !!(draft.reuse?.usePreviousContext && draft.reuse.allowPreviousContextInGemini));
 }
 
 /** Match MODELS in private_notes.rs. The first one is for who did not choose. */

@@ -23,7 +23,7 @@ import { DialogFeedback, Modal, TranscriptCitation, type Feedback } from "./Dial
 import { useI18n, type Translate } from "./i18n";
 import { ReviewForm, statusLabels, displaySpeaker } from "./ReviewForm";
 import { EvidenceSearch, FirstMeeting, SeriesAgenda, SessionDetails, useLibraryCounts } from "./Library";
-import { canReadAhead, leftOut, notesModels, validResponseModel, verifyCaptureSources } from "./setupPolicy";
+import { asksToReadAhead, canReadAhead, leftOut, notesModels, validResponseModel, verifyCaptureSources } from "./setupPolicy";
 import { RecordingControls } from "./RecordingControls";
 import { uncitedDurations } from "./review";
 import { AudioProbe } from "./AudioProbe";
@@ -976,7 +976,8 @@ export function Workspace() {
           provider: draft.provider, responseModel: draft.model.trim() || undefined,
           autoAnswer: draft.auto, retainAudio: draft.retainAudio,
           audioConsent: draft.provider === "gemini_live" && draft.audioConsent,
-          readAhead: canReadAhead(draft.profile, draft.provider) && draft.readAhead,
+          readAhead: asksToReadAhead(draft, [...profileSources.filter(({ id }) => draft.includedSourceIds?.includes(id)), ...draft.localSources])
+            && draft.readAhead,
           notesModel: draft.notesModel,
         },
         ...(draft.reuse && {

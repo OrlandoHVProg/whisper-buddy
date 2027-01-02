@@ -1,10 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { ArrowLeft, ArrowRight, AudioLines, CalendarDays, Check, Cpu, History, Languages, MessageCircle, Play, SlidersHorizontal, Users, UserRound, X } from "lucide-react";
 import { commands, type CalendarEvent, type CaptureOptions, type Download, type GeminiAccess, type Provider, type TranscriptionLanguage } from "./api";
 import { useI18n, type Translate } from "./i18n";
 import { countLocalSources, localSourceAvailability, SetupLocalSources, useProfileLocalSources } from "./LocalSources";
 import { SetupDocuments, useProfileDocuments } from "./SetupDocuments";
-import { canReadAhead, draftDocuments, effectiveTranscriptionLanguage, notesModels, selectDraftProfile, selectDraftProvider, validResponseModel, validateCaptureSource, type SessionDraft } from "./setupPolicy";
+import { asksToReadAhead, canReadAhead, draftDocuments, effectiveTranscriptionLanguage, notesModels, selectDraftProfile, selectDraftProvider, validResponseModel, validateCaptureSource, type SessionDraft } from "./setupPolicy";
 import "./sessionSetup.css";
 
 export { effectiveTranscriptionLanguage, validateCaptureSource, type SessionDraft } from "./setupPolicy";
@@ -215,6 +215,31 @@ function SettingsRow({ id, title, detail, children }: { id: string; title: React
   </div>;
 }
 
+/** Gemini never reads the notes in full without an answer to this, and nothing is chosen beforehand. */
+function ReadAheadQuestion({ value, missing, onChange, firstRef }: {
+  value?: boolean; missing: boolean; onChange: (value: boolean) => void; firstRef: RefObject<HTMLInputElement>;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const options = [
+    { answer: true, label: t("Sí, enteras", "Yes, in full"),
+      detail: t("Recibe la sesión anterior y las carpetas de hasta 40 notas autorizadas, aparta lo que es solo para ti y responde con todo.",
+        "It gets the previous session and the authorized folders of up to 40 notes, sets aside what is only for you and answers with all of it.") },
+    { answer: false, label: t("No, solo extractos", "No, only excerpts"),
+      detail: t("Recibe los extractos relacionados con cada pregunta. Puede faltarle algo que esté en tus notas.",
+        "It gets the excerpts related to each question. It may miss something in your notes.") },
+  ];
+  return <fieldset className="session-read-ahead" role="radiogroup" aria-describedby={missing ? id : undefined} aria-invalid={missing || undefined}>
+    <legend>{t("¿Puede Gemini leer tus notas antes de empezar?", "May Gemini read your notes before starting?")}</legend>
+    {options.map(({ answer, label, detail }) => <label className="session-previous-choice" key={label}>
+      <input ref={answer ? firstRef : undefined} type="radio" name="session-read-ahead" checked={value === answer}
+        aria-label={label} aria-describedby={`${id}-${answer}`} onChange={() => onChange(answer)} />
+      <span>{label}<small id={`${id}-${answer}`}>{detail}</small></span>
+    </label>)}
+    {missing && <p id={id} className="warning" role="alert">{t("Elige una respuesta para crear la entrevista.", "Choose an answer to create the interview.")}</p>}
+  </fieldset>;
+}
+
 function SwitchSetting({ id, label, detail, checked, onChange }: { id: string; label: string; detail?: string; checked: boolean; onChange: (value: boolean) => void }) {
   return <SettingsRow id={id} title={label} detail={detail}>
     <input id={id} className="session-toggle" type="checkbox" role="switch" aria-describedby={detail ? `${id}-detail` : undefined}
@@ -272,6 +297,11 @@ export function SessionSetup({
   const sourceCount = countLocalSources(local) + enabledPdfs.length;
   const permittedPdfs = enabledPdfs.filter(doc => doc.allowed).length;
   const permitted = countLocalSources(local.filter(source => source.allowGemini)) + permittedPdfs;
+  const readAheadAsked = asksToReadAhead(draft, local);
+  const unanswered = readAheadAsked && draft.readAhead === undefined;
+  const [answerMissing, setAnswerMissing] = useState(false);
+  const readAheadField = useRef<HTMLInputElement>(null);
+  const focusReadAhead = useRef(false);
   const wholeFiles = draft.provider === "gemini_flash" && local.some(source => source.wholeFiles);
   const startReady = !busy && !!draft.title.trim() && validModel && modelReady && !captureError && !profileUnavailable && !loadingSources;
   const selectedDefault = draft.provider === defaultProvider && draft.provider !== "demo"
@@ -305,6 +335,11 @@ export function SessionSetup({
       sourceSummary.current?.focus();
       return;
     }
+    if (step === 2 && focusReadAhead.current) {
+      focusReadAhead.current = false;
+      readAheadField.current?.focus();
+      return;
+    }
     const target = step === 1 ? titleField.current : stepHeading.current;
     target?.focus({ preventScroll: true });
   }, [step]);
@@ -318,7 +353,16 @@ export function SessionSetup({
     pointerSubmit.current = false;
     if (busy || !draft.title.trim()) return;
     if (step === 1) changeStep(2, pointer);
-    else if (validModel && !loadingSources) onSubmit();
+    else if (validModel && !loadingSources) create(onSubmit);
+  }
+
+  /** The question is answered before creating, so that the first turn already finds the notes read. */
+  function create(action: () => void) {
+    if (!unanswered) return action();
+    setAnswerMissing(true);
+    if (step === 2) return readAheadField.current?.focus();
+    focusReadAhead.current = true;
+    onStep(2);
   }
 
   function changeStep(next: 1 | 2, pointer: boolean) {
@@ -510,10 +554,8 @@ export function SessionSetup({
           </SettingsRow>
           {draft.provider === "gemini_live" && <SwitchSetting id="session-audio-consent" label={t("Autorizar audio para Gemini Live", "Allow audio for Gemini Live")}
             detail={t("Hasta 12 segundos por consulta durante la captura.", "Up to 12 seconds per request while capturing.")} checked={draft.audioConsent} onChange={(audioConsent) => update({ audioConsent })} />}
-          {canReadAhead(draft.profile, draft.provider) && <SwitchSetting id="session-read-ahead" label={t("Leer las notas antes de empezar", "Read notes before starting")}
-            detail={t("Gemini recibe enteras la sesión anterior y las notas autorizadas (carpetas de hasta 40), aparta lo privado y responde con todo. Si no, solo recibe extractos.",
-              "Gemini gets the previous session and the authorized notes (folders of up to 40) in full, sets aside what is private and answers with all of it. Otherwise it only gets excerpts.")}
-            checked={Boolean(draft.readAhead)} onChange={(readAhead) => update({ readAhead })} />}
+          {readAheadAsked && <ReadAheadQuestion value={draft.readAhead} missing={answerMissing && unanswered} firstRef={readAheadField}
+            onChange={(readAhead) => update({ readAhead })} />}
           {canReadAhead(draft.profile, draft.provider) && <SettingsRow id="session-notes-model" title={t("Modelo que lee las notas", "Model that reads the notes")} detail={notesModelDetail(t)}>
             <NotesModelSelect id="session-notes-model" aria-describedby="session-notes-model-detail" value={draft.notesModel} onChange={(notesModel) => update({ notesModel })} />
           </SettingsRow>}
@@ -541,7 +583,7 @@ export function SessionSetup({
           {step === 1 ? <>{t("Continuar", "Continue")} <ArrowRight size={16} /></> : busy ? t("Creando…", "Creating…") : t("Crear reunión", "Create meeting")}
         </button>
         {onStart && (reuse || step === 2) && <button className={step === 2 && startReady ? "primary" : undefined} type="button"
-          disabled={!startReady} onClick={onStart}>
+          disabled={!startReady} onClick={() => create(onStart)}>
           <Play size={15} aria-hidden="true" /> {t("Crear e iniciar captura", "Create and start capture")}
         </button>}
       </footer>

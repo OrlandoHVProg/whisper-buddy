@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, type CalendarEvent, type CaptureOptions, type Document } from "./api";
 import { nearestCalendarEvent } from "./CalendarPicker";
 import catalog from "../../src-tauri/src/stt/local_engines/model_registry.rs?raw";
-import { draftDocuments, effectiveTranscriptionLanguage, leftOut, selectDraftProfile, selectDraftProvider,
+import { asksToReadAhead, draftDocuments, effectiveTranscriptionLanguage, leftOut, selectDraftProfile, selectDraftProvider,
   toggleDraftDocument, validResponseModel, validateCaptureSource, verifyCaptureSources, type SessionDraft } from "./setupPolicy";
 import { captureModels, draftLanguage } from "./SessionSetup";
 
@@ -55,7 +55,7 @@ describe("session setup", () => {
 
   it("resets sharing and the files chosen from the profile on a profile change without discarding the user's files", () => {
     const next = selectDraftProfile({ ...draft, readAhead: true }, "interview");
-    expect(next).toMatchObject({ profile: "interview", audioConsent: false, readAhead: false, pdfPaths: draft.pdfPaths,
+    expect(next).toMatchObject({ profile: "interview", audioConsent: false, readAhead: undefined, pdfPaths: draft.pdfPaths,
       geminiPdfPaths: [], geminiDocumentIds: [], includedSourceIds: [], includedDocumentIds: [],
       reuse: { usePreviousContext: false, allowPreviousContextInGemini: false },
       localSources: [{ path: "/demo", scope: "meeting", allowGemini: false, wholeFiles: false, previously: undefined }],
@@ -79,6 +79,18 @@ describe("session setup", () => {
     const withoutFile = toggleDraftDocument(withoutCopy, picked, "include", false);
     expect(withoutFile.geminiPdfPaths).toEqual([]);
     expect(withoutFile.pdfPaths).toEqual([]);
+  });
+
+  it("asks whether Gemini may read the notes only when an interview has some it may receive", () => {
+    const interview = { ...selectDraftProfile(draft, "interview"), provider: "gemini_flash" as const };
+    const notes = { kind: "obsidian" as const, allowGemini: true };
+    expect(asksToReadAhead(interview, [notes])).toBe(true);
+    expect(asksToReadAhead(interview, [{ ...notes, allowGemini: false }, { kind: "git", allowGemini: true }])).toBe(false);
+    expect(asksToReadAhead({ ...interview, provider: "ollama" }, [notes])).toBe(false);
+    expect(asksToReadAhead({ ...interview, profile: "meeting" }, [notes])).toBe(false);
+    const previous = { ...interview.reuse!, usePreviousContext: true, allowPreviousContextInGemini: true };
+    expect(asksToReadAhead({ ...interview, reuse: previous }, [])).toBe(true);
+    expect(asksToReadAhead({ ...interview, reuse: { ...previous, allowPreviousContextInGemini: false } }, [])).toBe(false);
   });
 
   it("offers profile files without adding them until they are chosen", () => {
