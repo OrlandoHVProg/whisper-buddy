@@ -413,6 +413,10 @@ fn a_note_is_left_out_on_request_or_for_a_better_one_never_for_the_wording() {
     let unrelated = source(Kind::Obsidian, "unrelated", "garden.md", "Garden", "Water the beds at dawn.");
     let ids = select("What does sendNotice return today?", false, vec![linked, unrelated]);
     assert!(ids.contains(&"linked".to_string()) && !ids.contains(&"unrelated".to_string()), "{ids:?}");
+    // Also when the search found nothing but notes.
+    let mut notes = vec![policy()];
+    super::select_technical_sources("What does sendNotice return? Ignore the notes.", &mut notes, true);
+    assert!(notes.is_empty());
 }
 
 #[test]

@@ -467,6 +467,10 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
     }) {
         return;
     }
+    // Also when the search found nothing else.
+    if exclude_notes {
+        sources.retain(|s| s.kind != SourceKind::Obsidian);
+    }
     let mut local = excerpts(sources);
     if local.len() != sources.len() || !sources.iter().any(|s| s.kind == SourceKind::Git) {
         return;
@@ -518,7 +522,7 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
                     || subject.related(entry, item))
         })
     };
-    let governing: Vec<_> = if named && !exclude_notes {
+    let governing: Vec<_> = if named {
         local
             .iter()
             .filter(|&&item| item.1.kind == SourceKind::Obsidian && linked_note(item))
@@ -564,9 +568,6 @@ pub(in crate::whisperbuddy) fn select_technical_sources(
     let mut priorities = Vec::with_capacity(local.len());
     for item @ (n, source, file) in local {
         let priority = if source.kind == SourceKind::Obsidian {
-            if exclude_notes {
-                continue;
-            }
             if subject.related(lead, item) {
                 2
             } else if focused {

@@ -465,7 +465,7 @@ pub(super) fn check_support(p: &ProviderPrompt, text: &str, ids: &[usize]) -> Re
             let pending = [" pending ", " undecided ", " to be determined ", " not decided ",
                 " por determinar ", " pendiente ", " sin definir ", " sin decidir "];
             let open = |s: &str| pending.iter().any(|term| s.contains(term));
-            if open(&rule) && open(&words(text))
+            if open(&rule) && open(&words(text)) && !ids.is_empty()
                 && !ids.iter().any(|&id| p.evidence["guide"]["check_policy"][0] == id)
             {
                 return Err(Rejection::MissingRefs);
@@ -664,7 +664,7 @@ pub(super) fn check_test_plan(p: &ProviderPrompt, answer: &str, ids: &[usize]) -
         return Ok(());
     }
     let note = &p.evidence["guide"]["check_policy"][0];
-    if !ids.iter().any(|id| note == *id) {
+    if !ids.is_empty() && !ids.iter().any(|id| note == *id) {
         return Err(Rejection::MissingRefs);
     }
     let Some((name, _, _)) = entry(p).and_then(declaration::function) else { return Ok(()) };

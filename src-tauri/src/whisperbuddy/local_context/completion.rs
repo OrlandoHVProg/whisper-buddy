@@ -973,11 +973,12 @@ impl Index {
                 .progress_handler(500, Some(move || Instant::now() >= deadline))
                 .map_err(index_error)?;
             let mut step = Completion::new(connection, scope, question, true);
-            let open = whole_sources(&self.sources(scope)?, scope, chosen);
+            let no_notes = providers::excludes_notes(question);
+            let open = whole_sources(&self.sources(scope)?, scope, chosen, no_notes);
             let left_out = files::left_out(excluded);
             let excluded = |path: &Path| left_out(path) || reads_apart(scope) && files::prose(path);
             let (files, passages): (Vec<_>, Vec<_>) = next.0.into_iter()
-                .filter(|row| !excluded(&row.hit.path))
+                .filter(|row| !excluded(&row.hit.path) && !(no_notes && row.hit.kind == Kind::Obsidian))
                 .partition(|row| open.contains(&row.source.id));
             let added = step.files(&open, chosen, &files, &excluded, &mut room, deadline, &mut ready);
             ready(More { hits: step.passages(chosen, passages, room, deadline), whole: Vec::new() });
@@ -1002,9 +1003,9 @@ fn reads_apart(scope: SearchScope<'_>) -> bool {
 }
 
 /// Sources that can send entire files, if the question is about any of them.
-fn whole_sources(sources: &[LocalSource], scope: SearchScope<'_>, chosen: &[Source]) -> Vec<String> {
+fn whole_sources(sources: &[LocalSource], scope: SearchScope<'_>, chosen: &[Source], no_notes: bool) -> Vec<String> {
     let mut open: Vec<_> = sources.iter()
-        .filter(|source| source.whole_files && (source.kind == Kind::Git || !reads_apart(scope))).collect();
+        .filter(|source| source.whole_files && (source.kind == Kind::Git || !reads_apart(scope) && !no_notes)).collect();
     // Two permissions of one folder count once, with the one that a search uses.
     open.sort_by_key(|source| (&source.root_id, &source.id));
     open.dedup_by_key(|source| &source.root_id);

@@ -3407,6 +3407,24 @@ fn entire_files_need_their_own_permission() {
     assert!(shop.names(300_000).is_empty());
 }
 
+#[test]
+fn notes_that_the_question_leaves_out_do_not_follow_it() {
+    let shop = shop(0);
+    shop.fixture.write("Notes/Parcel.md", "# Parcel\nWhat quoteParcel does return was agreed in June.");
+    let notes = add(&shop.index, Kind::Obsidian, shop.fixture.0.join("Notes"), Scope::Meeting("shop".into()), true);
+    for id in [&notes.id, &shop.source.id] {
+        shop.index.configure(id, true, true).unwrap();
+    }
+    for (question, sent) in [("What does quoteParcel return?", 1), ("Ignore the notes. What does quoteParcel return?", 0)] {
+        let chosen: Vec<_> = cited(shop.index.search(meeting("shop"), question, true, 8).unwrap()).into_iter()
+            .filter(|source| source.kind == crate::whisperbuddy::memory::SourceKind::Git).collect();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let more = files_for(&shop.index, meeting("shop"), question, &chosen, Default::default(), &[], 300_000, deadline);
+        let notes = more.hits.iter().filter(|hit| hit.kind == Kind::Obsidian).count();
+        assert!(!chosen.is_empty() && more.hits.len() > notes && notes == sent, "{question}");
+    }
+}
+
 /// Take the index back to the version that only knew about excerpts.
 fn forget_whole_files(index: &Index) {
     index.open().unwrap().execute_batch(

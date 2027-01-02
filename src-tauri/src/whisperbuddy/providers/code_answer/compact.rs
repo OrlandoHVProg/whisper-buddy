@@ -156,11 +156,20 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
     if !checked.chars().any(char::is_alphanumeric) {
         return Err(Rejection::Empty);
     }
-    if ids.is_empty() || citation_indices(&text, usize::MAX) != ids {
+    if citation_indices(&text, usize::MAX) != ids {
         return Err(Rejection::Layout);
     }
+    // What is left of a tag, in any spelling, is a wrong citation, not a missing one.
+    if checked.to_ascii_lowercase().contains("[cite") {
+        return Err(Rejection::InvalidId);
+    }
+    // A finished answer that cites nothing is shown with a notice, because it can still be right.
+    if ids.is_empty() && !final_answer {
+        return Err(Rejection::MissingRefs);
+    }
+    let code = sources.iter().any(|s| s["kind"] == "git");
     let mut proof = ids.clone();
-    if !matches!(p.flash_mode, Some(Mode::Discussion(_))) && !ids.iter().any(|&n| {
+    if code && !ids.is_empty() && !matches!(p.flash_mode, Some(Mode::Discussion(_))) && !ids.iter().any(|&n| {
         let s = &sources[n - 1];
         s["kind"] == "git" && s["text"].as_str().is_some_and(|t| !imports_only(t))
     }) {
@@ -171,7 +180,7 @@ fn validated_prose(p: &ProviderPrompt, raw: &str, final_answer: bool) -> Result<
             return Err(Rejection::MissingRefs);
         }
     }
-    if super::wrong_symbol(checked, sources, &proof) {
+    if !ids.is_empty() && super::wrong_symbol(checked, sources, &proof) {
         return Err(Rejection::Scope);
     }
     if final_answer {
@@ -346,8 +355,13 @@ mod tests {
         assert_eq!(render(&p, answer, Some("STOP")).unwrap(), answer);
         // The draft waits, because only the finished answer carries the notice.
         assert!(Preview::default().update(&p, &format!("{answer} She")).is_none());
-        // It still needs a citation, imports prove nothing, and what it says of a routine needs its code.
-        for bad in ["Ana does, on Monday.", "Ana does [cite 3].", "Ana does [cite 4].", "`price()` returns 2 [cite 2].",
+        // Without any citation it is shown with its own notice. Imports prove nothing, and what it says
+        // of a routine with a citation needs its code.
+        assert_eq!(render(&p, "Ana does, on Monday.", Some("STOP")).unwrap(), "Ana does, on Monday.");
+        assert!(Preview::default().update(&p, "Ana does, on Monday. She").is_none());
+        // A number that no source has is a wrong citation, in any spelling.
+        for bad in ["Ana does [cite 3].", "Ana does [1].", "Ana does [cite 4].", "Ana does [cite: 99].", "Ana does [cite:4, 9].",
+            "Ana does [CITE: 99].", "Ana does [cite 2] [cite: 99].", "Ana does [cite 2] [Cite 9].", "`price()` returns 2 [cite 2].",
             "`price()` returns 2 [cite 2, 3]."] {
             assert!(render(&p, bad, Some("STOP")).is_err(), "{bad}");
         }
@@ -392,6 +406,11 @@ mod tests {
         let check = |s| super::super::contracts::check_support(&p, s, &[1,2]);
         assert!(check("True [cite 1]. Timing is undecided [cite 2].").is_err());
         assert!(check("True [cite 1]. Queue entry [cite 2]. Timing is undecided [cite 2].").is_ok());
+        // A citation that leaves out the note is wrong. Without any, the answer goes with its notice.
+        let open = "It places the task on a queue. Timing is undecided.";
+        assert_eq!(render(&p, &format!("{open} [cite 1]"), Some("STOP")), Err(Rejection::MissingRefs));
+        assert_eq!(render(&p, open, Some("STOP")).unwrap(), open);
+        assert!(Preview::default().update(&p, &format!("{open} It")).is_none());
     }
 
     #[test]

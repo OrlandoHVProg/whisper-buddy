@@ -623,6 +623,8 @@ pub(super) fn render(
     let es = language(p) == Some(whatlang::Lang::Spa);
     let metric = goals.measurement_only();
     let policy = requires_policy(p);
+    // It is shown with a notice, so its fields are not asked for a source either.
+    let uncited = complete && citation_indices(text, sources.len()).is_empty();
     let mut fields: Vec<(Field, String)> = Vec::new();
     let mut fence = None;
     for line in field_lines(text) {
@@ -646,7 +648,7 @@ pub(super) fn render(
         // A cited opening can stand alone without the NOW label. It still
         // has to pass the same root, type and completeness checks.
         if fields.is_empty() {
-            if citation_indices(trimmed, sources.len()).is_empty() {
+            if !uncited && citation_indices(trimmed, sources.len()).is_empty() {
                 return Err(Rejection::MissingRefs);
             }
             fields.push((Field::Now, String::new()));
@@ -718,7 +720,9 @@ pub(super) fn render(
             Some((claim, shown)) => (claim.trim(), shown.as_str()),
             None => (rule.and_then(|rule| implementation_clause(p, body, rule, sources)).unwrap_or(body), body),
         };
-        check_fact(p, field, claim, sources, &rule_ids)?;
+        if !uncited || !matches!(field, Field::Now | Field::Rule) {
+            check_fact(p, field, claim, sources, &rule_ids)?;
+        }
         if field == Field::Now {
             fact_ids = citation_indices(claim, sources.len());
         } else if field == Field::Rule {
@@ -1026,6 +1030,12 @@ mod tests {
         assert!(show("Intro [cite 2].\nFIX: Return a copy\nCHECK: ok [cite 1]").is_err());
         let simple = "NOW: `[2,7]` [cite 1].\nRULE: Copy [cite 2].\nFIX: `return xs.toReversed();`\nCHECK: `[2,7]`";
         assert!(show(simple).is_ok());
+        // A finished answer without any citation is shown, with its fields and its notice. One that only
+        // leaves out some of them is not.
+        let uncited = simple.replace(" [cite 1]", "").replace(" [cite 2]", "");
+        assert_eq!(show(&uncited).unwrap(), show(simple).unwrap().replace(" [cite 1]", "").replace(" [cite 2]", ""));
+        assert!(render(&p, &uncited, false, &goals).is_err());
+        assert!(show(&simple.replace(" [cite 1]", "")).is_err() && show(&simple.replace(" [cite 2]", "")).is_err());
         let inline = simple.replace('\n', " ");
         assert_eq!(show(&inline), show(simple));
         let labeled = simple.lines().map(|line| {

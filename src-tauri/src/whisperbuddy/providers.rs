@@ -26,7 +26,12 @@ mod file_focus;
 // Shared by the UI and the offline request audit, after user exclusions
 // and before preferred files are restored.
 pub(super) fn select_technical_sources(question: &str, sources: &mut Vec<Source>) {
-    memory::select_technical_sources(question, sources, flash_code::excludes_notes(question));
+    memory::select_technical_sources(question, sources, excludes_notes(question));
+}
+
+/// Nothing that follows the chosen sources brings back the notes that the question leaves out.
+pub(super) fn excludes_notes(question: &str) -> bool {
+    flash_code::excludes_notes(question)
 }
 mod request_stats;
 mod availability;
@@ -741,6 +746,25 @@ impl ProviderPrompt {
     fn includes_git(&self) -> bool {
         self.evidence["sources"].as_array().is_some_and(|sources| {
             sources.iter().any(|source| source["kind"] == "git")
+        })
+    }
+
+    /// An answer about code in an interview, with what the candidate wrote before it at hand.
+    fn keep_own_notes(&mut self, sources: &[Source]) {
+        if sources.iter().any(|s| s.kind == SourceKind::Pdf) {
+            self.instructions.push_str(" A job requirement or practice answer is never proof of personal experience. Ignore unrelated PDF excerpts.");
+        }
+        // What is known to be private is already out. Nobody may have read the rest yet.
+        if self.evidence.get("brief").is_some() || sources.iter().any(|s| private_notes::document_id(s).is_some()) {
+            self.instructions.push(' ');
+            self.instructions.push_str(OWN_NOTES.trim_end());
+        }
+    }
+
+    /// Notes or code, which take some reasoning to answer from.
+    fn includes_files(&self) -> bool {
+        self.evidence["sources"].as_array().is_some_and(|sources| {
+            sources.iter().any(|source| matches!(source["kind"].as_str(), Some("git" | "obsidian")))
         })
     }
 
@@ -1527,6 +1551,18 @@ fn prefer_interview_pages(task: &str, mode: flash_code::Mode, sources: &[Source]
     })
 }
 
+// What is asked in an interview with only notes at hand is about the candidate, never about code.
+// A text of a repository is one more note.
+fn interview_code_mode(ask: &Ask, question: &str, sources: &[Source]) -> Option<flash_code::Mode> {
+    let code = |s: &Source| s.kind == SourceKind::Git && private_notes::document_id(s).is_none();
+    flash_code::mode(ask, question, sources).filter(|_| sources.iter().any(code))
+}
+
+const OWN_NOTES: &str = concat!(
+    "The candidate wrote the preparation notes for themselves. They show what the candidate wants to say and what they keep back, such as a limit, a doubt or a reminder. ",
+    "Only what they want to say goes into an answer for the interviewer. Give the rest only when the candidate is the one asking about their own notes. ",
+);
+
 // A short question such as "How many years?" may require comparing several
 // pages. Returning a verbatim excerpt could present a job requirement or
 // a mock answer as the candidate's experience. Keep the original citations.
@@ -1548,7 +1584,7 @@ fn interview_pdf_prompt(
         question
     };
     let mut brief = record.brief.as_deref().map(private_notes::brief_sent);
-    let mode = flash_code::mode(ask, question, sources);
+    let mode = interview_code_mode(ask, question, sources);
     // Notes and an earlier session can hold something private like a document, read or not.
     let personal = sources.iter().any(|s| s.kind == SourceKind::Pdf || mode.is_none() && private_notes::document_id(s).is_some())
         || private_notes.is_some_and(|notes| notes.found_in(&record.id, sources, brief.as_deref()));
@@ -1567,9 +1603,8 @@ fn interview_pdf_prompt(
         "If it asks about the candidate, the job, an employer or a past project, only the excerpts count and the following rules apply. ",
         "Reason from all the facts together before answering. Whether something fits, is possible or was achieved depends on comparing dates, amounts, scope and conditions: ",
         "give that conclusion with the condition it depends on. ",
-        "The candidate wrote the preparation notes for themselves. They show what the candidate wants to say and what they keep back, such as a limit, a doubt or a reminder. ",
-        "Only what they want to say goes into an answer for the interviewer. Give the rest only when the candidate is the one asking about their own notes. ",
     ));
+    instructions.push_str(OWN_NOTES);
     if let Some(kept_back) = &kept_back {
         instructions.push_str(concat!(
             "The passages to keep back are apart in kept_back, each with the cite of its source. An answer for the interviewer never repeats them, ",
@@ -2198,7 +2233,7 @@ fn gemini_generation_config(prompt: &ProviderPrompt, output_tokens: u32) -> Valu
     config
 }
 
-// A stand-alone code question already has numbered, file-backed excerpts.
+// A stand-alone question about code or notes already has numbered, file-backed excerpts.
 // Exclude mixed contexts from the file-only citation formats.
 fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
     let data = &prompt.evidence;
@@ -2206,7 +2241,7 @@ fn standalone_code_context(prompt: &ProviderPrompt) -> bool {
         && data.get("prior_exchange").is_none()
         && data.get("brief").is_none()
         && data["sources"].as_array().is_some_and(|sources| {
-            sources.iter().any(|s| s["kind"] == "git")
+            !sources.is_empty()
                 && sources.iter().all(|s| {
                     matches!(s["kind"].as_str(), Some("git" | "obsidian"))
                         && s.pointer("/file/lines").is_some_and(Value::is_array)
@@ -2253,7 +2288,7 @@ fn flash_answer_config(model: &str, prompt: &ProviderPrompt, ask: &Ask, intervie
         return config;
     }
     if matches!(model, DEFAULT_GEMINI_FLASH_MODEL | ALTERNATE_FLASH_LITE | "gemini-3.8-flash")
-        && !ask.automatic && prompt.lookup.is_none() && prompt.includes_git()
+        && !ask.automatic && prompt.lookup.is_none() && prompt.includes_files()
         && !matches!(ask.response_length, ResponseLength::Brief)
     {
         let lite = flash_lite(model);
@@ -3241,7 +3276,7 @@ pub async fn wb_ask(
         let mut sources = memory::blend_context(meeting_sources, local_sources, previous_sources, focused && !about_code);
         // Only whoever reads the documents can tell whether they answer a spoken question.
         if ask.provider.cloud() && record.profile == memory::Profile::Interview && ask.turn_action.is_none()
-            && flash_code::mode(&ask, question, &sources)
+            && interview_code_mode(&ask, question, &sources)
                 .is_none_or(|mode| prefer_interview_pages(&page_query, mode, &sources))
         {
             let (found, others): (Vec<_>, Vec<_>) = sources.into_iter()
@@ -3382,10 +3417,8 @@ pub async fn wb_ask(
         } else {
             response_prompt(question, &record, &sources, focused)
         };
-        if prompt.flash_mode.is_some() && record.profile == memory::Profile::Interview
-            && sources.iter().any(|s| s.kind == SourceKind::Pdf)
-        {
-            prompt.instructions.push_str(" A job requirement or practice answer is never proof of personal experience. Ignore unrelated PDF excerpts.");
+        if prompt.flash_mode.is_some() && record.profile == memory::Profile::Interview {
+            prompt.keep_own_notes(&sources);
         }
         if interview_mode {
             if let Some(previous) = previous {
@@ -3422,7 +3455,7 @@ pub async fn wb_ask(
         let mut request_stats = prompt.flash_mode.map(|mode| {
             let config = flash_answer_config(&model, &prompt, &ask, interview_mode);
             json!({"route":mode.label(),"systemBytes":prompt.instructions.len(),
-                "revision":93,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
+                "revision":95,"moreSources":sources.len() - chosen,"structuredCode":compact,"compactCode":compact,"hasGuide":prompt.evidence.get("guide").is_some(),
                 "trimmedSources":sources.iter().filter(|s| s.text.chars().nth(sent_chars(s)).is_some()).count(),
                 "thinkingLevel":config["thinkingConfig"]["thinkingLevel"],
                 "maxOutputTokens":config["maxOutputTokens"],
@@ -3668,9 +3701,12 @@ pub async fn wb_ask(
     let output_bytes = text.len();
     let elapsed_ms = start.elapsed().as_millis() as u64;
     let truncated = !text.is_empty() && stopped_at_limit(generated.finish.as_deref());
-    let uncited = generated.local_method.is_none() && !is_proposal && question_for_participants.is_none()
+    // A proposal is new, but one about the code says what it does today.
+    let checked = request_stats.as_ref().is_some_and(|s| s["structuredCode"] == true);
+    let uncited = generated.local_method.is_none() && (!is_proposal || checked) && question_for_participants.is_none()
         && !text.is_empty() && cited.is_empty() && !sources.is_empty() && !factual_lookup;
-    let notes_only = request_stats.as_ref().is_some_and(|s| s["route"] == flash_code::Mode::Trace.label()) && cites_notes_alone(&cited);
+    let notes_only = request_stats.as_ref().is_some_and(|s| s["route"] == flash_code::Mode::Trace.label())
+        && sources.iter().any(|source| source.kind == SourceKind::Git) && cites_notes_alone(&cited);
     let output_model = generated.local_method.map_or(model.as_str(), |(_, label)| label);
     let mut audit = json!({"provider":ask.provider,"model":output_model,"elapsedMs":elapsed_ms,
         "localMethod":generated.local_method.map(|(method, _)| method),
@@ -3687,7 +3723,7 @@ pub async fn wb_ask(
         "contextByKind":&context_by_kind,"citedByKind":SourceCounts::count(&cited),
         "factualLookup":factual_lookup,
         "localSearchTimedOut":local_search_timed_out,"localSearchFailed":local_search_failed});
-    let display_files = request_stats.as_ref().is_some_and(|s| s["structuredCode"] == true) && generated.local_method.is_none();
+    let display_files = checked && generated.local_method.is_none();
     if let Some(mut stats) = request_stats {
         stats["modelVersion"] = json!(generated.model_version);
         stats["finishReason"] = json!(generated.finish.as_deref().filter(|s| s.len() <= 40

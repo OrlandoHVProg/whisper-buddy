@@ -397,6 +397,33 @@ fn interview_pdf_route_requires_the_interview_profile_and_an_available_page() {
 }
 
 #[test]
+fn notes_alone_in_an_interview_keep_what_is_private_apart() {
+    let mut record = prompt_test_meeting();
+    record.profile = memory::Profile::Interview;
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    // A note that nobody has read yet can hold something that is only for the candidate.
+    let notes = [file_passage(SourceKind::Obsidian, "notes/change.md", "I am leaving because of my manager. Do not say it.")];
+    for question in ["Why are you looking for a new role?", "How would you fix a slow search?", "¿Qué plazo acordaste para incorporarte?"] {
+        ask.question = question.into();
+        let prompt = interview_pdf_prompt(&ask, question, &record, &notes, None).unwrap();
+        assert!(prompt.flash_mode.is_none() && prompt.instructions.contains("what they keep back"), "{question}");
+    }
+    // A text of a repository is one more note. With code, the answer about it says what not to tell.
+    let mut sources = vec![file_passage(SourceKind::Git, "README.md", "The migration failed twice. Do not say it.")];
+    let question = "How would you fix a slow search?";
+    ask.question = question.into();
+    assert!(interview_pdf_prompt(&ask, question, &record, &sources, None).unwrap().instructions.contains(OWN_NOTES));
+    sources.push(file_passage(SourceKind::Git, "search.js", "export function search() { return 1; }"));
+    assert!(interview_pdf_prompt(&ask, question, &record, &sources, None).is_none());
+    let mode = flash_code::mode(&ask, question, &sources).unwrap();
+    for (sources, kept) in [(&sources[..], true), (&sources[1..], false)] {
+        let mut prompt = flash_code::prompt(mode, &ask, question, &record, sources, None);
+        prompt.keep_own_notes(sources);
+        assert_eq!(prompt.instructions.contains(OWN_NOTES.trim_end()), kept);
+    }
+}
+
+#[test]
 fn interview_with_incidental_pdf_keeps_the_engineering_route() {
     let mut record = prompt_test_meeting();
     record.profile = memory::Profile::Interview;
@@ -3603,8 +3630,10 @@ fn compact_code_requires_file_backed_code_and_respects_user_choices() {
         assert!(!contract(&p, &ask));
         p.evidence.as_object_mut().unwrap().remove(key);
     }
+    // Notes alone follow the same path, with the same reasoning.
     p.evidence["sources"][0]["kind"] = json!("obsidian");
-    assert!(!contract(&p, &ask));
+    assert!(contract(&p, &ask));
+    assert_eq!(level(&p, &ask), "MEDIUM");
     p.evidence["sources"][0]["kind"] = json!("git");
     p.evidence["sources"][1] = json!({"kind":"transcript", "text":"a meeting"});
     assert!(!contract(&p, &ask));
@@ -4317,4 +4346,31 @@ fn instructions_do_not_introduce_a_document_status_absent_from_the_evidence() {
             }
         }
     }
+}
+
+#[test]
+fn a_question_with_only_notes_is_answered_from_them_with_the_same_reasoning() {
+    let mut ask = policy_test_ask(Provider::GeminiFlash, false);
+    ask.response_length = ResponseLength::Standard;
+    let notes = [
+        file_passage(SourceKind::Obsidian, "notes/ferry.md", "The ferry leaves at nine."),
+        file_passage(SourceKind::Obsidian, "notes/winter.md", "In winter it leaves at eleven."),
+    ];
+    // A request to change something has no code to patch here.
+    for q in ["When does the ferry leave?", "How would you fix the winter timetable?", "Escríbele a Marta a qué hora sale."] {
+        ask.question = q.into();
+        let mode = flash_code::mode(&ask, q, &notes);
+        assert_eq!(mode, Some(flash_code::Mode::Trace), "{q}");
+        let prompt = flash_code::prompt(mode.unwrap(), &ask, q, &prompt_test_meeting(), &notes, None);
+        assert!(prompt.instructions.contains("Answer from the notes") && !prompt.instructions.contains("Calculate from code"), "{q}");
+        assert!(prompt.instructions.contains("never that it does not exist"), "{q}");
+        let config = flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask, false);
+        assert_eq!(config["thinkingConfig"]["thinkingLevel"], "MEDIUM", "{q}");
+    }
+    // Next to what was said in the meeting, the notes still deserve some reasoning.
+    let mixed = [transcript("t", "When does the ferry leave?", 0), notes[0].clone()];
+    let prompt = response_prompt("When does the ferry leave?", &prompt_test_meeting(), &mixed, false);
+    assert!(!flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &prompt, &ask, false)["thinkingConfig"]["thinkingLevel"].is_null());
+    let spoken = response_prompt("When does the ferry leave?", &prompt_test_meeting(), &mixed[..1], false);
+    assert!(flash_answer_config(DEFAULT_GEMINI_FLASH_MODEL, &spoken, &ask, false).get("thinkingConfig").is_none());
 }
