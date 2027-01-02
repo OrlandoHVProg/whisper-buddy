@@ -6,7 +6,7 @@
 
 **WhisperBuddy es el asistente de reuniones y entrevistas de código abierto de [WhisperDev](https://whisperdev.es/#whisperbuddy).** Transcribe en tu Mac el micrófono y el audio de la llamada por separado, en español e inglés. Durante la conversación puedes preguntar qué se acordó y abrir la cita para comprobar el minuto, la página de un PDF o la línea de código.
 
-[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.81](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.81) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
+[**Descargar para Mac**](https://github.com/OrlandoHVProg/whisper-buddy/releases/latest) · [Novedades de la 0.1.82](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.82) · [Ver la demo en WhisperDev](https://whisperdev.es/#whisperbuddy) · [Primera reunión](#primera-reunión) · [English](README.en.md)
 
 ![Reunión ficticia con la transcripción bilingüe y una respuesta que cita el acuerdo de 30 días y la propuesta pendiente de 90 días](docs/media/whisperbuddy-live.webp)
 
@@ -20,13 +20,13 @@
 
 La transcripción se ejecuta en el Mac. Para las respuestas de IA puedes usar un modelo local con Ollama o configurar Gemini con tu propia clave. Tú eliges qué fuentes pueden enviar fragmentos a Gemini y cuáles, además, archivos enteros. Gemini Live requiere un permiso adicional para el audio. [Datos y permisos](docs/whisperbuddy.md#proveedores) · [Reproducir las pruebas de código](src-tauri/tests/fixtures/technical-qa/README.es.md)
 
-## Qué cambia en la 0.1.81
+## Qué cambia en la 0.1.82
 
-Las entrevistas protegen mejor lo que es solo para ti. Al leer una conversación anterior, Gemini aparta también lo que la otra persona dice alrededor de algo privado. Los textos de un repositorio pasan por la misma lectura que tus notas en cuanto una respuesta los usa.
+Gemini Flash razona también las preguntas escritas que se responden con tus notas, solas o junto a lo que se dijo en la reunión. Antes de una entrevista, la app te pregunta si Gemini puede leer tus notas enteras o solo extractos. Y si escribes «ignora las notas», la respuesta no las usa.
 
 Antes de actualizar, cierra la app y guarda una [copia completa](docs/whisperbuddy.md#datos-y-copia-del-mac). Tus reuniones y el índice de fuentes locales no cambian de formato.
 
-[Informe técnico](docs/validacion-mac-0.1.81.md) · [Búsqueda en PDF](docs/validacion-mac-0.1.52.md) · [Historial de cambios](CHANGELOG.md)
+[Informe técnico](docs/validacion-mac-0.1.82.md) · [Búsqueda en PDF](docs/validacion-mac-0.1.52.md) · [Historial de cambios](CHANGELOG.md)
 
 ## Instalar
 

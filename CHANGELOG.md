@@ -1,5 +1,16 @@
 # Cambios de WhisperBuddy
 
+## [0.1.82](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.82) · 2027-01-02
+
+[Informe técnico](docs/validacion-mac-0.1.82.md) · [Technical report](docs/validacion-mac-0.1.82.en.md) · [Comparar con la 0.1.81](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.81...v0.1.82)
+
+- **Preguntas sobre tus notas.** Cuando una pregunta escrita se responde con tus notas, Gemini Flash razona antes de contestar, como ya hacía con el código. También si combina las notas con lo que se dijo en la reunión. La respuesta puede tardar unos segundos más.
+- **Tú decides antes de una entrevista.** Si autorizas a Gemini Flash notas o una conversación anterior, la app te pregunta al preparar la entrevista si puede leerlas enteras o solo extractos. Ninguna respuesta viene marcada y puedes cambiarla después.
+- **«Ignora las notas».** Si lo pides en una pregunta escrita, la respuesta no usa tus notas, sea breve o detallada. Solo se mantienen las que elijas para esa pregunta.
+- **Respuestas sin citas.** Una respuesta terminada sobre código o notas que no cita ninguna fuente se muestra con un aviso para que la contrastes.
+
+Antes de actualizar, cierra la app y guarda una [copia completa](docs/whisperbuddy.md#datos-y-copia-del-mac). Tus reuniones y el índice de fuentes locales no cambian de formato.
+
 ## [0.1.81](https://github.com/OrlandoHVProg/whisper-buddy/releases/tag/v0.1.81) · 2026-12-26
 
 [Informe técnico](docs/validacion-mac-0.1.81.md) · [Technical report](docs/validacion-mac-0.1.81.en.md) · [Comparar con la 0.1.80](https://github.com/OrlandoHVProg/whisper-buddy/compare/v0.1.80...v0.1.81)
